@@ -157,5 +157,13 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.ok(sentSay, "it was sent"); assert.deepEqual([sentSay[1].kind,sentSay[1].n,sentSay[1].text],["say",1,"按 600 一天重算"]);
   assert.ok(says.some(([u,b])=>u==="/api/commands/dismiss"&&b.id==="old-fail"), "the old failure is put away");
   assert.match(chat.run("composer(byN(1))"),/这件事交给 AI 来做/, "on the owner's item it says the AI will take it");
-  console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed.");
+  // refused (the page carries a token of a copy that is gone): it loads itself again once, then says why
+  const refused=harness(async url=>({ok:false,status:403,json:async()=>({error:"forbidden"})}));
+  refused.run("var reloads=0; location.reload=()=>{reloads++}");
+  await refused.run("load()");
+  assert.equal(refused.run("reloads"),1,"the page reloads itself to get the token");
+  await refused.run("load()");
+  assert.equal(refused.run("reloads"),1,"not again within a minute");
+  assert.match(refused.run("demoBar()"),/对不上了/);
+  console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

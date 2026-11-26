@@ -436,6 +436,19 @@ class Listener:
                 log("fixed", job, "→", (done.stdout or done.stderr or "").strip()[-160:])
             threading.Thread(target=go, daemon=True).start()
 
+    def only_copy(self):
+        """One background program per data folder: a second one (two windows opened at once, the installer's own
+        start next to the owner's) would serve the same port and do every job twice. Held while this one runs."""
+        from .state import _try_lock
+        (self.root / "state").mkdir(parents=True, exist_ok=True)
+        self._only = open(self.root / "state/listen.lock", "a+")
+        try:
+            _try_lock(self._only)
+            return True
+        except (BlockingIOError, OSError):
+            self._only.close()
+            return False
+
     def timers(self):
         jobs = []
         from .itemstore import feishu_free, reads_feishu
@@ -560,6 +573,9 @@ class Listener:
                 self.trouble(name, f"{type(exc).__name__} {str(exc)[:300]}")
 
     def run(self):
+        if not self.only_copy():
+            log("another 心响 background program is already running for", self.root, "· this copy stops")
+            return
         config = load(self.path)
         from .itemstore import feishu_free
         for key, identity in [] if feishu_free(config) else EVENTS:

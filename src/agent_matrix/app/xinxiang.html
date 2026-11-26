@@ -685,7 +685,8 @@ async function load(){
   try{ const data=await api("/api/state"); if(seq!==loadSequence)return;
     if(PAGE&&data.page&&data.page!==PAGE&&!midEdit()){ location.reload(); return; }  // the page itself was updated
     D=data; TODAY=D.today; failing=false; failWhy=null; syncCommands(); announce(); }
-  catch(e){ if(seq!==loadSequence)return; failing=true; failWhy=e&&e.status?{status:e.status,text:String(e.message||"")}:null; }
+  catch(e){ if(seq!==loadSequence)return; failing=true; failWhy=e&&e.status?{status:e.status,text:String(e.message||"")}:null;
+    if(e&&e.status===403&&recoverToken()) return; }
   if(failing || !openFromHash()) render();  // a notification or the menu may ask for one item or the inbox
   clearTimeout(refreshTimer);
   if(!document.hidden) refreshTimer=setTimeout(load,commands().some(waiting)?1500:S.ob&&OB[S.ob.step]?.key==="ai"||(D&&setupBusy())?2500:60000);   // waiting for the AI to say hello: look often
@@ -3128,6 +3129,13 @@ async function decide(id, allow){
   D.approvals=(D.approvals||[]).filter(a=>a.id!==id); render();
   try{ await api("/api/approval",{id,allow,note}); toast(allow?"已批准，AI 继续":"已拒绝，AI 会换个做法或停下问你"); }catch(e){ toast(e.message||"没提交成功"); }
   load();
+}
+/* refused: this page carries the token of a copy of the service that is gone. The service serves the page with its
+   own token, so loading the page again fixes it; at most once a minute, so a real mismatch cannot loop */
+function recoverToken(){
+  try{ const last=+sessionStorage.getItem("xinxiang-token-reload")||0; if(Date.now()-last<60000) return false;
+    sessionStorage.setItem("xinxiang-token-reload",String(Date.now())); }catch{ return false; }
+  location.reload(); return true;
 }
 /* what went wrong, said plainly: the service is not running at all, or it answered with an error (then its own words) */
 function failText(){

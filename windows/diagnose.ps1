@@ -94,5 +94,8 @@ while (((Get-Date) - $t0).TotalSeconds -lt $Watch) {
 $last = Listeners
 Say "listeners at the end: $($last -join ',') (at the start: $($first -join ','))"
 if (($first -join ',') -ne ($last -join ',')) { Say "THE BACKGROUND PROGRAM WAS RESTARTED during the watch: it keeps dying" }
+$serving = @(Get-Content "$data\logs\listen.log" -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match "listener started" -and $_ -notmatch "port busy" }).Count
+$stopped = @(Get-Content "$data\logs\listen.log" -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match "this copy stops" }).Count
+Say "background programs that started serving: $serving; second copies that stopped by themselves: $stopped"
 Dump
 Say "done"

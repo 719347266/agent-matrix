@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       to:
-        description: "The release to check (tag, e.g. v0.4.28); its installer is used"
+        description: "The release to check (tag, e.g. v0.4.28); its installer is used. \"build\" = build one from this branch"
         required: true
       from:
         description: "Install this older release first and use it, then install the new one over it (empty = a fresh computer)"
@@ -20,7 +20,18 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: inputs.to == 'build'
+        with:
+          python-version: "3.12"
+      - name: Build the installer from this branch
+        if: inputs.to == 'build'
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: ./windows/build.ps1
       - name: Get the installer of ${{ inputs.to }}
+        if: inputs.to != 'build'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

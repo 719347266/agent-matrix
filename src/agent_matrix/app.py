@@ -35,21 +35,29 @@ PAGE = Path(__file__).with_name("app") / "xinxiang.html"
 
 
 def token(root):
+    """The one token the page and the service share. Made once; two copies starting at the same moment get the same
+    one (only one of them can create the file), so a page from one is never refused by the other."""
     path = Path(root) / "state/app-token"
-    try:
-        value = path.read_text().strip()
-        if re.fullmatch(r"[0-9a-f]{32}", value):
-            return value
-    except OSError:
-        pass
-    path.parent.mkdir(parents=True, exist_ok=True)
-    value = secrets.token_hex(16)
-    path.write_text(value)
-    try:
-        path.chmod(0o600)
-    except OSError:
-        pass
-    return value
+    for _ in range(3):
+        try:
+            value = path.read_text().strip()
+            if re.fullmatch(r"[0-9a-f]{32}", value):
+                return value
+            path.unlink()   # unreadable or cut short: make a new one below
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+        path.parent.mkdir(parents=True, exist_ok=True)
+        value = secrets.token_hex(16)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue   # the other copy made it first: read theirs
+        with os.fdopen(fd, "w") as out:
+            out.write(value)
+        return value
+    raise OSError("心响的访问令牌写不进去：看看数据目录 state/ 能不能写。")
 
 
 # ---- the data the page shows -------------------------------------------------------------------------
@@ -1389,8 +1397,21 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
+class _Server(ThreadingHTTPServer):
+    """The port is this copy's alone. Windows lets a second program bind a port that is open with SO_REUSEADDR, and
+    then each request goes to either copy: a page from one, its data from the other, refused. So there the port is
+    taken exclusively; elsewhere reuse only skips the wait after a restart."""
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        import socket
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def make_server(root, port):
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
     server.daemon_threads = True
     from .commands import Commands

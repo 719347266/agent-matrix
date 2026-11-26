@@ -40,5 +40,51 @@ class PageData(unittest.TestCase):
         self.assertEqual(app.build_state(self.root)["broken"], {})
 
 
+class OneCopy(unittest.TestCase):
+    """Two copies starting at once (the installer's start next to the owner's) must not split the page from its data."""
+
+    def test_two_copies_making_the_token_at_once_end_up_with_one_token(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "state").mkdir()
+            real_open = os.open
+
+            def other_copy_first(path, flags, mode=0o777):
+                if flags & os.O_EXCL and not Path(path).exists():
+                    Path(path).write_text("a" * 32)      # the other copy wrote its token a moment earlier
+                return real_open(path, flags, mode)
+            with patch("os.open", side_effect=other_copy_first):
+                self.assertEqual(app.token(root), "a" * 32)
+            self.assertEqual(app.token(root), "a" * 32)
+
+    def test_a_second_background_program_for_the_same_data_stops_at_once(self):
+        from agent_matrix import listen
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "config.yaml").write_text("{}", encoding="utf-8")
+            first, second = listen.Listener(Path(d) / "config.yaml"), listen.Listener(Path(d) / "config.yaml")
+            self.assertTrue(first.only_copy())
+            self.assertFalse(second.only_copy())
+            first._only.close()                           # the first one ends: the next start may serve
+            self.assertTrue(second.only_copy())
+            second._only.close()
+
+    def test_a_second_server_cannot_take_a_port_already_served(self):
+        import os
+        import socket
+        self.assertEqual(app._Server.allow_reuse_address, os.name != "nt")
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "state").mkdir()
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            first = app.make_server(d, port)
+            try:
+                with self.assertRaises(OSError):
+                    app.make_server(d, port)
+            finally:
+                first.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

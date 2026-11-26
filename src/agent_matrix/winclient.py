@@ -112,8 +112,8 @@ class Keeper:
     def watch(self):
         while not self.stopping:
             time.sleep(20)
-            if self.proc and self.proc.poll() is not None and not self.stopping:  # it died: bring it back
-                self.proc = start_listener(self.root)
+            if self.proc and self.proc.poll() is not None and not self.stopping and not serving(self.url):
+                self.proc = start_listener(self.root)   # it died and nobody else serves: bring it back
 
     def stop(self):
         self.stopping = True
