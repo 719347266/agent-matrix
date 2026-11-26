@@ -24,7 +24,9 @@ LABELS = {"none": "还没有", "draft": "草稿", "trial": "试用中", "stable"
 MODES = {"fast": "快速", "auto": "平衡", "careful": "仔细"}
 # 做事方式 is three choices put together; the three named ways are ready-made mixes, any other mix is 自定义
 STYLE = {
-    "start": {"auto": "直接开工", "ask": "先问我"},              # an item the AI judged it can do: start, or wait for 「交给 AI」
+    # new items: the AI judges them and starts what it can, or judges and waits for 「交给 AI」, or does not judge at all
+    # (the owner assigns; the AI does only what it is handed). The last one is the 「auto_assign」 setting switched off.
+    "start": {"auto": "直接开工", "ask": "先问我", "none": "我来分配"},
     "outline": {"never": "不给提纲", "new": "新类型先给提纲", "always": "每件先给提纲"},   # 调研 + 提纲, then wait for the owner
     "review": {"list": "对照清单自查", "new": "新类型多审一轮", "always": "每件多审一轮"},   # a seasoned reader's round of its own
 }
@@ -152,6 +154,8 @@ def style(root):
         old = setting(Path(root), "work_mode", "auto")
         value = PRESETS.get(old, PRESETS["auto"])
     out = {k: value.get(k) if value.get(k) in opts else PRESETS["auto"][k] for k, opts in STYLE.items()}
+    if out["start"] == "none" or not setting(Path(root), "auto_assign", False):
+        out["start"] = "none"
     return {**out, "preset": next((name for name, p in PRESETS.items() if p == out), "custom")}
 
 
@@ -164,6 +168,8 @@ def set_style(root, **choices):
             raise ValueError(f"「{k}」没有「{v}」这个选项。")
         now[k] = v
     set_setting(Path(root), "work_style", now)
+    if "start" in choices:
+        set_setting(Path(root), "auto_assign", now["start"] != "none")
     return style(root)
 
 
@@ -204,6 +210,7 @@ def set_mode(root, value, rid=None):
         raise ValueError("做事方式只有：快速、平衡、仔细。")
     set_setting(Path(root), "work_mode", value)
     set_setting(Path(root), "work_style", dict(PRESETS[value]))
+    set_setting(Path(root), "auto_assign", True)   # every ready-made way judges new items
 
 
 def plan(root, rid, kind, outline_done=False):

@@ -606,6 +606,7 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .mem-person .val{flex:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .spec-none{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
 .hl-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hl-acts .btn{height:26px;padding:0 10px;font-size:12.5px}
+.ws-cards.two{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.ws-dev{border:0;cursor:pointer}
 </style>
 </head>
 <body>
@@ -858,7 +859,7 @@ const waitsOutline = i => !!(i.work&&i.work.waiting_outline);
 /* ---------- 做事方式：三个选择搭在一起（开工 / 写之前 / 写完后）；快速、平衡、仔细是搭好的三种，别的搭法叫「自定义」。
    设置 → AI 做事 里逐项选；事项页上一排按钮快速换，旁边写着现在是什么样 ---------- */
 const WS=[
-  ["start","开工","AI 判断能做的事，要不要等你点头",[["auto","直接开工","AI 判断能做的，马上开始做"],["ask","先问我","AI 判断能做的，也等你点「交给 AI」才开始"]]],
+  ["start","开工","新进来的事，AI 要不要先判断、判断完要不要等你点头",[["auto","直接开工","AI 判断能做的，马上开始做"],["ask","先问我","AI 判断能做的，也等你点「交给 AI」才开始"],["none","我来分配","AI 不判断新进来的事，只做你交给它的"]]],
   ["outline","写之前","先调研、给提纲，你看过再写正文",[["never","不给提纲","直接写正文"],["new","新类型先给提纲","需求文档、方案、调研报告这类，还没形成稳定写法时先给提纲"],["always","每件先给提纲","每件都先给提纲"]]],
   ["review","写完后","交给你之前怎么检查",[["list","对照清单自查","按这一类交付的检查清单自己查一遍"],["new","新类型多审一轮","还没形成稳定写法的类型，换资深同行的眼光单独挑一轮毛病再交"],["always","每件多审一轮","每件都单独审一轮再交"]]]];
 const WS_PRESETS={fast:{start:"auto",outline:"never",review:"list"},auto:{start:"auto",outline:"new",review:"new"},careful:{start:"ask",outline:"always",review:"always"}};
@@ -870,19 +871,40 @@ function wsNow(){ const st={...WS_PRESETS.auto,...((D.settings||{}).work_style||
 /* 事项页：一排按钮换做事方式，后面一行字说清现在是什么样，点它去设置里细调 */
 function wsSwitch(){
   const st=wsNow(), keys=[...Object.keys(WS_PRESETS),...(st.preset==="custom"?["custom"]:[])];
-  return `<div class="ws"><span class="ws-k">AI 做事</span><div class="seg ws-seg" role="radiogroup" aria-label="做事方式">${keys.map(k=>`<button class="${st.preset===k?"on":""}" role="radio" aria-checked="${st.preset===k}" title="${esc(k==="custom"?wsText(st):wsText(WS_PRESETS[k]))}" ${k==="custom"?`onclick="openWorkSettings()"`:`onclick="setGlobalMode('${k}')"`}>${modeName(k)}</button>`).join("")}</div>
+  return `<div class="ws">${isDev()?`<button class="pill red ws-dev" onclick="openWorkSettings()" title="AI 往外发之前停下等你批准">开发模式</button>`:""}<span class="ws-k">AI 做事</span><div class="seg ws-seg" role="radiogroup" aria-label="做事方式">${keys.map(k=>`<button class="${st.preset===k?"on":""}" role="radio" aria-checked="${st.preset===k}" title="${esc(k==="custom"?wsText(st):wsText(WS_PRESETS[k]))}" ${k==="custom"?`onclick="openWorkSettings()"`:`onclick="setGlobalMode('${k}')"`}>${modeName(k)}</button>`).join("")}</div>
     <button class="ws-sum" onclick="openWorkSettings()" title="去设置里逐项选">${esc(wsText(st))}<span class="chev">›</span></button></div>`;
 }
 function openWorkSettings(){ S.setTab="work"; go("sys"); }
-/* 设置 → AI 做事 */
+/* 设置 → AI 做事：普通模式 / 开发模式；开工、写之前、写完后；暂停 */
+const DEV_MODES=[["risky","只拦往外发的","git push、合并 PR、发布、部署、连服务器和数据库这类会动到这台电脑以外的，先停下等你批准；本机上改代码、删文件不问"],
+  ["every","每一步都问","AI 每次跑命令、写文件、上网前都等你批准（读这件事文件夹里的文件除外）"]];
+const isDev = () => ["risky","every"].includes((D.settings||{}).dev_mode);
 function workPage(){
-  const st=wsNow();
+  const st=wsNow(), s=D.settings||{}, dev=isDev(), paused=s.prework_enabled===false;
+  const modeCard=(k,title,lead,lines)=>`<button class="ws-card ${(k==="dev")===dev?"on":""}" aria-pressed="${(k==="dev")===dev}" onclick="setDevMode(${k==="dev"?"'risky'":"'off'"})"><b>${title}</b><span class="lead">${lead}</span>${lines.map(l=>`<span class="ln">${l}</span>`).join("")}</button>`;
+  const modes=`<div class="ws-cards two">${modeCard("normal","普通模式","写文档、备材料、回消息",["AI 自己跑命令、改文件，不停下来问你","按下面「开工 / 写之前 / 写完后」做事"])}
+    ${modeCard("dev","开发模式","改代码、发版、动线上的东西",["往外发之前停下，等你在心响里批准","只对本机 Claude 生效"])}</div>`;
   const card=k=>{ const p=WS_PRESETS[k]; return `<button class="ws-card ${st.preset===k?"on":""}" aria-pressed="${st.preset===k}" onclick="setGlobalMode('${k}')"><b>${modeName(k)}</b><span class="lead">${WS_LEAD[k]}</span>${WS.map(([d,l])=>`<span class="ln"><em>${l}</em>${wsOpt(d,p[d])}</span>`).join("")}</button>`; };
   const custom=st.preset==="custom"?`<div class="ws-card on custom"><b>自定义</b><span class="lead">你自己搭的</span>${WS.map(([d,l])=>`<span class="ln"><em>${l}</em>${wsOpt(d,st[d])}</span>`).join("")}</div>`:"";
-  const dims=WS.map(([d,label,what,opts])=>`<div class="ws-dim"><div class="ws-dh"><b>${label}</b><span>${what}</span></div><div class="ws-opts">${opts.map(([v,l,desc])=>`<button class="ws-opt ${st[d]===v?"on":""}" aria-pressed="${st[d]===v}" onclick="setStyle('${d}','${v}')"><b>${l}</b><span>${desc}</span></button>`).join("")}</div></div>`).join("");
-  return `<div class="set-sec"><div class="sec-h">搭好的三种</div><div class="ws-cards">${Object.keys(WS_PRESETS).map(card).join("")}${custom}</div></div>
-    <div class="set-sec"><div class="sec-h">逐项选<span class="aside">改了任何一项，就成了「自定义」</span></div>${dims}</div>
+  const dim=([d,label,what,opts])=>`<div class="ws-dim"><div class="ws-dh"><b>${label}</b><span>${what}</span></div><div class="ws-opts">${opts.map(([v,l,desc])=>`<button class="ws-opt ${st[d]===v?"on":""}" aria-pressed="${st[d]===v}" onclick="setStyle('${d}','${v}')"><b>${l}</b><span>${desc}</span></button>`).join("")}</div></div>`;
+  const [start,...docs]=WS;
+  const devPart=`<div class="ws-dim"><div class="ws-dh"><b>停下等你批准</b><span>AI 在哪些步骤前停下，等你在心响里（或手机上）点批准</span></div><div class="ws-opts">${DEV_MODES.map(([v,l,desc])=>`<button class="ws-opt ${s.dev_mode===v?"on":""}" aria-pressed="${s.dev_mode===v}" onclick="setDevMode('${v}')"><b>${l}</b><span>${desc}</span></button>`).join("")}</div>
+      ${s.engine&&s.engine!=="claude"?`<p class="hint" style="margin:8px 2px 0;color:var(--red)">做事用的不是本机 Claude：开发模式下交给 AI 的事会先等着。到「驱动心响的 AI」里把「做事」换成本机 Claude。</p>`:""}
+      <p class="hint" style="margin:8px 2px 0">不在电脑前也能批：在「接入」里接上 Slack，要批准的步骤会私信给你。</p></div>`;
+  const body=dev
+    ?`<div class="set-sec"><div class="sec-h">开发模式</div>${devPart}${dim(start)}
+       <details class="more-set"><summary>写文档时（提纲、自审）：${esc(docs.map(([d])=>wsOpt(d,st[d])).join(" · "))}</summary>${docs.map(dim).join("")}</details></div>`
+    :`<div class="set-sec"><div class="sec-h">搭好的三种</div><div class="ws-cards">${Object.keys(WS_PRESETS).map(card).join("")}${custom}</div></div>
+      <div class="set-sec"><div class="sec-h">逐项选<span class="aside">改了任何一项，就成了「自定义」</span></div>${WS.map(dim).join("")}</div>`;
+  return `<div class="set-sec"><div class="sec-h">模式</div>${modes}</div>${body}
+    <div class="set-sec">${setRow("暂停 AI 做事",paused?"已暂停：交给 AI 的事先排着，不开工。":"交给 AI 的事会自动开始，做完交你验收。",switchCtl(paused,`setSetting('prework_enabled',${paused})`))}</div>
     <p class="hint" style="margin:10px 2px 0">你自己点「交给 AI」的事总是直接开工；会议里提的事，AI 只建议，等你点了才开工。单独一件可以在它详情的「更多」里换。删数据、对外发消息、付款这类事，AI 只准备材料，不执行。</p>`;
+}
+async function setDevMode(v){
+  D.settings={...(D.settings||{}),dev_mode:v}; render();
+  if(!LIVE) return;
+  try{ await api("/api/settings",{dev_mode:v}); toast(v==="off"?"普通模式：AI 不再停下来问你":`开发模式：${(DEV_MODES.find(x=>x[0]===v)||[])[1]||""}`); }catch(e){ toast(e.message||"没保存成功"); }
+  load();
 }
 async function setStyle(dim,v){
   D.settings={...(D.settings||{}),work_style:{...wsNow(),[dim]:v}}; render();
@@ -1892,7 +1914,7 @@ function setMenu(st,s){ const r=s.record||{};
   const tools=[r.feishu_ready&&(r.feishu_broken?"飞书（读不到）":"飞书"),s.slack&&"Slack",wxOn(s)&&"微信"].filter(Boolean).join("、");
   return [["",[["ai","ai",left?"#ff3b30":"#5856d6","驱动心响的 AI",[...new Set([engName(st.engine||"codex"),engName(st.engine_sort||st.engine||"codex")])].join(" / ")+(left?` · 还差 ${left} 步`:"")],
       ["tool","tool","#007aff","接入",tools||"都没接"],
-      ["work","work","#af52de","AI 做事",modeName(wsNow().preset)],
+      ["work","work","#af52de","AI 做事",(isDev()?"开发模式 · ":"")+modeName(wsNow().preset)],
       ["data","db","#00c7be","数据与通知",STORE_NAME[r.mode||"feishu"]||""]]],
     ["通用",[["bugs","bug","#ff9500","问题反馈",waiting?`${waiting} 条待提交`:""],["update","update",upd.newer&&upd.can?"#ff3b30":"#007aff","版本与更新",upd.newer?`有新版 ${upd.latest}`:(upd.current||"")],
       ["more","adv","#636366","更多",""]]]];
@@ -2066,7 +2088,7 @@ async function updateNow(){
 const SET_PAGES={
   ai:(st,s,w)=>["驱动心响的 AI","",aiPage(st,s)],
   work:(st,s,w)=>["AI 做事","AI 做一件事分三步：开工、写之前、写完后。每一步怎么做由你选，也可以直接用搭好的一种。",workPage()],
-  tool:(st,s,w)=>["接入","想从哪里收事，就点「接入」，驱动心响的 AI 会来配好。都不接也可以，事项自己新建。",toolPage(st,s)+`<div class="set-sec"><div class="sec-h">收进来的事</div>${modePage(st,s)}</div>`
+  tool:(st,s,w)=>["接入","想从哪里收事，就点「接入」，驱动心响的 AI 会来配好。都不接也可以，事项自己新建。",toolPage(st,s)+`<div class="set-sec"><div class="sec-h">接哪些事</div>${modePage(st,s)}</div>`
     +setSec("chatlog","","",setRow("聊天判断","读到的每条消息最后怎么样了，没收进来的写着原因。",`<button class="btn" onclick="S.setTab='chatlog';S.chatlog=null;render()">查看</button>`))],
   data:(st,s,w)=>["数据与通知","",dataSection(s)+boostSection(st)+setSec("notify","通知","",setRow("心响里","待验收、待答复、待分配的事项。",`<span class="eng-state ok">一直开着</span>`)+notifyRow(s))],
   chatlog:(st,s,w)=>["聊天判断","读到的每条聊天消息最后怎么样了：建成事项、并入已有的事、AI 看过没建（写了原因），或者在交给 AI 之前就被规则挡掉（也写了原因）。",chatlogPage()],
@@ -2167,10 +2189,7 @@ function aiPage(st,s){
       +(useCindy?cindyRows(cindy,st):"")+(standby!==""||outside(work)||outside(sort)?fallbackRow(st,found):"")+used.map(e=>engineRow(e,st,found[e])).join(""))
    +`<p class="hint" style="margin:10px 2px 0">用别的 AI（Claude Code、Cursor、Antigravity…）：点「复制给 AI 的话」发给它，它来报到后就出现在选项里。</p>`
    +setSec("all","","",`<details><summary class="set-sum">每一项现在的状态</summary><div style="padding:12px 14px">${checkList()}</div></details>`)
-   +setSec("dev","","",setRow("开发模式",{off:"关着：AI 自己跑命令，不问你。",risky:"只拦往外发的：git push、合并 PR、发布、部署、连服务器和数据库这类会动到这台电脑以外的命令，先停下等你在心响里批准。本机上的删文件、改代码照常跑。",
-        every:"每步都问：AI 每次跑命令、写文件、上网前都等你批准（读本事项文件夹里的文件除外）。"}[st.dev_mode||"off"]
-      +(st.dev_mode&&st.dev_mode!=="off"&&work!=="claude"?`<br><span style="color:var(--red)">只对本机 Claude 生效：做事用的不是本机 Claude 时，交给 AI 的事会先等着。</span>`:""),
-      choice("dev_mode",st.dev_mode||"off",[["off","关"],["risky","只拦高危"],["every","每步都问"]])));
+   +`<p class="hint" style="margin:10px 2px 0">开发模式（AI 往外发之前停下等你批准）在<a href="#" onclick="openWorkSettings();return false">「AI 做事」</a>里。</p>`;
 }
 function copyPart(part){
   const t=((D.settings||{}).part_prompts||{})[part]; if(!t) return toast("还读不到，稍后再试");
@@ -2337,17 +2356,13 @@ function toolPage(st,s){
      :`<p class="hint" style="margin:14px 2px 0">现在没有接任何工具。要做的事点右上角「＋ 新建事项」自己添加。</p>`);
 }
 function modePage(st,s){
-  const manual=st.intake_mode==="manual", any=(s.record||{}).feishu_ready||s.slack, auto=!!st.auto_assign;
+  const manual=st.intake_mode==="manual", any=(s.record||{}).feishu_ready||s.slack;
   const cards=(list,cur,click)=>`<div class="modes">${list.map(([k,l,d])=>`<button class="mode ${cur===k?"on":""}" aria-pressed="${cur===k}" onclick="${click(k)}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>`;
-  const custom=!manual&&(!auto||!st.prework_enabled);   // switched off by hand some time: say so, and keep the switches reachable
-  return `<div class="set-h">接哪些事</div>`+cards(MODES,st.intake_mode||"all",k=>`setSetting('intake_mode','${k}')`)
-   +(manual?"":`<details class="more-set" ${custom?"open":""}><summary>细调${custom?"（已手动改过）":""}</summary>`
-      +setRow("AI 先判断能不能做",auto?"已完成的标为完成，不用做的取消，AI 能做的交给 AI，需要你决定的先备材料。":"已关闭：新事项由你分配。",switchCtl(auto,`toggleAuto(${!auto})`))
-      +setRow("自动开工",st.prework_enabled?"交给 AI 的事会自动开始，做完交你验收。":"已关闭：交给 AI 的事只排队，不开工。",toggle("prework_enabled",st.prework_enabled))+`</details>`)
-   +`<p class="hint" style="margin:8px 2px 0">AI 怎么做这些事（开工前要不要问你、写之前给不给提纲、写完怎么检查），在<a href="#" onclick="openWorkSettings();return false">「AI 做事」</a>里选。</p>`
+  return cards(MODES,st.intake_mode||"all",k=>`setSetting('intake_mode','${k}')`)
+   +`<p class="hint" style="margin:8px 2px 0">接进来之后 AI 怎么做（先不先判断、要不要等你点头、写之前给不给提纲），在<a href="#" onclick="openWorkSettings();return false">「AI 做事」</a>里选。</p>`
    +(!any&&!manual?`<p class="hint" style="margin:8px 2px 0;color:var(--amber)">你还没有接任何办公工具，所以现在不会有事自动进来。</p>`:"");
 }
-const MODES=[["all","全部接","别人找你的事都接进来；AI 先判断，能做的直接开工。"],["accepted","答应了才接","你回了「好的」「我来」才接进来；AI 先判断，能做的直接开工。"],["manual","不自动接","要做的事你自己新建；AI 只做你交给它的。"]];
+const MODES=[["all","全部接","别人找你的事都接进来。"],["accepted","答应了才接","你回了「好的」「我来」才接进来。"],["manual","不自动接","只有你自己新建的事。"]];
 const PUSH=[["im.message.receive_v1","你的回复"],["card.action.trigger","卡片按钮"],["task.task.update_user_access_v2","飞书任务"]];
 function pushLine(s){
   const p=s.push||{}, state=(ok,text)=>`<span class="eng-state ${ok?"ok":"bad"}">${text}</span>`;

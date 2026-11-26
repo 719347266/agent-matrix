@@ -69,6 +69,8 @@ class Maturity(unittest.TestCase):
         self.assertEqual(specs.mode(self.root, "r2"), "fast")
 
     def test_the_way_of_working_is_three_choices_and_the_named_ways_are_mixes_of_them(self):
+        from agent_matrix.thread import set_setting
+        set_setting(self.root, "auto_assign", True)
         self.assertEqual(specs.style(self.root)["preset"], "auto", "平衡 to begin with")
         self.assertEqual(specs.describe(specs.style(self.root)), "直接开工 · 新类型先给提纲 · 新类型多审一轮")
         st = specs.set_style(self.root, outline="always")
@@ -83,9 +85,23 @@ class Maturity(unittest.TestCase):
         self.assertFalse(specs.plan(self.root, "r9", "需求文档")["outline"], "one item can use another named way")
         self.assertEqual(specs.mode(self.root, "r9"), "fast")
 
+    def test_i_assign_is_the_ai_not_judging_new_items(self):
+        from agent_matrix.thread import set_setting, setting
+        set_setting(self.root, "auto_assign", True)
+        st = specs.set_style(self.root, start="none")
+        self.assertEqual((st["start"], st["preset"]), ("none", "custom"))
+        self.assertFalse(setting(self.root, "auto_assign", True), "the AI stops judging new items")
+        specs.set_style(self.root, start="ask")
+        self.assertTrue(setting(self.root, "auto_assign", False))
+        set_setting(self.root, "auto_assign", False)   # switched off the old way
+        self.assertEqual(specs.style(self.root)["start"], "none")
+        specs.set_mode(self.root, "auto")
+        self.assertEqual(specs.style(self.root)["preset"], "auto", "a ready-made way judges new items again")
+
     def test_an_owner_from_before_keeps_the_named_way_chosen_then(self):
         from agent_matrix.thread import set_setting
         set_setting(self.root, "work_mode", "careful")
+        set_setting(self.root, "auto_assign", True)
         self.assertEqual(specs.style(self.root)["preset"], "careful")
 
     def test_a_revision_waits_for_the_owner(self):

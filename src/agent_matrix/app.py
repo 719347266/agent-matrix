@@ -935,6 +935,10 @@ class Handler(BaseHTTPRequestHandler):
                     st = specs.set_style(root, **{k: str(v) for k, v in body.items() if k in specs.STYLE})
                 except ValueError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+                if body.get("start") in ("auto", "ask"):   # the AI judges new items again: the waiting ones right away
+                    from .config import load
+                    from .workenv import kick
+                    threading.Thread(target=kick, args=(root, load(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
                 return self._send(200, {"ok": True, "style": st, "text": specs.describe(st)})
             if path == "/api/workmode":  # 做事方式: auto / fast / careful, for everything or for one item ("" = back to the default)
                 from . import specs

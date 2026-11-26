@@ -70,7 +70,7 @@ function reset(item) {
   evaluate('D.settings.memory_boost={...D.settings.memory_boost,ready:true,status:{written:12,waiting:3,stuck:1,error:"401 key 不对"}}');
   for (const label of ["在用","已写入 12 条，排队 3 条，1 条写不进去","最近出错：401 key 不对"]) assert.ok(pane("data").includes(label), label);
   evaluate('delete D.settings.memory_boost');
-  assert.doesNotMatch(pane("mode"),/自动开工/, "manual mode has nothing to start by itself");
+  assert.doesNotMatch(pane("mode"),/自动开工|AI 先判断|细调|开发模式/, "接入 is only about what comes in: how the AI works is in AI 做事");
   assert.match(pane("ai"),/codex 命令行/); assert.doesNotMatch(pane("ai"),/claude 命令行/, "only the engines in use");
   // the page is just who does what: 做事 and 整理 each with its own choice, and only the AIs in use show their own setup
   assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/Cindy \/ 本机 GPT/);
@@ -90,7 +90,19 @@ function reset(item) {
   assert.match(one,/class="chip on" onclick="setSetting\('engine','cindy'\)"/); assert.match(one,/class="chip on" onclick="setSetting\('engine_sort','cindy'\)"/);
   evaluate('D.settings.engine_sort="codex"');
   evaluate('D.settings={intake_mode:"all"}; D.system={record:{feishu_ready:true,mode:"feishu"}}');
-  assert.match(pane("mode"),/自动开工/); assert.match(pane("store"),/飞书多维表格/);
+  assert.match(pane("mode"),/openWorkSettings\(\)/, "it points to AI 做事"); assert.match(pane("store"),/飞书多维表格/);
+  // AI 做事: 普通模式 / 开发模式 on top, with the difference said; 开发模式 shows what the AI stops for, the writing choices fold away
+  evaluate('D.settings={...D.settings,dev_mode:"off",auto_assign:true,prework_enabled:true,work_style:{start:"auto",outline:"new",review:"new"}}');
+  let workPg = evaluate('S.setTab="work"; sysPage()');
+  for (const label of ["普通模式","开发模式","写文档、备材料、回消息","改代码、发版","AI 自己跑命令、改文件，不停下来问你","往外发之前停下","搭好的三种","我来分配","AI 不判断新进来的事","暂停 AI 做事"]) assert.ok(workPg.includes(label), label);
+  assert.match(workPg, /class="ws-card on" aria-pressed="true" onclick="setDevMode\('off'\)"/);
+  assert.doesNotMatch(pane("ai"), /setSetting\('dev_mode'/, "开发模式 is set in one place");
+  await evaluate("setDevMode('risky')"); workPg = evaluate('S.setTab="work"; sysPage()');
+  for (const label of ["停下等你批准","只拦往外发的","每一步都问","git push","写文档时（提纲、自审）"]) assert.ok(workPg.includes(label), label);
+  assert.doesNotMatch(workPg, /搭好的三种/, "开发模式 page is about what the AI stops for");
+  assert.match(evaluate('S.view="all"; allPage()'), /ws-dev[^>]*>开发模式</, "事项 says the mode is on");
+  await evaluate("setDevMode('off')"); evaluate('S.view="sys"');
+  await evaluate("setStyle('start','none')"); assert.equal(evaluate("wsNow().preset"), "custom"); await evaluate("setGlobalMode('auto')");
   // setup check: every essential thing says whether it works, and what to do next when it does not
   evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"",aliases:[]},engine_tests:{}}; D.system={listener:"没在运行",engines:{codex:false,claude:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac",root:"/x/心响",python:"/x/py",lark_cli:true}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["listener","engine","me"]);
