@@ -96,6 +96,10 @@ button:disabled{opacity:.5;cursor:wait}
 .ver-item{display:flex;align-items:center;gap:8px;padding:4px 0 4px 4px;font-size:13px}.ver-item .t{flex:1;min-width:0;overflow-wrap:anywhere}.ver-item .btn{height:24px;padding:0 8px}
 .ver-exp-h{font-size:12px;color:var(--ink2);margin:8px 0 2px 4px}
 .scan-pick{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;cursor:pointer}.scan-pick input{margin-top:3px}.scan-pick span{font-size:13px;color:var(--ink2)}.scan-pick b{color:var(--ink);font-weight:600}.scan-pick.off{opacity:.5;cursor:default}
+.scan-h{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 2px;font-size:12px;font-weight:600;color:var(--ink2)}.scan-h span{font-weight:400;color:var(--ink3)}
+.scan-other{margin:2px 2px 0 !important;font-size:12px}.scan-more{display:inline-block;margin:2px 0 0 28px;font-size:12.5px}
+.ob-tip{margin:12px 2px 0;font-size:13px;color:var(--ink2)}.ob-tip.ok{color:var(--green,#34c759)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(124,111,255,.55)}50%{box-shadow:0 0 0 8px rgba(124,111,255,0)}}.btn.pulse{animation:pulse 1.6s ease-in-out infinite}
 .said{margin-top:6px;padding:8px 10px;border-radius:9px;background:var(--amber-soft,rgba(255,159,10,.12));color:var(--ink);font-weight:500}
 .sec-h .n{color:var(--ink3);font-weight:500}
 .sec-h .aside{font-weight:400;color:var(--ink3)}
@@ -1682,21 +1686,50 @@ async function libDelete(i){
 const TIDY_TAG={memory:"brand",stale_moment:"amber",place_item:"blue",version_status:"green",profile:"violet"};
 const PROFILE_HINT="写几句就行，AI 会照着做得更像你要的：\n岗位：比如 示例 App 的产品经理，负责会员和增长\n公司和产品：做什么、用户是谁\n常一起干活的人：张三（设计）、李四（后端）\n交付习惯：方案用飞书文档、先给结论再展开、表格优先\n常用工具和地方：需求在飞书多维表格，代码在 GitHub 的 xxx 仓库";
 /* 让 AI 认识我：你勾选它能看的地方，同意后它去看，写一份草稿给你确认 */
-const SCAN=[["feishu","飞书近 30 天","文档、群、会议、任务"],["folders","本机项目文件夹","项目名、代码仓库、常产出的文件"],["wechat","微信近期聊天","只看工作群和常聊工作的人"],["ai_memory","Cindy/Claude 记忆","你在别的 AI 里写过的说明"]];
+const SCAN=[["feishu","飞书近 30 天","文档、群、会议、任务"],["wechat","微信近期聊天","只看工作群和常聊工作的人"],["folders","桌面和文稿","近期文档：你常产出什么"]];
+/* what is on this computer: the AI tools the owner uses and their projects (memory.found) */
+async function loadFound(fresh){
+  if(S.foundLoading) return; if(!LIVE){ S.found=S.found||D.found||{tools:[],projects:[]}; return; }
+  S.foundLoading=true; try{ S.found=await api("/api/discover",{fresh:!!fresh},20000); }catch(e){ S.found=S.found||{tools:[],projects:[],error:true}; } S.foundLoading=false; render();
+}
+const RECENT_DAYS=90;
+function foundDefaults(fixed){   // ticked to start with: every AI that left something readable, and projects worked on lately with AI
+  const F=S.found||{}, cut=Date.now()/1000-RECENT_DAYS*86400;
+  return [...fixed,...(F.tools||[]).filter(t=>t.readable).map(t=>t.key),...(F.projects||[]).filter(p=>p.via.length&&p.ts>cut).slice(0,10).map(p=>p.key)];
+}
+function pickList(sel,toggle,can){   // the same list in the guide and on the memory page
+  const F=S.found, row=(k,name,note,on,ok=true)=>`<label class="scan-pick ${ok?"":"off"}"><input type="checkbox" ${on&&ok?"checked":""} ${ok?"":"disabled"} data-k="${esc(k)}" onchange="${toggle}(this.dataset.k)"><span><b>${esc(name)}</b>　${esc(note)}</span></label>`;
+  const fixed=SCAN.filter(([k])=>can(k)).map(([k,l,d])=>row(k,l,d,sel.includes(k))).join("");
+  if(!F) return fixed+`<p class="hint" style="margin:10px 2px 0">正在看这台电脑上有哪些 AI 和项目…</p>`;
+  const tools=F.tools||[], ok=tools.filter(t=>t.readable), other=tools.filter(t=>!t.readable), P=F.projects||[], shown=S.pjMore?P:P.slice(0,6);
+  const all=P.length&&P.every(p=>sel.includes(p.key));
+  return fixed
+    +`<div class="scan-h">你用的 AI<span>${ok.length?`找到 ${tools.length} 个`:"这台电脑上没找到"}</span></div>`
+    +ok.map(t=>row(t.key,t.name,t.note,sel.includes(t.key))).join("")
+    +(other.length?`<p class="hint scan-other">也找到了 ${other.map(t=>`${esc(t.name)}（${esc(t.cloud?"在云端，读不到":"没留下记录")}）`).join("、")}</p>`:"")
+    +(P.length?`<div class="scan-h">你的项目<span>找到 ${P.length} 个　<a href="#" onclick="${toggle}('@projects',${all?0:1});return false">${all?"全不选":"全选"}</a></span></div>`
+      +shown.map(p=>row(p.key,p.name,[p.code?"代码":"文件夹",p.via.length?p.via.join("、")+" 里用过":"",p.age].filter(Boolean).join(" · "),sel.includes(p.key))).join("")
+      +(P.length>6?`<a href="#" class="scan-more" onclick="S.pjMore=!S.pjMore;render();return false">${S.pjMore?"收起":`再看 ${P.length-6} 个`}</a>`:""):"");
+}
+function pickToggle(list,k,all){
+  if(k==="@projects"){ const P=((S.found||{}).projects||[]).map(p=>p.key); return all?[...new Set([...list,...P])]:list.filter(x=>!P.includes(x)); }
+  return list.includes(k)?list.filter(x=>x!==k):[...list,k];
+}
 function scanReady(k){ const s=D.system||{}; return k==="feishu"?!!(s.record||{}).feishu_ready:k==="wechat"?wxOn(s):true; }
 function scanView(P){
   const who=esc(((D.settings||{}).setup||{}).driver?.name||"你的 AI");
   if(P.draft&&!P.text) return `<div class="callout" style="margin-top:12px"><div class="what"><b>${esc(P.draft.by||"AI")} 写好了一份「关于你」草稿</b>　${esc(P.draft.at||"")}<div class="prof-text" style="margin-top:8px;max-height:320px;overflow:auto">${esc(P.draft.text)}</div></div>
     <div class="acts"><button class="btn pri" onclick="useDraft(true)">用这份</button><button class="btn" onclick="editDraft()">改一改再用</button><button class="btn ghost" onclick="useDraft(false)">不要</button></div></div>`;
   if(P.scanning) return `<div class="callout" style="margin-top:12px"><div class="what"><b>${esc(P.scanning.by||"AI")} 正在认识你</b>${P.scanning.step?`：${esc(P.scanning.step)}`:""}<br><span class="hint" style="margin:0">${P.text?"有变化时会列在记忆更新里。":"草稿写好后由你确认。"}</span></div></div>`;
-  if(P.asked) return `<div class="callout" style="margin-top:12px"><div class="what">等 ${who} 来看：${esc((P.asked.sources||[]).map(k=>(SCAN.find(x=>x[0]===k)||[])[1]).filter(Boolean).join("、"))}</div><div class="acts"><button class="btn ghost" onclick="askScan([])">不看了</button></div></div>`;
-  if(!S.scanPick) return `<div class="acts" style="margin-top:10px;justify-content:flex-end"><button class="btn" onclick="S.scanPick=SCAN.filter(x=>scanReady(x[0])).map(x=>x[0]);render()">${P.text?"核对新变化":"让 AI 认识我"}</button></div>`;
+  if(P.asked) return `<div class="callout" style="margin-top:12px"><div class="what">等 ${who} 来看：${esc((P.asked.labels||(P.asked.sources||[]).map(k=>(SCAN.find(x=>x[0]===k)||[])[1]||k)).join("、"))}</div><div class="acts"><button class="btn ghost" onclick="askScan([])">不看了</button></div></div>`;
+  if(!S.scanPick) return `<div class="acts" style="margin-top:10px;justify-content:flex-end"><button class="btn" onclick="openScanPick()">${P.text?"核对新变化":"让 AI 认识我"}</button></div>`;
   return `<div class="list" style="margin-top:12px;padding:12px 14px"><div class="k" style="font-weight:600">让 AI 看哪些地方</div>
     <p class="hint" style="margin:4px 0 10px">${who} ${P.text?"只核对你选的来源，有新认识时直接补进来，列在「最近 AI 记下的」里，不对就撤销。":"会从你选的来源整理一份草稿给你确认。"}只写摘要，不保存聊天原文和文档内容。</p>
-    ${SCAN.map(([k,l,d])=>{ const ok=scanReady(k), on=S.scanPick.includes(k); return `<label class="scan-pick ${ok?"":"off"}"><input type="checkbox" ${on?"checked":""} ${ok?"":"disabled"} onchange="scanToggle('${k}')"><span><b>${l}</b>　${ok?d:"还没接入"}</span></label>`; }).join("")}
+    ${pickList(S.scanPick,"scanToggle",scanReady)}
     <div class="acts" style="margin-top:10px;justify-content:flex-end"><button class="btn" onclick="S.scanPick=null;render()">取消</button><button class="btn pri" ${S.scanPick.length?"":"disabled"} onclick="askScan(S.scanPick)">同意，开始看</button></div></div>`;
 }
-function scanToggle(k){ S.scanPick=S.scanPick.includes(k)?S.scanPick.filter(x=>x!==k):[...S.scanPick,k]; render(); }
+function scanToggle(k,all){ S.scanPick=pickToggle(S.scanPick,k,all); render(); }
+async function openScanPick(){ S.scanPick=SCAN.filter(x=>scanReady(x[0])).map(x=>x[0]); render(); await loadFound(); S.scanPick=[...new Set([...S.scanPick,...foundDefaults([])])]; render(); }
 async function askScan(list){
   if(!LIVE) return toast("原型里不能扫");
   try{ const r=await api("/api/profile",{scan:list},15000); S.scanPick=null;
@@ -1900,12 +1933,15 @@ const OB=[
       <p class="hint" style="margin:2px 2px 0">会议和聊天里提到这些称呼，才算是你的事。</p>`; }},
   {key:"tools",title:"平时在哪收到工作",sub:"点选你用的，等会儿你的 AI 会一个个帮你接好。都不选也能用，要做的事自己加。",body:(st,s)=>{ const r=s.record||{};
     return `<div class="chips ob-tools">${obTool("want_feishu",st.want_feishu,r.feishu_ready,"飞书")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}</div>`; }},
-  {key:"know",title:"让 AI 认识你和你的项目",sub:"勾选 AI 能看的地方，它会写一份「关于你」（岗位、在做的事、和谁合作、喜欢怎样的交付），再把你手上的事按「项目 → 版本」理清楚。之后做事会更贴你的意图。",body:()=>{
-    if(!S.ob.scan) S.ob.scan=(D.memory?.profile?.text||D.memory?.profile?.draft)?[]:SCAN.filter(x=>obCanScan(x[0])).map(x=>x[0]);
+  {key:"know",title:"让 AI 认识你和你的项目",sub:"心响在这台电脑上找到了下面这些。勾选 AI 能看的，它会写一份「关于你」，再把你手上的事按「项目 → 版本」理清楚，之后做事更贴你的意图。",body:()=>{
+    if(!S.found){ loadFound(); }
+    const fresh=!(D.memory?.profile?.text||D.memory?.profile?.draft);
+    if(!S.ob.scan) S.ob.scan=fresh?SCAN.filter(x=>obCanScan(x[0])).map(x=>x[0]):[];
+    if(S.found&&!S.ob.scanFound){ S.ob.scanFound=true; if(fresh) S.ob.scan=[...new Set(foundDefaults(S.ob.scan))]; }
     if(S.ob.organize===undefined) S.ob.organize=true;
-    return SCAN.map(([k,l,d])=>{ const ok=obCanScan(k), on=S.ob.scan.includes(k); return `<label class="scan-pick ${ok?"":"off"}"><input type="checkbox" ${on&&ok?"checked":""} ${ok?"":"disabled"} onchange="obScan('${k}')"><span><b>${l}</b>　${ok?d:"没选这个工具"}</span></label>`; }).join("")
+    return pickList(S.ob.scan,"obScan",obCanScan)
       +`<label class="scan-pick" style="margin-top:6px;border-top:1px solid var(--line2);padding-top:12px"><input type="checkbox" ${S.ob.organize?"checked":""} onchange="S.ob.organize=!S.ob.organize;render()"><span><b>整理项目和版本</b>　从你的需求池、排期表里把事归到版本，补上谁先谁后</span></label>`
-      +`<p class="hint" style="margin:10px 2px 0">AI 还会从你过去 3 个月写的东西里，整理出你常写的几类（怎么写、你的范例），之后做同类的事照着写。只整理成摘要存在这台电脑上，不保存聊天原文和文档内容；写好就生效，你随时能改、能撤销。都不勾也可以。</p>`; }},
+      +`<p class="hint" style="margin:10px 2px 0">只整理成摘要存在这台电脑上，不保存聊天原文和文档内容；你随时能改、能撤销。</p>`; }},
   {key:"role",title:"你主要做什么",sub:"选一个最贴近你的角色，心响按这个角色的做法帮你做事。下面是这个角色最常做的一类事，看看你和 AI 怎么分工。",body:st=>{
     const W=st.workflows||{}, all=W.all||[], cur=S.ob.role||W.role||"", r=all.find(x=>x.name===cur), f=r&&r.flows[0];
     const taken=f&&(W.mine||[]).some(m=>m.from===f.ref);
@@ -1916,9 +1952,11 @@ const OB=[
         <div class="acts">${taken?`<span class="eng-state ok">已按这个做</span>`:`<button class="btn pri" onclick="obUseFlow(false)">按这个做</button><button class="btn" onclick="obEditFlow()">改一改</button>`}</div></div>`;
     return `<div class="chips ob-roles">${all.map(x=>`<button class="chip ${x.name===cur?"on":""}" onclick="obRole('${esc(x.name)}')">${esc(x.name)}</button>`).join("")}</div>${flow}`; }},
   {key:"ai",title:"交给你常用的 AI",sub:"复制这段话，发给你平时用的 AI。它会按你刚才选的一件件做好，每一步这里都看得到。",body:st=>{ const d=obDriver(st);
-    return `<div class="ob-copy"><button class="btn ${d?"":"pri"}" onclick="copySetupPrompt()">复制给 AI 的话</button><span>Claude Code、Codex、Cursor、Antigravity、Gemini、Cindy… 能运行命令的都行</span></div>
-      <details class="ob-peek"><summary>看看这段话</summary><pre>${esc(st.setup_prompt||"")}</pre></details>${progressBoard(setupSteps())}
-      <p class="hint" style="margin:10px 2px 0">可以先进去用，进度在「今天」最上面也看得到。</p>`; }},
+    const list=setupSteps(), done=obReady(list);
+    const tip=done?"都配好了，可以开始用了。":!d?(S.ob.copied?"粘贴到你的 AI 里发出去，它接手后「AI 接手」会打勾。":"先复制这段话，发给你常用的 AI。它把这些配好，心响才能开始用。"):"AI 正在一项项配，配好就能开始用。";
+    return `<div class="ob-copy"><button class="btn ${d?"":"pri"} ${d||S.ob.copied?"":"pulse"}" onclick="copySetupPrompt()">${S.ob.copied&&!d?"再复制一次":"复制给 AI 的话"}</button><span>Claude Code、Codex、Cursor、Antigravity、Gemini、Cindy… 能运行命令的都行</span></div>
+      <details class="ob-peek"><summary>看看这段话</summary><pre>${esc(st.setup_prompt||"")}</pre></details>${progressBoard(list)}
+      <p class="ob-tip ${done?"ok":""}">${tip}</p>`; }},
 ];
 function obFlow(){ const W=(D.settings||{}).workflows||{}, cur=S.ob.role||W.role||"", r=(W.all||[]).find(x=>x.name===cur); return r&&r.flows[0]; }
 async function obRole(name){
@@ -1934,15 +1972,16 @@ async function obUseFlow(edited){
   D.settings.workflows={...W,mine:[...(W.mine||[]),{ref:"mine:new",name:body.name||f.name,from:f.ref,steps:edited?body.steps:f.steps}]}; S.flowEdit=null; render();
   if(LIVE){ try{ await api("/api/workflow",body); toast("以后这类事就这样分工"); load(); }catch(e){ toast(e.message||"没保存成功"); } }
 }
-function obScan(k){ S.ob.scan=S.ob.scan.includes(k)?S.ob.scan.filter(x=>x!==k):[...S.ob.scan,k]; render(); }
+function obScan(k,all){ S.ob.scan=pickToggle(S.ob.scan,k,all); render(); }
+const obReady=list=>list.every(x=>x.state==="ok"||x.state==="bad");   // everything set up (or the AI said why it could not)
 function obView(){
-  const i=S.ob.step, step=OB[i], last=i===OB.length-1, st=D.settings||{}, all=last&&setupSteps().every(x=>x.state==="ok");
+  const i=S.ob.step, step=OB[i], last=i===OB.length-1, st=D.settings||{}, ready=last&&obReady(setupSteps()), free=S.ob.again||!!st.onboarded;   // the first time, 心响 opens only once the AI has set it up
   return `<div class="ob-mask"><div class="ob" role="dialog" aria-modal="true" aria-label="开始使用心响">
     <div class="ob-steps" aria-label="第 ${i+1} 步，共 ${OB.length} 步">${OB.map((_,k)=>`<i class="${k<i?"done":k===i?"on":""}"></i>`).join("")}</div>
     ${S.ob.again&&i===0?`<div class="ob-again">心响更新了：${esc(WHATS_NEW.slice(0,2).join("；"))}。花一分钟重新走一遍，之前填的都还在。</div>`:""}
     <h2>${step.title}</h2><p class="ob-sub">${step.sub}</p><div class="ob-body">${step.body(st,D.system||{})}</div>
-    <div class="ob-foot">${last?"":`<button class="btn ghost" onclick="obDone()">跳过</button>`}<span style="flex:1"></span>
-      ${i?`<button class="btn" onclick="obGo(-1)">上一步</button>`:""}<button class="btn ${last&&!all?"":"pri"}" onclick="${last?"obDone()":"obGo(1)"}">${last?(all?"开始使用":"先进去用"):"下一步"}</button></div></div></div>`;
+    <div class="ob-foot">${free?`<button class="btn ghost" onclick="obDone()">${last?"关闭":"跳过"}</button>`:""}<span style="flex:1"></span>
+      ${i?`<button class="btn" onclick="obGo(-1)">上一步</button>`:""}${last?`<button class="btn pri" ${ready?"":"disabled"} onclick="obDone()">${ready?"开始使用":"配好后才能开始"}</button>`:`<button class="btn pri" onclick="obGo(1)">下一步</button>`}</div></div></div>`;
 }
 /* new: the guide. Went through an older guide and the AI never got to know them: the guide again. Already known: only what is new */
 function guideFor(st,P){ P=P||{}; const known=!!(P.text||P.draft), old=(st.guide_version||0)<GUIDE_VERSION;
@@ -2047,6 +2086,7 @@ function setupChecks(){
 }
 function copySetupPrompt(){
   const t=(D.settings||{}).setup_prompt; if(!t) return toast("还读不到，稍后再试");
+  if(S.ob){ S.ob.copied=true; render(); }
   copyText(t,"已复制。粘贴到你常用的 AI 里发送，它会把剩下的配好");
 }
 const setupProblems = () => setupChecks().filter(x=>x.need&&x.state!=="ok");

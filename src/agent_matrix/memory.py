@@ -345,7 +345,45 @@ def profile_text(root):
 
 # ---- 让 AI 认识我: the owner ticks where the AI may look, the AI writes a draft, the owner decides ----------------
 
-SCAN_SOURCES = {"feishu": "飞书近 30 天", "folders": "本机项目文件夹", "wechat": "微信近期聊天", "ai_memory": "Cindy/Claude 记忆"}
+SCAN_SOURCES = {"feishu": "飞书近 30 天", "folders": "桌面和文稿里的文件", "wechat": "微信近期聊天", "ai_memory": "用过的 AI"}
+FOUND_MINUTES = 10   # looking around the computer takes a second or two: reuse what was found a moment ago
+
+
+def _found_path(root):
+    return Path(root) / "state" / "discovered.json"
+
+
+def found(root, fresh=False):
+    """The AI tools and projects on this computer (discover.scan), kept for a few minutes."""
+    from . import discover
+    path = _found_path(root)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        age = datetime.now(TZ) - datetime.fromisoformat(data["at"])
+        if not fresh and age < timedelta(minutes=FOUND_MINUTES):
+            return data
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    data = discover.scan()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return data
+
+
+def _found_items(root):
+    data = found(root)
+    return {x["key"]: x for x in data.get("tools", []) + data.get("projects", [])}
+
+
+def source_label(root, key, items=None):
+    if key in SCAN_SOURCES:
+        return SCAN_SOURCES[key]
+    item = (items if items is not None else _found_items(root)).get(key)
+    return item["name"] if item else key.split(":", 1)[-1].rsplit("/", 1)[-1]
+
+
+def _valid_source(key, items):
+    return key in SCAN_SOURCES or (key in items and not items[key].get("cloud"))
 
 
 def _scan_path(root):
@@ -357,7 +395,8 @@ def _draft_path(root):
 
 
 def ask_scan(root, sources):
-    sources = [s for s in sources if s in SCAN_SOURCES]
+    items = _found_items(root)
+    sources = [s for s in dict.fromkeys(sources) if _valid_source(s, items)]
     if not sources:
         raise ValueError("至少选一个地方")
     pending = scan_asked(root)
@@ -367,7 +406,31 @@ def ask_scan(root, sources):
         return
     path = _scan_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"sources": sources, "at": datetime.now(TZ).isoformat()}, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps({"sources": sources, "labels": [source_label(root, s, items) for s in sources],
+                                "at": datetime.now(TZ).isoformat()}, ensure_ascii=False), encoding="utf-8")
+
+
+def scan_where(root, sources):
+    """For each picked AI tool and project: exactly where the AI may look ({"tools": [...], "projects": [...]}).
+    The old 「用过的 AI」 choice means every AI tool found that left something readable."""
+    items = _found_items(root)
+    if "ai_memory" in sources:
+        sources = list(sources) + [k for k, v in items.items() if k.startswith("ai:") and v.get("readable")]
+    picked = [items[s] for s in dict.fromkeys(sources) if s in items and not items[s].get("cloud")]
+    return {"tools": [x for x in picked if x["key"].startswith("ai:")], "projects": [x for x in picked if x["key"].startswith("project:")]}
+
+
+def scan_summary(root, sources):
+    """「飞书近 30 天、3 个 AI（Claude Code、Codex、Cursor）、5 个项目」"""
+    items = _found_items(root)
+    fixed = [SCAN_SOURCES[s] for s in sources if s in SCAN_SOURCES and s != "ai_memory"]
+    where = scan_where(root, sources)
+    tools, projects = [t["name"] for t in where["tools"]], [p["name"] for p in where["projects"]]
+    if tools:
+        fixed.append(f"{len(tools)} 个 AI（{'、'.join(tools)}）")
+    if projects:
+        fixed.append(f"{len(projects)} 个项目（{'、'.join(projects[:4])}{' 等' if len(projects) > 4 else ''}）")
+    return "、".join(fixed) or "、".join(source_label(root, s, items) for s in sources)
 
 
 def scan_asked(root):

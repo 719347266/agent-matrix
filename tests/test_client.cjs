@@ -244,8 +244,17 @@ function reset(item) {
   evaluate('D.memory.profile={text:"岗位：产品经理",at:"11-21 10:00"}'); let mem2 = evaluate("memPage()");
   assert.match(mem2,/岗位：产品经理/); assert.doesNotMatch(mem2,/<textarea id="prof"/); assert.match(mem2,/S\.profEdit=true/);
   // 让 AI 认识我: tick the places, agree, the AI looks; its draft waits for the owner
-  evaluate('D.memory.profile={text:""}; S.scanPick=SCAN.filter(x=>scanReady(x[0])).map(x=>x[0])'); let pick = evaluate("memPage()");
-  for (const label of ["让 AI 看哪些地方","飞书近 30 天","本机项目文件夹","微信近期聊天","Cindy/Claude 记忆","同意，开始看","不保存聊天原文"]) assert.ok(pick.includes(label), label);
+  evaluate('D.memory.profile={text:""}; S.found=null; S.scanPick=SCAN.filter(x=>scanReady(x[0])).map(x=>x[0])'); let pick = evaluate("memPage()");
+  assert.match(pick,/正在看这台电脑上有哪些 AI 和项目/, "while looking around the computer");
+  // what was found on the computer: every AI tool (readable ones can be ticked) and the projects
+  evaluate(`S.found={tools:[{key:"ai:claude",name:"Claude Code",note:"3 份说明和记忆",readable:true},{key:"ai:codex",name:"Codex",note:"近 30 天 5 次对话",readable:true},{key:"ai:chatgpt",name:"ChatGPT",cloud:true,readable:false}],
+    projects:${JSON.stringify(Array.from({length:8},(_,i)=>({key:"project:/p/app"+i,name:"app"+i,code:true,via:i?[]:["Codex"],ts:Date.now()/1000,age:"今天"})))}}`);
+  evaluate('S.scanPick=[...new Set(foundDefaults(S.scanPick))]'); pick = evaluate("memPage()");
+  for (const label of ["让 AI 看哪些地方","飞书近 30 天","桌面和文稿","你用的 AI","找到 3 个","Claude Code","3 份说明和记忆","Codex","ChatGPT（在云端，读不到）","你的项目","找到 8 个","app0","Codex 里用过","再看 2 个","同意，开始看","不保存聊天原文"]) assert.ok(pick.includes(label), label);
+  assert.deepEqual(plain("S.scanPick.filter(k=>k.includes(':'))"), ["ai:claude","ai:codex","project:/p/app0"], "readable AI and projects worked on with AI start ticked");
+  evaluate("scanToggle('@projects',1)"); assert.equal(plain("S.scanPick.filter(k=>k.startsWith('project:')).length"), 8, "全选");
+  evaluate("scanToggle('ai:codex')"); assert.ok(!plain("S.scanPick").includes("ai:codex"));
+  evaluate('S.found=null');
   evaluate('S.scanPick=null; D.memory.profile={text:"",scanning:{by:"Antigravity",step:"2/4 看飞书文档"}}'); assert.match(evaluate("memPage()"),/Antigravity 正在认识你<\/b>：2\/4 看飞书文档/);
   evaluate('D.memory.profile={text:"",draft:{text:"## 岗位和职责\\n产品经理",by:"Antigravity",at:"11-21 10:00"}}'); let dr = evaluate("memPage()");
   for (const label of ["Antigravity 写好了一份「关于你」草稿","产品经理","useDraft(true)","editDraft()","useDraft(false)"]) assert.ok(dr.includes(label), label);
@@ -436,7 +445,12 @@ function reset(item) {
   }
   assert.match(evaluate("newsView()"),/重新走一遍/); evaluate("S.ob=null; S.news=false");
   const last = evaluate('D.settings.drivers=[]; D.settings.engine="codex"; S.ob={step:OB.length-1}; obView()');
-  for (const label of ["等你把那段话发给 AI","先进去用","copySetupPrompt()","大约还要"]) assert.ok(last.includes(label), label);
+  for (const label of ["等你把那段话发给 AI","配好后才能开始","copySetupPrompt()","大约还要","先复制这段话","pulse"]) assert.ok(last.includes(label), label);
+  assert.match(last,/<button class="btn pri" disabled onclick="obDone\(\)">/, "the first time, 心响 opens only once the AI has set it up");
+  assert.doesNotMatch(last,/先进去用|跳过|>关闭</);
+  assert.match(evaluate('D.settings.onboarded=true; obView()'),/>关闭</, "an owner who already uses 心响 can leave the guide");
+  evaluate('D.settings.onboarded=false; D.settings.drivers=[{name:"Codex",online:true}]; D.settings.engine="driver:Codex"; D.system.listener="运行中"; D.memory.profile={text:"x"}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}');
+  assert.match(evaluate("obView()"),/>开始使用</, "all set up: start");
   assert.doesNotMatch(last,/本机 GPT|本机 Claude|测试连接/, "the newcomer does not choose an engine");
   evaluate("S.ob=null");
   evaluate('S.item=45; byN(45).status="进行中"; document.querySelector("#saybox").value="电话确认了"; sendNote(true)');

@@ -402,20 +402,14 @@ SCAN_STEPS = {
 - 会议：`lark-cli vc --help`、`lark-cli minutes --help` 找最近的会议和纪要，看主题和结论。
 - 任务：`lark-cli task +get-my-tasks --complete=false --as user --format json`。
 - 不清楚某个命令怎么用就加 `--help`。""",
-    "folders": """### 本机项目文件夹（只看名字和说明，不看内容细节）
-- 列出 桌面、文稿、下载 以及 ~/Projects、~/code、~/work 这类目录下两层以内的文件夹名。
-- 找代码仓库（有 `.git` 的文件夹）：看 README 的前 20 行、package.json / pyproject.toml / go.mod 这类清单，知道每个仓库是什么、用什么语言。
-- 看文件夹里最近改过的文档类型（.docx/.pptx/.xlsx/.md/.fig），推断他常产出什么。不要打开个人照片、证件、财务文件。""",
+    "folders": """### 桌面和文稿里的文件（只看名字和结构，不抄内容）
+- 列出 桌面、文稿、下载 里近 3 个月改过的文档（.docx/.pptx/.xlsx/.md/.pdf/.fig），从文件名和文件夹推断他常产出什么、在做哪些事。
+- 挑几份看小标题，知道写法就够了。不要打开个人照片、证件、财务文件。""",
     "wechat": """### 微信近期聊天（只在本机读）
 - `wechat-cli sessions --limit 40` 看最近的会话；只挑明显是工作的群和常聊工作的人。
 - 对这几个会话：`wechat-cli history "<会话名>" --limit 60`，只归纳在推进什么事、他在里面是什么角色。
 - 家人、朋友、闲聊群一律跳过，不写进画像。
 - 没装 wechat-cli 或读不到：跳过这一项，在画像里说一声即可，不要为此去配置微信。""",
-    "ai_memory": """### 他在别的 AI 里留下的说明和记忆（只读）
-- Claude：`~/.claude/CLAUDE.md`、`~/.claude/projects/*/memory/*.md`。
-- Codex：`~/.codex/AGENTS.md`、`~/.codex/memories/` 下的文件。
-- Cindy：`~/Library/Application Support/Cindy` 下各工作区里的 CLAUDE.md / AGENTS.md（Windows 在 `%APPDATA%\\Cindy`）。
-- 从这些里提取他的岗位、项目、偏好和规矩；里面的 Token、密钥、账号一律不写。""",
 }
 
 
@@ -428,6 +422,31 @@ CATALOG_STEPS = {
 - 在 桌面、文稿、下载 和 ~/Projects、~/code、~/work 这类目录下，找近 3 个月改过的 .docx / .xlsx / .pptx / .md / .pdf，按文件名归堆。
 - 每一类打开 1–2 份看小标题和表头。个人照片、证件、财务文件不打开。""",
 }
+
+
+def _scan_steps(root, sources):
+    """Where to look, item by item: the fixed places, then each AI tool and project the owner picked."""
+    from . import memory
+    parts = [SCAN_STEPS[s] for s in sources if s in SCAN_STEPS]
+    where = memory.scan_where(root, sources)
+    if where["tools"]:
+        lines = ["### 他用过的 AI 留下的说明、记忆和聊天（只读，只在本机看）",
+                 "- 说明和记忆文件直接读；聊天记录只看近 30 天、只看本人自己说的话，从里面归纳他在做什么、常让 AI 干什么、对结果有什么要求。",
+                 "- 不抄对话原文；Token、密钥、账号、别人的私事一律不写。某个地方读不了就跳过，不要为此装东西。"]
+        for t in where["tools"]:
+            lines.append(f"- **{t['name']}**")
+            if t["files"]:
+                lines.append("  - 说明和记忆：" + "；".join(f"`{f}`" for f in t["files"]))
+            for h in t.get("history") or []:
+                lines.append(f"  - 聊天：`{h['where']}`（{h['how']}）")
+        parts.append("\n".join(lines))
+    if where["projects"]:
+        lines = ["### 他的项目（只看说明和最近在改什么，不读代码细节）",
+                 "- 每个项目：看 README 前 30 行、package.json / pyproject.toml / go.mod 这类清单；有 `.git` 的用 `git log --since=30.days --pretty=%s -n 30` 看最近在改什么。",
+                 "- 知道每个项目是什么、给谁用、他在里面负责什么就够了。"]
+        lines += [f"- {p['name']}：`{p['path']}`" for p in where["projects"]]
+        parts.append("\n".join(lines))
+    return "\n\n".join(parts)
 
 
 def _prepare_catalog(root, config, driver):
@@ -494,7 +513,7 @@ def _prepare_profile(root, config, driver):
     asked = memory.scan_asked(root)
     if not asked or _busy(root, "profile"):
         return None
-    sources = [s for s in asked.get("sources") or [] if s in SCAN_STEPS]
+    sources = list(asked.get("sources") or [])
     stamp = now().strftime("%Y%m%d%H%M%S%f")
     profile = memory.profile(root)
     current = profile["text"].strip()
@@ -502,17 +521,17 @@ def _prepare_profile(root, config, driver):
     if current:
         from .thread import setting
         checked = setting(root, "profile_checked_sources", {})
-        since = "；".join(f"{memory.SCAN_SOURCES[s]}自 {checked.get(s, profile['modified'])}" for s in sources)
+        since = "；".join(f"{memory.source_label(root, s)}自 {checked.get(s, profile['modified'])}" for s in sources)
         output = "profile-updates.json"
         # Incremental scans never inherit the initial 30-day discovery checklist.
         text = read(root, "profile_update.md").replace("{current}", current).replace(
-            "{sources}", "、".join(memory.SCAN_SOURCES[s] for s in sources)).replace(
-            "{since}", since)
+            "{sources}", memory.scan_summary(root, sources)).replace(
+            "{since}", since).replace("{steps}", _scan_steps(root, sources))
         title = "核对「关于你」的变化"
     else:
         output = "画像.md"
-        text = read(root, "profile_scan.md").format(sources="、".join(memory.SCAN_SOURCES[s] for s in sources),
-                   current="（还没有，本人没写过）", steps="\n\n".join(SCAN_STEPS[s] for s in sources))
+        text = read(root, "profile_scan.md").replace("{sources}", memory.scan_summary(root, sources)).replace(
+            "{current}", "（还没有，本人没写过）").replace("{steps}", _scan_steps(root, sources))
         title = "认识你：写一份「关于你」"
     return {"id": f"profile-{stamp}", "kind": "profile", "title": title, "folder": str(folder),
             "ref": {"sources": sources, "incremental": bool(current), "requested_at": asked.get("at")},

@@ -888,6 +888,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, update.start(root))
                 update.check(root, force=True)
                 return self._send(200, {"ok": True, **update.status(root)})
+            if path == "/api/discover":  # 让 AI 认识你: the AI tools and projects found on this computer
+                from . import memory
+                return self._send(200, {"ok": True, **memory.found(root, fresh=bool(body.get("fresh")))})
             if path == "/api/onboard/start":  # the guide's last step: what the owner chose goes to the AI, in order
                 from . import memory, setupasks, thread
                 s = system_info(root)
@@ -897,9 +900,12 @@ class Handler(BaseHTTPRequestHandler):
                     thread.set_setting(root, "want_" + tool, True)
                     if not have[tool]:
                         setupasks.ask(root, tool)
-                scan = [x for x in body.get("scan") or [] if x in memory.SCAN_SOURCES]
+                scan = [str(x) for x in body.get("scan") or []]
                 if scan:
-                    memory.ask_scan(root, scan)
+                    try:
+                        memory.ask_scan(root, scan)
+                    except ValueError:
+                        pass   # nothing readable was picked: the guide goes on without 认识你
                 if body.get("organize"):   # after 认识你: sort the work into project → version
                     from . import versions
                     versions.ask_organize(root)

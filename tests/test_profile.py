@@ -1,5 +1,6 @@
 """关于你: who the owner is reaches every AI before any work."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,38 @@ if __name__ == "__main__":
     unittest.main()
 
 
+def _fake_home(home):
+    """A computer with Claude Code (instructions, a memory, a chat), Codex, the ChatGPT app and two code projects."""
+    import json, time
+    for f in (".claude/CLAUDE.md", ".claude/projects/-code-shop/memory/MEMORY.md", ".claude/projects/-code-shop/s1.jsonl", ".codex/AGENTS.md",
+              "code/shop/.git/HEAD", "code/shop/src/app.py", "Documents/notes/.git/HEAD", "Applications/ChatGPT.app/x"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True)
+        (home / f).write_text("x", encoding="utf-8")
+    (home / ".claude.json").write_text(json.dumps({"projects": {str(home / "code" / "shop" / "src"): {}, str(home / "Library" / "x"): {}}}), encoding="utf-8")
+    old = time.time() - 400 * 86400
+    os.utime(home / "Documents" / "notes" / ".git" / "HEAD", (old, old))
+    return home
+
+
+class Discover(unittest.TestCase):
+    def test_finds_the_ai_tools_and_projects_on_this_computer(self):
+        from unittest.mock import patch
+        from agent_matrix import discover
+        with tempfile.TemporaryDirectory() as d:
+            home = _fake_home(Path(d))
+            with patch("pathlib.Path.home", return_value=home):
+                found = discover.scan()
+        tools = {t["key"]: t for t in found["tools"]}
+        self.assertTrue({"ai:claude", "ai:codex", "ai:chatgpt"} <= set(tools))
+        self.assertEqual(tools["ai:claude"]["note"], "2 份说明和记忆、近 30 天 1 次对话")
+        self.assertTrue(tools["ai:claude"]["readable"])
+        self.assertFalse(tools["ai:chatgpt"]["readable"], "its chats live online")
+        names = [p["name"] for p in found["projects"]]
+        self.assertEqual(names, ["shop", "notes"], "the folder Claude worked in is its project; used with AI first; app data is skipped")
+        self.assertEqual(found["projects"][0]["via"], ["Claude Code"])
+        self.assertEqual(found["projects"][1]["age"], "一年多前")
+
+
 class Scan(unittest.TestCase):
     def test_ticked_places_become_one_job_for_the_driving_ai_and_what_it_writes_is_in_effect(self):
         from unittest.mock import patch
@@ -36,15 +69,20 @@ class Scan(unittest.TestCase):
             root = Path(d)
             (root / "state").mkdir()
             aidrivers.hello(root, "Antigravity")
-            with self.assertRaises(ValueError):
-                memory.ask_scan(root, ["nowhere"])
-            memory.ask_scan(root, ["feishu", "folders"])
-            self.assertIn("profile", drive.kinds_for(root, "Antigravity"))
-            job = drive.next_job(root, None, "Antigravity", kinds=["profile"])
+            home = _fake_home(root / "home")
+            with patch("pathlib.Path.home", return_value=home):
+                with self.assertRaises(ValueError):
+                    memory.ask_scan(root, ["nowhere", "ai:chatgpt"])
+                memory.ask_scan(root, ["feishu", "folders", "ai:claude", "project:" + str(home / "code" / "shop")])
+                self.assertEqual(memory.scan_asked(root)["labels"], ["飞书近 30 天", "桌面和文稿里的文件", "Claude Code", "shop"])
+                self.assertIn("profile", drive.kinds_for(root, "Antigravity"))
+                job = drive.next_job(root, None, "Antigravity", kinds=["profile"])
             self.assertEqual(job["kind"], "profile")
-            for part in ("飞书近 30 天、本机项目文件夹", "lark-cli docs +search", ".git", "## 交付习惯", "不抄聊天原文"):
+            for part in ("飞书近 30 天、桌面和文稿里的文件、1 个 AI（Claude Code）、1 个项目（shop）", "lark-cli docs +search", "## 交付习惯", "不抄聊天原文",
+                         str(home / ".claude" / "CLAUDE.md"), "type 为 user", str(home / "code" / "shop"), "git log --since=30.days"):
                 self.assertIn(part, job["instructions"])
             self.assertNotIn("wechat-cli", job["instructions"], "only the places that were ticked")
+            self.assertNotIn(".codex", job["instructions"], "an AI that was not ticked is not read")
             self.assertIsNone(drive._prepare_profile(root, None, "Antigravity"), "one at a time")
             folder = Path(job["folder"])
             (folder / "画像.md").write_text("## 岗位和职责\n太短", encoding="utf-8")
