@@ -530,6 +530,15 @@ def system_info(root):
         db.close()
     except Exception:
         status, beat, slack, jira, notion_url, wechat_status, feishu_health = {}, None, None, None, None, None, None
+    if jira:
+        try:
+            from .config import load
+            cfg = load(Path(root) / "config.yaml")
+            jira["others"], jira["unassigned"] = cfg.jira_others, cfg.jira_unassigned_projects
+            jira["owner_field"] = cfg.jira_owner_field.get("name", "")
+            jira["title_fields"] = list(dict.fromkeys(x["name"] for x in cfg.jira_title_fields))
+        except Exception:
+            jira["others"], jira["unassigned"], jira["owner_field"] = [], [], ""
     alive = False
     try:
         alive = datetime.now(TZ) - datetime.fromisoformat(beat) < timedelta(minutes=3)
@@ -1176,14 +1185,25 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     return self._send(400, {"ok": False, "reply": "连不上 Notion，检查网络后再试。"})
             if path.startswith("/api/jira/"):
-                from .models import MatrixError
+                from .models import MatrixBusy, MatrixError
+                from .engines import translate_jira
                 from .sources import jira
                 try:
                     if path == "/api/jira/connect":
                         return self._send(200, {"ok": True, **jira.connect(root, body.get("site"), body.get("email"), body.get("token"))})
+                    if path == "/api/jira/sync":   # 立即同步: don't wait for the 10-minute round
+                        return self._send(200, {"ok": True, **jira.sync_now(root, translate=translate_jira)})
+                    if path == "/api/jira/title":   # fields shown in front of item titles, e.g. App Plan
+                        return self._send(200, {"ok": True, "fields": jira.title_fields(root, body.get("fields") or [])})
+                    if path == "/api/jira/unassigned":   # projects whose issues nobody has yet come in too
+                        return self._send(200, {"ok": True, **jira.watch_projects(root, body.get("projects") or [], body.get("field"))})
+                    if path == "/api/jira/others":   # follow another person's open issues too, or stop
+                        return self._send(200, {"ok": True, "others": jira.follow(root, body.get("add"), body.get("remove"))})
                     if path == "/api/jira/disconnect":
                         jira.disconnect(root)
                         return self._send(200, {"ok": True})
+                except MatrixBusy:
+                    return self._send(400, {"ok": False, "reply": "心响正在忙别的，过一会儿再点一次。"})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 except OSError:
