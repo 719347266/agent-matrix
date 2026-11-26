@@ -48,7 +48,9 @@ class Discover(unittest.TestCase):
         from agent_matrix import discover
         with tempfile.TemporaryDirectory() as d:
             home = _fake_home(Path(d))
-            with patch("pathlib.Path.home", return_value=home):
+            import os
+            (home / "AppData/Local/Programs/ChatGPT").mkdir(parents=True)
+            with patch("pathlib.Path.home", return_value=home), patch.dict(os.environ, {"LOCALAPPDATA": str(home / "AppData/Local"), "APPDATA": str(home / "AppData/Roaming")}):
                 found = discover.scan()
         tools = {t["key"]: t for t in found["tools"]}
         self.assertTrue({"ai:claude", "ai:codex", "ai:chatgpt"} <= set(tools))

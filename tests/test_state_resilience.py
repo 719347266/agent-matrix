@@ -21,6 +21,21 @@ class PageData(unittest.TestCase):
         patch("agent_matrix.snapshot._snapshot", return_value={"rows": ROWS}).start()
         self.addCleanup(patch.stopall)
 
+    def test_fresh_windows_install_does_not_restart_a_live_listener_without_meetings(self):
+        from datetime import datetime
+        from agent_matrix import monitor
+        from agent_matrix.state import State
+        from agent_matrix.timeutil import TZ
+        now = datetime(2026, 11, 26, 15, tzinfo=TZ)
+        state = State(self.root / "state/state.db")
+        try:
+            state.set("listen:heartbeat", now.isoformat())
+        finally:
+            state.close()
+        view = monitor.build(self.root, now)
+        self.assertFalse(view["auto_restart_listener"])
+        self.assertNotIn("AI 员工没在检查", [issue["title"] for issue in view["issues"]])
+
     def test_a_part_that_fails_is_named_and_the_rest_still_shows(self):
         with patch("agent_matrix.local_sessions.view", side_effect=OSError("no such folder")):
             state = app.build_state(self.root)
@@ -78,7 +93,9 @@ class OneCopy(unittest.TestCase):
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
-            first = app.make_server(d, port)
+            # This test owns only the server socket, not a background command queue.
+            with patch("agent_matrix.commands.Commands"):
+                first = app.make_server(d, port)
             try:
                 with self.assertRaises(OSError):
                     app.make_server(d, port)

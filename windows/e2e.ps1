@@ -118,7 +118,8 @@ Check "新建项目并归进去" ($proj.ok -and (Api "api/item/project" @{ numbe
 Check "加一版交付" ((Api "api/item/deliverable" @{ n = $b.n; op = "add"; url = "https://example.com/docx/A"; summary = "初稿" }).ok)
 Check "改交付链接" ((Api "api/item/deliverable" @{ n = $b.n; op = "edit"; v = 1; url = "https://example.com/docx/MINE"; summary = "我自己建的文档" }).ok)
 Check "把两件事串起来" ((Api "api/item/link" @{ earlier = $a.n; later = $b.n; on = $true }).ok)
-Check "加一条规矩" ((Api "api/rules" @{ add = "对外文案先给我两版" }).ok)
+$rule = "name：对外文案约定`ndescription：写对外文案时参考`n`n## 交稿`n对外文案先给我两版`n"
+Check "写入一条工作经验" ((Api "api/memory/library" @{ text = $rule }).ok)
 Check "反馈一个问题" ((Api "api/bugs" @{ add = "这是安装检查时记的一条" }).ok)
 $rep = Api "api/bugs" @{ report = $true }
 Check "问题能汇总成一份" ($rep.report -match "心响问题反馈（1 条）" -and $rep.issue_url -like "https://github.com/*")
@@ -130,7 +131,7 @@ Check "那件事变成已完成" $done (($state.items | Where-Object { $_.n -eq 
 $ib = $state.items | Where-Object { $_.n -eq $b.n }
 Check "页面数据对得上：项目、交付、串联" ($ib.project -eq $proj.id -and $ib.url -eq "https://example.com/docx/MINE" -and ($ib.before -contains $a.n)) ("project=$($ib.project) url=$($ib.url) before=$($ib.before)")
 Check "中文标题没乱码" ($ib.title -eq "写季度复盘")
-Check "规矩在" (@($state.memory.rules | Where-Object { $_.rule -eq "对外文案先给我两版" }).Count -eq 1)
+Check "经验库能读回原文" (@($state.memory.library | Where-Object { $_.name -eq "对外文案约定" -and $_.raw.Trim() -eq $rule.Trim() }).Count -eq 1)
 
 Write-Host "[4b] 换一个 AI 来驱动：报到、领活、交活"
 $xin = "$env:USERPROFILE\.agent-matrix\bin\xinxiang.cmd"
@@ -147,7 +148,8 @@ if ($job -and $job.folder) {
   Check "工作台里有任务单和背景" ((Test-Path "$($job.folder)\任务单.md") -and (Test-Path "$($job.folder)\背景.md"))
   $doc = "# 周会议程草稿`n`n- 周会定三项议题，总时长 30 分钟。`n- 先对齐上周进度，再定本周重点，最后留出风险讨论。`n- 会前不需要额外准备材料。`n`n## 议程`n`n| 顺序 | 议题 | 一句话 |`n|---|---|---|`n| 1 | 上周进度 | 每人说清完成了什么 |`n| 2 | 本周重点 | 定下最重要的三件事 |`n| 3 | 风险与求助 | 提出卡住的事 |`n`n## 需要决策`n`n本周最重要的三件事由谁拍板，会上定。`n`n## 背景数据`n`n任务单只要求三项议题，没有其他数据。`n`n## 用到的资料`n`n- 任务单.md`n`n## 我做的假设`n`n- 周会总时长按 30 分钟安排。`n"
   [IO.File]::WriteAllText("$($job.folder)\交付.md", $doc, (New-Object Text.UTF8Encoding $false))
-  $res = '{"outcome": "done", "template": "会议材料", "summary": "拟好三项议题的周会议程", "confirmation": "", "sources": ["任务单.md"], "note": "按任务单拟了三项议题"}'
+  [IO.File]::WriteAllText("$($job.folder)\自审.md", "## 自审`n✓ 三项议题逐项列出。决策问题已留给会议。30 分钟是草稿假设，已单列。", (New-Object Text.UTF8Encoding $false))
+  $res = '{"outcome": "done", "memory": [], "template": "会议材料", "summary": "拟好三项议题的周会议程", "confirmation": "", "sources": ["任务单.md"], "note": "按任务单拟了三项议题"}'
   [IO.File]::WriteAllText("$($job.folder)\结果.json", $res, (New-Object Text.UTF8Encoding $false))
   $sub = (& cmd /c "`"$xin`" submit --job $($job.job)" 2>&1 | Out-String)
   Check "AI 交活成功（没接飞书也能交）" ($sub -match '"status": "done"') $sub
@@ -187,7 +189,7 @@ Check "恢复后数据还在" (@((Api "api/state").items | Where-Object { $_.tit
 
 Write-Host "[6] 全部关掉，再按开机自启的方式起来（不弹窗口）"
 Stop-Xinxiang
-Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "*心响*" } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+Get-Process XinxiangWindow,msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "*心响*" } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
 Start-Sleep 3
 Start-Process $boot
 Check "开机自启的方式能起来" (Wait-Page 120)

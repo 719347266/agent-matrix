@@ -154,13 +154,17 @@ class LocalAIs(unittest.TestCase):
     def test_a_broken_node_is_skipped_for_one_that_starts(self):
         with tempfile.TemporaryDirectory() as d:
             broken, good = Path(d) / "broken", Path(d) / "good"
-            for folder, script in ((broken, "#!/bin/sh\nexit 6\n"), (good, "#!/bin/sh\necho v22.0.0\n")):
+            import os
+            from subprocess import CompletedProcess
+            for folder in (broken, good):
                 folder.mkdir()
-                (folder / "node").write_text(script); (folder / "node").chmod(0o755)
+                (folder / workenv._NODE_EXE).touch()
             workenv._NODE.clear()
             self.addCleanup(workenv._NODE.clear)
-            with patch.object(workenv, "node_candidates", return_value=[str(broken), str(good)]):
+            results = [CompletedProcess([], 6, ""), CompletedProcess([], 0, "v22.0.0")]
+            with patch.dict(os.environ, {"PATH": os.pathsep.join(map(str, (broken, good)))}), patch.object(workenv.subprocess, "run", side_effect=results) as run:
                 self.assertEqual(workenv.working_node_dir(), str(good))
+                self.assertEqual([Path(c.args[0][0]) for c in run.call_args_list], [d / workenv._NODE_EXE for d in (broken, good)])
                 self.assertTrue(workenv._env(Config())["PATH"].startswith(str(good)))
 
 

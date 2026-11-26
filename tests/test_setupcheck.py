@@ -19,7 +19,7 @@ class SetupCheckTests(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         (self.root / "state").mkdir()
         (self.root / "config.yaml").write_text("intake_mode: all\n", encoding="utf-8")
-        shim = patch("agent_matrix.setupshim.install_shim", return_value=Path("/x/bin/xinxiang-setup"))
+        shim = patch("agent_matrix.setupshim.install_shim", return_value="/x/bin/xinxiang-setup")
         shim.start()
         self.addCleanup(shim.stop)
 

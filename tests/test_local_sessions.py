@@ -148,7 +148,8 @@ class LocalSessions(unittest.TestCase):
             ls.start_for_item(root, None, item, history="你：先画一级页面")
         url = run.call_args.args[0][1]
         self.assertTrue(url.startswith("claude://code/new?"))
-        self.assertIn("folder=" + str(work).replace("/", "%2F"), url)
+        from urllib.parse import parse_qs, urlsplit
+        self.assertEqual(parse_qs(urlsplit(url).query)["folder"], [str(work)])
         self.assertIn("先画一级页面", (work / "心响事项.md").read_text(encoding="utf-8"))
 
 

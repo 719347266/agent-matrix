@@ -124,6 +124,7 @@ def _env(config):
 
 
 _NODE = {}
+_NODE_EXE = "node.exe" if os.name == "nt" else "node"
 
 
 def node_candidates():
@@ -132,7 +133,7 @@ def node_candidates():
     dirs = [*os.environ.get("PATH", "").split(os.pathsep), f"{home}/.local/bin", f"{home}/.n/bin", f"{home}/.volta/bin",
             *sorted(glob(f"{home}/.nvm/versions/node/*/bin"), key=_version_key, reverse=True),
             "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
-    return [d for d in dict.fromkeys(dirs) if d and os.path.isfile(os.path.join(d, "node"))]
+    return [d for d in dict.fromkeys(dirs) if d and os.path.isfile(os.path.join(d, _NODE_EXE))]
 
 
 def working_node_dir():
@@ -143,7 +144,7 @@ def working_node_dir():
     found = None
     for d in node_candidates():
         try:
-            ok = subprocess.run([os.path.join(d, "node"), "-v"], capture_output=True, text=True, timeout=10)
+            ok = subprocess.run([os.path.join(d, _NODE_EXE), "-v"], capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.SubprocessError):
             continue
         if ok.returncode == 0 and ok.stdout.startswith("v"):

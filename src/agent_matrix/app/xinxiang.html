@@ -520,7 +520,12 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .side .aicard{margin-top:0}
 /* inside the Mac app the page runs up under the window buttons: leave them room, and a band to drag the window by */
 .macapp .side{padding-top:46px}
-@media (min-width:821px){.macapp .side{margin:0;border-radius:0;border-width:0 1px 0 0;border-color:var(--line2);box-shadow:none}}
+@media (min-width:821px){:is(.macapp,.winapp) .side{margin:0;border-radius:0;border-width:0 1px 0 0;border-color:var(--line2);box-shadow:none}}
+/* Carry the caption surface down into the desktop window. */
+.winapp .topbar{background:var(--bg)}
+.winapp .side>.brand>i,.winapp .side>.brand>span,.winapp .side>.brand:not(:has(button)){display:none}
+.winapp .side{background:linear-gradient(var(--bg),transparent 110px),var(--side)}
+@media (min-width:821px){.winapp .side{border-image:linear-gradient(transparent,var(--line2) 64px) 1}}
 .macapp .topbar{padding-top:32px}
 .macapp .detail .d-head{padding-top:34px}
 .macapp .ob-mask,.macapp .modal{padding-top:36px}
@@ -660,6 +665,28 @@ const THEME_KEY="xinxiang-appearance";
 function savedTheme(){ try{ return localStorage.getItem(THEME_KEY)||"auto"; }catch{ return "auto"; } }
 function applyTheme(t){ if(t==="light"||t==="dark") document.documentElement.dataset.theme=t; else delete document.documentElement.dataset.theme; }
 function setTheme(t){ try{ localStorage.setItem(THEME_KEY,t); }catch{} applyTheme(t); render(); }
+const windowsFrame = /(?:^|[?&])window=windows(?:&|$)/.test(location.search) || location.hash==="#win";
+if(windowsFrame){
+  document.documentElement.classList.add("winapp");
+  // The caption also covers the edge of a modal. Composite its actual backdrop over the toolbar.
+  const meta=document.querySelector('meta[name="theme-color"]');
+  meta.removeAttribute("media");
+  function syncCaption(){
+    const rgb=getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).map(Number);
+    for(const mask of document.querySelectorAll(".modal,.ob-mask")){
+      const [r,g,b,alpha=1]=getComputedStyle(mask).backgroundColor.match(/[\d.]+/g).map(Number);
+      [r,g,b].forEach((v,k)=>rgb[k]=Math.round(rgb[k]*(1-alpha)+v*alpha));
+    }
+    const color="#"+rgb.slice(0,3).map(v=>v.toString(16).padStart(2,"0")).join("");
+    if(meta.content!==color) meta.content=color;
+    window.chrome?.webview?.postMessage(color);
+  }
+  const observer=new MutationObserver(syncCaption);
+  for(const id of ["viewer","onboard","adder"]) observer.observe(document.getElementById(id),{childList:true});
+  observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+  for(const media of ["(prefers-color-scheme: dark)","(forced-colors: active)"]) matchMedia(media).addEventListener("change",syncCaption);
+  syncCaption();
+}
 applyTheme(savedTheme());
 
 let D = /*__DATA__*/null;            /* the prototype embeds data here; the app loads it from /api/state */
@@ -3219,10 +3246,13 @@ document.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&S.item&&!typing) closeItem();
   if(e.key==="/"&&!typing){ e.preventDefault(); $("#q").focus(); }
 });
-// Opened by the Windows client ("#win"): Edge reuses the size of its last app window, which may be a sliver.
+// Edge can reopen the desktop window at a sliver of its previous size.
 function fitWindow(){
-  if(location.hash!=="#win") return;
-  history.replaceState(null,"",location.pathname+location.search);
+  if(!windowsFrame) return;
+  if(location.hash==="#win"){
+    const url=new URL(location.href); url.hash=""; url.searchParams.set("window","windows"); history.replaceState(null,"",url);
+  }
+  if(window.chrome?.webview) return;  // the native host sizes itself to the monitor
   try{
     if(sessionStorage.getItem("xinxiang-fitted")) return;
     sessionStorage.setItem("xinxiang-fitted","1");

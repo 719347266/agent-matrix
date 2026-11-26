@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import urllib.request
+from urllib.parse import urlsplit, urlunsplit
 import webbrowser
 
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -68,14 +69,26 @@ def start_listener(root):
 
 
 def open_window(url):
-    """心响 in a window of its own (Edge's app mode, which every Windows 10/11 has); else the default browser."""
+    """Open the installed native window, or use Edge when running from a source checkout."""
+    target = urlsplit(url)
+    if target.path not in ("", "/"):
+        webbrowser.open(url)  # a local deliverable opens separately from the workspace
+        return "browser"
+    query = "&".join(filter(None, (target.query, "window=windows")))
+    window_url = urlunsplit(target._replace(query=query))
+    host = Path(sys.executable).parent / "window" / "XinxiangWindow.exe"
+    if host.is_file():
+        try:
+            subprocess.Popen([str(host), window_url], creationflags=NO_WINDOW)
+            return "native"
+        except OSError:
+            pass
     for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
         edge = Path(base or "") / "Microsoft/Edge/Application/msedge.exe"
         if base and edge.is_file():
             try:
-                # "#win": the page sizes its own window once (Edge keeps whatever size its last app window had)
                 # no "translate this page?" bubble or other browser prompts: this is an app window, not a web page
-                subprocess.Popen([str(edge), f"--app={url}#win", "--window-size=1320,880", "--disable-features=Translate,msEdgeTranslate",
+                subprocess.Popen([str(edge), f"--app={window_url}", "--window-size=1320,880", "--disable-features=Translate,msEdgeTranslate",
                                   "--no-first-run", "--no-default-browser-check"], creationflags=NO_WINDOW)
                 return "edge"
             except OSError:

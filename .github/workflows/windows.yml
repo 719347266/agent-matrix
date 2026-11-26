@@ -9,7 +9,42 @@ permissions:
   contents: write
 
 jobs:
+  appearance:
+    timeout-minutes: 7
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the desktop window in light, dark and onboarding
+        shell: pwsh
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m pip install Pillow
+          dotnet build windows/window/XinxiangWindow.csproj -c Release -o dist/Xinxiang/python/window
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python windows/frame_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-appearance
+          path: frame-shots/*.png
+          if-no-files-found: warn
+  unit:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[windows]"
+      - run: python -m unittest discover -s tests
   build:
+    needs: [appearance, unit]
     runs-on: windows-latest
     env:
       PYTHONUTF8: "1"
@@ -47,15 +82,6 @@ jobs:
           name: screenshots
           path: shots/*.png
           if-no-files-found: warn
-      - name: Unit tests on Windows (for information)
-        continue-on-error: true
-        shell: cmd
-        run: |
-          python -m pip install --disable-pip-version-check -q -e .[windows] > pip.log 2>&1
-          type pip.log
-          python -m unittest discover -s tests > unit.log 2>&1
-          powershell -NoProfile -Command "Get-Content unit.log -Tail 200 -Encoding UTF8"
-          exit /b 0
       - uses: actions/upload-artifact@v4
         with:
           name: Xinxiang-Windows

@@ -31,6 +31,10 @@ if ($LASTEXITCODE -ne 0) { throw "bundled python cannot import agent_matrix" }
 if ($LASTEXITCODE -ne 0) { throw "icon failed" }
 Copy-Item LICENSE.md "$Out\LICENSE.md"
 
+# Windows owns the caption, keyboard shortcuts, resize and snap. The page supplies its theme.
+dotnet build windows/window/XinxiangWindow.csproj -c Release "-p:WindowIcon=$Out\xinxiang.ico" -o "$Out\python\window"
+if ($LASTEXITCODE -ne 0) { throw "native window build failed" }
+
 # 5. 安装包
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($iscc) {

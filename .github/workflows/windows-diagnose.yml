@@ -35,15 +35,23 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TO_TAG: ${{ inputs.to }}
         run: |
-          gh release download "${{ inputs.to }}" --pattern "Xinxiang-Setup-*.exe" --dir dist
+          gh release download "$env:TO_TAG" --pattern "Xinxiang-Setup-*.exe" --dir dist
           Get-ChildItem dist
+      - name: Download the previous installer for the upgrade check
+        if: matrix.path == 'upgrade' && inputs.from != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_TAG: ${{ inputs.from }}
+        run: gh release download "$env:FROM_TAG" --pattern "Xinxiang-Setup-*.exe" --dir old
       - name: Open it like a user and watch
         shell: pwsh
         run: |
           $setup = (Get-ChildItem dist/Xinxiang-Setup-*.exe).FullName
-          $from = if ("${{ matrix.path }}" -eq "upgrade") { "${{ inputs.from }}" } else { "" }
-          ./windows/diagnose.ps1 -From $from -Setup $setup -Out diag
+          $old = if (Test-Path old) { (Get-ChildItem old/Xinxiang-Setup-*.exe).FullName } else { "" }
+          ./windows/diagnose.ps1 -OldSetup $old -Setup $setup -Out diag
       - uses: actions/upload-artifact@v4
         if: always()
         with:

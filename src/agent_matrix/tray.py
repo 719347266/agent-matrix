@@ -46,7 +46,7 @@ class Tray:
             self.last_seen = json.loads(self.seen_path.read_text()).get("last_seen", 0)
         except (OSError, ValueError):
             self.last_seen = 0
-        self.last_restart = 0
+        self.last_restart = time.time()  # give a newly started listener time to write its first heartbeat
         self.icon = pystray.Icon("agent-matrix", dot(COLORS["unknown"]), "心响", menu=pystray.Menu(self.items))
 
     # ---- actions --------------------------------------------------------------

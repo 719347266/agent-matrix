@@ -442,15 +442,17 @@ class EnvironmentTests(unittest.TestCase):
         import os
         from unittest.mock import patch
         from agent_matrix.worker import _env
-        fake = {"PATH": "/usr/bin:/Users/me/01 项目/x/.venv/bin", "PWD": "/Users/me/01 项目", "HOME": "/Users/me",
-                "CODEX_HOME": "/elsewhere", "VIRTUAL_ENV": "/v"}
+        plain = str(Path(tempfile.gettempdir()) / "ascii-bin")
+        home = str(Path(tempfile.gettempdir()) / "ascii-home")
+        fake = {"PATH": os.pathsep.join([plain, str(Path(home) / "项目")]), "PWD": "项目",
+                "HOME": home, "USERPROFILE": home, "CODEX_HOME": "elsewhere", "VIRTUAL_ENV": "venv"}
         with patch.dict(os.environ, fake, clear=True):
             env = _env(Config())
         self.assertNotIn("项目", env["PATH"])
-        self.assertIn("/usr/bin", env["PATH"])
+        self.assertIn(plain, env["PATH"].split(os.pathsep))
         self.assertNotIn("PWD", env)
         self.assertNotIn("CODEX_HOME", env)
-        self.assertEqual(env["HOME"], "/Users/me")
+        self.assertEqual(env["HOME"], home)
 
     def test_work_folder_moves_out_of_a_non_ascii_project(self):
         from agent_matrix.worker import work_base

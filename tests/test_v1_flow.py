@@ -328,12 +328,13 @@ class NotebookTests(unittest.TestCase):
     def test_previous_draft_is_handed_to_the_next_version(self):
         from agent_matrix.prework import _previous_draft, key_for
         from agent_matrix.state import State
-        state = State(self.root / "state.db")
-        old, new = "a" * 64, "b" * 64
-        state.set(key_for("rec1", old) + ":draft", {"draft_path": "state/prework/old.xml"})
-        self.assertEqual(_previous_draft(state, "rec1", new), "state/prework/old.xml")
-        self.assertIsNone(_previous_draft(state, "rec1", old))
-        self.assertIsNone(_previous_draft(state, "rec2", new))
+        from contextlib import closing
+        with closing(State(self.root / "state.db")) as state:
+            old, new = "a" * 64, "b" * 64
+            state.set(key_for("rec1", old) + ":draft", {"draft_path": "state/prework/old.xml"})
+            self.assertEqual(_previous_draft(state, "rec1", new), "state/prework/old.xml")
+            self.assertIsNone(_previous_draft(state, "rec1", old))
+            self.assertIsNone(_previous_draft(state, "rec2", new))
 
     def test_progress_goes_to_the_table_and_the_notebook(self):
         from unittest.mock import patch

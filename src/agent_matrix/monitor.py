@@ -261,7 +261,10 @@ def problems(root, now, streams, heartbeat, beats, errors_today, cindy, links=No
     routine = cindy.get(CINDY["routine"], {})
     last_run = routine.get("runs", [{}])[0].get("at") if routine.get("runs") else None
     beat = _age((beats.get("会议检查") or {}).get("at"), now)
-    if working and (beat is None or beat > 15):
+    from .config import load
+    from .itemstore import reads_feishu
+    config = load(Path(root) / "config.yaml")
+    if working and config.meeting_watch_enabled and reads_feishu(config) and (beat is None or beat > 15):
         add("warn", "AI 员工没在检查", f"已经 {int(beat) if beat else '很久'} 分钟没检查会议和事项，会后待办、AI 代做都在等。",
             "已在飞书提醒你一次（2 小时内不重复）。", "点「重启监听」，恢复后台检查。", {"kind": "restart_listener"})
     acks = _acks(root)
@@ -419,7 +422,7 @@ def build(root, now=None):
             "need_you": need, "in_progress": moving, "backlog_count": len(backlog), "done_recent": done[:20],
             "timeline": timeline, "issues": issues,
             "snapshot_at": snap.get("at"), "board_url": board, "counts": counts,
-            "auto_restart_listener": any(i["action"] and i["action"]["kind"] == "restart_listener" for i in issues),
+            "auto_restart_listener": any(i["level"] == "error" and i["action"] and i["action"]["kind"] == "restart_listener" for i in issues),
             "latest_event_id": max((e["id"] for e in events), default=0),
             "notify": [{"id": e["id"], "kind": e["kind"], "title": e["title"], "ok": e["status"] != "failed"}
                        for e in events[:30] if e["kind"] in {"send", "error", "prework"} or e["status"] == "failed"]}
