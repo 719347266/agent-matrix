@@ -161,6 +161,80 @@ def messages(root, limit=100, unread_only=False):
     return out
 
 
+def dismiss(root, mid):
+    """The owner says 不用管了: the notice goes away (the message stays out of the lists too)."""
+    db = _db(root)
+    try:
+        with db:
+            return db.execute("UPDATE messages SET superseded=1, read=1 WHERE id=?", (int(mid),)).rowcount > 0
+    finally:
+        db.close()
+
+
+def settle(root, now=None):
+    """Notices whose trouble is over go away by themselves: 「AI 员工 N 分钟没检查」 once the checks run again, and
+    「会议妙记看不了」 once that meeting was read after all (or another recording of it on the same day was).
+    Returns how many went away."""
+    from datetime import timedelta
+    now = now or datetime.now(TZ)
+    root = Path(root)
+    db = _db(root)
+    try:
+        rows = db.execute("SELECT id, key, at, blocks FROM messages WHERE superseded=0 AND "
+                          "(key LIKE 'cindy-stalled-%' OR key LIKE 'meeting-no-permission-%')").fetchall()
+    finally:
+        db.close()
+    if not rows:
+        return 0
+    beat = None
+    try:
+        a = database.read(root / "state/activity.db", timeout=1)
+        try:
+            got = a.execute("SELECT at FROM beats WHERE component='会议检查'").fetchone()
+        finally:
+            a.close()
+        beat = datetime.fromisoformat(got[0]) if got else None
+    except (sqlite3.Error, ValueError, TypeError, OSError):
+        pass
+    meetings = {}
+    try:
+        q = database.read(root / "state/state.db", timeout=1)
+        try:
+            for mid, meta, status in q.execute("SELECT meeting_id, metadata, status FROM meeting_queue"):
+                m = json.loads(meta or "{}")
+                topic = re.sub(r"^\d{1,2}-\d{1,2}\s*\|\s*", "", str(m.get("topic") or "")).strip()
+                meetings[str(mid)] = (topic, str(m.get("start_time") or "")[:10], status)
+        finally:
+            q.close()
+    except (sqlite3.Error, ValueError, OSError):
+        pass
+    gone = []
+    for mid, key, at, blocks in rows:
+        try:
+            when = datetime.fromisoformat(at)
+        except ValueError:
+            continue
+        if key.startswith("cindy-stalled-"):
+            if beat and beat > when and now - beat <= timedelta(minutes=15):
+                gone.append(mid)
+            continue
+        found = re.search(r"meetingId=(\d+)", str(blocks))
+        meeting = meetings.get(found.group(1)) if found else None
+        if not meeting:
+            continue
+        topic, day, status = meeting
+        if status == "done" or any(t == topic and d == day and st == "done" for k, (t, d, st) in meetings.items() if k != found.group(1)):
+            gone.append(mid)
+    if gone:
+        db = _db(root)
+        try:
+            with db:
+                db.executemany("UPDATE messages SET superseded=1 WHERE id=?", [(g,) for g in gone])
+        finally:
+            db.close()
+    return len(gone)
+
+
 def unread(root):
     db = _db(root)
     try:

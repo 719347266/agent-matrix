@@ -220,6 +220,7 @@ def build_state(root):
               "queue": [n_of.get(q.get("record_id")) for q in (ws.get("queue") or []) if n_of.get(q.get("record_id"))] if running else [],
               "last": {"n": _num(last.get("n")), "title": last.get("title"), "outcome": last.get("outcome"), "text": last.get("text"),
                        "time": str(last.get("at", ""))[11:16]} if last else None}
+    part("过去的提醒自动收起", lambda: inbox.settle(root), 0)
     box = [{"id": m["id"], "time": m["time"] if m["day"] == datetime.now(TZ).date().isoformat() else m["day"][5:] + " " + m["time"],
             "title": m["title"], "text": m["summary"], "kind": m["kind"], "n": (m["refs"] or [None])[0], "refs": m["refs"] or [],
             "blocks": m["blocks"], "at": str(m.get("at") or "")[:19], "read": m["read"]}  # blocks: the whole message, opened in place
@@ -469,6 +470,7 @@ def memory_view(root, items):
         jobs = open_jobs(root)
         scanning = next(({"by": j.get("driver"), "step": j.get("step") or ""} for j in jobs if j["kind"] == "profile"), None)
         from . import tidy, versions
+        tidy.quiet_once(root)   # before most changes became quiet: make the quiet ones still waiting
         n_of = {i["rid"]: i for i in items}
         archive = [{**v, "items": [{"n": n_of[x["rid"]]["n"], "title": n_of[x["rid"]]["title"], "status": n_of[x["rid"]]["status"], "by": x["by"]}
                                    for x in v["items"] if x["rid"] in n_of]} for v in versions.all(root)]
@@ -486,6 +488,7 @@ def memory_view(root, items):
                            "updates": [{k: u[k] for k in ("id", "type", "label", "content", "why", "created")} | {"old": u["data"].get("old") or ""}
                                        | {"detail": _draft_detail(u["data"]) if u["type"] == "memory" else ""}
                                        for u in tidy.updates(root)],
+                           "changed": tidy.recent(root),
                            "tidying": next(({"by": j.get("driver"), "step": j.get("step") or ""} for j in jobs if j["kind"] == "tidy"), None)},
                 "history": history}
     except Exception as exc:
@@ -819,7 +822,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 return self._send(200, {"ok": True})
-            if path == "/api/memory/updates":  # 记忆更新: 用 applies what the daily tidy proposed, 不要 leaves the memory alone
+            if path == "/api/memory/updates":  # 待你确认: 用 applies a rewrite the AI proposed, 不要 leaves the memory alone
                 from . import tidy
                 pick = lambda v: [u["id"] for u in tidy.updates(root)] if v == "all" else [int(x) for x in (v if isinstance(v, list) else [v])]
                 from . import memory
@@ -1289,6 +1292,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, **local_sessions.open_session(root, load(root / "config.yaml"), str(body.get("job") or ""))})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/inbox/dismiss":   # 不用管了 on a notice
+                from . import inbox
+                if not inbox.dismiss(root, body.get("id") or 0):
+                    return self._send(400, {"ok": False, "reply": "找不到这条通知。"})
+                return self._send(200, {"ok": True})
+            if path == "/api/memory/undo":   # 撤销 something the AI changed in the memory by itself
+                from . import tidy
+                problem = tidy.undo(root, body.get("id") or 0)
+                if problem:
+                    return self._send(400, {"ok": False, "reply": problem})
+                return self._send(200, {"ok": True})
             if path == "/api/read":
                 from . import inbox
                 inbox.mark_read(root, None if body.get("all") else [int(x) for x in body.get("ids") or []])

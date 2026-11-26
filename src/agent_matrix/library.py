@@ -2,7 +2,7 @@
 
     state/memory/<名字>.md     开头两行 `name：` `description：`，正文按 `## 主题` 分节，每节写做法、**Why:**、**How to apply:**
     index_text / memory_text   派给 AI 的只有目录（`- 名字 — 什么时候打开`），正文复制进工作文件夹，AI 按要做的动作自己读
-    check_draft / apply_draft  AI 只能提草稿（新建、追加、修改、删除、改描述、挪一节），本人在「记忆更新」里点「用」才写进库；
+    check_draft / apply_draft  AI 写草稿（新建、追加、修改、删除、改描述、挪一节）：新建、追加、改描述直接写进库（可撤销），修改、删除、挪一节等本人点「用」；
                                修改、删除、挪动要逐字抄原文，并且在点「用」的那一刻重新对文件匹配（中间本人可能手改过）
     ensure                     第一次用时，把旧的一句话规矩（preferences 表）转成经验文件
 

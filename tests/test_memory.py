@@ -103,8 +103,8 @@ class MemoryTests(unittest.TestCase):
         (folder / "learned.json").write_text(json.dumps({"drafts": drafts}, ensure_ascii=False))
         job = drive._open(self.root, {"id": "learn-1", "kind": "learn", "instructions": "", "folder": str(folder), "ref": {}}, "本机 GPT")
         self.assertEqual(drive.submit(self.root, None, job["id"])["proposed"], 3)
-        self.assertEqual(library.get(self.root, library.GENERAL)["raw"], before)     # nothing changes until 用
-        self.assertEqual(len(tidy.updates(self.root)), 3)
+        self.assertNotEqual(library.get(self.root, library.GENERAL)["raw"], before)  # adding lessons is in effect at once
+        self.assertEqual((len(tidy.updates(self.root)), len(tidy.recent(self.root))), (0, 3), "nothing waits; all three can be undone")
 
     def test_the_same_lesson_in_other_words_waits_only_once(self):
         from agent_matrix import library, tidy

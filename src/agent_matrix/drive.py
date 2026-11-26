@@ -473,7 +473,7 @@ def _submit_profile(root, job):
         _close(root, job, "done")
         if added:
             try:
-                inbox.add(root, "profile-update:" + job["id"], f"「关于你」有 {added} 处变化待确认，可在记忆更新里逐条查看。", kind="system")
+                inbox.add(root, "profile-update:" + job["id"], f"「关于你」更新了 {added} 处，在「记忆 → 最近 AI 记下的」里能看，不对就撤销。", kind="system")
             except Exception as exc:
                 activity.swallowed(root, "drive._submit_profile", exc)
         return {"ok": True, "status": "done", "proposed": added}
@@ -596,7 +596,7 @@ def _prepare_tidy(root, config, driver):
 
 
 def _submit_tidy(root, job):
-    """Nothing in the memory changes here: every proposal waits in 记忆更新 for the owner's 用 / 不要."""
+    """Small changes are made at once (and can be undone); a rewrite of what is written waits for the owner's 用 (tidy.save)."""
     from . import tidy
     try:
         plan = json.loads((Path(job["folder"]) / "tidy.json").read_text(encoding="utf-8"))
@@ -672,7 +672,7 @@ def _prepare_learn(root, config, driver):
 
 
 def _submit_learn(root, job):
-    """learned.json → drafts for the 经验库, waiting in 记忆更新 for the owner's 用 (nothing is written to the library here)."""
+    """learned.json → drafts for the 经验库: new lessons are added at once (undoable), rewrites wait for the owner's 用 (tidy.save)."""
     from . import activity
     folder = Path(job["folder"])
     problem = '缺少学经验的结果。请返回 {"drafts": [...]}；没有值得学的写 {"drafts": []}。'
@@ -722,7 +722,7 @@ def _submit_learn(root, job):
         db.close()
     proposed = save_drafts(root, learned["drafts"][:3], job["id"])
     if proposed:
-        activity.log(root, "detect", f"从你的反馈里学到 {proposed} 条经验草稿，等你在「记忆更新」里点「用」")
+        activity.log(root, "detect", f"从你的反馈里学到 {proposed} 条经验，在「记忆 → 最近 AI 记下的」里能看、能撤销")
     return {"ok": True, "status": "done", "proposed": proposed}
 
 def _try_existing_review(root, source_dir, validate, publish, label):
@@ -1403,7 +1403,7 @@ def _submit_item(root, config, job):
     _remember(item.workdir, _row_of(root, item.rid))
     if save_drafts(root, result.get("memory_drafts") or [], job["id"]):
         from . import activity
-        activity.log(root, "detect", f"#{item.n} 做事时提了经验草稿，等你在「记忆更新」里点「用」")
+        activity.log(root, "detect", f"#{item.n} 做事时记下了经验，在「记忆 → 最近 AI 记下的」里能看、能撤销")
     if result["outcome"] == "blocked":
         item.block(str(result["question"]), result, 0)
         _close(root, job, "blocked")
@@ -1437,7 +1437,7 @@ def _keep_spec(root, item):
 
 
 def save_drafts(root, drafts, job_id):
-    """AI drafts for the 经验库 become 记忆更新 waiting for the owner's 用. Returns how many are new."""
+    """AI drafts for the 经验库: added at once, or waiting for the owner's 用 when they rewrite what is written (tidy.save)."""
     from . import library, tidy
     proposals = []
     for d in drafts:

@@ -1,10 +1,13 @@
-"""整理记忆：once a day the AI that drives 心响 reads the whole memory and proposes changes; nothing changes until the owner
-says 用 (Letta's sleep-time tidying; Zep's newer fact replaces the older one).
+"""整理记忆：once a day the AI that drives 心响 reads the whole memory and proposes changes (Letta's sleep-time tidying;
+Zep's newer fact replaces the older one). Most changes are made at once and can be undone (最近记下的 → 撤销): putting
+an item in a project (a guess on the item, the owner says 对 or moves it), an old decision replaced by a newer one, a
+small fact added to 关于你, a lesson added to the 经验库. Only a change that rewrites, removes or moves what is already
+written waits for the owner's 用 — the owner wrote or approved that text.
 
     due(root)              is there anything new since the last tidy, and has a day passed? (cheap, no model)
     prepare(root, folder)  the files the AI reads: rules with their record, 30 days of moments, projects and versions,
                            关于你, recent verdicts, items not yet in a project or version
-    take(root, plan)       check tidy.json and keep each proposal as a 记忆更新 waiting for the owner
+    save(root, proposals)  make the quiet ones (with what undoing needs), keep a rewrite waiting for the owner
     pending / use / drop   what waits; 用 applies it with the existing memory functions, 不要 changes nothing
 
 Kept in state/xinxiang.db (memory_updates). Each proposal: its type, what it says, why, and its state (待定/已用/不要).
@@ -22,7 +25,7 @@ MAX_CHANGES = 30
 MAX_PROFILE = 2
 LABEL = {"memory": "经验库", "stale_moment": "经历过时", "place_item": "归类事项",
          "version_status": "版本状态", "profile": "关于你"}
-STATE = {"pending": "待定", "used": "已用", "dropped": "不要", "superseded": "已有更新"}
+STATE = {"pending": "待定", "used": "已用", "dropped": "不要", "superseded": "已有更新", "undone": "已撤销"}
 
 
 def _db(root):
@@ -248,7 +251,191 @@ def _same_spot(db, d):
                            db.execute("SELECT data FROM memory_updates WHERE kind='memory' AND status='pending'"))
 
 
+ASK_MODES = {"revise", "remove", "move"}   # 经验库 changes that rewrite, remove or move what is written: these ask
+
+
+def asks(kind, data):
+    return kind == "memory" and data.get("mode") in ASK_MODES
+
+
 def save(root, proposals, job=""):
+    """Make the quiet ones now (with what is needed to undo them); keep the ones that ask as 待定. The same one
+    already waiting or made is not added twice. Returns how many are new."""
+    quiet = [(k, c, w, d) for k, c, w, d in proposals if not asks(k, d)]
+    added = _save(root, [p for p in proposals if asks(p[0], p[3])], job)
+    for kind, content, why, data in quiet:
+        if _seen(root, kind, data):
+            continue
+        undo, problem = _apply_quiet(root, kind, data)
+        _record(root, job, kind, content, why, {**data, **({"_undo": undo} if undo else {}), "_auto": True},
+                "dropped" if problem else "used")
+        added += 0 if problem else 1
+    return added
+
+
+def _seen(root, kind, data):
+    db = _db(root)
+    try:
+        return bool(db.execute("SELECT 1 FROM memory_updates WHERE kind=? AND json_extract(data,'$._key')=?",
+                               (kind, _key(data))).fetchone())
+    finally:
+        db.close()
+
+
+def _key(data):
+    return json.dumps({k: v for k, v in data.items() if not k.startswith("_")}, ensure_ascii=False, sort_keys=True)
+
+
+def _record(root, job, kind, content, why, data, status):
+    db = _db(root)
+    try:
+        with db:
+            db.execute("INSERT INTO memory_updates (job, kind, content, why, data, status, created, decided) VALUES (?,?,?,?,?,?,?,?)",
+                       (job, kind, content[:2000], why, json.dumps({**data, "_key": _key(data)}, ensure_ascii=False, sort_keys=True),
+                        status, _now(), _now()))
+    finally:
+        db.close()
+
+
+def _apply_quiet(root, kind, d):
+    """Make one quiet change. Returns (what undoing it needs, problem in plain words or "")."""
+    from . import library, memory, projects, versions
+    try:
+        if kind == "stale_moment":
+            before = next((m["status"] for m in memory.moments(root) if m["id"] == int(d["id"])), None)
+            if before is None:
+                return None, "这段经历已经不在了"
+            memory.set_status(root, d["id"], "stale")
+            return {"status": before}, ""
+        if kind == "place_item":
+            known = projects.find(root, d["project"])
+            if d.get("version") and known:
+                have = next((v for v in versions.all(root) if v["project"] == known["name"] and v["name"] == d["version"]), None)
+                if have:
+                    versions.place(root, d["rid"], have["id"], by=versions.AI)
+                    return None, ""
+            if known:
+                projects.ai_pick(root, d["rid"], known["id"])
+                return None, ""
+            return None, "没有这个项目"   # a new project is the owner's to make
+        if kind == "version_status":
+            have = next((v for v in versions.all(root) if v["project"] == d["project"] and v["name"] == d["version"]), None)
+            if not have:
+                return None, "这个版本已经不在了"
+            versions.upsert(root, d["project"], d["version"], d["status"])
+            return {"status": have.get("status")}, ""
+        if kind == "profile":
+            before = memory.profile(root)["text"].strip()
+            earlier = _earlier_profile(root, d.get("old"))
+            if earlier and earlier in before:   # the same spot changed again: the newer fact replaces the AI's earlier one
+                after = before.replace(earlier, d["new"].strip(), 1)
+            else:
+                after = _profile_change(before, d["old"], d["new"])
+            if after != before:
+                memory.set_profile(root, after, expected=before)
+            return {"before": before, "after": after}, ""
+        if kind == "memory":
+            have = library.get(root, d["name"])
+            before = library.folder(root).joinpath(f"{d['name']}.md").read_text(encoding="utf-8") if have else None
+            problem = library.apply_draft(root, d)
+            if problem:
+                return None, problem
+            after = library.folder(root).joinpath(f"{d['name']}.md").read_text(encoding="utf-8")
+            return {"before": before, "after": after}, ""
+    except (ValueError, KeyError, OSError) as exc:
+        return None, str(exc)
+    return None, "不认识这种改动"
+
+
+def _earlier_profile(root, anchor):
+    """What the AI last wrote at this spot of 关于你 by itself (not undone), or None."""
+    if not anchor:
+        return None
+    db = _db(root)
+    try:
+        row = db.execute("SELECT json_extract(data,'$.new') FROM memory_updates WHERE kind='profile' AND status='used' "
+                         "AND json_extract(data,'$._auto') AND json_extract(data,'$.old')=? ORDER BY id DESC LIMIT 1", (anchor,)).fetchone()
+    finally:
+        db.close()
+    return str(row[0]).strip() if row and row[0] else None
+
+
+def undo(root, uid):
+    """The owner said 撤销 on something the AI changed by itself. Returns a problem in plain words, or ""."""
+    from . import library, memory, versions
+    db = _db(root)
+    try:
+        row = db.execute("SELECT kind, data, status FROM memory_updates WHERE id=?", (int(uid),)).fetchone()
+    finally:
+        db.close()
+    if not row or row[2] != "used":
+        return "这条已经撤销过了，或者不是 AI 自己改的"
+    kind, d = row[0], json.loads(row[1])
+    u = d.get("_undo") or {}
+    if not d.get("_auto"):
+        return "这条是你点了「用」的，要改请直接编辑"
+    try:
+        if kind == "stale_moment":
+            memory.set_status(root, d["id"], u.get("status") or "active")
+        elif kind == "version_status":
+            versions.upsert(root, d["project"], d["version"], u.get("status"))
+        elif kind == "profile":
+            memory.set_profile(root, u["before"], expected=u["after"].strip())
+        elif kind == "memory":
+            path = library.folder(root) / f"{d['name']}.md"
+            if not path.is_file() or path.read_text(encoding="utf-8") != u["after"]:
+                return f"「{d['name']}」后来又改过了，请直接在经验库里改"
+            if u.get("before") is None:
+                path.unlink()
+            else:
+                path.write_text(u["before"], encoding="utf-8")
+        else:
+            return "这条不能撤销"
+    except (ValueError, KeyError, OSError) as exc:
+        return str(exc) or "撤销没成功"
+    _mark(root, uid, "undone", only="used")
+    return ""
+
+
+def recent(root, days=7, limit=30):
+    """What the AI changed by itself lately, newest first (items placed in projects show on the items instead)."""
+    since = (datetime.now(TZ) - timedelta(days=days)).isoformat(timespec="seconds")
+    db = _db(root)
+    try:
+        rows = db.execute("SELECT id, kind, content, why, data, status, decided FROM memory_updates WHERE decided>=? "
+                          "AND status IN ('used','undone') AND kind!='place_item' ORDER BY id DESC LIMIT ?", (since, limit * 2)).fetchall()
+    finally:
+        db.close()
+    old_why = {"AI 学的规矩，你还没确认过": "AI 从你以前的评审和反馈里学的"}   # written when every change waited for 用
+    out = [{"id": i, "type": k, "label": LABEL.get(k, k), "content": c, "why": old_why.get(w or "", w or ""), "status": s,
+            "state": "已撤销" if s == "undone" else "已记下", "at": str(at)[5:16].replace("T", " ")}
+           for i, k, c, w, d, s, at in rows if json.loads(d).get("_auto")]
+    return out[:limit]
+
+
+def quiet_once(root):
+    """Once, for proposals made before most changes became quiet: make the quiet ones still waiting, keep the ones
+    that ask. Items already placed by the owner close as before."""
+    from .thread import set_setting, setting
+    if setting(root, "memory:quiet-v1", False):
+        return
+    for u in updates(root):
+        if asks(u["type"], u["data"]):
+            continue
+        undo_data, problem = _apply_quiet(root, u["type"], u["data"])
+        db = _db(root)
+        try:
+            with db:
+                db.execute("UPDATE memory_updates SET status=?, decided=?, data=? WHERE id=? AND status='pending'",
+                           ("dropped" if problem else "used", _now(),
+                            json.dumps({**u["data"], **({"_undo": undo_data} if undo_data else {}), "_auto": True,
+                                        "_key": _key(u["data"])}, ensure_ascii=False, sort_keys=True), u["id"]))
+        finally:
+            db.close()
+    set_setting(root, "memory:quiet-v1", True)
+
+
+def _save(root, proposals, job=""):
     """Keep proposals as 待定; the same one already waiting is not added twice. Returns how many are new."""
     db = _db(root)
     added = 0
@@ -300,11 +487,11 @@ def updates(root, status="pending"):
              "state": STATE.get(s, s), "created": str(at)[5:16].replace("T", " ")} for i, k, c, w, d, s, at in rows]
 
 
-def _mark(root, uid, status):
+def _mark(root, uid, status, only="pending"):
     db = _db(root)
     try:
         with db:
-            db.execute("UPDATE memory_updates SET status=?, decided=? WHERE id=? AND status='pending'", (status, _now(), int(uid)))
+            db.execute("UPDATE memory_updates SET status=?, decided=? WHERE id=? AND status=?", (status, _now(), int(uid), only))
     finally:
         db.close()
 

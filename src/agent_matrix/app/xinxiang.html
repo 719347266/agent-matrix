@@ -591,6 +591,21 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .ws-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .ws-opt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
 .ws-opt:hover{border-color:var(--brand)}.ws-opt.on{border-color:var(--brand);background:var(--sel)}.ws-opt b{font-size:13.5px}.ws-opt span{font-size:12px;color:var(--ink3);line-height:1.5}
+
+/* 记忆 */
+.mem-tabs{margin:20px 0 12px}.mem-tabs button{padding:5px 14px}
+.mem-h{display:flex;align-items:center;justify-content:space-between;margin:0 2px 8px}
+.mem-doc{padding:16px 20px;line-height:1.7;font-size:13.5px}.mem-doc p{margin:4px 0}
+.mem-doc .md-h{font-weight:650;margin:14px 0 4px}.mem-doc .md-h.h1{font-size:16px;margin-top:0}.mem-doc .md-h.h2{font-size:14.5px}
+.mem-doc .md-li{padding-left:14px;position:relative}.mem-doc .md-li:before{content:"·";position:absolute;left:4px;color:var(--ink3)}
+.md-table{border-collapse:collapse;width:100%;margin:6px 0 10px;font-size:13px}.md-table th,.md-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+.md-table th{background:var(--hover);font-weight:600;color:var(--ink2)}
+.mem-chg{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line2)}.mem-chg:first-child{border-top:0}
+.mem-chg .t{flex:1;min-width:0;font-size:13px;line-height:1.55}.mem-chg .s{font-size:12px;color:var(--ink3);margin-top:2px}.mem-chg .at{font-size:12px;color:var(--ink3);white-space:nowrap}
+.mem-chg.undone .t{color:var(--ink3);text-decoration:line-through}
+.mem-person .val{flex:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.spec-none{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+.hl-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hl-acts .btn{height:26px;padding:0 10px;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -1196,7 +1211,9 @@ function healthIssues(){
     if(!(title.startsWith("⚠")||NOTICE.test(title))||/已并入/.test(title)||String(m.at||"").slice(0,10)<since) continue;
     const text=String(m.title).replace(/^⚠\s*/,"").replace(/^[^】]*】/,s=>s.replace("】","：")), key=text.replace(/\d+/g,"#").slice(0,18);
     if(seen.has(key)) continue; seen.add(key);
-    out.push({at:m.at,text,you:youNotice(m),detail:youNotice(m)?String(m.text||"").split("\n")[0]:""});
+    const body=[m.text||"",...(m.blocks||[]).map(b=>b.text||"")].join("\n");
+    const links=[...body.matchAll(/\[([^\]]{1,20})\]\((https?:\/\/[^)\s]+)\)/g)].map(x=>[x[1],x[2]]);
+    out.push({id:m.id,at:m.at,text,you:youNotice(m),detail:youNotice(m)?String(m.text||"").split("\n")[0]:"",links});
   }
   for(const [k,v] of Object.entries((D&&D.broken)||{})) out.push({at:"",text:`页面的「${k}」这次没读出来（${v}）`});
   return out;
@@ -1208,11 +1225,18 @@ function healthDot(you){
   const H=TERM.health, [c,label]=you?["red",H.you(you)]:fix?["amber",H.fixing]:["green",H.ok];
   return `<button class="health ${c}" onclick="S.health=!S.health;render()" aria-expanded="${!!S.health}" title="心响后台的状态"><i></i>${label}</button>`;
 }
+async function dismissNotice(id){
+  D.inbox=(D.inbox||[]).filter(m=>m.id!==id); render();
+  if(!LIVE) return;
+  try{ await api("/api/inbox/dismiss",{id}); }catch(e){ toast(e.message||"没收起来"); }
+  load();
+}
 function healthPanel(){
   if(!S.health||!D) return "";
   const you=setupProblems(), fix=healthIssues();
   const rows=[...you.map(x=>`<div class="hl"><b>需你处理：${esc(x.title)}</b><span>${x.text}</span></div>`),
-    ...fix.map(x=>`<div class="hl"><b>${x.you?"需你处理：":""}${esc(x.text)}</b><span>${x.at?esc(ago(x.at))+" · ":""}${x.you?esc(x.detail||"这一步只能由你完成。"):"心响正在自动重试或换用其他 AI，无需处理。"}</span></div>`)];
+    ...fix.map(x=>`<div class="hl"><b>${x.you?"需你处理：":""}${esc(x.text)}</b><span>${x.at?esc(ago(x.at))+" · ":""}${x.you?esc(x.detail||"这一步只能由你完成。"):"心响正在自动重试或换用其他 AI，无需处理；好了会自己消失。"}</span>
+      <div class="hl-acts">${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn ${x.you?"pri":""}" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">不用管了</button>`:""}</div></div>`)];
   return `<div class="health-panel">${rows.join("")||`<div class="hl"><b>${TERM.health.ok}</b><span>收消息、整理、AI 处理事项都在正常运行。</span></div>`}
     <div class="hl-foot">${you.length?`<button class="btn pri" onclick="S.health=false;S.setTab='ai';go('sys')">去配好</button>`:""}<button class="btn ghost" onclick="S.health=false;S.inboxTab='system';go('inbox')">全部系统消息</button><button class="btn ghost" onclick="S.health=false;render()">收起</button></div></div>`;
 }
@@ -1471,14 +1495,81 @@ const noteLine=(tag,cls,title,sub,acts,quote="")=>`<div class="row flat mem"><sp
     <div class="s wrap">${sub}</div>${quote?`<q>${esc(quote)}</q>`:""}</div><div class="acts">${acts}</div></div>`;
 /* 记忆 is how the system works: the owner's standing rules, read by every AI before any work. What a meeting left
    open or decided is a matter like any other, and lives with the items (事项 → 在等的 / 会上的结论). */
+/* ---------- 记忆：AI 做事前会读的东西。大部分由 AI 自己记、自己更新（最近记下的，可以撤销）；
+   只有要改写、删掉已经写下的内容时才问你。下面分页签看：关于你 / 身边的人 / 经验库 / 交付规格 / 项目与版本 ---------- */
+const MEM_TABS=[["about","关于你"],["people","身边的人"],["lib","经验库"],["spec","交付规格"],["proj","项目与版本"]];
 function memPage(){
-  const P=(D.memory||{}).profile||{}, editing=S.profEdit||(!P.text&&!P.draft);   // an AI draft waiting: decide on it first
-  const about=`<div class="sec-h">关于你${P.at?`<span class="hint" style="margin:0 0 0 auto;font-weight:400">${esc(P.at)} 更新</span>`:""}</div>`
-    +(!editing&&!P.text?"":editing?`<div class="list" style="padding:12px 14px"><textarea id="prof" data-draft="prof" rows="9" style="width:100%" placeholder="${esc(PROFILE_HINT)}">${esc(P.text||"")}</textarea>
-        <div class="acts" style="margin-top:8px;justify-content:flex-end">${P.text?`<button class="btn" onclick="S.profEdit=false;render()">取消</button>`:""}<button class="btn pri" onclick="saveProfile()">保存</button></div></div>`
-      :`<div class="list" style="padding:12px 14px"><div class="prof-text">${esc(P.text)}</div><div class="acts" style="margin-top:8px;justify-content:flex-end"><button class="btn" onclick="S.profEdit=true;render()">改</button></div></div>`);
-  return `<p class="hint">这里是 AI 做事前一定会读的东西：每一类交付物怎么做、你是谁、你手上的项目和版本、你的经验库。</p>`+updatesView()+specsView()+about+scanView(P)+(P.text&&P.draft?`<details style="margin-top:10px"><summary>查看旧版草稿</summary><div class="prof-text">${esc(P.draft.text)}</div></details>`:"")+versionsView()
-   +libView()+effectView();
+  const tab=MEM_TABS.some(([k])=>k===S.memTab)?S.memTab:"about";
+  const body={about:aboutView,people:memPeopleView,lib:()=>libView()+effectView(),spec:specsView,proj:versionsView}[tab]();
+  return `<p class="hint">AI 做事前会读这些。大多由 AI 自己记、自己更新，你随时能改、能撤销；只有要改写或删掉已经写下的内容时才问你。</p>`
+    +updatesView()+changedView()
+    +`<div class="seg mem-tabs" role="tablist">${MEM_TABS.map(([k,l])=>`<button class="${tab===k?"on":""}" role="tab" aria-selected="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`
+    +`<div class="mem-body">${body||`<div class="list"><div class="empty">还没有</div></div>`}</div>`;
+}
+/* 待你确认：改写、删掉、挪走已经写下的内容 */
+function updatesView(){
+  const U=(D.memory||{}).updates||[];
+  if(!U.length) return "";
+  return `<div class="sec-h">待你确认<span class="n">${U.length}</span><span class="aside">这些会改写或删掉已经写下的内容，你点「用」才改</span></div>
+    <div class="list">${U.map(u=>noteLine(esc(u.label),TIDY_TAG[u.type]||"",u.content,esc(u.why)+(u.detail?`<details style="margin-top:6px"><summary>看要改的原文</summary><div class="prof-text">${esc(u.detail)}</div></details>`:""),
+      `<button class="btn pri" onclick="memUpdate({use:${u.id}})">用</button><button class="btn ghost" onclick="memUpdate({drop:${u.id}})">不要</button>`,u.old?`原来：${u.old}`:"")).join("")}</div>`;
+}
+/* 最近 AI 自己记下的：一眼看到改了什么，不对就撤销 */
+function changedView(){
+  const C=(D.memory||{}).changed||[]; if(!C.length) return "";
+  const open=S.changedOpen, shown=open?C:C.slice(0,3);
+  return `<div class="sec-h">最近 AI 记下的<span class="n">${C.length}</span><span class="aside">已经生效，不对就撤销</span></div>
+    <div class="list">${shown.map(c=>`<div class="mem-chg ${c.status==="undone"?"undone":""}"><span class="pill ${TIDY_TAG[c.type]||""}">${esc(c.label)}</span>
+      <div class="t"><div>${linkify(c.type==="profile"?String(c.content).replace(/^\s*\|\s*|\s*\|\s*$/g,"").replace(/\s*\|\s*/g," · "):c.content)}</div>${c.why?`<div class="s">${esc(c.why)}</div>`:""}</div><span class="at">${esc(c.at)}</span>
+      ${c.status==="undone"?`<span class="hint" style="margin:0">已撤销</span>`:`<button class="btn ghost" onclick="memUndo(${c.id})">撤销</button>`}</div>`).join("")}</div>
+    ${C.length>3?`<div style="margin:6px 2px 0"><a href="#" class="quiet-link" style="margin:0" onclick="S.changedOpen=!S.changedOpen;render();return false">${open?"收起":`看全部 ${C.length} 条`}</a></div>`:""}`;
+}
+async function memUndo(id){
+  if(!LIVE){ const c=((D.memory||{}).changed||[]).find(x=>x.id===id); if(c) c.status="undone"; toast("撤销了"); return render(); }
+  try{ await api("/api/memory/undo",{id}); toast("撤销了，记忆回到原来的样子"); }catch(e){ toast(e.message||"没撤销成功"); }
+  load();
+}
+async function memUpdate(body){
+  const M=D.memory||{}, hit=u=>[body.use,body.drop].some(x=>x==="all"||x===u.id);
+  if(!LIVE){ M.updates=(M.updates||[]).filter(u=>!hit(u)); toast(body.use?"用上了":"不要了"); return render(); }
+  try{ const r=await api("/api/memory/updates",body,15000); toast(r.reply?`有没用上的：${r.reply}`:body.use?"用上了，AI 做事前都会先读":"不要了，记忆没改"); }
+  catch(e){ toast("没保存成功，连不上本机服务"); }
+  load();
+}
+/* 关于你：按 Markdown 排好（标题、列表、表格），不是一堆 # 和 | */
+function mdBlock(text){
+  const lines=String(text||"").split("\n"), out=[]; let k=0;
+  const cells=l=>l.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());
+  while(k<lines.length){
+    const l=lines[k];
+    if(/^\s*\|.*\|\s*$/.test(l)&&k+1<lines.length&&/^\s*\|?\s*:?-{2,}/.test(lines[k+1])){
+      const head=cells(l); k+=2; const rows=[];
+      while(k<lines.length&&/^\s*\|.*\|\s*$/.test(lines[k])) rows.push(cells(lines[k++]));
+      out.push(`<table class="md-table"><thead><tr>${head.map(c=>`<th>${richText(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${richText(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      continue;
+    }
+    const h=l.match(/^(#{1,6})\s+(.*)$/); if(h){ out.push(`<div class="md-h h${h[1].length}">${richText(h[2])}</div>`); k++; continue; }
+    const b=l.match(/^\s*[-*]\s+(.*)$/); if(b){ out.push(`<div class="md-li">${richText(b[1])}</div>`); k++; continue; }
+    if(l.trim()) out.push(`<p>${richText(l)}</p>`);
+    k++;
+  }
+  return out.join("");
+}
+function aboutView(){
+  const P=(D.memory||{}).profile||{}, editing=S.profEdit||(!P.text&&!P.draft);
+  const head=`<div class="mem-h"><span class="hint" style="margin:0">${P.at?`${esc(P.at)} 更新`:""}</span>${P.text&&!editing?`<button class="btn" onclick="S.profEdit=true;render()">改</button>`:""}</div>`;
+  const body=!editing&&!P.text?"":editing?`<div class="list" style="padding:12px 14px"><textarea id="prof" data-draft="prof" rows="14" style="width:100%" placeholder="${esc(PROFILE_HINT)}">${esc(P.text||"")}</textarea>
+      <div class="acts" style="margin-top:8px;justify-content:flex-end">${P.text?`<button class="btn" onclick="S.profEdit=false;render()">取消</button>`:""}<button class="btn pri" onclick="saveProfile()">保存</button></div></div>`
+    :`<div class="list mem-doc">${mdBlock(P.text)}</div>`;
+  return head+body+scanView(P)+(P.text&&P.draft?`<details style="margin-top:10px"><summary>查看旧版草稿</summary><div class="prof-text">${esc(P.draft.text)}</div></details>`:"");
+}
+/* 身边的人：AI 对每个人的理解，在通讯录里能看全、能补充 */
+function memPeopleView(){
+  const P=(D.people||[]).filter(p=>p.text||p.note);
+  const rest=(D.people||[]).length-P.length;
+  if(!P.length) return `<div class="list"><div class="empty">AI 空闲时会给常打交道的人各写一份理解，写好了在这里和「事项 → 通讯录」里看。</div></div>`;
+  return `<div class="list">${P.map(p=>`<button class="cell mem-person" onclick="S.view='all';openPerson(${esc(JSON.stringify(p.name))})"><span class="pill ${p.kind==="客户"?"amber":""}">${esc(p.kind)}</span><span class="lab">${esc(p.name)}</span><span class="val">${esc(oneLine(p))}</span><span class="chev">›</span></button>`).join("")}</div>
+    ${rest>0?`<p class="hint" style="margin:8px 2px 0">还有 ${rest} 位打交道还不多，多了 AI 会写。</p>`:""}`;
 }
 /* 交付规格：每一类交付物怎么做才算好，和它成熟到哪一步。第一次做这一类时自动形成草稿；稳定了就直接照它做 */
 const SPEC_TONE={"还没有":"","草稿":"violet","试用中":"blue","稳定":"green","待复核":"amber"};
@@ -1494,7 +1585,10 @@ function specsView(){
     return `<div class="spec-card"><div class="spec-h"><b>${esc(s.kind)}</b><span class="pill ${SPEC_TONE[s.label]||""}">${esc(s.label)}</span><button class="btn ghost" style="margin-left:auto;height:24px;padding:0 8px" onclick="S.specEdit='${s.kind}';render()">${s.text?"改":"自己写"}</button></div>
       <div class="hint" style="margin:4px 0 0">${stat}</div>${prop}${body}</div>`;
   };
-  return `<div class="sec-h">交付规格<span class="aside">每一类交付物怎么做才算好。新的先形成草稿，按你的评价变成稳定，稳定后定期复核</span></div><div class="spec-grid">${L.map(card).join("")}</div>`;
+  const done=L.filter(x=>x.state!=="none"||ed===x.kind), none=L.filter(x=>x.state==="none"&&ed!==x.kind);
+  return `<p class="hint" style="margin:0 2px 10px">每一类交付物怎么做才算好。第一次做这一类时 AI 调研后形成草稿，按你的验收变成稳定，稳定后定期复核。</p>`
+    +(done.length?`<div class="spec-grid">${done.map(card).join("")}</div>`:"")
+    +(none.length?`<div class="spec-none"><span class="hint" style="margin:0">还没做过：</span>${none.map(x=>`<button class="chip" onclick="S.specEdit='${x.kind}';render()" title="自己先写一份">${esc(x.kind)}</button>`).join("")}</div>`:"");
 }
 async function specSave(kind){
   const text=$("#spectext")?.value||"";
@@ -1506,7 +1600,7 @@ async function specProposal(kind,what){
   try{ await api("/api/spec",{kind,proposal:what}); toast(what==="accept"?`「${kind}」用上了修订后的规格`:"不用这份修订，原规格照旧"); load(); }catch(e){ toast(e.message||"没保存成功"); }
 }
 /* 经验库：一个主题一份，开头 name / description（做哪些动作时打开），正文按「## 主题」分节。AI 只拿到目录，按要做的动作自己读；
-   AI 只能提草稿（在上面的记忆更新里），你在这里直接改的不用审 */
+   AI 改的在上面「最近 AI 记下的」和「待你确认」里，你在这里直接改的不用审 */
 const LIB_NEW="name：\ndescription：要……、……时打开。里面是……\n\n## 主题（一句能照做的话）\n做法……\n**Why:** 从哪件事、你哪句话来的\n**How to apply:** 什么情况下用、怎么用\n";
 function libView(){
   const L=(D.memory||{}).library||[], bad=(D.memory||{}).library_problems||[], ed=S.libEdit;
@@ -1531,23 +1625,8 @@ async function libDelete(i){
   try{ await api("/api/memory/library",{delete:e.name}); toast("删掉了"); }catch(err){ toast("没删成功，连不上本机服务"); }
   load();
 }
-/* 记忆更新：AI 每天整理一次记忆，提出要改的地方；你点「用」才会改 */
+/* AI 每天整理一次记忆：小改动直接生效（最近 AI 记下的，可撤销），改写已有内容的等你点「用」（待你确认） */
 const TIDY_TAG={memory:"brand",stale_moment:"amber",place_item:"blue",version_status:"green",profile:"violet"};
-function updatesView(){
-  const U=(D.memory||{}).updates||[];
-  if(!U.length) return "";
-  return `<div class="callout" style="margin:12px 0 0"><div class="what"><b>记忆更新 · ${U.length} 条</b>　<span class="hint" style="margin:0">AI 整理记忆、学经验、做事时提出的，点「用」才会改</span></div>
-    <div class="list">${U.map(u=>noteLine(esc(u.label),TIDY_TAG[u.type]||"",u.content,esc(u.why)+(u.detail?`<details style="margin-top:6px"><summary>看要改的原文</summary><div class="prof-text">${esc(u.detail)}</div></details>`:""),
-      `<button class="btn pri" onclick="memUpdate({use:${u.id}})">用</button><button class="btn ghost" onclick="memUpdate({drop:${u.id}})">不要</button>`,u.old?`原来：${u.old}`:"")).join("")}</div>
-    <div class="acts" style="margin-top:10px;justify-content:flex-end"><button class="btn pri" onclick="memUpdate({use:'all'})">全部用上</button></div></div>`;
-}
-async function memUpdate(body){
-  const M=D.memory||{}, hit=u=>[body.use,body.drop].some(x=>x==="all"||x===u.id);
-  if(!LIVE){ M.updates=(M.updates||[]).filter(u=>!hit(u)); toast(body.use?"用上了":"不要了"); return render(); }
-  try{ const r=await api("/api/memory/updates",body,15000); toast(r.reply?`有没用上的：${r.reply}`:body.use?"用上了，AI 做事前都会先读":"不要了，记忆没改"); }
-  catch(e){ toast("没保存成功，连不上本机服务"); }
-  load();
-}
 const PROFILE_HINT="写几句就行，AI 会照着做得更像你要的：\n岗位：比如 示例 App 的产品经理，负责会员和增长\n公司和产品：做什么、用户是谁\n常一起干活的人：张三（设计）、李四（后端）\n交付习惯：方案用飞书文档、先给结论再展开、表格优先\n常用工具和地方：需求在飞书多维表格，代码在 GitHub 的 xxx 仓库";
 /* 让 AI 认识我：你勾选它能看的地方，同意后它去看，写一份草稿给你确认 */
 const SCAN=[["feishu","飞书近 30 天","文档、群、会议、任务"],["folders","本机项目文件夹","项目名、代码仓库、常产出的文件"],["wechat","微信近期聊天","只看工作群和常聊工作的人"],["ai_memory","Cindy/Claude 记忆","你在别的 AI 里写过的说明"]];
@@ -1560,7 +1639,7 @@ function scanView(P){
   if(P.asked) return `<div class="callout" style="margin-top:12px"><div class="what">等 ${who} 来看：${esc((P.asked.sources||[]).map(k=>(SCAN.find(x=>x[0]===k)||[])[1]).filter(Boolean).join("、"))}</div><div class="acts"><button class="btn ghost" onclick="askScan([])">不看了</button></div></div>`;
   if(!S.scanPick) return `<div class="acts" style="margin-top:10px;justify-content:flex-end"><button class="btn" onclick="S.scanPick=SCAN.filter(x=>scanReady(x[0])).map(x=>x[0]);render()">${P.text?"核对新变化":"让 AI 认识我"}</button></div>`;
   return `<div class="list" style="margin-top:12px;padding:12px 14px"><div class="k" style="font-weight:600">让 AI 看哪些地方</div>
-    <p class="hint" style="margin:4px 0 10px">${who} ${P.text?"只核对你选的来源，有新认识时会在「记忆更新」里列出改动。":"会从你选的来源整理一份草稿给你确认。"}只写摘要，不保存聊天原文和文档内容。</p>
+    <p class="hint" style="margin:4px 0 10px">${who} ${P.text?"只核对你选的来源，有新认识时直接补进来，列在「最近 AI 记下的」里，不对就撤销。":"会从你选的来源整理一份草稿给你确认。"}只写摘要，不保存聊天原文和文档内容。</p>
     ${SCAN.map(([k,l,d])=>{ const ok=scanReady(k), on=S.scanPick.includes(k); return `<label class="scan-pick ${ok?"":"off"}"><input type="checkbox" ${on?"checked":""} ${ok?"":"disabled"} onchange="scanToggle('${k}')"><span><b>${l}</b>　${ok?d:"还没接入"}</span></label>`; }).join("")}
     <div class="acts" style="margin-top:10px;justify-content:flex-end"><button class="btn" onclick="S.scanPick=null;render()">取消</button><button class="btn pri" ${S.scanPick.length?"":"disabled"} onclick="askScan(S.scanPick)">同意，开始看</button></div></div>`;
 }
@@ -1569,7 +1648,7 @@ async function askScan(list){
   if(!LIVE) return toast("原型里不能扫");
   try{ const r=await api("/api/profile",{scan:list},15000); S.scanPick=null;
     if(!list.length) toast("好，不看了");
-    else if(r.name&&r.online) toast(`已交给 ${r.name}，${D.memory?.profile?.text?"有变化会列在记忆更新里":"草稿会放在这里"}`);
+    else if(r.name&&r.online) toast(`已交给 ${r.name}，${D.memory?.profile?.text?"有变化会直接补进来，列在「最近 AI 记下的」里":"草稿会放在这里"}`);
     else { copySetupPrompt(); toast(r.name?`${r.name} 现在不在：已复制那段话，再发给它一次`:"还没有 AI 在驱动心响：已复制一段话，发给你常用的 AI，它报到后就会来看"); }
     await load(); }
   catch(e){ toast(e.message||"没交出去，连不上本机服务"); }
@@ -2915,7 +2994,7 @@ function render(){
   putHTML("#health",healthDot());
   let changed=putHTML("#main",healthPanel()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
   changed=putHTML("#detail",split?itemView(item):"")||changed;
-  const head=$("#detail .d-head"); if(head) $("#detail").style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
+  const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
   changed=putHTML("#adder",S.adding?addView():S.moving?moveView():S.bugging?bugView():"")||changed;
   if(changed) alignRows();

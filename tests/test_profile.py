@@ -88,8 +88,7 @@ class Scan(unittest.TestCase):
             self.assertEqual(scan([change])["proposed"], 1)
             self.assertEqual(scan([change])["proposed"], 0)
             self.assertEqual(scan([dict(change, new="负责产品和增长")])["proposed"], 1)
-            self.assertEqual(memory.profile(root)["text"].strip(), original)
-            [pending] = tidy.updates(root)
-            self.assertEqual(tidy.use(root, [pending["id"]])[1], {})
-            self.assertEqual(memory.profile(root)["text"].strip(), original.replace("负责产品", "负责产品和增长"))
+            self.assertEqual(memory.profile(root)["text"].strip(), original.replace("负责产品", "负责产品和增长"),
+                             "a small change is made at once; a newer one at the same spot replaces it instead of piling up")
+            self.assertEqual(tidy.updates(root), [], "nothing waits")
             self.assertEqual(memory.draft(root)["text"].strip(), "老草稿")

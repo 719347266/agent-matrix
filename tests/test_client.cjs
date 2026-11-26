@@ -210,7 +210,7 @@ function reset(item) {
   evaluate('D.system.engines.gemini=false'); assert.match(evaluate("checkList()"),/还没有装 本机 Gemini/);
   // 经验库: a topic per memory, its index line and its text; the owner edits it, the AI only drafts
   evaluate('D.memory={library:[{name:"做事通用规矩",description:"每件事动手前都读",sections:["先给结论"],raw:"name：做事通用规矩\\ndescription：每件事动手前都读\\n\\n## 先给结论\\n第一屏给结论"}],waiting:[{id:7,text:"年卡要不要打折",wait_for:"付费数据",source:"周会",at:"11-19"}],recent:[]}; S.memTab="rules"');
-  let mem = evaluate("memPage()");
+  evaluate('S.memTab=null'); let mem = evaluate("memPage()"); const memLib = evaluate('S.memTab="lib"; memPage()'); evaluate('S.memTab=null');
   assert.match(mem,/关于你/); assert.match(mem,/<textarea id="prof"/, "nothing written yet: a box to write it, with an example");
   evaluate('D.memory.profile={text:"岗位：产品经理",at:"11-21 10:00"}'); let mem2 = evaluate("memPage()");
   assert.match(mem2,/岗位：产品经理/); assert.doesNotMatch(mem2,/<textarea id="prof"/); assert.match(mem2,/S\.profEdit=true/);
@@ -226,14 +226,14 @@ function reset(item) {
   assert.doesNotMatch(archived,/useDraft\(true\)/);
   evaluate('D.memory.profile=null');
   // 项目与版本 and scoped rules
-  assert.match(evaluate("memPage()"),/让 AI 整理项目和版本/, "nothing sorted yet: one button");
+  evaluate('S.memTab="proj"'); assert.match(evaluate("memPage()"),/让 AI 整理项目和版本/, "nothing sorted yet: one button");
   evaluate("globalThis.keptLib=D.memory.library");
   evaluate(`D.memory.versions=[{id:1,project_id:1,project:"示例 App",name:"2.3",status:"current",status_label:"当前",period:"11 月",note:"会员改版",items:[{n:45,title:"定积分规则",status:"完成",by:"AI"}],expected:[{id:7,title:"上线前验收",why:"每个版本都要",status:"open",due:"2026-11-28"}]},{id:2,project_id:1,project:"示例 App",name:"2.2",status:"done",status_label:"已完成",items:[],expected:[]}]; D.memory.verdicts={"通过":3,"退回":1,"要改":0}`);
-  let ver = evaluate("memPage()");
+  let ver = evaluate('S.memTab="proj"; memPage()')+evaluate('S.memTab="lib"; memPage()');
   for (const label of ["项目与版本","示例 App","2.3","当前","会员改版","#45","AI 归的","1/1 件做完","预计会遇到","上线前验收",">11-28<","organize({expected:7,status:'done'})","<details class=\"ver\">","重新整理","近 30 天评审：通过 3 · 退回 1 · 要改 0"]) assert.ok(ver.includes(label), label);
   evaluate('D.memory.versions=[]; D.memory.verdicts={}; D.memory.library=globalThis.keptLib');
   // 效果: below the rules; nothing reviewed yet → one plain line, no chart
-  let eff0 = evaluate("memPage()");
+  evaluate('S.memTab="lib"'); let eff0 = evaluate("memPage()");
   assert.match(eff0,/经验库[\s\S]*效果[\s\S]*验收过几次交付后，这里会显示 AI 的表现/); assert.doesNotMatch(eff0,/一次通过率|<svg/);
   evaluate(`D.memory.effect={has:true,recent:{total:5,first:4,rate:80},before:{total:4,first:2,rate:50},rounds:0.6,blocked:2,failed:1,
     weeks:[{start:"09-28",total:0,first:0,rate:null},{start:"10-05",total:1,first:0,rate:0},{start:"10-12",total:2,first:1,rate:50},{start:"10-19",total:1,first:1,rate:100},
@@ -248,17 +248,31 @@ function reset(item) {
   evaluate('D.memory.effect={has:true,recent:{total:2,first:1,rate:50},before:{total:0,first:0,rate:null},weeks:[],by_type:[],by_ai:[],reasons:[],blocked:0,failed:0}');
   assert.match(evaluate("memPage()"),/最近 4 周一次通过率 50%.*（前 4 周 没有验收）/);
   evaluate('delete D.memory.effect');
-  // 记忆更新: what the daily tidy proposed waits on top, above 关于你; nothing when there is none
-  assert.doesNotMatch(evaluate("memPage()"),/记忆更新/);
+  // 待你确认: only what rewrites or removes what is written waits on top, above the tabs; nothing when there is none
+  evaluate('S.memTab=null'); assert.doesNotMatch(evaluate("memPage()"),/待你确认/);
   evaluate(`D.memory.updates=[{id:4,type:"memory",label:"经验库",content:"「做事通用规矩」加上：对外文案先给两版",why:"说的是一件事",detail:"加上：\\n## 对外文案先给两版"},{id:5,type:"profile",label:"关于你",content:"## 在做的事\\n年卡",why:"最近都在谈",old:"## 在做的事\\n会员"}]`);
   let upd = evaluate("memPage()");
-  for (const label of ["记忆更新 · 2 条","经验库","加上：对外文案先给两版","看要改的原文","## 对外文案先给两版","说的是一件事","memUpdate({use:4})","memUpdate({drop:4})","原来：## 在做的事","memUpdate({use:'all'})","全部用上"]) assert.ok(upd.includes(label), label);
-  assert.ok(upd.indexOf("记忆更新") < upd.indexOf("关于你"), "above 关于你");
+  for (const label of ["待你确认","经验库","加上：对外文案先给两版","看要改的原文","## 对外文案先给两版","说的是一件事","memUpdate({use:4})","memUpdate({drop:4})","原来：## 在做的事"]) assert.ok(upd.includes(label), label);
+  assert.ok(upd.indexOf("待你确认") < upd.indexOf(">关于你<"), "above the tabs");
   assert.match(evaluate("sideHTML()"),/记忆<span class="c need">2</);
-  await evaluate("memUpdate({drop:4})"); assert.match(evaluate("memPage()"),/记忆更新 · 1 条/);
-  await evaluate("memUpdate({use:'all'})"); assert.doesNotMatch(evaluate("memPage()"),/记忆更新/);
-  for (const label of ["经验库","做事通用规矩","每件事动手前都读","1 节","第一屏给结论","S.libEdit=0","libDelete(0)","新建一份"]) assert.ok(mem.includes(label), label);
-  evaluate("S.libEdit=-1"); assert.match(evaluate("memPage()"),/<textarea id="libtext"[\s\S]*description：要……/); evaluate("S.libEdit=undefined");
+  await evaluate("memUpdate({drop:4})"); assert.match(evaluate("memPage()"),/待你确认<span class="n">1</);
+  await evaluate("memUpdate({use:5})"); assert.doesNotMatch(evaluate("memPage()"),/待你确认/);
+  for (const label of ["经验库","做事通用规矩","每件事动手前都读","1 节","第一屏给结论","S.libEdit=0","libDelete(0)","新建一份"]) assert.ok(memLib.includes(label), label);
+  evaluate('S.memTab="lib"; S.libEdit=-1'); assert.match(evaluate("memPage()"),/<textarea id="libtext"[\s\S]*description：要……/); evaluate("S.libEdit=undefined; S.memTab=null");
+  // 最近 AI 记下的: already in effect, three shown, each can be undone
+  evaluate(`D.memory.changed=[{id:21,type:"stale_moment",label:"经历过时",content:"「暂定下周二讨论」已经不算数",why:"11-25 已定",status:"used",at:"11-26 11:36"},
+    {id:22,type:"profile",label:"关于你",content:"在做的事加上：记忆框架",why:"",status:"used",at:"11-26 11:36"},{id:23,type:"memory",label:"经验库",content:"加上：会上定的照写",why:"",status:"used",at:"11-26 11:53"},
+    {id:24,type:"memory",label:"经验库",content:"第四条",why:"",status:"undone",at:"11-26 12:00"}]`);
+  let chg = evaluate("memPage()");
+  for (const label of ["最近 AI 记下的","已经生效，不对就撤销","暂定下周二讨论","memUndo(21)","看全部 4 条"]) assert.ok(chg.includes(label), label);
+  assert.doesNotMatch(chg, /第四条/, "three at first");
+  await evaluate("memUndo(21)"); evaluate("S.changedOpen=true"); chg = evaluate("memPage()");
+  assert.doesNotMatch(chg, /memUndo\(21\)/); assert.match(chg, /第四条[\s\S]*已撤销/); evaluate("S.changedOpen=false; D.memory.changed=[]");
+  // 关于你 reads as a document: headings and tables, not # and |
+  evaluate('D.memory.profile={text:"# 关于你\\n## 常一起干活的人\\n| 同事 | 分工 |\\n|---|---|\\n| 张三 | 设计 |",at:"11-25"}');
+  const doc = evaluate("memPage()");
+  assert.match(doc, /<table class="md-table"><thead><tr><th>同事<\/th><th>分工<\/th><\/tr><\/thead><tbody><tr><td>张三<\/td><td>设计<\/td>/);
+  assert.doesNotMatch(doc, /\| 同事 \|/); evaluate("D.memory.profile=null");
   assert.doesNotMatch(evaluate("sideHTML()"),/记忆<span class="c need">/);
   // 记忆 holds only the rules; what a meeting left waiting or decided is shown with the items
   assert.doesNotMatch(mem,/年卡要不要打折|在等的|会上的结论/);
@@ -335,6 +349,12 @@ function reset(item) {
   assert.match(evaluate("healthDot()"),/需你处理 \d+ 项/, "what only the owner can do comes first");
   assert.match(evaluate("healthDot(0)"),/自动修复中/);
   assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查[\s\S]*无需处理/); evaluate("S.health=false");
+  // what only the owner can do comes with the way to do it, and can be put away
+  evaluate(`D.inbox.push({id:88,at:TODAY+"T08:00:00",kind:"other",title:"会议妙记看不了】观己需求对齐会",text:"妙记属于别人，你的飞书账号没有查看权限",
+    blocks:[{type:"text",text:"在飞书里申请查看。\\n[打开会议](https://applink.feishu.cn/x?meetingId=1)"}],read:false})`);
+  const youPanel = evaluate("S.health=true; healthPanel()");
+  assert.match(youPanel, /需你处理：[\s\S]*href="https:\/\/applink.feishu.cn\/x\?meetingId=1"[^>]*>打开会议 ↗<[\s\S]*dismissNotice\(88\)/);
+  await evaluate("dismissNotice(88)"); assert.doesNotMatch(evaluate("healthPanel()"), /观己需求对齐会/); evaluate("S.health=false");
   evaluate("D.inbox=[]"); assert.equal(evaluate("healthDot(0)"),"", "all well: no dot at all");
   // 事项: the left column switches how to look (最近 / 通讯录 / 分类 / 项目), no switch at the top right.
   // 最近: the people, meetings, groups with something on, mixed, what waits on you first. 通讯录: everyone dealt with.
@@ -537,7 +557,8 @@ function reset(item) {
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
   assert.doesNotMatch(outline, /## 提纲/, "the outline reads as headings, not as # marks");
   const specCards = evaluate("specsView()");
-  for (const label of ["交付规格","需求文档","试用中","最近 3 次里一次通过 2 次","有一份修订等你确认","周报","还没有","第一次做这一类事时"]) assert.ok(specCards.includes(label), label);
+  for (const label of ["需求文档","试用中","最近 3 次里一次通过 2 次","有一份修订等你确认","还没做过：","周报","第一次做这一类时"]) assert.ok(specCards.includes(label), label);
+  assert.doesNotMatch(specCards, /<b>周报<\/b>/, "a kind not done yet is a name in one line, not a card");
   // 术语：状态、分区、按钮只用 TERM 里的说法；这些口语和旧叫法在页面上一处都不许出现
   const BANNED = /卡住|要你来|看起来|都不要|都我来|我自己来|办完|AI 问你|等你定|你来做|别人在做|AI 排队|AI 正在做|等你验收|关掉|没办完|恢复（标错了）|先做这件|要你看|等你看|等你确认接不接|AI 问：/;
   evaluate(`D.items=[{n:1,title:"甲",status:"待确认",who:"我"},{n:2,title:"乙",status:"未开始",who:"我",due:TODAY},{n:3,title:"丙",status:"进行中",who:"AI"},

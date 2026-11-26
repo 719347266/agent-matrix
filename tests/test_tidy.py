@@ -83,7 +83,7 @@ class Tidy(unittest.TestCase):
         plan["changes"][0]["evidence"] = "outcome:2"
         self.assertEqual(len(tidy.check(self.root, plan, profile_evidence=["outcome:2"])[0]), 1)
 
-    def test_submit_checks_the_plan_and_keeps_it_waiting_without_changing_the_memory(self):
+    def test_submit_checks_the_plan_and_a_lesson_added_is_in_effect_and_can_be_undone(self):
         from agent_matrix import library
         memory.record_outcome(self.root, "r1", "退回", "太长了")
         before = library.get(self.root, library.GENERAL)["raw"]
@@ -100,13 +100,20 @@ class Tidy(unittest.TestCase):
         with snap():
             out = drive.submit(self.root, None, job["id"])   # out of fix rounds: the good ones are kept
         self.assertEqual((out["status"], out["proposed"]), ("done", 1))
-        self.assertEqual(library.get(self.root, library.GENERAL)["raw"], before, "nothing changes before the owner says 用")
-        [u] = tidy.updates(self.root)
-        self.assertEqual((u["label"], u["state"], u["why"]), ("经验库", "待定", "两条常一起用"))
-        self.assertIn("加上：少问多找", u["content"])
-        self.assertEqual(tidy.save(self.root, [(u["type"], u["content"], u["why"], u["data"])]), 0, "the same one is not added twice")
+        self.assertIn("## 少问多找", library.get(self.root, library.GENERAL)["raw"], "adding a lesson does not wait for the owner")
+        self.assertEqual(tidy.updates(self.root), [], "nothing waits")
+        [c] = tidy.recent(self.root)
+        self.assertEqual((c["label"], c["state"], c["why"]), ("经验库", "已记下", "两条常一起用"))
+        self.assertIn("加上：少问多找", c["content"])
+        [made] = tidy.updates(self.root, status="used")
+        again = {k: v for k, v in made["data"].items() if not k.startswith("_")}
+        self.assertEqual(tidy.save(self.root, [("memory", made["content"], made["why"], again)]), 0, "the same one is not made twice")
+        self.assertEqual(tidy.undo(self.root, c["id"]), "")
+        self.assertEqual(library.get(self.root, library.GENERAL)["raw"], before, "撤销: back as it was")
+        self.assertEqual(tidy.recent(self.root)[0]["state"], "已撤销")
+        self.assertTrue(tidy.undo(self.root, c["id"]), "not twice")
 
-    def test_use_applies_each_kind_and_drop_changes_nothing(self):
+    def test_quiet_changes_are_made_and_only_a_rewrite_waits_for_the_owner(self):
         pid = projects.create(self.root, "示例 App")
         v22 = versions.upsert(self.root, "示例 App", "2.2", "当前")
         versions.upsert(self.root, "示例 App", "2.3", "下一版")
@@ -126,47 +133,52 @@ class Tidy(unittest.TestCase):
             {"type": "profile", "old": "## 在做的事\n会员体系", "new": "## 在做的事\n会员体系改版，下一步年卡", "why": "最近都在谈年卡", "evidence": f"moment:{new}"},
             {"type": "profile", "old": "", "new": "## 常一起干活的人\n张三（设计）", "why": "会上常出现", "evidence": f"moment:{new}"},
         ]})
-        self.assertEqual((out["status"], out["proposed"]), ("done", 8))
-        ups = {(u["type"], u["data"].get("n")): u["id"] for u in tidy.updates(self.root)}
-        self.assertEqual(memory.profile(self.root)["text"].strip(), "## 岗位\n产品经理\n\n## 在做的事\n会员体系")
-        tidy.drop(self.root, [ups[("place_item", 3)]])
-        self.assertIsNone(projects.chosen(self.root).get("r3"), "不要: nothing changes")
-        used, failed = tidy.use(self.root, [u["id"] for u in tidy.updates(self.root)])
-        self.assertEqual((len(used), failed), (7, {}))
+        self.assertEqual((out["status"], out["proposed"]), ("done", 7), "all but the new project: making one is the owner's")
         titles = [t for t, _ in library.get(self.root, library.GENERAL)["sections"]]
         self.assertIn("对外文案先给两版让我挑", titles)
-        self.assertNotIn("没有人明确承接的话不算待办，不要硬凑", titles)
+        self.assertIn("没有人明确承接的话不算待办，不要硬凑", titles, "removing what is written waits")
         self.assertEqual(next(m for m in memory.moments(self.root) if m["id"] == old)["status"], "stale")
-        self.assertNotIn("年卡先不做", [m["text"] for m in memory.recall(self.root, "年卡先不做")])
         self.assertEqual(versions.of(self.root, "r2")["name"], "2.3")
-        self.assertFalse(versions.place(self.root, "r2", v22), "placed with the owner's yes: the AI does not move it")
+        self.assertIsNone(projects.chosen(self.root).get("r3")); self.assertEqual(len(projects.all(self.root)), 1)
         self.assertEqual({v["name"]: v["status"] for v in versions.all(self.root)}, {"2.2": "done", "2.3": "next"})
         text = memory.profile(self.root)["text"]
         self.assertIn("会员体系改版，下一步年卡", text); self.assertTrue(text.strip().endswith("张三（设计）"))
-        self.assertEqual(tidy.updates(self.root), [])
-        self.assertEqual({u["state"] for u in tidy.updates(self.root, status=None)}, {"已用", "不要"})
+        [waiting] = tidy.updates(self.root)
+        self.assertEqual((waiting["type"], waiting["data"]["mode"]), ("memory", "remove"))
+        used, failed = tidy.use(self.root, [waiting["id"]])
+        self.assertEqual((len(used), failed), (1, {}))
+        self.assertNotIn("没有人明确承接的话不算待办，不要硬凑", [t for t, _ in library.get(self.root, library.GENERAL)["sections"]])
+        self.assertEqual({c["label"] for c in tidy.recent(self.root)}, {"经验库", "经历过时", "版本状态", "关于你"}, "placing items shows on the items")
+        stale = next(c for c in tidy.recent(self.root) if c["type"] == "stale_moment")
+        self.assertEqual(tidy.undo(self.root, stale["id"]), "")
+        self.assertNotEqual(next(m for m in memory.moments(self.root) if m["id"] == old)["status"], "stale")
         self.assertEqual(pid, versions.all(self.root)[0]["project_id"])
 
-    def test_a_profile_change_that_no_longer_fits_stays_waiting(self):
-        memory.set_profile(self.root, "## 在做的事\n会员体系")
-        tidy.save(self.root, [("profile", "## 在做的事\n年卡", "谈得多", {"old": "## 在做的事\n会员体系", "new": "## 在做的事\n年卡"})])
+    def test_a_profile_change_that_does_not_fit_is_not_made_and_undo_respects_later_edits(self):
         memory.set_profile(self.root, "## 在做的事\n别的")
-        [u] = tidy.updates(self.root)
-        used, failed = tidy.use(self.root, [u["id"]])
-        self.assertEqual(used, []); self.assertIn("对不上", failed[u["id"]])
-        self.assertEqual(len(tidy.updates(self.root)), 1)
+        self.assertEqual(tidy.save(self.root, [("profile", "## 在做的事\n年卡", "谈得多", {"old": "## 在做的事\n会员体系", "new": "## 在做的事\n年卡"})]), 0)
+        self.assertEqual(memory.profile(self.root)["text"].strip(), "## 在做的事\n别的")
+        self.assertEqual(tidy.updates(self.root), [])
+        tidy.save(self.root, [("profile", "## 在做的事\n年卡", "谈得多", {"old": "## 在做的事\n别的", "new": "## 在做的事\n年卡"})])
+        self.assertIn("年卡", memory.profile(self.root)["text"])
+        memory.set_profile(self.root, "## 在做的事\n年卡，本人又改过")
+        [c] = tidy.recent(self.root)
+        self.assertTrue(tidy.undo(self.root, c["id"]), "the owner edited it since: not overwritten")
+        self.assertIn("本人又改过", memory.profile(self.root)["text"])
 
-    def test_the_page_lists_them_and_the_owner_decides(self):
+    def test_the_page_lists_what_waits_and_the_owner_decides(self):
         from agent_matrix import app
         from agent_matrix import library
-        draft = lambda title: ("memory",) + (lambda m, c, d: (c, d["why"], d))(*library.check_draft(
-            self.root, {"mode": "append", "name": library.GENERAL, "body": f"## {title}\n做法", "why": "退回多"}))
-        tidy.save(self.root, [draft("写满三页")])
+        secs = library.get(self.root, library.GENERAL)["sections"]
+        draft = lambda old, title: ("memory",) + (lambda m, c, d: (c, d["why"], d))(*library.check_draft(
+            self.root, {"mode": "revise", "name": library.GENERAL, "old_text": old, "body": f"## {title}\n做法", "why": "退回多"}))
+        tidy.save(self.root, [draft(secs[1][1], "写满三页")])
         with snap():
             view = app.memory_view(self.root, [])["memory"]
-        self.assertEqual([(u["label"], u["content"], u["why"]) for u in view["updates"]], [("经验库", f"「{library.GENERAL}」加上：写满三页", "退回多")])
-        self.assertIn("加上：\n## 写满三页", view["updates"][0]["detail"])      # the owner reads the text itself before 用
-        tidy.save(self.root, [draft("方案先给结论")])
+        self.assertEqual([(u["label"], u["why"]) for u in view["updates"]], [("经验库", "退回多")])
+        self.assertIn("里改一段", view["updates"][0]["content"])
+        self.assertIn("原文：", view["updates"][0]["detail"])      # the owner reads the text itself before 用
+        tidy.save(self.root, [draft(secs[2][1], "方案先给结论")])
         import http.client, threading
         server = app.make_server(self.root, 0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -229,6 +241,7 @@ class PlaceMatchesExisting(unittest.TestCase):
             self.assertEqual([p["name"] for p in projects.all(root)], ["示例 App"], "no second project")
             tidy.save(root, [("place_item", "#2 x → 示例", "y", {"n": 2, "rid": "r2", "project": "示例", "version": ""}),
                              ("place_item", "#3 x → 示例", "y", {"n": 3, "rid": "r3", "project": "示例", "version": ""})], "tidy-1")
-            vid = versions.upsert(root, "示例 App", "2.3", "当前")
-            versions.place(root, "r2", vid)   # 整理项目和版本 placed it meanwhile
-            self.assertEqual([u["data"]["rid"] for u in tidy.updates(root)], ["r3"])
+            self.assertEqual(tidy.updates(root), [], "placing an item does not wait for the owner")
+            self.assertEqual(projects.place(root, [{"record_id": "r3", "标题": "x"}])["r3"], (pid, projects.GUESS), "it is a guess on the item")
+            projects.assign(root, ["r3"], 0)
+            self.assertNotIn("r3", projects.place(root, [{"record_id": "r3", "标题": "x"}]), "the owner's word beats the AI's pick")

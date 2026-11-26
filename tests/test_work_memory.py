@@ -46,9 +46,10 @@ class WorkMemory(unittest.TestCase):
         drive._open(self.root, job, "Antigravity")
         out = drive.submit(self.root, None, job["id"])
         self.assertEqual((out["status"], out["proposed"]), ("done", 1))
-        self.assertIsNone(library.get(self.root, "写方案经验"))          # only a draft until the owner says 用
-        tidy.use(self.root, [tidy.updates(self.root)[0]["id"]])
-        self.assertEqual(library.get(self.root, "写方案经验")["description"], "要写方案、出选项对比时打开。")
+        self.assertEqual(library.get(self.root, "写方案经验")["description"], "要写方案、出选项对比时打开。")   # a new memory is in effect at once
+        [made] = tidy.recent(self.root)
+        self.assertEqual(tidy.undo(self.root, made["id"]), "")
+        self.assertIsNone(library.get(self.root, "写方案经验"), "撤销 takes it away again")
 
     def test_failed_learning_is_quiet_and_spaces_retries_across_restarts(self):
         from agent_matrix import inbox

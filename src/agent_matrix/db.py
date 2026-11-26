@@ -136,7 +136,7 @@ SCHEMAS = {
         """CREATE TABLE IF NOT EXISTS expected (id INTEGER PRIMARY KEY AUTOINCREMENT, version_id INTEGER NOT NULL, title TEXT NOT NULL,
             why TEXT, due TEXT, status TEXT NOT NULL DEFAULT 'open', created TEXT NOT NULL, UNIQUE(version_id, title))""",
     ], [
-        # 记忆更新: what the daily tidy proposes, waiting for the owner's 用 / 不要 (tidy.py)
+        # 记忆更新: what the AI changed in the memory (made at once, undoable) or proposes (waiting for 用 / 不要) (tidy.py)
         """CREATE TABLE IF NOT EXISTS memory_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, job TEXT, kind TEXT NOT NULL,
             content TEXT NOT NULL, why TEXT, data TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created TEXT NOT NULL, decided TEXT)""",
     ], [

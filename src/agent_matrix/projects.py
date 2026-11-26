@@ -94,6 +94,26 @@ def assign(root, record_ids, project_id):
         db.close()
 
 
+AI_PICKS = "projects:ai"
+
+
+def ai_picks(root):
+    """{record_id: project_id} the AI chose while tidying; shown as a guess until the owner decides."""
+    from .thread import setting
+    value = setting(root, AI_PICKS, {}) or {}
+    return {k: int(v) for k, v in value.items()} if isinstance(value, dict) else {}
+
+
+def ai_pick(root, record_id, project_id):
+    from .thread import set_setting
+    value = ai_picks(root)
+    if project_id:
+        value[record_id] = int(project_id)
+    else:
+        value.pop(record_id, None)
+    set_setting(root, AI_PICKS, value)
+
+
 def find(root, name):
     """An existing project by the name an AI wrote: exact, or one name inside the other ("示例" ↔ "示例 App"). None if none."""
     name = " ".join(str(name or "").split()).lower()
@@ -129,8 +149,12 @@ def place(root, rows):
             members.setdefault(pid, []).append(title[rid])
     edges = itemlinks.pairs(root)
     out = {rid: (pid, OWNER) for rid, pid in mine.items() if pid in live and rid in title}
+    picked = ai_picks(root)
     for rid, text in title.items():
         if rid in mine:  # placed, or the owner said it belongs to none
+            continue
+        if picked.get(rid) in live:   # the AI tidying the memory put it there: still a guess, the owner can say 对 or move it
+            out[rid] = (picked[rid], GUESS)
             continue
         line = {rid} | set(itemlinks.upstream(root, rid, 20) if edges else []) | set(itemlinks.downstream(root, rid, 20) if edges else [])
         near = next((mine[x] for x in line if mine.get(x) in live), None)  # strung to an item that has a project
