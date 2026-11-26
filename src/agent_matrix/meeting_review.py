@@ -418,7 +418,7 @@ def publish(config, client, state, review):
     try:  # 经历层: what was decided, asked, required and left waiting, with the words (and old waiting topics come back)
         from . import memory
         memory.record_meeting(client.root,review,meta)
-        from . import hymem   # 记忆增强 (when switched on): the whole outcome of the meeting, to be extracted and reconciled
+        from . import hymem   # 检索增强 (when switched on): the whole outcome of the meeting, to be extracted and reconciled
         parts=[(label,[getattr(e,"title",None) or e.text for e in entries]) for label,entries in
                (("定了",review.decisions),("要求",review.requirements),("还没定",review.open_questions),
                 ("在等",getattr(review,"waiting",[]) or []),("要做",review.actions))]

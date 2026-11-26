@@ -24,7 +24,7 @@ DAYS = 30
 MAX_CHANGES = 30
 MAX_PROFILE = 2
 LABEL = {"memory": "经验库", "stale_moment": "经历过时", "place_item": "归类事项",
-         "version_status": "版本状态", "profile": "关于你"}
+         "version_status": "版本状态", "profile": "关于你", "spec": "我的交付物"}
 STATE = {"pending": "待定", "used": "已用", "dropped": "不要", "superseded": "已有更新", "undone": "已撤销"}
 
 
@@ -251,11 +251,10 @@ def _same_spot(db, d):
                            db.execute("SELECT data FROM memory_updates WHERE kind='memory' AND status='pending'"))
 
 
-ASK_MODES = {"revise", "remove", "move"}   # 经验库 changes that rewrite, remove or move what is written: these ask
-
-
 def asks(kind, data):
-    return kind == "memory" and data.get("mode") in ASK_MODES
+    """Nothing in the memory waits for the owner any more: the AI decides, every change can be undone, and what the
+    owner writes by hand is never overwritten (undo checks the file is as the AI left it). Only workflows are confirmed."""
+    return False
 
 
 def save(root, proposals, job=""):
@@ -335,13 +334,15 @@ def _apply_quiet(root, kind, d):
                 memory.set_profile(root, after, expected=before)
             return {"before": before, "after": after}, ""
         if kind == "memory":
-            have = library.get(root, d["name"])
-            before = library.folder(root).joinpath(f"{d['name']}.md").read_text(encoding="utf-8") if have else None
+            read = lambda name: (library.folder(root) / f"{name}.md").read_text(encoding="utf-8") if library.get(root, name) else None
+            before, to_before = read(d["name"]), read(d["to"]) if d.get("mode") == "move" else None
             problem = library.apply_draft(root, d)
             if problem:
                 return None, problem
-            after = library.folder(root).joinpath(f"{d['name']}.md").read_text(encoding="utf-8")
-            return {"before": before, "after": after}, ""
+            undo = {"before": before, "after": read(d["name"])}
+            if d.get("mode") == "move":
+                undo.update(to=d["to"], to_before=to_before, to_after=read(d["to"]))
+            return undo, ""
     except (ValueError, KeyError, OSError) as exc:
         return None, str(exc)
     return None, "不认识这种改动"
@@ -382,13 +383,28 @@ def undo(root, uid):
         elif kind == "profile":
             memory.set_profile(root, u["before"], expected=u["after"].strip())
         elif kind == "memory":
-            path = library.folder(root) / f"{d['name']}.md"
-            if not path.is_file() or path.read_text(encoding="utf-8") != u["after"]:
-                return f"「{d['name']}」后来又改过了，请直接在经验库里改"
-            if u.get("before") is None:
-                path.unlink()
+            files = [(d["name"], u.get("before"), u.get("after"))] + ([(u["to"], u.get("to_before"), u.get("to_after"))] if u.get("to") else [])
+            for name, _, after in files:
+                path = library.folder(root) / f"{name}.md"
+                now = path.read_text(encoding="utf-8") if path.is_file() else None
+                if now != after:
+                    return f"「{name}」后来又改过了，请直接在经验库里改"
+            for name, before, _ in files:
+                path = library.folder(root) / f"{name}.md"
+                if before is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_text(before, encoding="utf-8")
+        elif kind == "spec":
+            from pathlib import Path
+            path = Path(root) / "state" / "specs" / f"{d['kind']}.md"   # (specs.folder; specs writes here through record_spec)
+            now = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+            if now != (u.get("after") or "").strip():
+                return f"「{d['kind']}」后来又改过了，请直接在「我的交付物」里改"
+            if u.get("before"):
+                path.write_text(u["before"].strip() + "\n", encoding="utf-8")
             else:
-                path.write_text(u["before"], encoding="utf-8")
+                path.unlink(missing_ok=True)
         else:
             return "这条不能撤销"
     except (ValueError, KeyError, OSError) as exc:
@@ -397,13 +413,19 @@ def undo(root, uid):
     return ""
 
 
+def record_spec(root, kind, summary, why, before, after):
+    """A kind's spec the AI wrote (formed, revised, or found in the history): shown in 最近 AI 记下的, undoable."""
+    _record(root, "spec", "spec", summary, why, {"kind": kind, "_undo": {"before": before or "", "after": after}, "_auto": True}, "used")
+
+
 def recent(root, days=7, limit=30):
     """What the AI changed by itself lately, newest first (items placed in projects show on the items instead)."""
     since = (datetime.now(TZ) - timedelta(days=days)).isoformat(timespec="seconds")
     db = _db(root)
     try:
+        # only the memory: 经验库 and 关于你. Placing items, versions and old decisions are facts kept in order quietly
         rows = db.execute("SELECT id, kind, content, why, data, status, decided FROM memory_updates WHERE decided>=? "
-                          "AND status IN ('used','undone') AND kind!='place_item' ORDER BY id DESC LIMIT ?", (since, limit * 2)).fetchall()
+                          "AND status IN ('used','undone') AND kind IN ('memory','profile','spec') ORDER BY id DESC LIMIT ?", (since, limit * 2)).fetchall()
     finally:
         db.close()
     old_why = {"AI 学的规矩，你还没确认过": "AI 从你以前的评审和反馈里学的"}   # written when every change waited for 用
@@ -417,7 +439,7 @@ def quiet_once(root):
     """Once, for proposals made before most changes became quiet: make the quiet ones still waiting, keep the ones
     that ask. Items already placed by the owner close as before."""
     from .thread import set_setting, setting
-    if setting(root, "memory:quiet-v1", False):
+    if setting(root, "memory:quiet-v2", False):   # v2: rewrites no longer wait either
         return
     for u in updates(root):
         if asks(u["type"], u["data"]):
@@ -432,7 +454,32 @@ def quiet_once(root):
                                         "_key": _key(u["data"])}, ensure_ascii=False, sort_keys=True), u["id"]))
         finally:
             db.close()
-    set_setting(root, "memory:quiet-v1", True)
+    _drop_progress(root)
+    set_setting(root, "memory:quiet-v2", True)
+
+
+PROGRESS = re.compile(r"^##\s*(正在推进|近期进展|最近进展|近\s*30\s*天|最近在做)")
+
+
+def _drop_progress(root):
+    """Once: 关于你 keeps who the owner is, not what they did lately (the items know that). A section of recent progress
+    the first scan wrote comes out, recorded like any other change so the owner can undo it."""
+    from . import memory
+    before = memory.profile(root)["text"].strip()
+    if not before:
+        return
+    parts = re.split(r"(?m)^(?=## )", before)
+    kept = [p for p in parts if not PROGRESS.match(p.strip())]
+    if len(kept) == len(parts):
+        return
+    after = re.sub(r"\n{3,}", "\n\n", "".join(kept)).strip()
+    try:
+        memory.set_profile(root, after, expected=before)
+    except ValueError:
+        return
+    gone = "、".join(p.strip().splitlines()[0][3:].strip() for p in parts if PROGRESS.match(p.strip()))
+    _record(root, "cleanup", "profile", f"关于你去掉「{gone}」：最近做了什么是事项里的事实，不算对你的认识", "事项里已经有这些进展",
+            {"old": "", "new": "", "_undo": {"before": before, "after": after}, "_auto": True}, "used")
 
 
 def _save(root, proposals, job=""):

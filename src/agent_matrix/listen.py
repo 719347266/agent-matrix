@@ -48,7 +48,7 @@ def log(*parts):
 
 
 def hymem_loop(root, path):
-    """记忆增强: writes what is queued into Hy Memory in the background (the model calls take seconds each)."""
+    """检索增强: writes what is queued into Hy Memory in the background (the model calls take seconds each)."""
     from . import hymem
     while True:
         time.sleep(30)

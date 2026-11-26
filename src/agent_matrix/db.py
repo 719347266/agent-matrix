@@ -140,7 +140,7 @@ SCHEMAS = {
         """CREATE TABLE IF NOT EXISTS memory_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, job TEXT, kind TEXT NOT NULL,
             content TEXT NOT NULL, why TEXT, data TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created TEXT NOT NULL, decided TEXT)""",
     ], [
-        # 记忆增强: what waits to be written into Hy Memory, written in the background by the listener (hymem.py)
+        # 检索增强: what waits to be written into Hy Memory, written in the background by the listener (hymem.py)
         """CREATE TABLE IF NOT EXISTS hymem_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL,
             text TEXT NOT NULL, workspace TEXT, ref TEXT, tries INTEGER NOT NULL DEFAULT 0, error TEXT, done TEXT, UNIQUE(kind, ref))""",
     ], [
@@ -149,6 +149,10 @@ SCHEMAS = {
     ], [
         # the action a rule is for ("发 PR"): AI reads it when it is about to do that, not on every job (memory.rules_text)
         _add_columns("preferences", "trigger TEXT NOT NULL DEFAULT ''"),
+    ], [
+        # how far the AI can take an item (能做完 / 做好你点 / 缺工具 / 只能你做) and which of the owner's kinds of
+        # deliverable it is, both judged with the new item (drive._submit_triage)
+        _add_columns("judgments", "reach TEXT", "deliverable TEXT"),
     ]],
     "inbox": [[
         """CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,

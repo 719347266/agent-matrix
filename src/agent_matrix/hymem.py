@@ -1,10 +1,10 @@
-"""记忆增强 (optional): Tencent Hunyuan's Hy Memory (https://github.com/Tencent-Hunyuan/Hy-Memory, Apache-2.0) as a second,
-deeper memory next to 心响's own.
+"""检索增强 (optional): Tencent Hunyuan's Hy Memory (https://github.com/Tencent-Hunyuan/Hy-Memory, Apache-2.0) as better
+search over the owner's history — not a second memory.
 
-心响's own memory stays as it is (rules, versions, 关于你 …) and works without this. When the owner switches this on and
-fills in an OpenAI-compatible endpoint and key of their own (DeepSeek, 通义, 硅基流动, OpenAI …), every meeting outcome,
-deliverable, verdict and 关于你 is also written into Hy Memory, which extracts, merges and reconciles them with that model;
-before an AI works on an item, what Hy Memory recalls about it is put into the item's background.
+心响's memory (关于你, 我的交付物, 经验, 身边的人, workflows) lives only in 心响 and works without this. When the owner
+switches this on and fills in an OpenAI-compatible endpoint and key of their own (DeepSeek, 通义, 硅基流动, OpenAI …), the
+history — meeting outcomes, deliverables, verdicts — is indexed in Hy Memory, and before an AI works on an item what it
+finds by meaning is put into the item's background as related history, for reference only (the brief wins).
 
 Only the listener process holds the Hy Memory client (its stores are local files under state/hy_memory); other processes
 queue what to write (hymem_queue) and ask the listener to search through the local app. The key never leaves config.yaml
@@ -115,7 +115,7 @@ def mark(root, enabled):
 
 
 def remember(root, kind, text, workspace="", ref=""):
-    """Queue one thing to be written into Hy Memory (nothing happens while 记忆增强 is off). Same kind+ref only once."""
+    """Queue one thing to be written into Hy Memory (nothing happens while 检索增强 is off). Same kind+ref only once."""
     text = str(text or "").strip()
     if not text or not on(root):
         return False
@@ -219,15 +219,21 @@ def test(root, config):
         return {"ok": False, "error": "还没填全：接口地址、API Key、大模型和向量模型都要有"}
     try:
         c = client(root, config)
-        c.add("测试：心响记忆增强已接通。", user_id="xinxiang-test")
-        found = c.search("心响记忆增强", user_ids=["xinxiang-test"], limit=3)
+        c.add("测试：心响检索增强已接通。", user_id="xinxiang-test")
+        found = c.search("心响检索增强", user_ids=["xinxiang-test"], limit=3)
         return {"ok": True, "found": bool((found or {}).get("memories"))}
     except Exception as exc:
         return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:240]}"}
 
 
 def remember_profile(root, text, previous=""):
-    """A confirmed revision is one event. Give the SDK only changed lines after the first snapshot."""
+    """关于你 is 心响's own memory, not history to search: it is no longer written into Hy Memory (kept so callers stay
+    simple)."""
+    return False
+
+
+def _remember_profile_old(root, text, previous=""):
+    """(Before 检索增强) a confirmed revision as one event, only changed lines after the first snapshot."""
     from hashlib import sha256
     from difflib import SequenceMatcher
     from . import memory
@@ -264,12 +270,9 @@ def remember_profile(root, text, previous=""):
 
 
 def backfill(root):
-    """When 记忆增强 is switched on: queue what 心响 already knows, so Hy Memory does not start empty."""
+    """When 检索增强 is switched on: queue what 心响 already knows, so Hy Memory does not start empty."""
     from . import memory
     n = 0
-    prof = memory.profile(root)["text"].strip()
-    if prof:
-        n += remember_profile(root, prof)
     for m in memory.moments(root, limit=300):
         n += remember(root, "moment", f"{m.get('at', '')[:10]} {m.get('source_title') or ''}：{m.get('text')}", ref=f"moment:{m.get('id')}")
     for o in memory.outcomes(root):

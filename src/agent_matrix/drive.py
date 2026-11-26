@@ -150,6 +150,10 @@ def _prepare_triage(root, config, driver):
     (folder / "items.json").write_text(json.dumps([{k: v for k, v in i.items() if k != "record_id"} for i in items],
                                                  ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "open.json").write_text(json.dumps(others, ensure_ascii=False, indent=1), encoding="utf-8")
+    from . import specs   # 我的交付物: the kinds of things the owner produces, for the triage to say which one a new item is
+    (folder / "deliverables.json").write_text(json.dumps(
+        [{"name": s["kind"], **({"like": s["like"]} if s["like"] and s["like"] != s["kind"] else {}), **({"where": s["where"]} if s["where"] else {}),
+          "own": s["by"] in ("history", "本人", "AI")} for s in specs.overview(root)], ensure_ascii=False, indent=1), encoding="utf-8")
     from . import versions as version_store   # the versions a new item may belong to
     (folder / "versions.json").write_text(json.dumps([{"project": v["project"], "version": v["name"], "status": v["status_label"], "note": v["note"]}
                                                       for v in version_store.all(root) if v["status"] != "done"], ensure_ascii=False, indent=1), encoding="utf-8")
@@ -405,6 +409,67 @@ SCAN_STEPS = {
 - Cindy：`~/Library/Application Support/Cindy` 下各工作区里的 CLAUDE.md / AGENTS.md（Windows 在 `%APPDATA%\\Cindy`）。
 - 从这些里提取他的岗位、项目、偏好和规矩；里面的 Token、密钥、账号一律不写。""",
 }
+
+
+CATALOG_STEPS = {
+    "feishu": """### 飞书文档（全部用 `--as user`，只读）
+- 用 `profile.md` 里的产品名、项目名，加上常见的交付词（需求、方案、周报、复盘、总结、报告、清单、计划）搜：`lark-cli docs +search --query "<词>" --page-size 30 --as user --format json`。
+- 只留他是作者或主要编辑、近 3 个月的；按标题归堆。每一类挑 1–2 份用 `lark-cli docs +fetch --doc <链接> --as user` 读结构（小标题、顺序、篇幅），不用读完。表格类的看表头和列。
+- 不清楚某个命令怎么用就加 `--help`。""",
+    "folders": """### 本机文件夹（只看结构，不抄内容）
+- 在 桌面、文稿、下载 和 ~/Projects、~/code、~/work 这类目录下，找近 3 个月改过的 .docx / .xlsx / .pptx / .md / .pdf，按文件名归堆。
+- 每一类打开 1–2 份看小标题和表头。个人照片、证件、财务文件不打开。""",
+}
+
+
+def _prepare_catalog(root, config, driver):
+    """我的交付物: look through what the owner wrote in the last 3 months for the kinds of things they produce,
+    each with how it is written and real examples (specs.from_history)."""
+    from . import memory, specs
+    from .workenv import scratch
+    if _busy(root, "catalog") or not specs.catalog_due(root, now()):
+        return None
+    from .thread import setting
+    picked = [s for s in (setting(root, "profile_checked_sources", {}) or {}) if s in CATALOG_STEPS] or ["feishu", "folders"]
+    stamp = now().strftime("%Y%m%d%H%M%S")
+    folder = scratch(root, "catalog", stamp)
+    (folder / "profile.md").write_text(memory.profile(root)["text"] or "（还没有）", encoding="utf-8")
+    (folder / "kinds.json").write_text(json.dumps([{"name": s["kind"], "by": s["by"] or "", "builtin": s["kind"] in specs.TYPES and not s["by"]}
+                                                   for s in specs.overview(root)], ensure_ascii=False, indent=1), encoding="utf-8")
+    db = _db(root)
+    try:
+        past = db.execute("SELECT d.record_id, d.summary, d.url, (SELECT verdict||'：'||coalesce(reason,'') FROM outcomes o WHERE o.record_id=d.record_id "
+                          "ORDER BY o.id DESC LIMIT 1) FROM deliverables d ORDER BY d.id DESC LIMIT 40").fetchall()
+    finally:
+        db.close()
+    (folder / "past.json").write_text(json.dumps([{"summary": s, "url": u, "verdict": v or ""} for _, s, u, v in past], ensure_ascii=False, indent=1), encoding="utf-8")
+    specs.catalog_mark(root, "tried", now())
+    text = promptfile.read(root, "catalog.md").replace("{sources}", "、".join({"feishu": "飞书文档", "folders": "本机文件夹"}[s] for s in picked)).replace(
+        "{steps}", "\n\n".join(CATALOG_STEPS[s] for s in picked))
+    return {"id": f"catalog-{stamp}", "kind": "catalog", "title": "整理你平时写的几类东西", "folder": str(folder),
+            "ref": {"sources": picked}, "output": ["catalog.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "instructions": text}
+
+
+def _submit_catalog(root, job):
+    from . import activity, specs
+    try:
+        data = json.loads((Path(job["folder"]) / "catalog.json").read_text(encoding="utf-8"))
+        entries = data["kinds"] if isinstance(data, dict) else None
+        assert isinstance(entries, list)
+    except (OSError, ValueError, KeyError, AssertionError):
+        job["rounds"] += 1
+        _save(root, job)
+        return {"ok": False, "status": "fix", "problem": '没有找到有效的 catalog.json，格式是 {"kinds": [...]}，见说明里的例子。'}
+    kept, problems = specs.from_history(root, entries, write=False)   # nothing is written while something is sent back
+    if problems and job["rounds"] < MAX_FIX_ROUNDS:
+        job["rounds"] += 1
+        _save(root, job)
+        return {"ok": False, "status": "fix", "problem": "这几类要改：" + "；".join(problems) + "。改好再交；拿不准的那类直接删掉。"}
+    kept, _ = specs.from_history(root, entries)
+    specs.catalog_mark(root, "at", now())
+    activity.log(root, "learn", f"整理出你平时写的 {len(kept)} 类东西：{'、'.join(kept)}" if kept else "看了你过去写的东西，还没找出反复写的类型")
+    _close(root, job, "done")
+    return {"ok": True, "status": "done", "kinds": kept}
 
 
 def _prepare_profile(root, config, driver):
@@ -964,7 +1029,10 @@ def _stage(root, item, rows, row):
     from .background import _one, parent_of
     old = specs.read_plan(item.workdir) or {}
     parent = parent_of(row, rows)
-    kind = old.get("kind") or specs.guess(_one(row.get("标题")), _one(row.get("下一步动作")), _one(parent.get("标题")) if parent else "")
+    words = (_one(row.get("标题")), _one(row.get("下一步动作")), _one(parent.get("标题")) if parent else "")
+    from .thread import judgments
+    judged = (judgments(root).get(item.rid) or {}).get("deliverable") or ""   # which of the owner's kinds, judged with the new item
+    kind = old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words)
     p = specs.plan(root, item.rid, kind, outline_done=(item.workdir / "提纲.md").is_file())
     p["workdir"] = str(item.workdir)
     p["checklist"] = specs.checklist(specs.text(root, kind)) or specs.checklist(specs.expert(root, kind)) if kind else []
@@ -974,7 +1042,7 @@ def _stage(root, item, rows, row):
     return specs.work_text(root, p)
 
 
-SORTING = ("triage", "meeting", "chat", "learn", "donecheck", "people")   # 整理: judging new items, meetings, chats, learning rules, done yet, people
+SORTING = ("triage", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
 
 
 def item_runner(root):
@@ -1046,6 +1114,10 @@ def has_sorting_for(root, config):
             from .snapshot import _snapshot
             if donecheck.due(root, _snapshot(root).get("rows") or [], now()):
                 return "donecheck"
+        if not _busy(root, "catalog"):
+            from . import specs
+            if specs.catalog_due(root, now()):
+                return "catalog"
         if not _busy(root, "people"):
             from . import contacts
             if contacts.due(root, contacts.directory(root, contacts.self_names(root)), now()):
@@ -1089,7 +1161,7 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         job = _prepare_organize(root, config, driver)
         if job:
             return _open(root, job, driver)
-    for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_meeting, _prepare_chat, _prepare_learn, _prepare_donecheck, None)):
+    for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_meeting, _prepare_chat, _prepare_learn, _prepare_donecheck, None, None)):
         if kind not in wanted or prepare is None:
             continue
         if kind in {"chat", "learn"}:
@@ -1106,6 +1178,8 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         if job:
             return _open(root, job, driver)
     def tidy_now():   # idle work: getting to know people, tidying the memory; after the owner's own work, never before it
+        if "catalog" in wanted and (job := _prepare_catalog(root, config, driver)):   # what the owner produces comes first
+            return _open(root, job, driver)
         if "people" in wanted and (job := _prepare_people(root, config, driver)):
             return _open(root, job, driver)
         return _open(root, job, driver) if "tidy" in wanted and (job := _prepare_tidy(root, config, driver)) else None
@@ -1227,7 +1301,7 @@ def work_for(root, config, driver):
 
 WORK_WORDS = {"setup": "接入设置", "profile": "「认识你」", "organize": "整理项目和版本", "tidy": "整理记忆",
               "item": "交给 AI 的事", "meeting": "整理会议", "chat": "整理聊天", "triage": "判断新进来的事",
-              "donecheck": "看你的事办完没有", "people": "认识身边的人"}
+              "donecheck": "看你的事办完没有", "people": "认识身边的人", "catalog": "整理你平时写的几类东西"}
 
 
 def has_items_for(root, config, driver="Cindy"):
@@ -1302,6 +1376,9 @@ def fail(root, job, problem):
     if job["kind"] == "learn":
         activity.log(root, "learn", "学规矩已延后，后台会再试", detail=str(problem)[:300], status="deferred", ref=job["id"])
         return {"ok": False, "status": "failed", "problem": str(problem)[:300]}
+    if job["kind"] == "catalog":   # nothing waits on it: looked at again in a few hours, quietly
+        activity.log(root, "learn", "整理你平时写的几类东西：这一轮没做成，过几个小时再试", detail=str(problem)[:300], status="deferred", ref=job["id"])
+        return {"ok": False, "status": "failed", "problem": str(problem)[:300]}
     if job["kind"] == "people":   # nothing waits on it: the same people are tried again later, quietly
         activity.log(root, "detect", "认识身边的人：这一轮没做成，过几个小时再试", detail=str(problem)[:300], status="deferred", ref=job["id"])
         return {"ok": False, "status": "failed", "problem": str(problem)[:300]}
@@ -1350,6 +1427,8 @@ def submit(root, config, job_id, driver=None):
         return _submit_donecheck(root, job)
     if kind == "people":
         return _submit_people(root, job)
+    if kind == "catalog":
+        return _submit_catalog(root, job)
     if kind == "learn":
         return _submit_learn(root, job)
     if kind == "setup":
@@ -1528,7 +1607,10 @@ def _submit_triage(root, job):
         decision = (v or {}).get("decision")
         if not item or decision not in TRIAGE_LABEL:
             continue
-        if decision == "prep" and item["who"] == "AI":
+        reach = _reach((v or {}).get("reach")) if decision in {"ai", "prep", "me"} else None
+        if decision == "ai" and reach and reach["can"] != "full":
+            decision = "prep"   # it would end in a document nobody needs: the AI prepares, the owner does the rest
+        if decision == "prep" and item["who"] == "AI" and not (reach and reach["can"] != "full"):
             decision = "ai"
         reason = str(v.get("reason") or "")[:60]
         evidence = str(v.get("evidence") or "")[:300]
@@ -1544,7 +1626,10 @@ def _submit_triage(root, job):
         ok = all([_reply_command(root, c) for c in commands])
         if not ok:
             continue  # not applied: judged again next time
-        conversation.judge(root, item["record_id"], decision, reason)
+        kind = str((v or {}).get("deliverable") or "").strip()
+        from . import specs
+        kind = kind if decision in {"ai", "prep"} and kind in specs.kinds(root) else ""
+        conversation.judge(root, item["record_id"], decision, reason, reach, kind)
         links = expected = 0
         if decision not in {"done", "skip"}:   # only for work still to do: what comes before, after and is expected
             try:
@@ -1562,6 +1647,17 @@ def _submit_triage(root, job):
         activity.log(root, "detect", "AI 判断新进来的事：" + "、".join(f"#{a['n']} {'等你点：建议' + a['decision'] if a.get('held') else TRIAGE_LABEL[a['decision']][:6]}" for a in applied))
     _close(root, job, "done")
     return {"ok": True, "status": "done", "applied": applied}
+
+
+REACH = {"full": "AI 能做完", "click": "AI 起草，你点一下", "tool": "缺权限或工具，AI 只备材料", "owner": "只能你做，AI 备材料"}
+
+
+def _reach(value):
+    """How far the AI can take an item, as the triage wrote it; None when it did not say."""
+    if not isinstance(value, dict) or value.get("can") not in REACH:
+        return None
+    short = lambda key: " ".join(str(value.get(key) or "").split())[:40]
+    return {"can": value["can"], "does": short("does"), "left": "" if value["can"] == "full" else short("left")}
 
 
 def ask(root, config, job_id, question, tried):

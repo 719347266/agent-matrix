@@ -11,11 +11,11 @@ from agent_matrix.timeutil import TZ
 
 
 class QuietOnce(unittest.TestCase):
-    def test_what_waited_before_is_made_once_and_a_rewrite_still_waits(self):
+    def test_what_waited_before_is_made_once_and_the_progress_table_leaves_about_you(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "state").mkdir()
-            memory.set_profile(root, "## 在做的事\n会员体系")
+            memory.set_profile(root, "## 岗位\n产品经理\n\n## 正在推进的事\n| 事 | 进展 |\n|---|---|\n| 会员 | 11-20 更新 |\n\n## 在做的事\n会员体系")
             secs = library.get(root, library.GENERAL)["sections"]
             _, s1, rewrite = library.check_draft(root, {"mode": "revise", "name": library.GENERAL, "old_text": secs[1][1], "body": "## 新写法\nx", "why": "w"})
             _, s2, add = library.check_draft(root, {"mode": "append", "name": library.GENERAL, "body": "## 先给两版\nx", "why": "w"})
@@ -23,14 +23,17 @@ class QuietOnce(unittest.TestCase):
                               ("profile", "x", "w", {"old": "## 在做的事\n会员体系", "new": "## 在做的事\n会员体系，下一步年卡"})])
             self.assertEqual(len(tidy.updates(root)), 3)
             tidy.quiet_once(root)
-            [left] = tidy.updates(root)
-            self.assertEqual(left["data"]["mode"], "revise")
-            self.assertIn("下一步年卡", memory.profile(root)["text"])
-            self.assertIn("先给两版", [t for t, _ in library.get(root, library.GENERAL)["sections"]])
-            self.assertEqual(len(tidy.recent(root)), 2)
+            self.assertEqual(tidy.updates(root), [], "nothing waits, rewrites neither")
+            titles = [t for t, _ in library.get(root, library.GENERAL)["sections"]]
+            self.assertIn("新写法", titles); self.assertIn("先给两版", titles)
+            text = memory.profile(root)["text"]
+            self.assertIn("下一步年卡", text); self.assertNotIn("正在推进", text, "what was done lately is a fact, not who you are")
+            gone = next(c for c in tidy.recent(root) if "正在推进" in c["content"])
+            self.assertEqual(tidy.undo(root, gone["id"]), "")
+            self.assertIn("正在推进", memory.profile(root)["text"], "and it can be undone")
             tidy._save(root, [("memory", s2 + "（又一条）", "w", {**add, "body": "## 再一条\ny"})])
             tidy.quiet_once(root)
-            self.assertEqual(len(tidy.updates(root)), 2, "only once")
+            self.assertEqual(len(tidy.updates(root)), 1, "only once")
 
 
 class Notices(unittest.TestCase):

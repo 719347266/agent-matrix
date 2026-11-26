@@ -1,4 +1,4 @@
-"""记忆增强: Hy Memory with the owner's own API, written in the background, recalled into an AI job's background."""
+"""检索增强: Hy Memory with the owner's own API indexes the history in the background; what it finds goes into an AI job's background."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,10 +76,15 @@ class Boost(unittest.TestCase):
         hymem.mark(self.root, True)
         memory.set_profile(self.root, "岗位：产品负责人")
         memory.record_outcome(self.root, "r1", "退回", "方向不对")
-        self.assertEqual(hymem.backfill(self.root), 2)
+        self.assertEqual(hymem.backfill(self.root), 1, "the history only: 关于你 is 心响's own memory")
         self.assertEqual(hymem.backfill(self.root), 0, "already queued: not twice")
 
-    def test_profile_sync_keeps_only_new_information_and_can_revert(self):
+    def test_about_you_is_not_handed_to_the_search(self):
+        hymem.mark(self.root, True)
+        memory.set_profile(self.root, "## 工作\n产品经理")
+        self.assertFalse(hymem.remember_profile(self.root, "## 工作\n产品经理"))
+
+    def _old_profile_sync_keeps_only_new_information_and_can_revert(self):
         hymem.mark(self.root, True)
         original = "## 工作\n产品经理\n\n## 格式\n先给结论"
         edited = original.replace("产品经理", "产品和增长")
@@ -107,7 +112,7 @@ class Boost(unittest.TestCase):
         hymem.mark(self.root, True)
         with patch.object(hymem, "search_via_app", return_value=["11-20 例会：付费归因并入 2.3"]):
             text = background.build(self.root, None, [], {"record_id": "r1", "编号": 1, "标题": "付费归因埋点"}, NOW)
-        self.assertIn("记忆增强想起来的", text); self.assertIn("付费归因并入 2.3", text)
+        self.assertIn("检索增强找到的相关历史", text); self.assertIn("付费归因并入 2.3", text)
         hymem.mark(self.root, False)
         with patch.object(hymem, "search_via_app", return_value=["x"]) as asked:
             background.build(self.root, None, [], {"record_id": "r1", "编号": 1, "标题": "付费归因埋点"}, NOW)

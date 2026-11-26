@@ -607,6 +607,8 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .spec-none{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
 .hl-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hl-acts .btn{height:26px;padding:0 10px;font-size:12.5px}
 .ws-cards.two{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.ws-dev{border:0;cursor:pointer}
+.reach{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--ink2);margin:-4px 0 10px}.reach b{font-weight:600;color:var(--ink)}.reach.tool b,.reach.owner b{color:var(--amber)}
+.spec-ex{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12.5px}.spec-cat{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin:0 0 12px;border:1px solid var(--line2);border-radius:12px}
 </style>
 </head>
 <body>
@@ -1518,12 +1520,12 @@ const noteLine=(tag,cls,title,sub,acts,quote="")=>`<div class="row flat mem"><sp
 /* 记忆 is how the system works: the owner's standing rules, read by every AI before any work. What a meeting left
    open or decided is a matter like any other, and lives with the items (事项 → 在等的 / 会上的结论). */
 /* ---------- 记忆：AI 做事前会读的东西。大部分由 AI 自己记、自己更新（最近记下的，可以撤销）；
-   只有要改写、删掉已经写下的内容时才问你。下面分页签看：关于你 / 身边的人 / 经验库 / 交付规格 / 项目与版本 ---------- */
-const MEM_TABS=[["about","关于你"],["people","身边的人"],["lib","经验库"],["spec","交付规格"],["proj","项目与版本"]];
+   不用你确认，你改过的 AI 不会覆盖。下面分页签看：关于你 / 身边的人 / 经验库 / 交付规格 / 项目与版本 ---------- */
+const MEM_TABS=[["about","关于你"],["spec","我的交付物"],["lib","经验"],["people","身边的人"],["proj","项目与版本"]];
 function memPage(){
   const tab=MEM_TABS.some(([k])=>k===S.memTab)?S.memTab:"about";
   const body={about:aboutView,people:memPeopleView,lib:()=>libView()+effectView(),spec:specsView,proj:versionsView}[tab]();
-  return `<p class="hint">AI 做事前会读这些。大多由 AI 自己记、自己更新，你随时能改、能撤销；只有要改写或删掉已经写下的内容时才问你。</p>`
+  return `<p class="hint">AI 做事前会读这些。都由 AI 自己记、自己更新，不用你确认；不对就撤销，也可以直接改，你改过的 AI 不会覆盖。</p>`
     +updatesView()+changedView()
     +`<div class="seg mem-tabs" role="tablist">${MEM_TABS.map(([k,l])=>`<button class="${tab===k?"on":""}" role="tab" aria-selected="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`
     +`<div class="mem-body">${body||`<div class="list"><div class="empty">还没有</div></div>`}</div>`;
@@ -1604,13 +1606,24 @@ function specsView(){
         <div class="acts" style="margin-top:6px"><button class="btn pri" onclick="specProposal('${s.kind}','accept')">用</button><button class="btn ghost" onclick="specProposal('${s.kind}','drop')">不要</button></div></div>`:"";
     const body=ed===s.kind?`<textarea id="spectext" rows="14" style="width:100%">${esc(s.text||"## 结构\n\n## 写法\n\n## 要求\n\n## 检查清单\n\n## 范例\n")}</textarea><div class="acts" style="margin-top:6px;justify-content:flex-end"><button class="btn" onclick="S.specEdit=null;render()">取消</button><button class="btn pri" onclick="specSave('${s.kind}')">保存</button></div>`
       :s.text?`<details><summary>看规格</summary><div class="md" style="margin-top:6px">${mdLite(s.text)}</div></details>`:"";
-    return `<div class="spec-card"><div class="spec-h"><b>${esc(s.kind)}</b><span class="pill ${SPEC_TONE[s.label]||""}">${esc(s.label)}</span><button class="btn ghost" style="margin-left:auto;height:24px;padding:0 8px" onclick="S.specEdit='${s.kind}';render()">${s.text?"改":"自己写"}</button></div>
-      <div class="hint" style="margin:4px 0 0">${stat}</div>${prop}${body}</div>`;
+    const from={history:"从你写过的东西里整理",AI:"做事时形成","本人":"你写的"}[s.by]||"";
+    const ex=(s.examples||[]).length?`<div class="spec-ex">${s.examples.map(x=>x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)} ↗</a>`:`<span>${esc(x.title)}</span>`).join("")}</div>`:"";
+    const where=[s.where&&`放在 ${esc(s.where)}`,s.audience&&`给 ${esc(s.audience)} 看`].filter(Boolean).join(" · ");
+    return `<div class="spec-card"><div class="spec-h"><b>${esc(s.kind)}</b><span class="pill ${SPEC_TONE[s.label]||""}">${esc(s.label)}</span>${from?`<span class="hint" style="margin:0">${from}</span>`:""}<button class="btn ghost" style="margin-left:auto;height:24px;padding:0 8px" onclick="S.specEdit='${s.kind}';render()">${s.text?"改":"自己写"}</button></div>
+      <div class="hint" style="margin:4px 0 0">${stat}</div>${where?`<div class="hint" style="margin:2px 0 0">${where}</div>`:""}${ex}${prop}${body}</div>`;
   };
   const done=L.filter(x=>x.state!=="none"||ed===x.kind), none=L.filter(x=>x.state==="none"&&ed!==x.kind);
-  return `<p class="hint" style="margin:0 2px 10px">每一类交付物怎么做才算好。第一次做这一类时 AI 调研后形成草稿，按你的验收变成稳定，稳定后定期复核。</p>`
+  const C=(D.settings||{}).catalog||{}, running=C.tried&&(!C.at||C.tried>C.at)&&!(C.asked>C.tried), waiting=(S.catalogAsked||C.asked&&(!C.at||C.asked>C.at))&&!running;
+  const cat=`<div class="spec-cat"><span class="hint" style="margin:0">${running?"AI 正在看你过去 3 个月写的东西…":waiting?"已排上，AI 空闲时去看你过去写的东西":C.at?`${esc(String(C.at).slice(5,10))} 从你过去写的东西里整理过，每月再看一次`:"AI 会从你过去 3 个月写的东西里，找出你常写的几类、怎么写、真实范例"}</span>${running||waiting?"":`<button class="btn" onclick="askCatalog()">${C.at?"现在再看一次":"现在就去看"}</button>`}</div>`;
+  return `<p class="hint" style="margin:0 2px 10px">你平时常写的几类东西，各自怎么写。AI 做同类的事时照这个写，附上你写过的范例；按你的验收慢慢调准。</p>`+cat
     +(done.length?`<div class="spec-grid">${done.map(card).join("")}</div>`:"")
     +(none.length?`<div class="spec-none"><span class="hint" style="margin:0">还没做过：</span>${none.map(x=>`<button class="chip" onclick="S.specEdit='${x.kind}';render()" title="自己先写一份">${esc(x.kind)}</button>`).join("")}</div>`:"");
+}
+async function askCatalog(){
+  S.catalogAsked=true; render();   // the server's own time is what counts; until it answers, say it is on the way
+  if(!LIVE) return;
+  try{ await api("/api/spec",{catalog:true}); toast("排上了：AI 空闲时去看你过去写的东西"); }catch(e){ toast(e.message||"没排上"); }
+  await load(); S.catalogAsked=false; render();
 }
 async function specSave(kind){
   const text=$("#spectext")?.value||"";
@@ -1688,11 +1701,11 @@ async function saveProfile(){
     (D.memory ||= {}).profile=r.profile; S.profEdit=false; drafts.delete("prof"); toast("记下了，AI 做事前都会先读"); await load(); }
   catch(e){ toast("没保存成功，连不上本机服务"); }
 }
-/* 记忆增强（可选）：用你自己的大模型接口接上腾讯混元 Hy Memory，存得更全、找得更准；不开就用心响自己的记忆 */
+/* 检索增强（可选）：用你自己的大模型接口接上腾讯混元 Hy Memory，按意思找相关的历史；记忆只在心响里，不开也照常工作 */
 function boostSection(st){
   const b=st.memory_boost||{}, f=S.boost||null, P=b.presets||{}, stt=b.status||{};
   const on=b.enabled, state=!b.installed?`<span class="eng-state bad">这个版本还没带上</span>`:b.ready?`<span class="eng-state ok">在用</span>`:on?`<span class="eng-state bad">还没填全</span>`:`<span class="eng-state">关着</span>`;
-  const head=setRow("记忆增强",`接上腾讯混元的 Hy Memory：会议、交付、你的评审都会被它整理成长期记忆，AI 做事前按意思找回相关的。要用你自己的大模型接口（API Key 和地址），费用走你的账户；不开也能用，心响自己的记忆照常工作。${b.ready?`<br>已写入 ${stt.written||0} 条，排队 ${stt.waiting||0} 条${stt.stuck?`，${stt.stuck} 条写不进去`:""}${stt.error?`<br><span style="color:var(--red)">最近出错：${esc(stt.error)}</span>`:""}`:""}`,
+  const head=setRow("检索增强",`接上腾讯混元的 Hy Memory：AI 做事前，按意思从你过去的会议、交付和评审里找相关的历史，比按字找得准。记忆（关于你、我的交付物、经验）只在心响里，不交给它。要用你自己的大模型接口（API Key 和地址），费用走你的账户；不开也能用，心响自己的记忆照常工作。${b.ready?`<br>已写入 ${stt.written||0} 条，排队 ${stt.waiting||0} 条${stt.stuck?`，${stt.stuck} 条写不进去`:""}${stt.error?`<br><span style="color:var(--red)">最近出错：${esc(stt.error)}</span>`:""}`:""}`,
     `${state}${switchCtl(!!on,`boostSave({enabled:${!on}})`)}`);
   if(!on) return setSec("boost","","",head);
   const v=f||{base_url:b.base_url||"",llm:b.llm||"",embed:b.embed||"",embed_base_url:b.embed_base_url||"",dims:b.dims||1024};
@@ -1722,7 +1735,7 @@ async function boostSave(only){
   if(!LIVE) return toast("原型里不能保存");
   const body=only||(()=>{ const f=boostForm(); return {enabled:true,base_url:f.base_url,llm:f.llm,embed:f.embed,embed_base_url:f.embed_base_url,dims:f.dims,key:f.key,embed_key:f.embed_key}; })();
   try{ const r=await api("/api/hymem",{save:body},20000); if(!only) S.boost=null;
-    toast(body.enabled===false?"记忆增强关了，心响自己的记忆照常工作":r.ready?(r.queued?`接上了，先把已有的 ${r.queued} 条记忆写进去`:"保存好了"):"保存了，还没填全"); await load(); }
+    toast(body.enabled===false?"检索增强关了，心响自己的记忆照常工作":r.ready?(r.queued?`接上了，先把已有的 ${r.queued} 条记忆写进去`:"保存好了"):"保存了，还没填全"); await load(); }
   catch(e){ toast("没保存成功，连不上本机服务"); }
 }
 async function boostTest(){
@@ -2627,11 +2640,17 @@ function dvVersions(i,list){
       ${v.url?`<a href="${esc(v.url)}" target="_blank" rel="noopener">打开 ↗</a>`:`<span class="hint" style="margin:0">没有链接</span>`}<a href="#" onclick="dvOpen(${i.n},${v.v});return false">编辑</a><a href="#" onclick="toast('删掉 v${v.v} 这一版交付？','删掉',()=>dvRemove(${i.n},${v.v}));return false">删掉</a></div>`).join("");
   return `<details class="nc-vers" ${e||S.versOpen===i.n?"open":""} ontoggle="S.versOpen=this.open?${i.n}:null"><summary>全部版本（${list.length}）</summary>${rows}${e&&e.v===0?form(0,{}):`<a href="#" class="quiet-link" style="margin:6px 0 0;display:inline-block" onclick="dvOpen(${i.n},0);return false">＋ 自己加一版</a>`}</details>`;
 }
+/* AI 能做到哪一步：判断新事时写下的；做不完的只备材料，还差什么写清楚 */
+const REACH={full:"AI 能做完",click:"AI 起草，你点一下",tool:"缺权限或工具，AI 只备材料",owner:"只能你做，AI 备材料"};
+function reachLine(i){
+  const r=((D.judgments||{})[i.n]||{}).reach; if(!r||["完成","取消"].includes(i.status)) return "";
+  return `<div class="reach ${r.can}"><b>${REACH[r.can]||""}</b>${r.does?`<span>AI 做：${esc(r.does)}</span>`:""}${r.left?`<span>还差：${esc(r.left)}</span>`:""}</div>`;
+}
 function nextCard(i){
   const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
   const dv=last?`<div class="nc-dv"><span class="ver">v${last.v}</span><span class="dv-sum">${linkify(last.summary||"交付")}</span>${last.url?`<a class="btn pri" href="${esc(last.url)}" target="_blank" rel="noopener">打开文档 ↗</a>`:""}</div>
       ${dvTags(i)}${last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:""}`:"";
-  return `<div class="next ${tone}">${dv}<div class="what">${what}</div><div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
+  return `<div class="next ${tone}">${dv}<div class="what">${what}</div>${reachLine(i)}<div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
 }
 function composer(i){
   const n=i.n, busy=pendingFor(n), cancelled=i.status==="取消", v=(D.deliverables[n]||[]).length;

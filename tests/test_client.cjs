@@ -62,7 +62,7 @@ function reset(item) {
   // 记忆增强: off by default; on → the owner's own endpoint and key, a few suggested providers, a test button
   evaluate('D.settings.memory_boost={enabled:false,installed:true,presets:{siliconflow:{name:"硅基流动",base_url:"https://api.siliconflow.cn/v1",llm:"deepseek-ai/DeepSeek-V3",embed:"BAAI/bge-m3",dims:1024,key_url:"https://cloud.siliconflow.cn/account/ak"},deepseek:{name:"DeepSeek（向量另配）",base_url:"https://api.deepseek.com",llm:"deepseek-chat",embed:"",dims:1024}},status:{}}');
   let boost = pane("data");
-  for (const label of ["记忆增强","Hy Memory","关着","boostSave({enabled:true})","心响自己的记忆照常工作"]) assert.ok(boost.includes(label), label);
+  for (const label of ["检索增强","Hy Memory","按意思","不交给它","关着","boostSave({enabled:true})","心响自己的记忆照常工作"]) assert.ok(boost.includes(label), label);
   assert.doesNotMatch(boost,/bz-key/, "off: no form");
   evaluate('D.settings.memory_boost.enabled=true; D.settings.memory_boost.has_key=true; S.boost=null');
   boost = pane("data");
@@ -160,6 +160,9 @@ function reset(item) {
   // deliverables: each version can be corrected or removed, one can be added; the item follows the newest
   const keepD = evaluate("JSON.stringify([D.items,D.deliverables,D.threads])");
   evaluate('D.items=[{n:9,title:"写方案",status:"待验收",who:"AI",url:"https://x/docx/AI"}]; D.deliverables={9:[{v:1,at:"11-20 10:00",summary:"AI 写的",url:"https://x/docx/AI"}]}; D.threads={9:[]}; S.dvEdit=null');
+  evaluate('D.judgments={9:{decision:"prep",reason:"要在后台改",reach:{can:"tool",does:"写好配置和步骤",left:"你在后台改"}}}');
+  assert.match(evaluate("nextCard(byN(9))"), /缺权限或工具，AI 只备材料[\s\S]*AI 做：写好配置和步骤[\s\S]*还差：你在后台改/, "how far the AI can take it, said before it starts");
+  evaluate("D.judgments={}");
   let dv = evaluate("nextCard(byN(9))");
   for (const label of ["v1","AI 写的","打开文档 ↗","全部版本（1）","dvOpen(9,1)","编辑","删掉","＋ 自己加一版","验收通过"]) assert.ok(dv.includes(label), label);
   assert.doesNotMatch(dv, /<details class="nc-vers" open/, "the versions are folded away");
@@ -569,7 +572,13 @@ function reset(item) {
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
   assert.doesNotMatch(outline, /## 提纲/, "the outline reads as headings, not as # marks");
   const specCards = evaluate("specsView()");
-  for (const label of ["需求文档","试用中","最近 3 次里一次通过 2 次","有一份修订等你确认","还没做过：","周报","第一次做这一类时"]) assert.ok(specCards.includes(label), label);
+  for (const label of ["需求文档","试用中","最近 3 次里一次通过 2 次","还没做过：","周报","过去 3 个月写的东西","现在就去看"]) assert.ok(specCards.includes(label), label);
+  // 我的交付物: the owner's own kinds, found in what they wrote, with the examples and where they live
+  evaluate(`D.settings.specs=[{kind:"渠道复盘表",state:"draft",label:"草稿",uses:0,passed:0,recent:0,by:"history",like:"数据汇总",where:"飞书运营盘点",audience:"老板",
+    examples:[{title:"11 月第 3 周渠道复盘",url:"https://x.feishu.cn/sheets/a"}],text:"## 结构\\n1. 结论"},...D.settings.specs]; D.settings.catalog={at:"2026-11-26T18:00:00"}`);
+  const own = evaluate("specsView()");
+  for (const label of ["渠道复盘表","从你写过的东西里整理","11 月第 3 周渠道复盘 ↗","放在 飞书运营盘点","给 老板 看","11-26 从你过去写的东西里整理过","现在再看一次"]) assert.ok(own.includes(label), label);
+  evaluate("S.catalogAsked=true"); assert.match(evaluate("specsView()"), /已排上，AI 空闲时去看/); evaluate("S.catalogAsked=false");
   assert.doesNotMatch(specCards, /<b>周报<\/b>/, "a kind not done yet is a name in one line, not a card");
   // 术语：状态、分区、按钮只用 TERM 里的说法；这些口语和旧叫法在页面上一处都不许出现
   const BANNED = /卡住|要你来|看起来|都不要|都我来|我自己来|办完|AI 问你|等你定|你来做|别人在做|AI 排队|AI 正在做|等你验收|关掉|没办完|恢复（标错了）|先做这件|要你看|等你看|等你确认接不接|AI 问：/;

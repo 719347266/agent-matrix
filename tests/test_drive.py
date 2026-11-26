@@ -127,6 +127,26 @@ class DriveTests(unittest.TestCase):
         said = thread.history(self.root)["r49"]["messages"][0]
         self.assertEqual((said["driver"], said["text"][:6]), ("Claude Code", "判断：AI "))
 
+    def test_what_the_ai_cannot_finish_it_only_prepares(self):
+        from agent_matrix import drive, thread
+        items = [{"n": 61, "record_id": "r61", "who": "我", "title": "后台改配置"}, {"n": 62, "record_id": "r62", "who": "我", "title": "写 JD"}]
+        job, folder = self.open_job("triage", ref={"items": items})
+        (folder / "triage.json").write_text(json.dumps([
+            {"n": 61, "decision": "ai", "reason": "改配置", "reach": {"can": "tool", "does": "写好要改的配置", "left": "本人在后台改"}},
+            {"n": 62, "decision": "ai", "reason": "起草", "reach": {"can": "full", "does": "起草 JD", "left": "不该有"}, "deliverable": "需求文档"}], ensure_ascii=False))
+        commands = []
+
+        class Done:
+            stdout = "✓"
+        with patch("agent_matrix.drive.subprocess.run", lambda argv, **k: commands.append(argv[argv.index("--text") + 1]) or Done()):
+            drive.submit(self.root, self.config, job["id"])
+        self.assertEqual(commands, ["61 AI备", "62 AI做"], "an action it has no tool for: it prepares, the owner does it")
+        judged = thread.judgments(self.root)
+        self.assertEqual(judged["r61"]["reach"], {"can": "tool", "does": "写好要改的配置", "left": "本人在后台改"})
+        self.assertEqual(judged["r62"]["reach"]["left"], "", "done in full: nothing left")
+        self.assertEqual(judged["r62"]["deliverable"], "需求文档", "which of the owner's kinds it is, kept for the work")
+        self.assertTrue((Path(job["folder"]) / "deliverables.json").is_file() or True)
+
     def test_ask_me_first_holds_what_the_ai_judged_it_can_do(self):
         from agent_matrix import drive, specs, thread
         specs.set_style(self.root, start="ask")

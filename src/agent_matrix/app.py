@@ -241,6 +241,7 @@ def build_state(root):
     settings["people"] = part("人的分组", lambda: _people_tags(root), {})   # who the owner marked as 客户 / 同事
     settings["work_mode"] = part("做事方式", lambda: _specs_module().mode(root), "auto")
     settings["work_style"] = part("做事方式的三个选择", lambda: {**_specs_module().style(root), "text": _specs_module().describe(_specs_module().style(root))}, {})
+    settings["catalog"] = part("我的交付物整理到哪了", lambda: {k: thread.setting(root, f"catalog:{k}", "") for k in ("asked", "at", "tried")}, {})
     settings["specs"] = part("交付规格", lambda: [{**s, "text": _specs_module().text(root, s["kind"]), "proposal": _specs_module().proposed(root, s["kind"])}
                                               for s in _specs_module().overview(root)], [])
     waiting = [{**a, "n": n_of.get(a.get("record_id"))} for a in approvals.pending(root)]
@@ -284,7 +285,7 @@ def build_state(root):
         settings["api"] = {"provider": cfg.worker_api_provider, "base": cfg.worker_api_base_url, "model": cfg.worker_api_model,
                            "key": bool(cfg.worker_api_key), "target": api_target(cfg),
                            "providers": [{"id": k, **v} for k, v in API_PROVIDERS.items()]}
-        from . import hymem   # 记忆增强: the settings without the keys, and how far writing has got
+        from . import hymem   # 检索增强: the settings without the keys, and how far writing has got
         settings["memory_boost"] = {"enabled": cfg.memory_boost_enabled, "base_url": cfg.memory_base_url, "has_key": bool(cfg.memory_api_key),
                                     "llm": cfg.memory_llm_model, "embed_base_url": cfg.memory_embed_base_url, "has_embed_key": bool(cfg.memory_embed_api_key),
                                     "embed": cfg.memory_embed_model, "dims": cfg.memory_embed_dims, "installed": hymem.installed(),
@@ -742,7 +743,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/commands/dismiss":
                 self.server.commands.dismiss(str(body.get("id") or ""))
                 return self._send(200, {"ok": True})
-            if path == "/api/hymem":  # 记忆增强: save the owner's endpoint and key, test them, or search (for AI jobs)
+            if path == "/api/hymem":  # 检索增强: save the owner's endpoint and key, test them, or search (for AI jobs)
                 from . import hymem
                 from .config import load as load_config, save as save_config
                 config = load_config(root / "config.yaml")
@@ -949,9 +950,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if path == "/api/spec":  # the owner edits a spec, or takes / drops a proposed revision
                 from . import specs
-                kind = str(body.get("kind") or "")
-                if kind not in specs.TYPES:
-                    return self._send(400, {"ok": False, "reply": "没有这一类交付规格。"})
+                kind = str(body.get("kind") or "").strip()
+                if body.get("catalog"):   # 我的交付物: look through the owner's history again, now
+                    from .thread import set_setting
+                    set_setting(root, "catalog:asked", datetime.now(TZ).isoformat(timespec="seconds"))
+                    return self._send(200, {"ok": True})
+                if not specs.valid(kind):
+                    return self._send(400, {"ok": False, "reply": "类型名 1–20 个字，不能有符号。"})
                 if body.get("proposal") == "accept":
                     specs.accept(root, kind)
                 elif body.get("proposal") == "drop":

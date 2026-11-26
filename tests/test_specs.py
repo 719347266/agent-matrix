@@ -104,13 +104,33 @@ class Maturity(unittest.TestCase):
         set_setting(self.root, "auto_assign", True)
         self.assertEqual(specs.style(self.root)["preset"], "careful")
 
-    def test_a_revision_waits_for_the_owner(self):
+    def test_a_revision_is_made_at_once_can_be_undone_and_never_rewrites_the_owners_own(self):
+        from agent_matrix import tidy
         specs.form(self.root, "方案", SPEC)
         self.assertTrue(specs.propose(self.root, "方案", SPEC + "\n- 写清成本"))
-        self.assertNotIn("写清成本", specs.text(self.root, "方案"))
-        self.assertTrue(specs.accept(self.root, "方案"))
-        self.assertIn("写清成本", specs.text(self.root, "方案"))
-        self.assertEqual(specs.proposed(self.root, "方案"), "")
+        self.assertIn("写清成本", specs.text(self.root, "方案"), "no waiting for the owner")
+        revised = next(c for c in tidy.recent(self.root) if "改了一版" in c["content"])
+        self.assertEqual((revised["label"], tidy.undo(self.root, revised["id"])), ("我的交付物", ""))
+        self.assertNotIn("写清成本", specs.text(self.root, "方案"), "撤销 brings the old one back")
+        specs.save(self.root, "方案", SPEC + "\n- 本人自己加的")
+        self.assertFalse(specs.propose(self.root, "方案", SPEC + "\n- AI 想改"), "what the owner wrote by hand is theirs")
+
+    def test_the_owners_own_kinds_come_from_their_history_with_examples(self):
+        good = {"name": "渠道复盘表", "like": "数据汇总", "where": "飞书「观己运营盘点」", "audience": "老板和运营",
+                "examples": [{"title": "11 月第 3 周渠道复盘", "url": "https://x.feishu.cn/sheets/a"}],
+                "spec": "## 结构\n1. 结论\n2. 各渠道对比表\n## 写法\n先给结论\n## 要求\n口径写清\n## 检查清单\n- 写了截至哪天\n## 范例\n- 11 月第 3 周"}
+        kept, problems = specs.from_history(self.root, [good, {"name": "没范例", "spec": good["spec"], "examples": []}, {"name": "a/b", "spec": "x"}])
+        self.assertEqual(kept, ["渠道复盘表"]); self.assertEqual(len(problems), 2)
+        self.assertEqual(specs.kinds(self.root)[0], "渠道复盘表", "the owner's own kinds come first")
+        self.assertIn("需求文档", specs.kinds(self.root), "the built-in ones stay as a starter kit")
+        self.assertEqual((specs.like(self.root, "渠道复盘表"), specs.role_of(self.root, "渠道复盘表")), ("数据汇总", "数据分析师"))
+        self.assertTrue(specs.expert(self.root, "渠道复盘表"), "uses the built-in expert view it is like")
+        self.assertEqual(specs.own_kind(self.root, "整理本周渠道复盘表"), "渠道复盘表")
+        text = specs.work_text(self.root, specs.plan(self.root, "r1", "渠道复盘表"))
+        for part in ("本人这一类交付的规格", "本人写过的同类", "11 月第 3 周渠道复盘　https://x.feishu.cn/sheets/a", "通常放在：飞书「观己运营盘点」", "给谁看：老板和运营"):
+            self.assertIn(part, text)
+        specs.save(self.root, "渠道复盘表", good["spec"] + "\n- 本人改过")
+        self.assertEqual(specs.from_history(self.root, [good])[0], [], "a kind the owner wrote by hand is left alone")
 
     def test_kind_is_guessed_from_the_words_and_the_checklist_is_read(self):
         self.assertEqual(specs.guess("编写对话切换模型需求"), "需求文档")

@@ -113,7 +113,7 @@ class Tidy(unittest.TestCase):
         self.assertEqual(tidy.recent(self.root)[0]["state"], "已撤销")
         self.assertTrue(tidy.undo(self.root, c["id"]), "not twice")
 
-    def test_quiet_changes_are_made_and_only_a_rewrite_waits_for_the_owner(self):
+    def test_every_change_is_made_and_the_memory_ones_can_be_undone(self):
         pid = projects.create(self.root, "示例 App")
         v22 = versions.upsert(self.root, "示例 App", "2.2", "当前")
         versions.upsert(self.root, "示例 App", "2.3", "下一版")
@@ -136,22 +136,18 @@ class Tidy(unittest.TestCase):
         self.assertEqual((out["status"], out["proposed"]), ("done", 7), "all but the new project: making one is the owner's")
         titles = [t for t, _ in library.get(self.root, library.GENERAL)["sections"]]
         self.assertIn("对外文案先给两版让我挑", titles)
-        self.assertIn("没有人明确承接的话不算待办，不要硬凑", titles, "removing what is written waits")
+        self.assertNotIn("没有人明确承接的话不算待办，不要硬凑", titles, "removing what is written does not wait either")
         self.assertEqual(next(m for m in memory.moments(self.root) if m["id"] == old)["status"], "stale")
         self.assertEqual(versions.of(self.root, "r2")["name"], "2.3")
         self.assertIsNone(projects.chosen(self.root).get("r3")); self.assertEqual(len(projects.all(self.root)), 1)
         self.assertEqual({v["name"]: v["status"] for v in versions.all(self.root)}, {"2.2": "done", "2.3": "next"})
         text = memory.profile(self.root)["text"]
         self.assertIn("会员体系改版，下一步年卡", text); self.assertTrue(text.strip().endswith("张三（设计）"))
-        [waiting] = tidy.updates(self.root)
-        self.assertEqual((waiting["type"], waiting["data"]["mode"]), ("memory", "remove"))
-        used, failed = tidy.use(self.root, [waiting["id"]])
-        self.assertEqual((len(used), failed), (1, {}))
-        self.assertNotIn("没有人明确承接的话不算待办，不要硬凑", [t for t, _ in library.get(self.root, library.GENERAL)["sections"]])
-        self.assertEqual({c["label"] for c in tidy.recent(self.root)}, {"经验库", "经历过时", "版本状态", "关于你"}, "placing items shows on the items")
-        stale = next(c for c in tidy.recent(self.root) if c["type"] == "stale_moment")
-        self.assertEqual(tidy.undo(self.root, stale["id"]), "")
-        self.assertNotEqual(next(m for m in memory.moments(self.root) if m["id"] == old)["status"], "stale")
+        self.assertEqual(tidy.updates(self.root), [], "nothing waits for the owner")
+        self.assertEqual({c["label"] for c in tidy.recent(self.root)}, {"经验库", "关于你"}, "only the memory is shown; the rest is facts kept in order")
+        removed = next(c for c in tidy.recent(self.root) if "删掉" in c["content"])
+        self.assertEqual(tidy.undo(self.root, removed["id"]), "")
+        self.assertIn("没有人明确承接的话不算待办，不要硬凑", [t for t, _ in library.get(self.root, library.GENERAL)["sections"]], "撤销 brings it back")
         self.assertEqual(pid, versions.all(self.root)[0]["project_id"])
 
     def test_a_profile_change_that_does_not_fit_is_not_made_and_undo_respects_later_edits(self):
@@ -166,34 +162,30 @@ class Tidy(unittest.TestCase):
         self.assertTrue(tidy.undo(self.root, c["id"]), "the owner edited it since: not overwritten")
         self.assertIn("本人又改过", memory.profile(self.root)["text"])
 
-    def test_the_page_lists_what_waits_and_the_owner_decides(self):
+    def test_the_page_shows_what_the_ai_changed_and_undo_goes_through_the_app(self):
         from agent_matrix import app
         from agent_matrix import library
         secs = library.get(self.root, library.GENERAL)["sections"]
-        draft = lambda old, title: ("memory",) + (lambda m, c, d: (c, d["why"], d))(*library.check_draft(
-            self.root, {"mode": "revise", "name": library.GENERAL, "old_text": old, "body": f"## {title}\n做法", "why": "退回多"}))
-        tidy.save(self.root, [draft(secs[1][1], "写满三页")])
+        before = library.get(self.root, library.GENERAL)["raw"]
+        _, summary, d = library.check_draft(self.root, {"mode": "revise", "name": library.GENERAL, "old_text": secs[1][1], "body": "## 写满三页\n做法", "why": "退回多"})
+        tidy.save(self.root, [("memory", summary, d["why"], d)])
         with snap():
             view = app.memory_view(self.root, [])["memory"]
-        self.assertEqual([(u["label"], u["why"]) for u in view["updates"]], [("经验库", "退回多")])
-        self.assertIn("里改一段", view["updates"][0]["content"])
-        self.assertIn("原文：", view["updates"][0]["detail"])      # the owner reads the text itself before 用
-        tidy.save(self.root, [draft(secs[2][1], "方案先给结论")])
+        self.assertEqual(view["updates"], [], "nothing waits")
+        [c] = view["changed"]
+        self.assertEqual((c["label"], c["why"], c["state"]), ("经验库", "退回多", "已记下"))
         import http.client, threading
         server = app.make_server(self.root, 0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close); self.addCleanup(server.shutdown)
-        def post(body):
+        def post(path, body):
             conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
-            conn.request("POST", "/api/memory/updates", json.dumps(body), {"Host": f"127.0.0.1:{server.server_address[1]}",
-                                                                           "X-Xinxiang-Token": server.token, "Content-Type": "application/json"})
+            conn.request("POST", path, json.dumps(body), {"Host": f"127.0.0.1:{server.server_address[1]}",
+                                                          "X-Xinxiang-Token": server.token, "Content-Type": "application/json"})
             return json.loads(conn.getresponse().read())
-        first = tidy.updates(self.root)[0]["id"]
-        self.assertEqual(post({"drop": first})["left"], 1)
-        out = post({"use": "all"})
-        self.assertEqual((out["ok"], out["used"], out["left"]), (True, 1, 0))
-        titles = [t for t, _ in library.get(self.root, library.GENERAL)["sections"]]
-        self.assertIn("方案先给结论", titles); self.assertNotIn("写满三页", titles)
+        self.assertTrue(post("/api/memory/undo", {"id": c["id"]})["ok"])
+        self.assertEqual(library.get(self.root, library.GENERAL)["raw"], before)
+        self.assertFalse(post("/api/memory/undo", {"id": c["id"]})["ok"], "not twice")
 
 
 if __name__ == "__main__":

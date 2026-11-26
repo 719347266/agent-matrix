@@ -48,10 +48,40 @@ def folder(root):
     return Path(root) / "state" / "specs"
 
 
+NAME = re.compile(r'[^\\/:*?"<>|\s.][^\\/:*?"<>|\n]{0,19}')
+
+
+def valid(kind):
+    return isinstance(kind, str) and kind == kind.strip() and bool(NAME.fullmatch(kind))
+
+
 def _path(root, kind, suffix=".md"):
-    if kind not in TYPES:
-        raise ValueError("只有这几类有交付规格：" + "、".join(TYPES))
+    if not valid(kind):
+        raise ValueError('类型名 1–20 个字，不能有 / \\ : * ? " < > | 这些符号。')
     return folder(root) / f"{kind}{suffix}"
+
+
+def kinds(root):
+    """我的交付物: the owner's own kinds (found in their history, written by them, or formed while doing) first,
+    then the built-in ones that have no spec yet. The built-in ones are a starter kit, not a fixed list."""
+    f = folder(root)
+    have = sorted(p.name[:-3] for p in f.glob("*.md") if not p.name.endswith((".proposed.md", ".previous.md"))) if f.is_dir() else []
+    return [k for k in have if valid(k)] + [k for k in TYPES if k not in have]
+
+
+def like(root, kind):
+    """The built-in kind this one is closest to (its starter structure, expert view and role), or ""."""
+    return kind if kind in TYPES else (_meta(root, kind).get("like") or "")
+
+
+def role_of(root, kind, default=""):
+    return ROLE.get(like(root, kind), default)
+
+
+def own_kind(root, *texts):
+    """One of the owner's own kinds whose name is in these words, or ""."""
+    words = " ".join(str(t or "") for t in texts)
+    return next((k for k in kinds(root) if k not in TYPES and len(k) >= 2 and k in words), "")
 
 
 def text(root, kind):
@@ -69,10 +99,14 @@ def proposed(root, kind):
 
 
 def expert(root, kind):
-    """What a seasoned person in this field includes and checks. Built in, the same for every user."""
+    """What a seasoned person in this field includes and checks. Built in, the same for every user; an owner's own kind
+    uses the built-in one it is like."""
     from . import promptfile
+    base = like(root, kind)
+    if base not in TYPES:
+        return ""
     try:
-        return promptfile.read(root, f"specs/{kind}.md").strip()
+        return promptfile.read(root, f"specs/{base}.md").strip()
     except OSError:
         return ""
 
@@ -141,7 +175,13 @@ def state(root, kind, now=None):
 
 
 def overview(root):
-    return [state(root, k) for k in TYPES]
+    """Every kind with how settled it is, and for the owner's own ones where they come from and their examples."""
+    out = []
+    for k in kinds(root):
+        m = _meta(root, k)
+        out.append({**state(root, k), "by": m.get("by", ""), "like": like(root, k), "examples": m.get("examples") or [],
+                    "where": m.get("where", ""), "audience": m.get("audience", "")})
+    return out
 
 
 # ---- 做事方式: 自动 (by how settled the spec is) / 快速 / 仔细; one for everything, and one item may differ --------
@@ -220,34 +260,78 @@ def plan(root, rid, kind, outline_done=False):
     how, st = mode(root, rid), item_style(root, rid)
     s = state(root, kind) if kind else {"state": "none", "label": LABELS["none"]}
     unsettled = s["state"] in ("none", "draft", "review")
-    outline = st["outline"] == "always" or (st["outline"] == "new" and kind in BIG and unsettled)
+    outline = st["outline"] == "always" or (st["outline"] == "new" and like(root, kind) in BIG and unsettled)
     review = st["review"] == "always" or (st["review"] == "new" and bool(kind) and s["state"] != "stable")
     return {"mode": how, "mode_label": MODES.get(how, "自定义"), "kind": kind, "state": s["state"], "state_label": s["label"],
             "outline": outline and not outline_done, "review": review, "check": True,
             "expert": bool(kind) and (s["state"] in ("none", "review") or st["review"] == "always"),
-            "form": bool(kind) and s["state"] == "none", "revise": bool(kind) and s["state"] == "review"}
+            "form": bool(kind) and s["state"] == "none", "revise": bool(kind) and s["state"] == "review", "root": str(root)}
 
 
 # ---- writing specs --------------------------------------------------------------------------------------------
 
-def form(root, kind, body):
-    """The AI's first spec for a kind that had none: it is used from now on, as a draft the owner can read and edit."""
-    body = str(body or "").strip()
-    if kind not in TYPES or len(body) < 60 or text(root, kind):
-        return False
+def _write(root, kind, body, why, summary):
+    """The AI writes a kind's spec: in effect at once, recorded so the owner sees it and can undo it."""
+    before = text(root, kind)
     folder(root).mkdir(parents=True, exist_ok=True)
     _path(root, kind).write_text(body + "\n", encoding="utf-8")
+    from . import tidy
+    tidy.record_spec(root, kind, summary, why, before, body)
+
+
+def form(root, kind, body):
+    """The AI's first spec for a kind that had none (while doing one): used from now on, the owner can read and edit it."""
+    body = str(body or "").strip()
+    if not valid(kind) or len(body) < 60 or text(root, kind):
+        return False
+    _write(root, kind, body, "第一次做这一类时 AI 调研后写的", f"我的交付物：形成了「{kind}」的写法")
     _set_meta(root, kind, formed=_now().isoformat(timespec="seconds"), by="AI")
     return True
 
 
 def propose(root, kind, body):
-    """A revision for a spec under review: it waits for the owner's 用."""
+    """A revision for a spec due for review: made at once (no waiting for the owner), and 撤销 brings the old one back.
+    A spec the owner wrote by hand is not rewritten by the AI."""
     body = str(body or "").strip()
-    if kind not in TYPES or len(body) < 60 or not text(root, kind) or body == text(root, kind):
+    if not valid(kind) or len(body) < 60 or not text(root, kind) or body == text(root, kind) or _meta(root, kind).get("by") == "本人":
         return False
-    _path(root, kind, ".proposed.md").write_text(body + "\n", encoding="utf-8")
+    _write(root, kind, body, "这一类最近被退回或到了复核的时候", f"我的交付物：「{kind}」的写法改了一版")
+    _set_meta(root, kind, reviewed=_now().isoformat(timespec="seconds"))
     return True
+
+
+def from_history(root, entries, write=True):
+    """What the AI found in the owner's history (the 我的交付物 job): each kind with its spec, examples, where it lives
+    and who reads it. Written at once; a kind the owner wrote by hand is left alone; write=False only checks.
+    Returns (kept names, problems)."""
+    kept, problems = [], []
+    for e in entries if isinstance(entries, list) else []:
+        if not isinstance(e, dict):
+            continue
+        name = " ".join(str(e.get("name") or "").split())
+        body = str(e.get("spec") or "").strip()
+        examples = [x for x in e.get("examples") or [] if isinstance(x, dict) and str(x.get("title") or "").strip() and
+                    (str(x.get("url") or "").startswith("http") or str(x.get("path") or "").strip())]
+        if not valid(name):
+            problems.append(f"「{name}」：类型名 1–20 个字，不能有符号")
+            continue
+        if len(body) < 60 or "## 结构" not in body:
+            problems.append(f"「{name}」：spec 要有「## 结构」，写清这一类怎么写")
+            continue
+        if not examples:
+            problems.append(f"「{name}」：要至少一份真实范例（标题 + 链接或本机路径）")
+            continue
+        if _meta(root, name).get("by") == "本人":
+            continue
+        kept.append(name)
+        if not write or text(root, name) == body:
+            continue
+        base = str(e.get("like") or "")
+        _write(root, name, body, f"从你过去的 {len(examples)} 份同类东西里整理的", f"我的交付物：整理出「{name}」（照你 {len(examples)} 份范例）")
+        _set_meta(root, name, formed=_now().isoformat(timespec="seconds"), by="history", like=base if base in TYPES else "",
+                  examples=[{"title": str(x["title"]).strip()[:80], "url": str(x.get("url") or ""), "path": str(x.get("path") or "")} for x in examples[:5]],
+                  where=" ".join(str(e.get("where") or "").split())[:80], audience=" ".join(str(e.get("audience") or "").split())[:60])
+    return kept, problems
 
 
 def accept(root, kind):
@@ -279,7 +363,7 @@ def save(root, kind, body):
         return
     _path(root, kind).write_text(body + "\n", encoding="utf-8")
     now = _now().isoformat(timespec="seconds")
-    _set_meta(root, kind, reviewed=now, **({} if _meta(root, kind).get("formed") else {"formed": now}))
+    _set_meta(root, kind, reviewed=now, by="本人", **({} if _meta(root, kind).get("formed") else {"formed": now}))
 
 
 def checklist(body):
@@ -320,13 +404,19 @@ SPEC_FORMAT = "格式：`## 结构`（分哪几节、每节写什么）/ `## 写
 
 def work_text(root, p):
     """The section of the instructions that says how this round goes (p: plan())."""
-    kind, role = p.get("kind") or "", ROLE.get(p.get("kind") or "", "")
+    kind, role = p.get("kind") or "", role_of(p.get("root") or ".", p.get("kind") or "")
     head = (f"## 这件事怎么做（做事方式：{p['mode_label']}；类型：{kind}；这一类的交付规格：{p['state_label']}）" if kind else
             f"## 这件事怎么做（做事方式：{p['mode_label']}；类型：程序没认出来，按完成标准写，结果里 template 写最贴近的一类或「其他」）")
     out = [head]
     spec = text(root, kind) if kind else ""
     if spec:
         out += ["", "### 本人这一类交付的规格（写法和要求，照着做）", spec]
+    m = _meta(root, kind) if kind else {}
+    if m.get("examples"):
+        out += ["", "### 本人写过的同类（先打开一两份看结构和语气，照着写）",
+                *[f"- {x['title']}　{x.get('url') or x.get('path')}" for x in m["examples"]]]
+    if m.get("where") or m.get("audience"):
+        out.append("- " + "；".join(x for x in (f"通常放在：{m['where']}" if m.get("where") else "", f"给谁看：{m['audience']}" if m.get("audience") else "") if x))
     if p.get("expert") and kind:
         out += ["", f"### 资深{role}会怎么做（产品内置的专家视角；和上面的规格冲突时以规格为准）", expert(root, kind)]
     out += ["", "### 这一轮要交什么"]
@@ -356,10 +446,38 @@ def work_text(root, p):
 
 def review_request(p):
     """The round of its own after the draft: the same AI, now reading it as a seasoned person who did not write it."""
-    role = ROLE.get(p.get("kind") or "", "同行")
+    role = role_of(p.get("root") or ".", p.get("kind") or "", "同行")
     items = p.get("checklist") or []
     lines = "\n".join(f"- {x}" for x in items) or "- 会上定下的、本人说过的要求都写进去了\n- 没有凭空编的内容\n- 没参加会的人读完能看懂、能用"
     return (f"现在换一个人来审：你是资深{role}，第一次读这份 交付.md，挑它的毛病。逐条检查：\n{lines}\n"
             "- 对照简报：会上定下的、本人后来的要求，有没有漏的\n- 有没有没依据的规则、数字、例子\n"
             f"- 语言：按当前文件夹的 {WRITING}（中文写作检查表）查一遍，去掉空话、套话和模板化表达，不增加没有的事实\n"
             "把每一条的结论写进 自审.md（`## 自审`，每条一行：「✓」或「改了：……」），按审出的问题改好 交付.md 和 结果.json，再交。")
+
+
+# ---- 我的交付物 from the history: when the background job looks again ---------------------------------------------
+
+CATALOG_EVERY, CATALOG_RETRY = timedelta(days=30), timedelta(hours=6)
+
+
+def catalog_due(root, now=None):
+    """Look through the owner's history for the kinds of things they produce: once 关于你 exists (or the owner asks),
+    again a month later; a round that did not come back waits a few hours."""
+    from .thread import setting
+    from . import memory
+    now = now or _now()
+    asked, done, tried = (setting(Path(root), k, "") for k in ("catalog:asked", "catalog:at", "catalog:tried"))
+    t = _when(tried)
+    if t and now - t < CATALOG_RETRY and not (asked and asked > tried):
+        return False
+    if asked and (not done or asked > done):
+        return True
+    if not memory.profile(root)["text"].strip():
+        return False
+    d = _when(done)
+    return not d or now - d >= CATALOG_EVERY
+
+
+def catalog_mark(root, key, now=None):
+    from .thread import set_setting
+    set_setting(Path(root), f"catalog:{key}", (now or _now()).isoformat(timespec="seconds"))

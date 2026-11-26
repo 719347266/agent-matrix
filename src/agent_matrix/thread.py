@@ -249,12 +249,13 @@ def set_setting(root, key, value):
         db.close()
 
 
-def judge(root, record_id, decision, reason):
+def judge(root, record_id, decision, reason, reach=None, deliverable=None):
+    """reach: {"can": full / click / tool / owner, "does": what the AI can do, "left": what is left and for whom}."""
     db = _db(root)
     try:
         with db:
-            db.execute("INSERT OR REPLACE INTO judgments (record_id, at, decision, reason) VALUES (?,?,?,?)",
-                       (record_id, _now(), decision, reason))
+            db.execute("INSERT OR REPLACE INTO judgments (record_id, at, decision, reason, reach, deliverable) VALUES (?,?,?,?,?,?)",
+                       (record_id, _now(), decision, reason, json.dumps(reach, ensure_ascii=False) if reach else None, deliverable or None))
     finally:
         db.close()
 
@@ -272,7 +273,8 @@ def forget_judgment(root, record_id):
 def judgments(root):
     db = _db(root)
     try:
-        return {rid: {"decision": d, "reason": r, "at": at[5:16].replace("T", " ")}
-                for rid, at, d, r in db.execute("SELECT record_id, at, decision, reason FROM judgments")}
+        return {rid: {"decision": d, "reason": r, "at": at[5:16].replace("T", " "),
+                      "reach": json.loads(reach) if reach else None, "deliverable": kind or ""}
+                for rid, at, d, r, reach, kind in db.execute("SELECT record_id, at, decision, reason, reach, deliverable FROM judgments")}
     finally:
         db.close()

@@ -77,8 +77,12 @@ def check_result(workdir, row, root=None):
     if plan.get("outline"):
         return result, "这一轮只交提纲：写 提纲.md，结果.json 的 outcome 写 outline。"
     template = result.get("template")
-    if template not in TEMPLATES:
-        return result, "template 只能是：" + "、".join(TEMPLATES) + "。"
+    own = []
+    if root is not None:
+        from . import specs
+        own = [k for k in specs.kinds(root) if k not in TEMPLATES]
+    if template not in TEMPLATES and template not in own:   # one of the owner's own kinds (我的交付物) will do too
+        return result, "template 只能是：" + "、".join([*own, *TEMPLATES]) + "。"
     summary = str(result.get("summary") or "").strip()
     if not summary or len(summary) > 40:
         return result, "summary 要有，且不超过 40 字。"
@@ -102,7 +106,7 @@ def check_result(workdir, row, root=None):
     missing = [s for s in SECTIONS_ALWAYS if not any(s in n for n in names)]
     if missing:
         return result, "交付.md 最后要有这两节小标题：" + "、".join(f"## {s}" for s in missing) + "。"
-    sections = TEMPLATES[template]
+    sections = TEMPLATES.get(template, [])   # an owner's own kind: its spec says the headings, nothing fixed here
     missing = [s for s in sections if not any(alt in n for alt in s.split("|") for n in names)]
     if missing:
         return result, f"按「{template}」模板，交付.md 缺少这些小标题：" + "、".join(s.replace("|", "或") for s in missing) + "。"
@@ -379,13 +383,16 @@ class Item:
             self.root, self.rid, summary=result.get("summary", ""), url=published["url"], confirm=result.get("confirmation", ""),
             assumptions=conversation.assumptions_of(doc), sources=[x for x in result.get("sources", []) if str(x).startswith("http")])
         add_note(self.root, self.rid, f"已交付 v{version}：{published['url']}；{result.get('note', '')}")
+        left = " ".join(str(result.get("left") or "").split())[:60]
+        if left:   # an action the AI could not do: what it prepared is above, what is left says so plainly
+            conversation.add(self.root, self.rid, "ai", "say", f"还差：{left}", driver=os.environ.get("XINXIANG_DRIVER"))
         if str(result.get("reply") or "").strip():   # waits in 心响 for the owner's 发送; never sent from here
             from . import replies
             replies.save(self.root, self.rid, result["reply"])
         if isinstance(result.get("notify"), dict):   # a group notice (e.g. PR is up): also waits for 发送
             from . import replies
             replies.save_notice(self.root, self.rid, result["notify"])
-        try:   # 记忆增强: what was delivered and its conclusions, for later work to build on
+        try:   # 检索增强: what was delivered and its conclusions, for later work to build on
             from . import hymem
             hymem.remember(self.root, "deliverable", f"交付「{self.title}」第 {version} 版：{result.get('summary', '')}\n{doc[:1500]}",
                            ref=f"deliverable:{self.rid}:{version}")
