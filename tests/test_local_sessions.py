@@ -65,7 +65,7 @@ class LocalSessions(unittest.TestCase):
             ls.associate(self.home,key,6)
             self.assertEqual(ls.view(self.home,{},[],known)[0]["n"],6)
         hist = {}
-        with patch.object(ls,"discover",return_value={}), patch.object(ls.subprocess,"run") as native:
+        with patch.object(ls,"discover",return_value={}), patch.object(ls.sys,"platform","darwin"), patch.object(ls.subprocess,"run") as native:
             self.assertEqual(ls.view(self.home,hist,[],known),[])
             self.assertEqual(hist["r6"][0]["status"],"recorded")
             self.assertEqual(ls.open_session(self.home,None,hist["r6"][0]["job"]),{"opened":"cindy"})
@@ -130,13 +130,21 @@ class LocalSessions(unittest.TestCase):
         self.assertEqual([s["key"] for s in by_item["r62"]], ["cindy:s-8"], "what the owner bound by hand stays")
 
     def test_claude_conversations_open_in_the_claude_app_at_that_conversation(self):
-        with patch.object(ls.subprocess, "run") as run:
+        with patch.object(ls.sys,"platform","darwin"), patch.object(ls.subprocess, "run") as run:
             ls.open_claude("11111111-2222-4333-8444-555555555555", "local_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
             self.assertEqual(run.call_args.args[0], ["open", "claude://code/continue?session=local_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"])
             ls.open_claude("11111111-2222-4333-8444-555555555555")
             self.assertEqual(run.call_args.args[0], ["open", "claude://resume?session=11111111-2222-4333-8444-555555555555"])
             with self.assertRaises(MatrixError):
                 ls.open_claude("not-an-id")
+
+    def test_windows_uses_registered_original_protocol(self):
+        with patch.object(ls.sys, "platform", "win32"), patch.object(os, "startfile", create=True) as launch:
+            ls.open_native("cindy://session/finished-session")
+            launch.assert_called_once_with("cindy://session/finished-session")
+            with self.assertRaises(MatrixError):
+                ls.open_native("cindy://session/finished-session?new=1")
+            launch.assert_called_once()
 
     def test_a_claude_conversation_opened_from_an_item_carries_its_context(self):
         root = self.home / "project"

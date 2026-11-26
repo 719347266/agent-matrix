@@ -153,6 +153,8 @@ SCHEMAS = {
         # how far the AI can take an item (能做完 / 做好你点 / 缺工具 / 只能你做) and which of the owner's kinds of
         # deliverable it is, both judged with the new item (drive._submit_triage)
         _add_columns("judgments", "reach TEXT", "deliverable TEXT"),
+    ], [
+        _add_columns("jobs", "session_engine TEXT"),
     ]],
     "inbox": [[
         """CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,

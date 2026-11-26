@@ -113,7 +113,8 @@ def protocol_tail(job):
         lines += [f"- 要本人亲手做的事（登录、点同意、扫码、输电脑密码）：`{c} say --job {j} --text \"一句话说清要他做什么\"`，"
                   "心响里会显示给他看；在你自己的对话里也告诉他，等他做完再继续。"]
     if job["kind"] == "item":
-        lines += [f"- 想对本人说的话：`{c} say --job {j} --text \"……\"`（会记进这件事的对话）",
+        lines += ["- 若领活时未登记对话，请在本轮 step 或 submit 命令加 --session，填写当前对话真实链接（Cindy 可填当前会话编号）。",
+                  f"- 想对本人说的话：`{c} say --job {j} --text \"……\"`（会记进这件事的对话）",
                   f"- 卡住：`{c} ask --job {j} --question \"问本人的一个具体问题\" --tried \"已经试过什么\"`",
                   f"- 这件事更适合另一个 AI 做：`{c} handoff --job {j} --to \"它的名字\" --why \"为什么\"`。只交这一件，别的事还是你做；"
                   "返回里有 message 就把它原样发给那个 AI（你发不了就告诉本人去发），它会接着你的进度做。"]
@@ -1773,6 +1774,7 @@ def handoff_message(n, title, value):
 {xin} hello --name "{name}" --app "<你所在的客户端>" --model "<你现在用的模型>" --helper
 2. 领这件事：
 {xin} next --driver "{name}" --n {n}
+能取得当前对话实际链接时，在领活命令末尾加 --session "<原对话链接>"，交付后本人可以接着聊。
 3. 进入返回的 folder，按 instructions 做，用里面写的命令报进度、交活。
 4. 交完再运行一次 {xin} next --driver "{name}"：还有交给你的事就接着做，返回 idle 就结束。
 
@@ -1975,15 +1977,13 @@ def main(argv=None):
             out = public(job) if job else {"idle": True}
         elif not args.job:
             raise MatrixError("需要 --job。")
-        elif args.command == "step":
+        elif args.command in ("step", "submit"):
             if args.session:
                 from .sessions import bind
-                bind(root, args.job, args.session)
-            out = step(root, config, args.job, args.text)
+                bind(root, args.job, args.session, only_open=True, driver=args.driver if args.driver != "外部 AI" else None)
+            out = step(root, config, args.job, args.text) if args.command == "step" else submit(root, config, args.job, args.driver)
         elif args.command == "say":
             out = say(root, args.job, args.text, args.driver)
-        elif args.command == "submit":
-            out = submit(root, config, args.job, args.driver)
         elif args.command == "ask":
             out = ask(root, config, args.job, args.question, args.tried)
         elif args.command == "handoff":

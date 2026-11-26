@@ -2682,11 +2682,17 @@ function replyState(i){
   const expects=i.who==="AI" && i.status!=="待确认";
   return `<div class="reply-state ${tone}">${text}${expects&&t?replyTimingLine(t,false):""}</div>`;
 }
-function sessionControl(s, css, label){
+function sessionControl(s, css, label, original=false){
   if(!s.can_open) return "";
-  if(s.link && /^https?:\/\//i.test(s.link)) return `<a class="${css}" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${label}</a>`;
-  const own=!s.local&&s.engine==="gpt";   // the built-in GPT's conversation is read here, in 心响
-  return `<button class="${css}" data-job="${esc(s.job)}" onclick="event.stopPropagation();${own?"openTranscript(this.dataset.job)":"openSession(this.dataset.job)"}">${label}</button>`;
+  if(!s.native_job && s.link && /^https?:\/\//i.test(s.link)) return `<a class="${css}" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${label}</a>`;
+  const own=!original&&!s.native_job&&!s.local&&s.engine==="gpt";   // the built-in GPT's conversation is read here, in 心响
+  return `<button class="${css}" data-job="${esc(s.native_job||s.job)}" onclick="event.stopPropagation();${own?"openTranscript(this.dataset.job)":original?"openSession(this.dataset.job,true)":"openSession(this.dataset.job)"}">${label}</button>`;
+}
+function originalChat(i){
+  const chats=(i.sessions||[]).filter(s=>s.can_open);
+  if(!chats.length) return "";
+  if(chats.length===1) return sessionControl(chats[0],"btn","继续原对话",true);
+  return `<button class="btn" onclick="S.tab='sessions';render()">查看原对话（${chats.length}）</button>`;
 }
 function sessionsTab(i){
   const list=i.sessions||[];
@@ -2694,10 +2700,10 @@ function sessionsTab(i){
   const label={queued:"等 Cindy 送过去",delivered:"已送到你的 Cindy 对话，在那边接着做",error:"没收到 Cindy 的送达回执，打开那段对话看看"}[i.cindy_pickup];
   const start=buddy?`<div class="callout"><div class="what">${esc(label||"想自己和 AI 接着做这件事？这件事的来龙去脉、之前的对话和已有交付会一起送到你的 Cindy 对话里。")}</div><div class="acts"><button class="btn pri" onclick="pickUp(${i.n})">在 Cindy 对话里接着做</button>${appPicker(i.n)}</div></div>`:`<div class="callout" style="margin:0 0 12px"><div class="what">想自己接着和 AI 做这件事？在 ${esc(pickupName())} 里接手：这件事的来龙去脉、之前的对话和本机 GPT 做出的东西都会带过去，那段对话也会绑在这里。</div><div class="acts"><button class="btn pri" onclick="pickUp(${i.n})">在 ${esc(pickupName())} 里接着做</button>${appPicker(i.n)}</div></div>`;
   if(!list.length) return start+`<div class="hint" style="margin:0">还没有 AI 会话绑定这件事。左侧「AI 会话」里正在进行的对话，也可以点「关联到事项…」绑过来。</div>`;
-  return start+`<div class="list">${list.map(s=>`<div class="row flat ev"><span class="ud"></span>${engineTag(s)}
+  return `<div class="list">${list.map(s=>`<div class="row flat ev"><span class="ud"></span>${engineTag(s)}
     <div style="min-width:0"><div class="t">${esc(s.local?s.title:s.driver)}${s.status==="open"?'　<span class="pill blue"><span class="live"></span>回复中</span>':""}</div>
-      <div class="s">${s.doing?esc(s.doing)+"　":""}${s.first&&s.first!==s.started?`第一次 ${esc(s.first)}，`:""}最近 ${esc(s.started||"")}${s.rounds>1?`，共 ${s.rounds} 轮`:""}</div></div>
-    <div></div><div class="acts">${s.can_open?sessionControl(s,"btn","打开对话"):'<span class="hint" style="margin:0">没有记下对话编号</span>'}${s.local&&s.key?`<button class="btn ghost" data-key="${esc(s.key)}" onclick="unbind(this.dataset.key)">不是这件事</button>`:""}</div></div>`).join("")}</div>`;
+      <div class="s">${s.doing?esc(s.doing)+"　":""}${s.first&&s.first!==s.started?`第一次 ${esc(s.first)}，`:""}${s.started?"最近 "+esc(s.started):""}${s.rounds>1?`，共 ${s.rounds} 轮`:""}</div></div>
+    <div></div><div class="acts">${s.can_open?sessionControl(s,"btn","继续原对话",true):'<span class="hint" style="margin:0">这轮没有留下可打开的对话地址</span>'}${s.local&&s.key?`<button class="btn ghost" data-key="${esc(s.key)}" onclick="unbind(this.dataset.key)">不是这件事</button>`:""}</div></div>`).join("")}</div><div class="acts"><button class="btn ghost" onclick="pickUp(${i.n})">在 ${esc(pickupName())} 接手</button>${appPicker(i.n)}</div>`;
 }
 function sourceTab(i){
   const parent=i.parent&&byN(i.parent), kids=D.items.filter(x=>x.parent===i.n);
@@ -2845,6 +2851,7 @@ function itemView(i){
   const tabs=[["talk","对话",talk],["source","来源",0],["prompt","AI 收到的说明",0],...(sess?[["sessions","AI 会话",sess]]:[])];
   const cur=tabs.some(([k])=>k===tab)?tab:"talk";
   return `<div class="d-head"><div class="d-top"><span class="num">#${i.n}</span>${pill(i)}<span style="flex:1"></span>
+      ${originalChat(i)}
       <button class="btn ghost" onclick="S.more=S.more===${i.n}?null:${i.n};render()" aria-expanded="${S.more===i.n}">${S.more===i.n?"收起":"更多"}</button>
       <button class="btn ghost" onclick="closeItem()" aria-label="关闭详情">${wide()?"关闭":"← 返回"}</button></div>
     <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div></div>
@@ -2874,10 +2881,7 @@ const HANDOFF="handoff";
 function aiOfItem(i){
   const st=D.settings||{}, mine=i.ai_for;
   const name=mine===HANDOFF?"等另一个 AI 来接":mine?engName(mine):engName(st.engine||"codex");
-  // the built-in Claude's own conversation on this item: open it in Claude to take over when the AI keeps missing
-  const claude=(i.sessions||[]).find(s=>s.engine==="claude"&&s.can_open&&!s.local&&!s.link);
-  const take=claude?`<button class="quiet-link" style="margin:0 0 0 6px;border:0;background:none;padding:0" data-job="${esc(claude.job)}" onclick="event.stopPropagation();openSession(this.dataset.job)" title="接着这件事的对话，在 Claude 里自己跟它说。AI 处理中时最好等这一轮做完再说话，免得两边同时写一段对话">在 Claude 里打开 ↗</button>`:"";
-  return `<button class="proj-chip" onclick="S.aiPick=S.aiPick===${i.n}?null:${i.n};S.handoff=null;render()" title="只换这一件">${esc(name)}</button>${mine&&mine!==HANDOFF?`<span class="quiet-link" style="margin:0">只这一件</span>`:""}${take}`;
+  return `<button class="proj-chip" onclick="S.aiPick=S.aiPick===${i.n}?null:${i.n};S.handoff=null;render()" title="只换这一件">${esc(name)}</button>${mine&&mine!==HANDOFF?`<span class="quiet-link" style="margin:0">只这一件</span>`:""}`;
 }
 function aiPickView(i){
   const st=D.settings||{}, h=S.handoff&&S.handoff.n===i.n?S.handoff:null;
@@ -3100,9 +3104,9 @@ async function startClaude(n){
   try{ await api("/api/session/start",{n},30000); toast("已在 Claude 里新开对话，带上了这件事的来龙去脉，会自动绑定到这件事"); setTimeout(load,4000); }
   catch(e){ toast(e.message||"没能打开 Claude"); }
 }
-async function openSession(job){
+async function openSession(job,original=false){
   if(!LIVE) return toast("原型里不能打开");
-  try{ const r=await api("/api/session/open",{job},20000);
+  try{ const r=await api("/api/session/open",{job,original},20000);
     if(r.link) window.open(r.link,"_blank","noopener");
     else if(r.transcript) openTranscript(job);
     else toast(r.opened==="claude"?"已在 Claude 里打开这段对话":r.opened==="cindy"?"已在 Cindy 里打开这段对话":"已打开这段对话");

@@ -191,6 +191,15 @@ function reset(item) {
   // another app for one item: offered there, and the usual one in settings is not what changes
   evaluate('D.settings={pickup_app:"cindy",apps:{cindy:true,claude:true,"terminal-codex":true,"terminal-claude":false}}; S.pickApp=null');
   assert.match(evaluate("sessionsTab(byN(9))"),/S\.pickApp=9;render\(\)">换一个 App/); assert.doesNotMatch(evaluate("sessionsTab(byN(9))"),/go\('sys'\)/);
+  const finishedChat = {driver:"Cindy", job:"finished-job", status:"done", can_open:true};
+  const finishedItem = {...evaluate("byN(9)"),status:"完成",sessions:[finishedChat]};
+  const reopen = evaluate("itemView("+JSON.stringify(finishedItem)+")");
+  assert.match(reopen,/data-job="finished-job"[^>]+openSession\(this.dataset.job,true\)">继续原对话/);
+  const roundList = {...finishedItem,sessions:[finishedChat,{...finishedChat,job:"older-job"}]};
+  assert.match(evaluate("originalChat("+JSON.stringify(roundList)+")"),/查看原对话（2）/);
+  const chooser = evaluate("sessionsTab("+JSON.stringify(roundList)+")");
+  assert.ok(chooser.indexOf("继续原对话") < chooser.indexOf("pickUp("));
+  assert.match(chooser,/data-job="older-job"/);
   evaluate('S.pickApp=9'); let apps = evaluate("sessionsTab(byN(9))");
   for (const label of ["只这件事换，默认不变","pickUp(9,'claude')","pickUp(9,'terminal-codex')"]) assert.ok(apps.includes(label), label);
   assert.doesNotMatch(apps,/pickUp\(9,'cindy'\)|terminal-claude/); assert.equal(evaluate("D.settings.pickup_app"),"cindy");

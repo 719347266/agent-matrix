@@ -16,6 +16,7 @@ import re
 import shlex
 import subprocess
 import tempfile
+from urllib.parse import urlsplit
 
 from .models import MatrixError
 from .timeutil import TZ
@@ -23,6 +24,37 @@ from .timeutil import TZ
 ENGINES = {"本机 GPT": "gpt", "本机 Claude": "claude", "本机 Gemini": "gemini"}
 FILES = {"gpt": ".thread", "claude": ".claude-session", "gemini": ".gemini-session"}
 SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{3,120}")
+
+NATIVE_URI = re.compile(r"(?:cindy://session/[\w-]+|codex://threads/[\w-]+|claude://(?:code/continue|resume)\?session=[\w-]+)\Z", re.ASCII)
+DRIVER_APP = {"cindy": "cindy", "codex": "codex", "claude": "claude", "claude code": "claude"}
+
+
+def conversation_link(value):
+    if not isinstance(value, str) or any(c.isspace() for c in value):
+        return None
+    if NATIVE_URI.fullmatch(value):
+        return value
+    try:
+        uri = urlsplit(value)
+        if uri.scheme in {"https", "http"} and uri.hostname and not uri.username and not uri.password:
+            return value
+    except ValueError:
+        pass
+    return None
+
+
+def reported_link(driver, session):
+    if not session or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session):
+        return None
+    app = DRIVER_APP.get((driver or "").casefold())
+    if app == "claude":
+        if re.fullmatch(r"local_[A-Za-z0-9-]+", session):
+            return "claude://code/continue?session=" + session
+        if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", session):
+            return None
+        return "claude://resume?session=" + session
+    prefix = {"cindy": "cindy://session/", "codex": "codex://threads/"}.get(app)
+    return prefix + session if prefix else None
 
 
 def _jobs(root, where="1=1", args=()):
@@ -37,7 +69,7 @@ def _jobs(root, where="1=1", args=()):
 
 
 def _engine(job):
-    return ENGINES.get(job.get("driver") or "", "other")
+    return job.get("session_engine") or ENGINES.get(job.get("driver") or "", "other")
 
 
 def _session_of(job):
@@ -49,8 +81,18 @@ def _session_of(job):
         if not found.is_file() and engine == "gpt":
             found = Path(job["folder"]) / FILES["claude"]  # the same driver name ran on Claude
             engine = "claude" if found.is_file() else engine
-        session = found.read_text().strip() if found.is_file() else None
-    return engine, session, link
+        # The item folder is reused on later rounds. Only a marker written during *this* run belongs to it.
+        try:
+            with found.open(encoding="utf-8") as f:
+                stamp = os.fstat(f.fileno()).st_mtime
+                started = datetime.fromisoformat(job["created"]).timestamp()
+                ended = datetime.fromisoformat(job["updated"]).timestamp() + 1
+                if started <= stamp and (job["status"] == "open" or stamp < ended):
+                    value = f.read(201).strip()
+                    session = value if SAFE_ID.fullmatch(value) else None
+        except (OSError, ValueError, UnicodeError):
+            pass
+    return engine, session, conversation_link(link) or conversation_link(session) or reported_link(job.get("driver"), session)
 
 
 def _minutes(since):
@@ -76,11 +118,20 @@ def running(root):
     return [_public(j) for j in _jobs(root, "status='open' AND lease_until>?", (now().isoformat(timespec="seconds"),))]
 
 
-def by_item(root):
+def by_item(root, recover=None):
     """{record_id: [sessions that worked on it, newest first]}; one entry per conversation."""
     out = {}
-    for job in _jobs(root, "kind='item'"):
+    jobs = _jobs(root, "kind='item'")
+    if recover:
+        recover(root, jobs)
+    for job in jobs:
         s = _public(job)
+        if not job.get("session") and s["session"] and s["engine"] in FILES:
+            from .jobstore import _db
+            from contextlib import closing
+            with closing(_db(root)) as db, db:
+                db.execute("UPDATE jobs SET session=?, session_engine=? WHERE id=? AND session IS NULL AND link IS NULL",
+                           (s["session"], s["engine"], job["id"]))
         if not s["record_id"]:
             continue
         seen = out.setdefault(s["record_id"], [])
@@ -94,17 +145,20 @@ def by_item(root):
     return out
 
 
-def bind(root, job_id, session=None, link=None):
+def bind(root, job_id, session=None, link=None, engine=None, *, only_open=False, driver=None):
     """An outside AI tells which conversation it is working in (an id, or a link that opens it)."""
     from .jobstore import _db
     value = str(session or "").strip()
-    if value.startswith(("http://", "https://")) and not link:
+    if conversation_link(value) and not link:
         value, link = "", value
+    if link and not conversation_link(link):
+        raise MatrixError("请使用原对话的完整地址。")
     db = _db(root)
     try:
         with db:
-            db.execute("UPDATE jobs SET session=coalesce(?, session), link=coalesce(?, link) WHERE id=?",
-                       (value[:200] or None, (link or "").strip()[:500] or None, job_id))
+            db.execute("UPDATE jobs SET session=coalesce(?, session), link=coalesce(?, link), session_engine=coalesce(?,session_engine) "
+                       "WHERE id=? AND (?=0 OR status='open') AND (? IS NULL OR driver=?)",
+                       (value[:200] or None, link or None, engine, job_id, only_open, driver, driver))
     finally:
         db.close()
 
@@ -161,6 +215,20 @@ def _terminal(run=None):
         if running({"tabby": "Tabby", "iterm": "iTerm2"}[name]):
             return name
     return have[0][0] if have else "terminal"
+
+
+def resume_cli(binary, args, folder, env=None):
+    if os.name == "nt":
+        try:
+            subprocess.Popen([binary, *args], cwd=folder, env=env, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        except OSError as exc:
+            raise MatrixError("系统未能启动原对话的命令行客户端。") from exc
+    else:
+        # The worker may use a separate Codex profile. Only put its path in the terminal command.
+        prefix = "env -u CODEX_HOME " if env is not None else ""
+        if env and env.get("CODEX_HOME"):
+            prefix = "CODEX_HOME=" + shlex.quote(env["CODEX_HOME"]) + " "
+        open_terminal(f"cd {shlex.quote(str(folder))} && {prefix}{shlex.join([binary, *args])}")
 
 
 def open_terminal(line):

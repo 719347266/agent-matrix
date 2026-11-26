@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import sys
 import time
 
 from . import db as database
@@ -236,7 +237,7 @@ def _bind_of(root, rec, items):
     if cwd:
         base = str(work_base(root))
         for i in items:
-            if cwd == f"{base}/{i['rid']}":
+            if Path(cwd) == Path(base) / i["rid"]:
                 return i["rid"]
     shown = [i for i in items if not i.get("hidden")]
     if rec.get("app") == SCHEDULED:
@@ -273,36 +274,54 @@ def view(root,by_item,running,items):
     """Ongoing conversations for the sidebar, each with its item. A conversation clearly about one item is bound to it
     by itself (and stays bound); the owner can undo that on the item. Every bound conversation is listed on its item."""
     obs=discover()
+    known = {}
+    for rid, history in by_item.items():
+        for session in history:
+            if session.get("session"):
+                known.setdefault(session["session"], set()).add(rid)
     with closing(_db(root)) as db, db:
         records={key:(rid,json.loads(data)) for key,rid,data in db.execute("SELECT key,rid,data FROM local_session_items")}
         skipped={key for (key,) in db.execute("SELECT key FROM local_session_skips")}
         _forget_wrong(root,db,records,items)
         for key,r in obs.items():
-            if key in records or key in skipped:
+            if key in skipped:
                 continue
-            rid=_bind_of(root,r,items)
+            candidates = known.get(r["sid"], set()) | known.get(r.get("sdk"), set())
+            if key in records:
+                rid, old = records[key]
+                # A desktop host id can arrive after its CLI session has been seen.
+                if not r.get("host") or r["host"] == old.get("host"):
+                    continue
+                r = {**old, "host": r["host"]}
+            else:
+                if len(candidates) > 1:
+                    continue
+                rid = next(iter(candidates)) if candidates else _bind_of(root, r, items)
             if rid:
-                db.execute("INSERT OR REPLACE INTO local_session_items VALUES(?,?,?)",(key,rid,json.dumps(r,ensure_ascii=False)))
+                db.execute("INSERT INTO local_session_items VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data WHERE rid=excluded.rid",
+                           (key,rid,json.dumps(r,ensure_ascii=False)))
                 records[key]=(rid,r)
     assigned={i["rid"]:i["n"] for i in items}
-    known={}
-    for rid,sessions in by_item.items():
-        for s in sessions:
-            if s.get("session"):
-                known.setdefault(s["session"],set()).add(rid)
     active={s.get("session") for s in running if s.get("session")}
     result=[]
     for key,(rid,r) in records.items():
         if rid not in assigned: continue
-        if not any(s.get("session")==r["sid"] for s in by_item.get(rid,[])):
+        identifiers = {v for v in (r["sid"], r.get("sdk")) if v}
+        for job in running:
+            if job.get("record_id") == rid and job.get("session") in identifiers:
+                job.update(native_job="local:" + key, can_open=True)
+        matches = [s for s in by_item.get(rid, []) if s.get("session") in identifiers]
+        if matches:
+            for session in matches:
+                session.update(native_job="local:" + key, can_open=True)
+        else:
             now=obs.get(key)
             extra={**_public(now or r,key in obs),"key":key}
             if r.get("app")==SCHEDULED: extra=_scheduled_view(extra,r)
             by_item.setdefault(rid,[]).append({**extra,"first":extra["started"],"rounds":1})
     for key,r in obs.items():
         if r["sid"] in active or (r.get("sdk") and r["sdk"] in active): continue
-        candidates=known.get(r["sid"],set()) | known.get(r.get("sdk"),set())
-        rid=records[key][0] if key in records else next(iter(candidates)) if len(candidates)==1 else None
+        rid=records[key][0] if key in records else None
         result.append({**_public(r,True),"n":assigned.get(rid),"key":key})
     return result
 
@@ -326,6 +345,20 @@ def associate(root,key,n):
     return {"n":n}
 
 
+def open_native(url):
+    from .sessions import NATIVE_URI
+    if not NATIVE_URI.fullmatch(url):
+        raise MatrixError("原对话地址无效。")
+    try:
+        if sys.platform == "win32":
+            os.startfile(url)
+        else:
+            subprocess.run(["open", url], capture_output=True, check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise MatrixError("系统未能打开这段原对话，请检查对应的 AI 客户端是否已安装。") from exc
+    return {"opened": url.split(":", 1)[0]}
+
+
 def open_claude(sid, host=None):
     """Into the Claude app, right at that conversation: a desktop one by its id, a command-line one imported by its id."""
     if host and HOST.fullmatch(host):
@@ -334,32 +367,20 @@ def open_claude(sid, host=None):
         url = "claude://resume?session=" + sid
     else:
         raise MatrixError("这段 Claude 对话没有可以打开的编号。")
-    try:
-        subprocess.run(["open", url], capture_output=True, check=True, timeout=10)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise MatrixError("无法打开 Claude。") from exc
-    return {"opened": "claude"}
+    return open_native(url)
 
 
 def open_local(root,config,key):
-    from . import sessions, workenv
-    import shlex
-    rec=discover().get(key)
-    if not rec:
-        with closing(_db(root)) as db:
-            row=db.execute("SELECT data FROM local_session_items WHERE key=?",(key,)).fetchone()
-            rec=json.loads(row[0]) if row else None
+    with closing(_db(root)) as db:
+        row = db.execute("SELECT data FROM local_session_items WHERE key=?", (key,)).fetchone()
+    rec = json.loads(row[0]) if row else discover().get(key)
     if not rec or not ID.fullmatch(rec["sid"]): raise MatrixError("没有可打开的原会话。")
     src,sid=rec["source"],rec["sid"]
     if src=="cindy":
-        try: subprocess.run(["open","cindy://session/"+sid],capture_output=True,check=True,timeout=10)
-        except (OSError,subprocess.SubprocessError) as exc: raise MatrixError("无法打开本机 Cindy。") from exc
-        return {"opened":"cindy"}
+        return open_native("cindy://session/" + sid)
     if src=="claude":
         return open_claude(sid, rec.get("host"))
-    try: subprocess.run(["open","codex://threads/"+sid],capture_output=True,check=True,timeout=10)
-    except (OSError,subprocess.SubprocessError) as exc: raise MatrixError("无法打开这段 Codex 对话。") from exc
-    return {"opened":"codex"}
+    return open_native("codex://threads/" + sid)
 
 
 CINDY_APP = Path("/Applications/Cindy.app")
@@ -521,10 +542,14 @@ def open_gpt_in_chatgpt(thread_id):
     (a hard link, so both sides share one file and the AI's next round sees what the owner said there)."""
     from .workenv import owner_codex_home, worker_codex_home
     home = worker_codex_home()
-    if not home or not ID.fullmatch(thread_id):
+    if not ID.fullmatch(thread_id):
         raise MatrixError("这段对话打不开。")
+    if not home:
+        return open_native("codex://threads/" + thread_id)
     found = sorted(home.glob(f"sessions/*/*/*/rollout-*{thread_id}.jsonl"))
     if not found:
+        if any(owner_codex_home().glob(f"sessions/*/*/*/rollout-*{thread_id}.jsonl")):
+            return open_native("codex://threads/" + thread_id)
         raise MatrixError("找不到这段对话的记录。")
     for path in found:
         target = owner_codex_home() / path.relative_to(home)
@@ -534,10 +559,7 @@ def open_gpt_in_chatgpt(thread_id):
                 os.link(path, target)
             except OSError as exc:
                 raise MatrixError("没能把这段对话放进 ChatGPT 的 Codex。") from exc
-    try:
-        subprocess.run(["open", "codex://threads/" + thread_id], capture_output=True, check=True, timeout=10)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise MatrixError("无法打开 ChatGPT。") from exc
+    open_native("codex://threads/" + thread_id)
     return {"opened": "chatgpt"}
 
 
@@ -563,6 +585,45 @@ def _cindy_db(home=None):
     base = Path(home or Path.home()) / "Library/Application Support/Cindy"
     found = sorted(base.glob("cindy-*.db"))
     return found[0] if found else None
+
+
+_last_recovery = {}
+
+
+def recover_cindy(root, jobs):
+    """Restore a missing address only from a pickup run covering the claim and reporting that exact item."""
+    missing = [j for j in jobs if j.get("driver") == "Cindy" and j.get("n") and j.get("title")
+               and not (j.get("session") or j.get("link"))]
+    now = time.monotonic()
+    if not missing or now - _last_recovery.get(root, float("-inf")) < 300:
+        return
+    _last_recovery[root] = now
+    path = _cindy_db()
+    if not path:
+        return
+    try:
+        with closing(_ro(path)) as source, closing(_db(root)) as db, db:
+            for job in missing:
+                # Job timestamps are stored to the second. The claim may be up to 999ms after this instant.
+                claimed = int(datetime.fromisoformat(job["created"]).timestamp()) * 1000
+                rows = source.execute("""SELECT s.id, s.list_preview FROM sessions s
+                    JOIN schedule_runs r ON r.session_id=s.id JOIN schedules h ON h.id=r.schedule_id
+                    WHERE h.name=? AND s.hidden_at IS NULL AND r.fired_at<=?
+                      AND coalesce(r.finished_at,s.last_activity_at)>=?""",
+                                      (SCHEDULE_NAME, claimed + 999, claimed))
+                prefix = f"心响 #{job['n']} {job['title']}"
+                hits = {sid for sid, preview in rows if ID.fullmatch(sid or "") and (preview or "").startswith(prefix)}
+                if len(hits) != 1:
+                    continue
+                sid = hits.pop()
+                changed = db.execute("""UPDATE jobs SET session=? WHERE id=? AND session IS NULL AND link IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM local_session_skips WHERE key=?)""",
+                                     (sid, job["id"], "cindy:" + sid))
+                if changed.rowcount:
+                    job["session"] = sid
+    except (OSError, sqlite3.Error, ValueError):
+        # Older/unavailable host metadata is optional. Explicitly bound jobs remain usable.
+        return
 
 
 def cindy_projects(home=None, limit=8):
@@ -671,7 +732,7 @@ def cindy_setup_text(root):
 - prompt 用下面这段：
 
 你是本人在 Cindy 里的 AI 员工，替心响做事。一次只做一件，做完就结束。
-1. 运行 `{cmd} next --driver Cindy`，拿到这件事（folder、instructions、job）。返回 {{"idle": true}} 就直接结束。
+1. 运行 `{cmd} next --driver Cindy --session "<当前 Cindy 对话的实际会话编号>"`，拿到这件事（folder、instructions、job）。返回 {{"idle": true}} 就直接结束。
 2. 回复第一行写「心响 #编号 标题」。
 3. kind 是 item 的，属于当前项目：按本项目的规范、模板和记忆来做；心响只是派活、收交付的系统，不是要做需求的产品。kind 是 meeting、chat、triage、learn 的是整理类的活：只按 instructions 做，不要套用项目模板。
 4. 按 instructions 做，交付文件写到 folder 里；按 instructions 末尾的命令报进度、交活：`{cmd} submit --job <job>`。返回 fix 就按 problem 改好再交。
@@ -685,23 +746,49 @@ def cindy_setup_text(root):
 第三步，用 schedule_get 读回来核对：名称、频率、工作目录、前置检查、Webhook 都对。最后用几行告诉我：哪些配好了、试叫通没通。"""
 
 
-def open_session(root, config, job_id):
+def open_session(root, config, job_id, original=False):
     """Open one conversation so the owner can keep talking to it: a link → returned for the browser;
     a local GPT / Claude conversation → a Terminal window that resumes it."""
+    if job_id.startswith("pickup:"):
+        from .cindy_pickup import delivered_session
+        return open_native("cindy://session/" + delivered_session(root, job_id[7:]))
     if job_id.startswith("local:"):
         return open_local(root, config, job_id[6:])
     from . import sessions
     job = sessions._job(root, job_id)
     engine, session, link = sessions._session_of(job)
     if link:
-        return {"link": link}
+        return open_native(link) if sessions.NATIVE_URI.fullmatch(link) else {"link": link}
+    if original and engine == "gpt" and session and ID.fullmatch(session):
+        try:
+            return open_gpt_in_chatgpt(session)
+        except MatrixError:
+            from .workenv import _env, codex_binary, provider_overrides
+            binary = codex_binary(config)
+            if not binary:
+                raise
+            sessions.resume_cli(binary, ["resume", *provider_overrides(), session], job["folder"], env=_env(config))
+            return {"opened": "terminal"}
+    if engine == "gemini" and session and ID.fullmatch(session):
+        from .workenv import gemini_binary
+        binary = gemini_binary(config)
+        if not binary:
+            raise MatrixError("未找到 Gemini CLI，无法打开原对话。")
+        sessions.resume_cli(binary, ["--resume", session], job["folder"])
+        return {"opened": "terminal"}
     if engine == "claude" and session:
         try:
             return {**open_claude(session), "engine": engine}
         except MatrixError:
             # no Claude desktop app to take claude:// links: the command line, resumed in the item's folder
-            sessions.open_terminal(sessions.command(root, config, job_id))
+            from .workenv import claude_binary
+            binary = claude_binary(config)
+            if not binary or not sessions.SAFE_ID.fullmatch(session):
+                raise MatrixError("无法打开原 Claude 对话。")
+            sessions.resume_cli(binary, ["--resume", session], job["folder"])
             return {"opened": "terminal", "engine": engine}
+    if original:
+        raise MatrixError("这轮没有留下可打开的原对话地址。")
     # the built-in GPT runs `codex exec`: read here (default), in the ChatGPT app, or resumed in Terminal (设置 → AI 对话)
     where = gpt_open_choice(root)
     if where == "chatgpt" and session:
