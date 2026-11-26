@@ -571,6 +571,24 @@ function reset(item) {
   assert.match(evaluate('row({n:99,title:"交付",status:"待验收",who:"AI",url:"https://x.test/d"})'), /class="doc-link" href="https:\/\/x.test\/d"[^>]*>文档 ↗</, "the deliverable opens straight from the row");
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
   assert.doesNotMatch(outline, /## 提纲/, "the outline reads as headings, not as # marks");
+  // 工作流: a kind of work not done before shows the suggested way, which can be changed; on one, the item shows its step
+  const STEPS='[{name:"调研和对齐目标",who:"AI",who_label:"AI 做",deliver:"调研报告"},{name:"写需求文档",who:"AI",who_label:"AI 做",deliver:"需求文档"},{name:"需求评审",who:"你",who_label:"你来",deliver:""}]';
+  evaluate(`D.items.push({n:81,rid:"rec81",title:"写会员需求",status:"待确认",who:"AI",work:{flow:{ref:"builtin:产品/requirement",state:"suggest",step:1,name:"需求",role:"产品",steps:${STEPS}}}})`);
+  let fl = evaluate("itemView(byN(81))");
+  for (const label of ["这类事以前没做过，建议按「需求」来做","产品常这样做","①</span>","调研和对齐目标","你来","交 需求文档","按这个做","改一改","这件不用流程"]) assert.ok(fl.includes(label), label);
+  assert.ok(fl.indexOf("建议按") < fl.indexOf('class="next'), "the way comes before what to do now");
+  evaluate("editFlow(81)"); fl = evaluate("itemView(byN(81))");
+  assert.match(fl, /class="fe-name" value="需求"/); assert.match(fl, /＋ 加一步/); assert.doesNotMatch(fl, /<select/, "who does it is picked with buttons, not a dropdown");
+  evaluate("S.flowEdit.steps[2].name=''"); assert.equal(plain("editedSteps().length"), 2, "an empty step is left out");
+  evaluate(`S.flowEdit=null; byN(81).status="待验收"; byN(81).work.flow={ref:"mine:产品-requirement",state:"on",step:1,name:"需求",steps:${STEPS}}`);
+  fl = evaluate("itemView(byN(81))");
+  assert.match(fl, /「需求」第 2\/3 步/); assert.match(fl, /class="cur"[^>]*>② 写需求文档</); assert.match(fl, /下一步「需求评审」记成事项/);
+  evaluate(`D.settings.workflows={role:"产品",roles:["产品","运营","设计","研发","项目管理","销售","客户成功"],tips:["验收标准写成能逐条打勾的句子"],
+    mine:[{ref:"mine:产品-requirement",name:"需求",when:"要做新功能",own:true,steps:${STEPS}}],library:[{ref:"builtin:产品/version",role:"产品",name:"版本发布",when:"要发版",steps:${STEPS}}]}; S.memTab="flow"`);
+  const fv = evaluate("memPage()");
+  for (const label of ["你的角色","客户成功","你的做法","你改过的","不用了","产品常用的做法","版本发布","用这条","改了再用","产品这个角色的做法","验收标准写成能逐条打勾的句子"]) assert.ok(fv.includes(label), label);
+  assert.match(fv, /class="chip on" onclick="setRole\('产品'\)"/);
+  evaluate('S.memTab=null; D.items=D.items.filter(i=>i.n!==81)');
   const specCards = evaluate("specsView()");
   for (const label of ["需求文档","试用中","最近 3 次里一次通过 2 次","还没做过：","周报","过去 3 个月写的东西","现在就去看"]) assert.ok(specCards.includes(label), label);
   // 我的交付物: the owner's own kinds, found in what they wrote, with the examples and where they live

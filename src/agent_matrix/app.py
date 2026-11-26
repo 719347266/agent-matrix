@@ -241,6 +241,7 @@ def build_state(root):
     settings["people"] = part("人的分组", lambda: _people_tags(root), {})   # who the owner marked as 客户 / 同事
     settings["work_mode"] = part("做事方式", lambda: _specs_module().mode(root), "auto")
     settings["work_style"] = part("做事方式的三个选择", lambda: {**_specs_module().style(root), "text": _specs_module().describe(_specs_module().style(root))}, {})
+    settings["workflows"] = part("工作流", lambda: _workflows_view(root), {})
     settings["catalog"] = part("我的交付物整理到哪了", lambda: {k: thread.setting(root, f"catalog:{k}", "") for k in ("asked", "at", "tried")}, {})
     settings["specs"] = part("交付规格", lambda: [{**s, "text": _specs_module().text(root, s["kind"]), "proposal": _specs_module().proposed(root, s["kind"])}
                                               for s in _specs_module().overview(root)], [])
@@ -311,12 +312,13 @@ def build_state(root):
 def _work_views(root, items):
     """item["work"]: the kind of deliverable, how settled its spec is, the 做事方式, and what the AI handed in besides the
     deliverable: the outline waiting for the owner, the review it did (自审), from the item's kept folder."""
-    from . import specs
+    from . import specs, workflows
     for item in items:
         folder = Path(root) / "state/work" / item["rid"]
         p = specs.read_plan(folder) if folder.is_dir() else None
+        flow = workflows.view(root, item["rid"])   # 工作流: which one and which step; "suggest" while the owner picks
         if not p:
-            item["work"] = {"mode": specs.mode(root, item["rid"]), "own_mode": _own_mode(root, item["rid"])}
+            item["work"] = {"mode": specs.mode(root, item["rid"]), "own_mode": _own_mode(root, item["rid"]), "flow": flow}
             continue
         def read(name):
             try:
@@ -328,7 +330,18 @@ def _work_views(root, items):
         item["work"] = {"kind": kind, "spec": specs.state(root, kind)["label"] if kind else "", "mode": specs.mode(root, item["rid"]),
                         "own_mode": _own_mode(root, item["rid"]), "outline": read("提纲.md")[:6000],
                         "waiting_outline": bool(p.get("outline")) and bool(read("提纲.md")) and item.get("status") == "卡住",
-                        "review": review[:30], "fixed": sum(1 for ln in review if "改" in ln[:6])}
+                        "review": review[:30], "fixed": sum(1 for ln in review if "改" in ln[:6]), "flow": flow}
+
+
+def _workflows_view(root):
+    """记忆 → 工作流: the owner's role, their workflows, and what the library suggests for that role."""
+    from . import workflows as wf
+    r = wf.role(root)
+    steps = lambda f: [{"name": s["name"], "who": s["who"], "who_label": wf.WHO[s["who"]], "deliver": s.get("deliver", "")} for s in f["steps"]]
+    return {"role": r, "roles": wf.roles(root), "tips": wf.tips(root),
+            "mine": [{"ref": "mine:" + f["id"], "name": f["name"], "when": f.get("when", ""), "own": bool(f.get("own")), "steps": steps(f)} for f in wf.mine(root)],
+            "library": [{"ref": f"builtin:{x['name']}/{f['id']}", "role": x["name"], "name": f["name"], "when": f["when"], "steps": steps(f)}
+                        for x in wf.library(root) if x["name"] == r for f in x["flows"] if not wf.adopted(root, f"builtin:{x['name']}/{f['id']}")]}
 
 
 def _own_mode(root, rid):
@@ -930,6 +943,49 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"ok": False, "reply": "后台正忙，过几秒再点一次。"})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/workflow":   # 工作流: the owner takes / edits / skips one for an item, records the next step, sets the role
+                from . import workflows as wf
+                from .models import MatrixBusy, MatrixError
+                op, rid = body.get("op"), str(body.get("rid") or "")
+                try:
+                    if op == "role":
+                        wf.set_role(root, str(body.get("role") or ""))
+                        return self._send(200, {"ok": True})
+                    if op == "remove":
+                        wf.remove(root, str(body.get("ref") or ""))
+                        return self._send(200, {"ok": True})
+                    if op == "save":   # from 记忆 → 工作流: take a library one, or edit one of the owner's
+                        ref = wf.adopt(root, str(body.get("ref") or ""), body.get("steps"), body.get("name"), body.get("when"))
+                        return self._send(200, {"ok": True, "ref": ref})
+                    on = wf.of_item(root, rid)
+                    if op == "none":
+                        wf.attach(root, rid, None, state="none")
+                        return self._send(200, {"ok": True})
+                    if not on or on.get("state") == "none":
+                        return self._send(400, {"ok": False, "reply": "这件事没挂在工作流上。"})
+                    if op == "use":   # as it is, or with the owner's edits: from now on this kind of work goes this way
+                        ref = wf.adopt(root, on["ref"], body.get("steps"), body.get("name"))
+                        step = min(on["step"], len(wf.find(root, ref)["steps"]) - 1)
+                        wf.attach(root, rid, ref, step, state="on")
+                        from .thread import judgments
+                        return self._send(200, {"ok": True, "ref": ref, "decision": (judgments(root).get(rid) or {}).get("decision", "")})
+                    if op == "next":   # the next step of the workflow becomes an item of its own, strung after this one
+                        f, k = on["flow"], on["step"] + 1
+                        if k >= len(f["steps"]):
+                            return self._send(400, {"ok": False, "reply": "这已经是最后一步了。"})
+                        s = f["steps"][k]
+                        from . import manual, itemlinks
+                        title = str(body.get("title") or "").strip()
+                        made = manual.add(root, f"{s['name']}：{title}"[:60] if title else s["name"], "AI" if s["who"] == "AI" else "我", "",
+                                          f"「{f['name']}」流程第 {k + 1} 步：{s['name']}" + (f"，交：{s['deliver']}" if s.get("deliver") else ""))
+                        itemlinks.link(root, rid, made["record_id"], by="本人")
+                        wf.attach(root, made["record_id"], on["ref"], k, state="on")
+                        return self._send(200, {"ok": True, "n": made["n"]})
+                except (ValueError, MatrixError) as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
+                except MatrixBusy:
+                    return self._send(400, {"ok": False, "reply": "后台正忙，过几秒再点一次。"})
+                return self._send(400, {"ok": False, "reply": "不认识这个操作。"})
             if path == "/api/workstyle":  # 做事方式的三个选择 (开工 / 提纲 / 自审), some or all of them
                 from . import specs
                 try:

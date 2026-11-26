@@ -150,6 +150,14 @@ def _prepare_triage(root, config, driver):
     (folder / "items.json").write_text(json.dumps([{k: v for k, v in i.items() if k != "record_id"} for i in items],
                                                  ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "open.json").write_text(json.dumps(others, ensure_ascii=False, indent=1), encoding="utf-8")
+    from . import workflows   # 工作流: the owner's own first, then the library (the owner's role first)
+    lib = sorted(workflows.library(root), key=lambda r: r["name"] != workflows.role(root))
+    (folder / "flows.json").write_text(json.dumps({
+        "role": workflows.role(root),
+        "mine": [{"ref": "mine:" + f["id"], "name": f["name"], "when": f.get("when", ""), "steps": [s["name"] for s in f["steps"]]} for f in workflows.mine(root)],
+        "library": [{"ref": f"builtin:{r['name']}/{f['id']}", "role": r["name"], "name": f["name"], "when": f["when"], "steps": [s["name"] for s in f["steps"]]}
+                    for r in lib for f in r["flows"] if not workflows.adopted(root, f"builtin:{r['name']}/{f['id']}")]},
+        ensure_ascii=False, indent=1), encoding="utf-8")
     from . import specs   # 我的交付物: the kinds of things the owner produces, for the triage to say which one a new item is
     (folder / "deliverables.json").write_text(json.dumps(
         [{"name": s["kind"], **({"like": s["like"]} if s["like"] and s["like"] != s["kind"] else {}), **({"where": s["where"]} if s["where"] else {}),
@@ -466,6 +474,12 @@ def _submit_catalog(root, job):
         _save(root, job)
         return {"ok": False, "status": "fix", "problem": "这几类要改：" + "；".join(problems) + "。改好再交；拿不准的那类直接删掉。"}
     kept, _ = specs.from_history(root, entries)
+    if isinstance(data, dict) and data.get("role"):
+        from . import workflows
+        try:
+            workflows.set_role(root, str(data["role"]), by="AI")   # a guess: what the owner chose stays
+        except ValueError:
+            pass
     specs.catalog_mark(root, "at", now())
     activity.log(root, "learn", f"整理出你平时写的 {len(kept)} 类东西：{'、'.join(kept)}" if kept else "看了你过去写的东西，还没找出反复写的类型")
     _close(root, job, "done")
@@ -1039,7 +1053,8 @@ def _stage(root, item, rows, row):
     specs.keep_plan(item.workdir, p)
     if p.get("review") or p.get("check"):
         specs.writing_check(root, item.workdir)
-    return specs.work_text(root, p)
+    from . import workflows   # the step of the owner's workflow this item is, and the role's way of doing things
+    return "\n\n".join(x for x in (specs.work_text(root, p), workflows.work_text(root, item.rid)) if x)
 
 
 SORTING = ("triage", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
@@ -1620,7 +1635,9 @@ def _submit_triage(root, job):
         n = item["n"]
         # from a meeting: talk, not a handoff. The AI only suggests; the item stays 待确认 until the owner says 「AI做」.
         # the owner chose 「先问我」: the same, for everything
-        held = decision in {"ai", "prep"} and (item.get("source") == "会议" or ask_first)
+        flow = _flow(root, (v or {}).get("flow")) if decision in {"ai", "prep", "me"} else None
+        new_flow = bool(flow) and flow[0].startswith("builtin:")   # a kind of work not done before: the owner picks the way first
+        held = decision in {"ai", "prep"} and (item.get("source") == "会议" or ask_first or new_flow)
         commands = [] if held else {"ai": [f"{n} AI做"], "prep": [f"{n} AI备"], "skip": [f"{n} 不做"],
                                     "done": [f"{n} 完成", f"{n} + {url}"] if url else [f"{n} 无交付"]}.get(decision, [])
         ok = all([_reply_command(root, c) for c in commands])
@@ -1630,6 +1647,9 @@ def _submit_triage(root, job):
         from . import specs
         kind = kind if decision in {"ai", "prep"} and kind in specs.kinds(root) else ""
         conversation.judge(root, item["record_id"], decision, reason, reach, kind)
+        if flow:
+            from . import workflows
+            workflows.attach(root, item["record_id"], flow[0], flow[1], state="suggest" if new_flow else "on")
         links = expected = 0
         if decision not in {"done", "skip"}:   # only for work still to do: what comes before, after and is expected
             try:
@@ -1637,7 +1657,7 @@ def _submit_triage(root, job):
             except Exception as exc:
                 activity.swallowed(root, "drive._submit_triage", exc)
         extra = "、".join(x for x in (f"串上了 {links} 件前后的事" if links else "", f"记下 {expected} 件这个版本预计会遇到的事" if expected else "") if x)
-        why = "会议里提的事" if item.get("source") == "会议" else "你选了开工前先问你"
+        why = ("这类事以前没做过，先选一下怎么做" if new_flow else "会议里提的事" if item.get("source") == "会议" else "你选了开工前先问你")
         label = (f"建议 AI 做，{why}，等你点「交给 AI」才开工" if decision == "ai" else
                  f"建议你来做、AI 先备材料，{why}，等你点「AI备」才开工") if held else TRIAGE_LABEL[decision]
         conversation.add(root, item["record_id"], "ai", "say", f"判断：{label}。{reason}" +
@@ -1647,6 +1667,25 @@ def _submit_triage(root, job):
         activity.log(root, "detect", "AI 判断新进来的事：" + "、".join(f"#{a['n']} {'等你点：建议' + a['decision'] if a.get('held') else TRIAGE_LABEL[a['decision']][:6]}" for a in applied))
     _close(root, job, "done")
     return {"ok": True, "status": "done", "applied": applied}
+
+
+def _flow(root, value):
+    """(ref, step) of the workflow the triage put an item on: one of the owner's, or one from the library the owner
+    already took (then theirs); None when it named none or one that does not exist."""
+    from . import workflows
+    if not isinstance(value, dict):
+        return None
+    ref, step = str(value.get("ref") or ""), value.get("step") or 0
+    if ref.startswith("builtin:") and workflows.adopted(root, ref):
+        ref = "mine:" + workflows.adopted(root, ref)["id"]
+    flow = workflows.find(root, ref)
+    if not flow:
+        return None
+    try:
+        step = max(0, min(int(step), len(flow["steps"]) - 1))
+    except (TypeError, ValueError):
+        step = 0
+    return ref, step
 
 
 REACH = {"full": "AI 能做完", "click": "AI 起草，你点一下", "tool": "缺权限或工具，AI 只备材料", "owner": "只能你做，AI 备材料"}
