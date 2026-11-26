@@ -328,6 +328,7 @@ def _work_views(root, items):
         review = [ln.strip() for ln in read("自审.md").splitlines() if ln.strip() and not ln.startswith("#")]
         kind = p.get("kind") or ""
         item["work"] = {"kind": kind, "spec": specs.state(root, kind)["label"] if kind else "", "mode": specs.mode(root, item["rid"]),
+                        "lessons": specs.lessons(root, kind) if kind and item.get("status") not in ("完成", "取消") else [],
                         "own_mode": _own_mode(root, item["rid"]), "outline": read("提纲.md")[:6000],
                         "waiting_outline": bool(p.get("outline")) and bool(read("提纲.md")) and item.get("status") == "卡住",
                         "review": review[:30], "fixed": sum(1 for ln in review if "改" in ln[:6]), "flow": flow}
@@ -339,7 +340,10 @@ def _workflows_view(root):
     r = wf.role(root)
     steps = lambda f: [{"name": s["name"], "who": s["who"], "who_label": wf.WHO[s["who"]], "deliver": s.get("deliver", "")} for s in f["steps"]]
     return {"role": r, "roles": wf.roles(root), "tips": wf.tips(root),
-            "mine": [{"ref": "mine:" + f["id"], "name": f["name"], "when": f.get("when", ""), "own": bool(f.get("own")), "steps": steps(f)} for f in wf.mine(root)],
+            "mine": [{"ref": "mine:" + f["id"], "name": f["name"], "when": f.get("when", ""), "own": bool(f.get("own")), "from": f.get("from") or "",
+                      "steps": steps(f)} for f in wf.mine(root)],
+            "all": [{"name": x["name"], "flows": [{"ref": f"builtin:{x['name']}/{f['id']}", "name": f["name"], "when": f["when"], "steps": steps(f)}
+                                                  for f in x["flows"]]} for x in wf.library(root)],   # the guide shows any role's way
             "library": [{"ref": f"builtin:{x['name']}/{f['id']}", "role": x["name"], "name": f["name"], "when": f["when"], "steps": steps(f)}
                         for x in wf.library(root) if x["name"] == r for f in x["flows"] if not wf.adopted(root, f"builtin:{x['name']}/{f['id']}")]}
 

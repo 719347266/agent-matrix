@@ -98,6 +98,16 @@ class Maturity(unittest.TestCase):
         specs.set_mode(self.root, "auto")
         self.assertEqual(specs.style(self.root)["preset"], "auto", "a ready-made way judges new items again")
 
+    def test_why_this_kind_was_sent_back_lately_goes_into_the_work(self):
+        out = [{"template": "方案", "verdict": "退回", "reason": "太长了", "at": "11-20 10:00"},
+               {"template": "方案", "verdict": "通过", "reason": "", "at": "11-21 10:00"},
+               {"template": "方案", "verdict": "要改", "reason": "没写成本", "at": "11-22 10:00"},
+               {"template": "周报", "verdict": "退回", "reason": "别的类", "at": "11-22 11:00"}]
+        with patch("agent_matrix.memory.outcomes", return_value=out):
+            self.assertEqual(specs.lessons(self.root, "方案"), ["没写成本", "太长了"], "newest first, only this kind")
+            text = specs.work_text(self.root, specs.plan(self.root, "r1", "方案"))
+        self.assertIn("这一类最近被本人退回的原因（这次别再犯）", text); self.assertIn("- 没写成本", text)
+
     def test_an_owner_from_before_keeps_the_named_way_chosen_then(self):
         from agent_matrix.thread import set_setting
         set_setting(self.root, "work_mode", "careful")

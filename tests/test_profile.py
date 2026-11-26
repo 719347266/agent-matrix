@@ -29,7 +29,7 @@ if __name__ == "__main__":
 
 
 class Scan(unittest.TestCase):
-    def test_ticked_places_become_one_job_for_the_driving_ai_and_its_draft_waits(self):
+    def test_ticked_places_become_one_job_for_the_driving_ai_and_what_it_writes_is_in_effect(self):
         from unittest.mock import patch
         from agent_matrix import aidrivers
         with tempfile.TemporaryDirectory() as d:
@@ -55,10 +55,13 @@ class Scan(unittest.TestCase):
             with patch("agent_matrix.inbox.add"):
                 self.assertEqual(drive.submit(root, None, job["id"])["status"], "done")
             self.assertIsNone(memory.scan_asked(root))
-            self.assertEqual(memory.profile(root)["text"].strip(), "", "nothing changes until the owner says so")
-            self.assertIn("交付习惯", memory.draft(root)["text"])
-            memory.drop_draft(root, use=True)
-            self.assertIn("交付习惯", memory.profile(root)["text"]); self.assertIsNone(memory.draft(root))
+            self.assertIn("交付习惯", memory.profile(root)["text"], "no draft to confirm: it is in effect at once")
+            self.assertIsNone(memory.draft(root))
+            from agent_matrix import tidy
+            [c] = tidy.recent(root)
+            self.assertEqual(c["label"], "关于你")
+            self.assertEqual(tidy.undo(root, c["id"]), "")
+            self.assertEqual(memory.profile(root)["text"].strip(), "", "撤销 takes it away")
 
     def test_confirmed_profile_only_changes_at_a_reviewed_anchor(self):
         from agent_matrix import tidy

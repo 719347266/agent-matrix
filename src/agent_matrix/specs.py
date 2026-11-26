@@ -128,6 +128,18 @@ def guess(*texts):
     return next((kind for kind, pattern in GUESS if re.search(pattern, words)), "")
 
 
+def lessons(root, kind, limit=3):
+    """Why this kind was sent back lately (newest first): what not to do again. [] when nothing was sent back."""
+    out = []
+    for v in reversed(verdicts(root, kind) if kind else []):
+        reason = " ".join(str(v.get("reason") or "").split())
+        if v.get("verdict") != "通过" and reason and reason not in out:
+            out.append(reason[:80])
+        if len(out) >= limit:
+            break
+    return out
+
+
 def verdicts(root, kind):
     from . import memory
     try:
@@ -411,6 +423,9 @@ def work_text(root, p):
     spec = text(root, kind) if kind else ""
     if spec:
         out += ["", "### 本人这一类交付的规格（写法和要求，照着做）", spec]
+    sent_back = lessons(root, kind)
+    if sent_back:
+        out += ["", "### 这一类最近被本人退回的原因（这次别再犯）", *[f"- {x}" for x in sent_back]]
     m = _meta(root, kind) if kind else {}
     if m.get("examples"):
         out += ["", "### 本人写过的同类（先打开一两份看结构和语气，照着写）",

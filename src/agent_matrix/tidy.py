@@ -413,6 +413,11 @@ def undo(root, uid):
     return ""
 
 
+def record_profile(root, job, summary, why, before, after):
+    """关于你 written by the AI as a whole (the first time it gets to know the owner): shown in 最近 AI 记下的, undoable."""
+    _record(root, job, "profile", summary, why, {"old": "", "new": "", "_undo": {"before": before or "", "after": after}, "_auto": True}, "used")
+
+
 def record_spec(root, kind, summary, why, before, after):
     """A kind's spec the AI wrote (formed, revised, or found in the history): shown in 最近 AI 记下的, undoable."""
     _record(root, "spec", "spec", summary, why, {"kind": kind, "_undo": {"before": before or "", "after": after}, "_auto": True}, "used")

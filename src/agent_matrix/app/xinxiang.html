@@ -625,6 +625,8 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .fe-step{flex:1;min-width:140px}.fe-dl{width:140px}.fe-who{margin:0}.fe-who button{padding:3px 8px;font-size:12px}.fe-x{height:26px;padding:0 8px}
 .flow-role{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 2px 6px}
 .flow-card.on{padding:10px 16px}.flow-card.on .fc-h{margin-bottom:4px}.flow-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:12.5px;color:var(--ink3)}.flow-line .done{opacity:.6}.flow-line .cur{color:var(--brand);font-weight:650}.flow-line i{font-style:normal;color:var(--ink3)}
+.ob-roles{margin:0 0 4px}.ob-flow{margin:12px 0 0}
+.lesson{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--ink2);margin:-4px 0 10px}.lesson b{color:var(--amber);font-weight:600}
 </style>
 </head>
 <body>
@@ -1837,8 +1839,8 @@ async function addSubmit(){
 }
 /* ---------- 新手引导：第一次打开时走一遍，之后在 设置 → 通用 里能再打开 ---------- */
 /* 新手引导：你是谁 → 在哪收到工作 → 让 AI 认识你 → 交给你的 AI，然后看着它一步步配好（第几步、还剩几步、大约多久） */
-const GUIDE_VERSION=3;   // bump when the guide asks for something new: everyone who went through an older one is told
-const WHATS_NEW=["整理项目和版本：AI 从你的需求池、排期表里把事归到「项目 → 版本」，补上前后关系和预计会遇到的事","AI 做每件事都带上它所在的版本、前面那几件的成果，和你通过过的同类交付当范例","你每次点通过、退回、要改都会被记住，学成分项目、分交付类型的规矩，并记下每条规矩的战绩","AI 每天空闲时整理一次记忆，改动攒成「记忆更新」等你点「用」；「效果」里看一次通过率"];
+const GUIDE_VERSION=4;   // bump when the guide asks for something new: everyone who went through an older one is told
+const WHATS_NEW=["AI 照你常写的几类东西来做（从你过去写的东西里整理的，附你的范例），按你确认过的工作流分工；没做过的一类事先给你看做法，能改","记忆全部自动，不用你确认；AI 做不完的事只备材料，写清还差什么","整理项目和版本：AI 从你的需求池、排期表里把事归到「项目 → 版本」，补上前后关系和预计会遇到的事","AI 做每件事都带上它所在的版本、前面那几件的成果，和你通过过的同类交付当范例","你每次点通过、退回、要改都会被记住，学成分项目、分交付类型的规矩，并记下每条规矩的战绩","AI 每天空闲时整理一次记忆，改动攒成「记忆更新」等你点「用」；「效果」里看一次通过率"];
 function obOpen(again){ S.ob={step:0,again:!!again}; S.news=false; render(); }
 async function obSaveMe(){
   const name=$("#ob-name"), alias=$("#ob-alias"); if(!name) return;
@@ -1873,8 +1875,9 @@ function setupSteps(){
   out.push({k:"driver",name:"AI 接手",state:d?"ok":"wait",text:d?`${d.name} 在这儿`:"等你把那段话发给 AI"});
   out.push({k:"listener",name:"后台程序",state:s.listener==="运行中"?"ok":"wait",text:s.listener==="运行中"?"在运行":"等 AI 启动"});
   tool("feishu","飞书",!!r.feishu_ready); tool("slack","Slack",!!s.slack); tool("wechat","微信",wxOn(s));
-  if(P.asked||P.scanning||(P.draft&&!P.text)) out.push({k:"know",name:"认识你",state:P.draft&&!P.text?"ok":P.scanning?"doing":"wait",
-    text:P.draft&&!P.text?"草稿写好了，去「记忆」里确认":P.scanning?(P.scanning.step||"正在看"):"排着队",go:P.draft&&!P.text?"mem":""});
+  const known=!P.asked&&!P.scanning&&!!(P.text||P.draft);
+  if(P.asked||P.scanning||(P.draft&&!P.text)||(S.ob&&S.ob.started&&known)) out.push({k:"know",name:"认识你",state:known?"ok":P.scanning?"doing":"wait",
+    text:known?"「关于你」写好了，在「记忆」里能看、能改":P.scanning?(P.scanning.step||"正在看"):"排着队",go:known?"mem":""});
   const O=(D.memory||{}).organize||{}, V=(D.memory||{}).versions||[];
   if(O.asked||O.doing||S.organizedNow) out.push({k:"organize",name:"整理项目和版本",state:O.doing?"doing":O.asked?"wait":"ok",
     text:O.doing?(O.doing.step||"正在整理"):O.asked?"排着队":`理出 ${V.length} 个版本，去「记忆」里看`,go:!O.doing&&!O.asked?"mem":""});
@@ -1902,12 +1905,35 @@ const OB=[
     if(S.ob.organize===undefined) S.ob.organize=true;
     return SCAN.map(([k,l,d])=>{ const ok=obCanScan(k), on=S.ob.scan.includes(k); return `<label class="scan-pick ${ok?"":"off"}"><input type="checkbox" ${on&&ok?"checked":""} ${ok?"":"disabled"} onchange="obScan('${k}')"><span><b>${l}</b>　${ok?d:"没选这个工具"}</span></label>`; }).join("")
       +`<label class="scan-pick" style="margin-top:6px;border-top:1px solid var(--line2);padding-top:12px"><input type="checkbox" ${S.ob.organize?"checked":""} onchange="S.ob.organize=!S.ob.organize;render()"><span><b>整理项目和版本</b>　从你的需求池、排期表里把事归到版本，补上谁先谁后</span></label>`
-      +`<p class="hint" style="margin:10px 2px 0">只整理成摘要存在这台电脑上，不保存聊天原文和文档内容；写好后你确认了才生效。都不勾也可以。</p>`; }},
+      +`<p class="hint" style="margin:10px 2px 0">AI 还会从你过去 3 个月写的东西里，整理出你常写的几类（怎么写、你的范例），之后做同类的事照着写。只整理成摘要存在这台电脑上，不保存聊天原文和文档内容；写好就生效，你随时能改、能撤销。都不勾也可以。</p>`; }},
+  {key:"role",title:"你主要做什么",sub:"选一个最贴近你的角色，心响按这个角色的做法帮你做事。下面是这个角色最常做的一类事，看看你和 AI 怎么分工。",body:st=>{
+    const W=st.workflows||{}, all=W.all||[], cur=S.ob.role||W.role||"", r=all.find(x=>x.name===cur), f=r&&r.flows[0];
+    const taken=f&&(W.mine||[]).some(m=>m.from===f.ref);
+    const flow=!f?`<p class="hint" style="margin:12px 2px 0">选一个角色，看看 AI 会怎么帮你。</p>`
+      :S.flowEdit&&S.flowEdit.ob?flowEditor("obUseFlow(true)","S.flowEdit=null;render()")
+      :`<div class="flow-card ob-flow"><div class="fc-h"><b>${esc(cur)}最常做的：「${esc(f.name)}」</b><span class="hint" style="margin:0">${esc(f.when)}</span></div>${flowSteps(f)}
+        <p class="hint" style="margin:8px 0 10px">标「AI 做」的步骤 AI 做完交给你；「AI 起草，你点一下」的，AI 写好你点发送；「你来」的留给你。以后遇到这类事就这样分工；遇到别的没做过的事，会先给你看做法。</p>
+        <div class="acts">${taken?`<span class="eng-state ok">已按这个做</span>`:`<button class="btn pri" onclick="obUseFlow(false)">按这个做</button><button class="btn" onclick="obEditFlow()">改一改</button>`}</div></div>`;
+    return `<div class="chips ob-roles">${all.map(x=>`<button class="chip ${x.name===cur?"on":""}" onclick="obRole('${esc(x.name)}')">${esc(x.name)}</button>`).join("")}</div>${flow}`; }},
   {key:"ai",title:"交给你常用的 AI",sub:"复制这段话，发给你平时用的 AI。它会按你刚才选的一件件做好，每一步这里都看得到。",body:st=>{ const d=obDriver(st);
     return `<div class="ob-copy"><button class="btn ${d?"":"pri"}" onclick="copySetupPrompt()">复制给 AI 的话</button><span>Claude Code、Codex、Cursor、Antigravity、Gemini、Cindy… 能运行命令的都行</span></div>
       <details class="ob-peek"><summary>看看这段话</summary><pre>${esc(st.setup_prompt||"")}</pre></details>${progressBoard(setupSteps())}
       <p class="hint" style="margin:10px 2px 0">可以先进去用，进度在「今天」最上面也看得到。</p>`; }},
 ];
+function obFlow(){ const W=(D.settings||{}).workflows||{}, cur=S.ob.role||W.role||"", r=(W.all||[]).find(x=>x.name===cur); return r&&r.flows[0]; }
+async function obRole(name){
+  S.ob.role=name; S.flowEdit=null; D.settings={...(D.settings||{}),workflows:{...((D.settings||{}).workflows||{}),role:name}}; render();
+  if(LIVE){ try{ await api("/api/workflow",{op:"role",role:name}); load(); }catch(e){ toast(e.message||"角色没保存成功"); } }
+}
+function obEditFlow(){ const f=obFlow(); if(!f) return; S.flowEdit={ob:true,ref:f.ref,name:f.name,steps:f.steps.map(s=>({name:s.name,who:s.who,deliver:s.deliver||""}))}; render(); }
+async function obUseFlow(edited){
+  const f=obFlow(); if(!f) return;
+  const body={op:"save",ref:f.ref,...(edited?{steps:editedSteps(),name:S.flowEdit.name}:{})};
+  if(edited&&!body.steps.length) return toast("至少留一步");
+  const W=(D.settings||{}).workflows||{};
+  D.settings.workflows={...W,mine:[...(W.mine||[]),{ref:"mine:new",name:body.name||f.name,from:f.ref,steps:edited?body.steps:f.steps}]}; S.flowEdit=null; render();
+  if(LIVE){ try{ await api("/api/workflow",body); toast("以后这类事就这样分工"); load(); }catch(e){ toast(e.message||"没保存成功"); } }
+}
 function obScan(k){ S.ob.scan=S.ob.scan.includes(k)?S.ob.scan.filter(x=>x!==k):[...S.ob.scan,k]; render(); }
 function obView(){
   const i=S.ob.step, step=OB[i], last=i===OB.length-1, st=D.settings||{}, all=last&&setupSteps().every(x=>x.state==="ok");
@@ -1926,7 +1952,7 @@ function newsView(){
   return `<div class="ob-mask" onclick="if(event.target===this)newsClose()"><div class="ob" role="dialog" aria-modal="true" aria-label="心响新增了什么" style="width:min(520px,100%)">
     <h2 style="margin-top:0">心响新增了这些</h2><ul class="news">${WHATS_NEW.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
     <p class="hint" style="margin:10px 2px 0">AI 做的事和你想的不太一样？可以重新走一遍新手引导，让它重新认识你。</p>
-    <div class="ob-foot"><button class="btn ghost" onclick="newsClose();obOpen(true)">重新走一遍</button><span style="flex:1"></span><button class="btn pri" onclick="newsClose()">知道了</button></div></div></div>`;
+    <div class="ob-foot"><button class="btn ghost" onclick="newsClose();obOpen(true)">重新走一遍</button><button class="btn" onclick="newsClose();obOpen(true);S.ob.step=OB.findIndex(x=>x.key==='role');render()">选角色和做法</button><span style="flex:1"></span><button class="btn pri" onclick="newsClose()">知道了</button></div></div></div>`;
 }
 async function newsClose(){ S.news=false; render(); await guideSeen(); }
 /* ---------- 设置: AI / 消息来源 / 数据 / 通用 ---------- */
@@ -2722,6 +2748,10 @@ function dvVersions(i,list){
 }
 /* AI 能做到哪一步：判断新事时写下的；做不完的只备材料，还差什么写清楚 */
 const REACH={full:"AI 能做完",click:"AI 起草，你点一下",tool:"缺权限或工具，AI 只备材料",owner:"只能你做，AI 备材料"};
+function lessonLine(i){   // 怎么做得更好: why this kind was sent back lately, so it is not done again
+  const L=(i.work||{}).lessons||[]; if(!L.length||["待验收","完成","取消"].includes(i.status)) return "";
+  return `<div class="lesson"><b>上次同类被退回</b>${L.slice(0,2).map(x=>`<span>${esc(x)}</span>`).join("")}<span class="hint" style="margin:0">AI 这次会注意</span></div>`;
+}
 function reachLine(i){
   const r=((D.judgments||{})[i.n]||{}).reach; if(!r||["完成","取消"].includes(i.status)) return "";
   return `<div class="reach ${r.can}"><b>${REACH[r.can]||""}</b>${r.does?`<span>AI 做：${esc(r.does)}</span>`:""}${r.left?`<span>还差：${esc(r.left)}</span>`:""}</div>`;
@@ -2730,7 +2760,7 @@ function nextCard(i){
   const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
   const dv=last?`<div class="nc-dv"><span class="ver">v${last.v}</span><span class="dv-sum">${linkify(last.summary||"交付")}</span>${last.url?`<a class="btn pri" href="${esc(last.url)}" target="_blank" rel="noopener">打开文档 ↗</a>`:""}</div>
       ${dvTags(i)}${last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:""}`:"";
-  return `<div class="next ${tone}">${dv}<div class="what">${what}</div>${reachLine(i)}<div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
+  return `<div class="next ${tone}">${dv}<div class="what">${what}</div>${reachLine(i)}${lessonLine(i)}<div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
 }
 function composer(i){
   const n=i.n, busy=pendingFor(n), cancelled=i.status==="取消", v=(D.deliverables[n]||[]).length;

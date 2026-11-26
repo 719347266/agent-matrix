@@ -145,7 +145,18 @@ function reset(item) {
   evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/你想接飞书/);
   evaluate('D.settings.want_feishu=false');
-  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","ai"], "who you are, where work comes from, what the AI may look at, then one message to your AI");
+  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","ai"], "who you are, where work comes from, what the AI may look at, your role and its way of working, then one message to your AI");
+  // the guide walks through one workflow of the owner's role: who does which step, and it can be taken or changed
+  evaluate(`D.settings.workflows={role:"",roles:[],mine:[],all:[{name:"运营",flows:[{ref:"builtin:运营/campaign",name:"活动",when:"要策划一个活动",
+    steps:[{name:"写活动方案",who:"AI",who_label:"AI 做",deliver:"方案"},{name:"确认预算和分工",who:"你",who_label:"你来",deliver:""}]}]},{name:"产品",flows:[]}]};
+    S.ob={step:OB.findIndex(x=>x.key==="role")}`);
+  let rolePg = evaluate("obView()");
+  for (const label of ["你主要做什么","运营","产品","选一个角色，看看 AI 会怎么帮你"]) assert.ok(rolePg.includes(label), label);
+  await evaluate("obRole('运营')"); rolePg = evaluate("obView()");
+  for (const label of ["运营最常做的：「活动」","写活动方案","你来","按这个做","改一改","遇到别的没做过的事，会先给你看做法"]) assert.ok(rolePg.includes(label), label);
+  evaluate("obEditFlow()"); assert.match(evaluate("obView()"), /class="fe-name" value="活动"/); evaluate("S.flowEdit=null");
+  await evaluate("obUseFlow(false)"); assert.match(evaluate("obView()"), /已按这个做/);
+  evaluate("S.ob=null");
   // a newer version: one button, and a mark in the sidebar; a copy under development says why it does not update itself
   evaluate('D.system.update={current:"0.4.0",latest:"0.4.1",newer:true,can:true,kind:"client",checked:"11-20 12:00"}');
   let up = pane("update");
@@ -162,6 +173,9 @@ function reset(item) {
   evaluate('D.items=[{n:9,title:"写方案",status:"待验收",who:"AI",url:"https://x/docx/AI"}]; D.deliverables={9:[{v:1,at:"11-20 10:00",summary:"AI 写的",url:"https://x/docx/AI"}]}; D.threads={9:[]}; S.dvEdit=null');
   evaluate('D.judgments={9:{decision:"prep",reason:"要在后台改",reach:{can:"tool",does:"写好配置和步骤",left:"你在后台改"}}}');
   assert.match(evaluate("nextCard(byN(9))"), /缺权限或工具，AI 只备材料[\s\S]*AI 做：写好配置和步骤[\s\S]*还差：你在后台改/, "how far the AI can take it, said before it starts");
+  evaluate('byN(9).status="进行中"; byN(9).work={kind:"方案",lessons:["没写成本","太长了"]}');
+  assert.match(evaluate("nextCard(byN(9))"), /上次同类被退回[\s\S]*没写成本[\s\S]*AI 这次会注意/, "what was sent back before, said before the AI starts");
+  evaluate('byN(9).status="待验收"; delete byN(9).work');
   evaluate("D.judgments={}");
   let dv = evaluate("nextCard(byN(9))");
   for (const label of ["v1","AI 写的","打开文档 ↗","全部版本（1）","dvOpen(9,1)","编辑","删掉","＋ 自己加一版","验收通过"]) assert.ok(dv.includes(label), label);
@@ -208,7 +222,7 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems()"),[]);
   let any = pane("ai");
   for (const label of ["做事","整理","copySetupPrompt()","Antigravity","gemini-3","在这儿","Claude Code（不在）","setSetting('engine','driver:Claude Code')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
-  let guide = evaluate('S.ob={step:3,started:true}; obView()');
+  let guide = evaluate('S.ob={step:OB.findIndex(x=>x.key==="ai"),started:true}; obView()');
   for (const label of ["AI 接手","Antigravity 在这儿","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
   assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/驱动心响的 AI<\/span><span class="val">Antigravity</);
   assert.match(evaluate("checkList()"),/做事的 AI：Antigravity/); assert.match(evaluate("checkList()"),/按定时任务来领活（gemini-3）/);
@@ -416,7 +430,7 @@ function reset(item) {
   evaluate('D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}; D.settings.want_feishu=false; D.memory.profile={text:"x"}');
   assert.doesNotMatch(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/pg-card/, "nothing going on: no progress card");
   // who sees the guide: a new owner; an owner from an older guide who was never got to know; the rest only hear what is new
-  for (const [st, known, ob, news] of [[{onboarded:false},false,true,false],[{onboarded:true,guide_version:1},false,true,false],[{onboarded:true,guide_version:1},true,false,true],[{onboarded:true,guide_version:3},true,false,false],[{onboarded:true,guide_version:2},true,false,true]]) {
+  for (const [st, known, ob, news] of [[{onboarded:false},false,true,false],[{onboarded:true,guide_version:1},false,true,false],[{onboarded:true,guide_version:1},true,false,true],[{onboarded:true,guide_version:4},true,false,false],[{onboarded:true,guide_version:2},true,false,true]]) {
     const g = plain(`guideFor(${JSON.stringify(st)}, ${known?'{text:"岗位"}':'{text:""}'})`);
     assert.deepEqual([g.ob, g.news], [ob, news], JSON.stringify(st)+known);
   }

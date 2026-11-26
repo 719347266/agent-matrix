@@ -572,11 +572,15 @@ def _submit_profile(root, job):
         memory.cancel_scan(root)
         _close(root, job, "done")
         return {"ok": True, "status": "done", "proposed": 0}
-    memory.save_draft(root, text, by=job.get("driver") or "AI")
+    # in effect at once, like the rest of the memory: the owner reads it, edits it or undoes it (no draft to confirm)
+    memory.set_profile(root, text, expected="")
+    memory.cancel_scan(root)
+    from . import tidy
+    tidy.record_profile(root, job["id"], "关于你：AI 认识你之后写好了", f"{job.get('driver') or 'AI'} 看了你同意的地方后写的", "", text)
     _close(root, job, "done")
-    activity.log(root, "learn", "认识你：「关于你」草稿写好了", detail=job.get("driver") or "")
+    activity.log(root, "learn", "认识你：「关于你」写好了", detail=job.get("driver") or "")
     try:
-        inbox.add(root, f"profile-draft:{job['id']}", f"✓ {job.get('driver') or 'AI'} 写好了一份「关于你」的草稿，到「记忆」里看看，对的话点「用这份」。", kind="system")
+        inbox.add(root, f"profile-draft:{job['id']}", f"✓ {job.get('driver') or 'AI'} 写好了「关于你」，已经生效，在「记忆」里能看、能改。", kind="system")
     except Exception as exc:
         activity.swallowed(root, "drive._submit_profile", exc)
     return {"ok": True, "status": "done"}
