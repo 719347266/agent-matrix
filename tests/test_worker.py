@@ -226,7 +226,7 @@ class ConversationTests(unittest.TestCase):
             settings = json.loads(full[full.index("--settings") + 1])
             self.assertNotIn("disableAllHooks", settings)
             self.assertTrue(settings["sandbox"]["enabled"])                 # still writes only inside the folder
-            self.assertTrue(settings["autoMemoryDirectory"].endswith("/memory"))  # the owner's own memory
+            self.assertEqual(Path(settings["autoMemoryDirectory"]).name, "memory")  # the owner's own memory
             from agent_matrix import worker
             listed = ("claude.ai Notion: https://mcp.notion.com/mcp - ✔ Connected\n"
                       "claude.ai Apollo.io: https://mcp.apollo.io/mcp - ! Needs authentication\n"
