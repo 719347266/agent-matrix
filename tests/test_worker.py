@@ -215,18 +215,18 @@ class ConversationTests(unittest.TestCase):
                 self.assertEqual((work / ".last.txt").read_text(), "交付写好了")
                 self.assertEqual(run.usage["output_tokens"], 188)
                 args = json.loads((work / "seen_args.txt").read_text())
-                for flag in ("--safe-mode", "--permission-mode", "dontAsk", "--model", "sonnet", "--effort", "high"):
+                for flag in ("--permission-mode", "bypassPermissions", "--model", "sonnet", "--effort", "high"):
                     self.assertIn(flag, args)
                 ClaudeRun(config, work, thread="sess-1").run("本人补充：加上竞品")
                 self.assertEqual((work / "seen_prompt.txt").read_text(), "本人补充：加上竞品")
                 self.assertIn("--resume", json.loads((work / "seen_args.txt").read_text()))
-            with_mcp = ClaudeRun(Config(worker_claude=str(fake), worker_mcp_tools=["mcp__claude_ai_Notion__notion-fetch", "rm -rf"]), work).argv()
-            self.assertNotIn("--safe-mode", with_mcp)               # safe mode would switch every MCP server off
-            self.assertEqual(with_mcp[with_mcp.index("--setting-sources") + 1], "user,project")  # where MCP servers live
-            self.assertTrue(json.loads(with_mcp[with_mcp.index("--settings") + 1])["disableAllHooks"])  # the owner's hooks stay off
-            allowed = with_mcp[with_mcp.index("--allowedTools") + 1]
-            self.assertIn("mcp__claude_ai_Notion__notion-fetch", allowed)
-            self.assertNotIn("rm -rf", allowed)                      # only mcp__ names get through
+            full = ClaudeRun(Config(worker_claude=str(fake)), work).argv()
+            for flag in ("--safe-mode", "--setting-sources", "--allowedTools", "dontAsk"):  # the owner's whole setup, like their terminal
+                self.assertNotIn(flag, full)
+            settings = json.loads(full[full.index("--settings") + 1])
+            self.assertNotIn("disableAllHooks", settings)
+            self.assertTrue(settings["sandbox"]["enabled"])                 # still writes only inside the folder
+            self.assertTrue(settings["autoMemoryDirectory"].endswith("/memory"))  # the owner's own memory
             from agent_matrix import worker
             listed = ("claude.ai Notion: https://mcp.notion.com/mcp - ✔ Connected\n"
                       "claude.ai Apollo.io: https://mcp.apollo.io/mcp - ! Needs authentication\n"
@@ -235,15 +235,14 @@ class ConversationTests(unittest.TestCase):
             fake_run = lambda *a, **k: type("R", (), {"stdout": listed})()
             servers = worker.mcp_servers("claude", run=fake_run, cache=Path(tmp) / "mcp.json")
             self.assertEqual(servers, ["claude_ai_Notion", "pencil", "plugin_chrome-devtools-mcp_chrome-devtools"])  # connected only
-            with patch.object(engines, "mcp_servers", lambda binary: servers):
-                every = ClaudeRun(Config(worker_claude=str(fake), worker_mcp_tools=["*"]), work).argv()
-            self.assertIn("mcp__pencil__* mcp__plugin_chrome-devtools-mcp_chrome-devtools__*", every[every.index("--allowedTools") + 1])
-            self.assertIn("mcp__*send*", every[every.index("--disallowedTools") + 1])  # never sends on its own
+            every = ClaudeRun(Config(worker_claude=str(fake)), work).argv()
+            self.assertIn("mcp__*send*", every[every.index("--disallowedTools") + 1])  # never sends on its own, even bypassed
             self.assertIn("Bash(lark-cli im +messages-send:*)", every[every.index("--disallowedTools") + 1])
-            plain = ClaudeRun(Config(worker_claude=str(fake)), work).argv()          # without MCP too
-            self.assertIn("Bash(lark-cli im +messages-reply:*)", plain[plain.index("--disallowedTools") + 1])
-            self.assertNotIn("claude_ai_Notion", every[every.index("--allowedTools") + 1])  # plugins + local MCP only
-            self.assertEqual(ClaudeRun(Config(worker_mcp_tools=["*"]), work).env()["ENABLE_CLAUDEAI_MCP_SERVERS"], "false")
+            with patch.object(engines, "mcp_servers", lambda binary: servers):
+                freed = ClaudeRun(Config(worker_claude=str(fake), worker_mcp_send=["mcp__pencil__send_x"]), work).argv()
+            self.assertIn("mcp__plugin_chrome-devtools-mcp_chrome-devtools__*send*", freed[freed.index("--disallowedTools") + 1])
+            self.assertEqual(ClaudeRun(Config(), work).env()["ENABLE_CLAUDEAI_MCP_SERVERS"], "false")
+            self.assertNotIn("ENABLE_CLAUDEAI_MCP_SERVERS", ClaudeRun(Config(worker_claudeai_mcp=True), work).env())
             root = Path(tmp) / "root"
             self.assertEqual(engine(root).NAME, "本机 GPT")           # default stays GPT
             conversation.set_setting(root, "engine", "claude")

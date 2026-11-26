@@ -232,6 +232,13 @@ def claude_binary(config):
     return getattr(config, "worker_claude", "") or shutil.which("claude")
 
 
+def owner_claude_memory():
+    """The memory the owner's own `claude` uses when opened in a fresh terminal (the home folder): every Claude 心响
+    starts points here (setting autoMemoryDirectory), instead of an empty one per item folder."""
+    home = Path.home()
+    return str(home / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(home)) / "memory")
+
+
 def gemini_binary(config):
     return getattr(config, "worker_gemini", "") or shutil.which("gemini")
 

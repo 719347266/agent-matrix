@@ -411,6 +411,10 @@ def write_context(root, item, history="", *, buddy=False):
     the built-in GPT already did, plus AGENTS.md / CLAUDE.md so whichever AI opens the folder reads it first."""
     from . import eventbrief, itemwork
     folder = itemwork.workdir_for(root, item["record_id"])
+    # Claude opened here (Terminal or the Claude app) reads the owner's own memory, not an empty one for this folder
+    from .workenv import owner_claude_memory
+    (folder / ".claude").mkdir(exist_ok=True)
+    (folder / ".claude/settings.local.json").write_text(json.dumps({"autoMemoryDirectory": owner_claude_memory()}))
     told = eventbrief.build(root, item["record_id"])
     if told:   # the brief: standing on its own, nothing to dig for; the conversation so far follows it
         lines = [told.rstrip()]

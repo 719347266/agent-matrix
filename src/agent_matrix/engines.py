@@ -18,7 +18,7 @@ import time
 from .models import MatrixBusy, MatrixError
 from .state import State, exclusive_lock
 from .timeutil import TZ
-from .workenv import _env, claude_binary, codex_binary, gemini_binary, now, provider_overrides, scratch
+from .workenv import _env, claude_binary, codex_binary, gemini_binary, now, owner_claude_memory, provider_overrides, scratch
 
 
 class CodexRun:
@@ -257,11 +257,13 @@ def mcp_servers(binary, *, run=subprocess.run, cache=None):
 
 
 class ClaudeRun(CodexRun):
-    """One `claude -p` turn, same contract as CodexRun. Like GPT: without the owner's CLAUDE.md, plugins,
-    hooks and MCP (--safe-mode), except the MCP tools listed in worker_mcp_tools; writes only inside the folder,
-    network allowed (OS sandbox)."""
+    """One `claude -p` turn, same contract as CodexRun. Loads the owner's whole Claude setup like their own terminal
+    does (CLAUDE.md, plugins, skills, hooks, every MCP server, their memory) and runs without asking; what keeps it
+    in line: writes only inside the folder, network allowed (OS sandbox), and --disallowedTools (beats bypass) for
+    anything that sends or changes things elsewhere."""
     THREAD_FILE = ".claude-session"
     NAME = "本机 Claude"
+    OWNER_SETUP = True
     SANDBOX = json.dumps({"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
                                       "network": {"allowedDomains": ["*"]}}})
 
@@ -269,15 +271,18 @@ class ClaudeRun(CodexRun):
         binary = claude_binary(self.config)
         if not binary:
             raise MatrixError("找不到 Claude 命令行（claude）。在 config.yaml 的 worker_claude 写上它的路径。")
-        wanted = self.config.worker_mcp_tools
-        mcp = ([f"mcp__{p}__*" for p in mcp_servers(binary) if self.config.worker_claudeai_mcp or not p.startswith("claude_ai_")]
-               if "*" in wanted else [t for t in wanted if t.startswith("mcp__")])
-        # --safe-mode turns every MCP server off. With MCP wanted: load the owner's user settings (that is where the
-        # MCP servers live) but switch all hooks off, and allow only MCP tools (dontAsk denies everything unlisted).
-        settings = {**json.loads(self.SANDBOX), **({"disableAllHooks": True} if mcp else {})}
-        # Skill: the owner's skills (loaded with the user settings) are how it checks things the owner's way
+        settings = json.loads(self.SANDBOX)
+        if self.OWNER_SETUP:
+            settings["autoMemoryDirectory"] = owner_claude_memory()
+            send = [t for t in self.config.worker_mcp_send if t.startswith("mcp__")]
+            # the server names are only needed to free a let-through send, or to pre-allow MCP in 开发模式
+            servers = [p for p in mcp_servers(binary) if self.config.worker_claudeai_mcp or not p.startswith("claude_ai_")] \
+                if send or self.guard else []
+            setup = []
+        else:
+            servers, send, setup = [], [], ["--safe-mode"]
+        mcp = [f"mcp__{p}__*" for p in servers]
         allowed = ["--allowedTools", " ".join(["Bash Read Write Edit Glob Grep WebFetch WebSearch Skill", *mcp])]
-        send = [t for t in self.config.worker_mcp_send if t.startswith("mcp__")] if mcp else []
         if self.guard:
             # 开发模式: whatever would prompt comes to us over stdin/stdout (control_request can_use_tool) and waits
             # for the owner in 心响. "risky": the RISKY commands prompt; "every": nothing is pre-allowed.
@@ -288,12 +293,12 @@ class ClaudeRun(CodexRun):
             else:
                 settings["permissions"] = {"ask": [*RISKY, *send]}   # a let-through send still waits for the owner
             permission = ["--permission-mode", "default", "--input-format", "stream-json", "--permission-prompt-tool", "stdio"]
+        elif self.OWNER_SETUP:
+            permission, allowed = ["--permission-mode", "bypassPermissions"], []
         else:
             permission = ["--permission-mode", "dontAsk"]
-        argv = [binary, "-p", *(["--setting-sources", "user,project"] if mcp else ["--safe-mode"]),
-                "--output-format", "stream-json", "--verbose", *permission, *allowed,
-                "--settings", json.dumps(settings),
-                "--disallowedTools", " ".join([LARK_DENY, *([mcp_deny([m.split("__")[1] for m in mcp], send)] if mcp else [])])]
+        argv = [binary, "-p", *setup, "--output-format", "stream-json", "--verbose", *permission, *allowed,
+                "--settings", json.dumps(settings), "--disallowedTools", " ".join([LARK_DENY, mcp_deny(servers, send)])]
         if self.config.worker_claude_model:
             argv += ["--model", self.config.worker_claude_model]
         if self.effort in {"low", "medium", "high", "xhigh", "max"}:
@@ -306,7 +311,7 @@ class ClaudeRun(CodexRun):
 
     def env(self):
         env = _env(self.config)
-        if self.config.worker_mcp_tools and not self.config.worker_claudeai_mcp:
+        if not self.config.worker_claudeai_mcp:
             # A claude.ai connector and a plugin pointing at the same server (Notion, Atlassian…) collapse into one,
             # and the claude.ai one wins even when only the plugin is signed in: leave the claude.ai ones out.
             env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"
@@ -481,6 +486,7 @@ class ApiRun(ClaudeRun):
     conversations are neither used nor touched."""
     THREAD_FILE = ".api-session"
     NAME = "模型接口"
+    OWNER_SETUP = False   # its own settings folder and provider: none of the owner's Claude setup applies
 
     def argv(self):
         name, base, model = api_target(self.config)
