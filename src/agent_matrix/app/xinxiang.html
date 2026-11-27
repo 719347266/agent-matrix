@@ -2810,6 +2810,8 @@ function setupChecks(){
     const sub=(S.subs||[]).find(x=>x.name===name);
     if(sub&&SUB_OK(sub)&&(sub.models||[]).length) return {state:"ok",text:`${esc(sub.label)} 已登录，能用。`};
     if(busy[name]) return {state:"todo",text:"正在测试，最多要一两分钟…"};
+    const dn=((D.system||{}).ai_down||{})[name];   // set up fine, just out for now (limit used up …): said once, at the top right
+    if(dn) return {state:"bad",out:true,text:esc(dn.text)+"。",ctl:`<button class="btn ghost" onclick="testEngine('${name}')">再测</button>`};
     if(!t) return {state:"todo",text:`${label} 装好了，还没试过能不能用。`,ctl:`<button class="btn pri" onclick="testEngine('${name}')">测试连接</button>`};
     if(!t.ok) return {state:"bad",text:`${label} 连不上：${esc(t.error||"没有回复")}`,ctl:`<button class="btn pri" onclick="testEngine('${name}')">再测一次</button>`};
     return {state:"ok",text:`${label} 已连通（${esc(t.at||"")}）。`,ctl:`<button class="btn ghost" onclick="testEngine('${name}')">再测</button>`}; };
@@ -2852,7 +2854,7 @@ function copySetupPrompt(){
   if(S.ob){ S.ob.copied=true; render(); }
   copyText(t,"已复制。粘贴到你常用的 AI 里发送，它会把剩下的配好");
 }
-const setupProblems = () => setupChecks().filter(x=>x.need&&x.state!=="ok");
+const setupProblems = () => setupChecks().filter(x=>x.need&&x.state!=="ok"&&!x.out);   // an AI out for now is not a setup step
 function checkList(){
   const list=setupChecks(), bad=list.filter(x=>x.need&&x.state!=="ok"), MARK={ok:"✓",bad:"!",todo:"…",off:""};
   const sum=bad.length?`<div class="sum ${bad.some(x=>x.state==="bad")?"bad":"todo"}"><div><b>还差 ${bad.length} 步才能用</b><br><span>配好一项，这里就变绿一项。</span></div>${bad.some(x=>x.ai)?fixBtn("fix","让小波来配"):""}</div>`

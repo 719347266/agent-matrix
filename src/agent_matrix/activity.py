@@ -106,6 +106,7 @@ def failures(root, hours=3):
         key = str(title or "")
         for word in ("：没做成", "出错", "没成功"):   # 「提取聊天待办：没做成」 → the step that failed
             key = key.split(word)[0] if word in key else key
+        key = key.strip()
         if status == "failed":
             e = out.setdefault(key, {"what": key, "count": 0})
             e.update(why=str(detail or "")[:300], last=at, count=e["count"] + 1)

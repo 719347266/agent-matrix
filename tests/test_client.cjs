@@ -468,6 +468,8 @@ function reset(item) {
   assert.match(evaluate("healthDot(0)"),/class="health red"[\s\S]*本机 Claude 额度用完/);
   hp = evaluate("S.health=true; healthPanel()");
   assert.match(hp,/<b>本机 Claude 的额度用完了，21:30 恢复<\/b>/); assert.match(hp,/到点自动接着做/); assert.match(hp,/换一个 AI/); evaluate("S.health=false");
+  assert.doesNotMatch(plain("setupProblems().map(x=>x.key)").join(),/engine/, "set up fine, just out for now: not a setup step, said once");
+  assert.doesNotMatch(hp,/需你处理：做事的 AI/);
   evaluate(`D.system.ai_down={codex:{kind:"quota",text:"x"}}`); assert.doesNotMatch(evaluate("healthDot(0)"),/额度用完/, "an AI not in use is not the owner's trouble");
   evaluate(`D.system.ai_down={}; D.system.errors=[]; D.settings.engine="codex"; delete D.settings.engine_sort`);
   // what only the owner can do comes with the way to do it, and can be put away
