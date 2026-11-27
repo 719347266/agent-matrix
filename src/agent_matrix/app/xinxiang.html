@@ -4216,10 +4216,11 @@ function syncQuick(){
   }catch(e){}
 }
 if(typeof document!=="undefined"&&document.addEventListener) document.addEventListener("scroll",syncQuick,true);
-// "#item-61" (a notification, the menu or a link) opens that item; "#inbox" opens the inbox.
+// "#item-61" (a notification, the menu or a link) opens that item; "#inbox" opens the inbox; "#xiaobo" the chat with 小波.
 function openFromHash(){
   const h=location.hash;
   if(h==="#calendar"&&D){ history.replaceState(null,"",location.pathname+location.search); go("calendar"); return true; }
+  if(h==="#xiaobo"&&D){ history.replaceState(null,"",location.pathname+location.search); go("xiaobo"); return true; }
   if(h==="#inbox"&&D){ history.replaceState(null,"",location.pathname+location.search); S.view="inbox"; S.inboxTab=""; S.q=""; render(); return true; }
   const m=h.match(/^#item-(\d+)$/);
   if(!m||!D||!byN(+m[1])) return false;
