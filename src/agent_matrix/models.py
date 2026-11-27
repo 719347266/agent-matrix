@@ -108,6 +108,7 @@ class Config(BaseModel):
     worker_api_base_url: str = ""    # empty = the provider's known address
     worker_api_key: str = ""
     worker_api_model: str = ""       # empty = the provider's usual model
+    worker_api_format: str = ""      # "anthropic" (the Claude command line calls it) or "openai" (Codex calls it, Responses API); empty = the provider's
     # 检索增强 (optional): Tencent Hunyuan Hy Memory with the owner's own API. Kept in config.yaml on this computer only.
     memory_boost_enabled: bool = False
     memory_base_url: str = ""            # OpenAI-compatible endpoint for the language model

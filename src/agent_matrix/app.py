@@ -324,10 +324,13 @@ def build_state(root):
         settings["part_prompts"] = {part: setupshim.part_prompt(part) for part in setupshim.PARTS}   # one part to a second AI
         settings["setup"] = setup_view(root)   # what the owner asked the driving AI to set up, and how far it got
         settings["gemini_key"] = bool(cfg.worker_gemini_api_key)   # only whether one is set; the key itself never leaves the config
-        from .engines import API_PROVIDERS, api_target
+        from .engines import API_FORMATS, API_PROVIDERS, api_format, api_target
+        listed = modelcheck.known(root, "api") or {}
         settings["api"] = {"provider": cfg.worker_api_provider, "base": cfg.worker_api_base_url, "model": cfg.worker_api_model,
-                           "key": bool(cfg.worker_api_key), "target": api_target(cfg),
-                           "providers": [{"id": k, **v} for k, v in API_PROVIDERS.items()]}
+                           "key": bool(cfg.worker_api_key), "target": api_target(cfg), "format": api_format(cfg),
+                           "formats": API_FORMATS, "providers": [{"id": k, **v} for k, v in API_PROVIDERS.items()],
+                           # the provider's own list for this address and key (a list fetched for another key is not this one's)
+                           "list": listed if listed.get("sig") == modelcheck.api_sig(cfg) else {}}
         from . import hymem   # 检索增强: the settings without the keys, and how far writing has got
         settings["memory_boost"] = {"enabled": cfg.memory_boost_enabled, "base_url": cfg.memory_base_url, "has_key": bool(cfg.memory_api_key),
                                     "llm": cfg.memory_llm_model, "embed_base_url": cfg.memory_embed_base_url, "has_embed_key": bool(cfg.memory_embed_api_key),
@@ -1314,7 +1317,7 @@ class Handler(BaseHTTPRequestHandler):
                     if hook:
                         tried = aidrivers.send_wake(hook, "test")
                         return self._send(200, {"ok": True, "wake": tried})
-                if any(k in body for k in ("worker_api_provider", "worker_api_base_url", "worker_api_key", "worker_api_model")):
+                if any(k in body for k in ("worker_api_provider", "worker_api_base_url", "worker_api_key", "worker_api_model", "worker_api_format")):
                     from .config import load as load_config, save as save_config   # 模型接口: kept in config.yaml on this computer
                     from .engines import API_PROVIDERS
                     config = load_config(root / "config.yaml")
@@ -1323,6 +1326,10 @@ class Handler(BaseHTTPRequestHandler):
                     for key in ("worker_api_base_url", "worker_api_key", "worker_api_model"):
                         if key in body:
                             setattr(config, key, str(body[key] or "").strip()[:300])
+                    if "worker_api_format" in body:
+                        from .engines import API_FORMATS
+                        fmt = str(body["worker_api_format"] or "")
+                        config.worker_api_format = fmt if fmt in API_FORMATS else ""
                     save_config(root / "config.yaml", config)
                 if "worker_gemini_api_key" in body:  # kept in config.yaml on this computer, handed to the gemini command only
                     from .config import load as load_config, save as save_config
@@ -1527,6 +1534,8 @@ class Handler(BaseHTTPRequestHandler):
                 from .config import load
                 from . import modelcheck
                 name = body.get("engine")
+                if name == "api":   # the owner's own key: the provider lists its models itself
+                    return self._send(200, {"ok": True, **modelcheck.api_list(root, load(root / "config.yaml"))})
                 if name not in {"codex", "claude", "gemini"}:
                     return self._send(400, {"ok": False, "reply": "不认识这个 AI。"})
                 return self._send(200, {"ok": True, **modelcheck.check(root, load(root / "config.yaml"), name)})

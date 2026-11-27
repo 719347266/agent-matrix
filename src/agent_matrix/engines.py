@@ -560,13 +560,24 @@ class GeminiRun(CodexRun):
 # Providers whose API speaks Claude's format: the Claude command line runs on them with the owner's own key.
 API_PROVIDERS = {
     "deepseek": {"name": "DeepSeek", "base": "https://api.deepseek.com/anthropic", "model": "deepseek-chat",
-                 "keys": "https://platform.deepseek.com/api_keys"},
+                 "keys": "https://platform.deepseek.com/api_keys", "format": "anthropic"},
     "kimi": {"name": "Kimi", "base": "https://api.moonshot.cn/anthropic", "model": "kimi-k2-turbo-preview",
-             "keys": "https://platform.moonshot.cn/console/api-keys"},
+             "keys": "https://platform.moonshot.cn/console/api-keys", "format": "anthropic"},
     "zhipu": {"name": "智谱 GLM", "base": "https://open.bigmodel.cn/api/anthropic", "model": "glm-4.6",
-              "keys": "https://open.bigmodel.cn/usercenter/apikeys"},
-    "custom": {"name": "自定义", "base": "", "model": "", "keys": ""},
+              "keys": "https://open.bigmodel.cn/usercenter/apikeys", "format": "anthropic"},
+    "openai": {"name": "OpenAI", "base": "https://api.openai.com/v1", "model": "", "keys": "https://platform.openai.com/api-keys",
+               "format": "openai"},
+    "custom": {"name": "自定义", "base": "", "model": "", "keys": "", "format": ""},
 }
+API_FORMATS = {"anthropic": "Anthropic 格式（Claude Code 调用）", "openai": "OpenAI 格式（Codex 调用，要支持 Responses 接口）"}
+
+
+def api_format(config):
+    """How the 模型接口 is spoken to: the owner's choice, else what the provider speaks, else Anthropic's."""
+    chosen = str(getattr(config, "worker_api_format", "") or "")
+    if chosen in API_FORMATS:
+        return chosen
+    return (API_PROVIDERS.get(config.worker_api_provider) or {}).get("format") or "anthropic"
 
 
 def api_target(config):
@@ -575,18 +586,89 @@ def api_target(config):
     return known["name"], (config.worker_api_base_url or known["base"]).strip(), (config.worker_api_model or known["model"]).strip()
 
 
+class ApiOpenAIRun(CodexRun):
+    """模型接口 in OpenAI's format: Codex pointed at the owner's own address and key (Responses API). Codex no longer
+    speaks the older Chat Completions; a provider that only has that is told so when it is tried."""
+    THREAD_FILE = ".api-session"
+    NAME = "模型接口"
+    KEY_ENV = "XIAOBO_API_KEY"
+
+    def argv(self):
+        binary = codex_binary(self.config)
+        if not binary:
+            raise MatrixError("OpenAI 格式的模型接口要用 Codex 命令行来调，这台电脑上没装 Codex。")
+        name, base, model = api_target(self.config)
+        if not (self.config.worker_api_key and base and model):
+            raise MatrixError(f"模型接口还没填好：{name} 的 API Key、地址和模型都要有。在 设置 → 驱动小波 → 用 API 里填。")
+        argv = [binary, "exec"]
+        if self.thread:
+            argv += ["resume", self.thread]
+        provider = ["-c", 'model_provider="xiaobo_api"', "-c", f"model_providers.xiaobo_api.name={json.dumps(name)}",
+                    "-c", f"model_providers.xiaobo_api.base_url={json.dumps(base.rstrip('/'))}",
+                    "-c", f'model_providers.xiaobo_api.env_key="{self.KEY_ENV}"', "-c", 'model_providers.xiaobo_api.wire_api="responses"']
+        argv += ["--json", "--skip-git-repo-check", "--ignore-user-config", *provider, "-m", model,
+                 "-c", f"model_reasoning_effort={self.effort}", "-c", 'sandbox_mode="workspace-write"',
+                 "-c", "sandbox_workspace_write.network_access=true", "-o", str(self.workdir / ".last.txt")]
+        if not self.thread:
+            argv += ["-C", str(self.workdir)]
+        if self.ephemeral:
+            argv.append("--ephemeral")
+        return [*argv, "-"]
+
+    def env(self):
+        env = CodexRun.env(self)
+        env[self.KEY_ENV] = self.config.worker_api_key
+        return env
+
+
 class ApiRun(ClaudeRun):
-    """模型接口: the Claude command line pointed at the owner's own provider and key (DeepSeek, Kimi, 智谱 …), for owners
-    without a subscription. It keeps its own Claude settings folder, so the owner's Claude account, settings and
-    conversations are neither used nor touched."""
+    """模型接口: the owner's own provider and key, for owners without a subscription. Anthropic's format: the Claude
+    command line, with its own settings folder (the owner's Claude account, settings and conversations are neither used
+    nor touched). OpenAI's format: Codex (ApiOpenAIRun), made here so everything else just knows it as 「api」."""
     THREAD_FILE = ".api-session"
     NAME = "模型接口"
     OWNER_SETUP = False   # its own settings folder and provider: none of the owner's Claude setup applies
 
+    KEY_ENV = ApiOpenAIRun.KEY_ENV
+
+    FORMAT_FILE = ".api-format"
+
+    def __init__(self, config, *args, **kwargs):
+        super().__init__(config, *args, **kwargs)
+        fmt = api_format(config)
+        self.openai = fmt == "openai"   # then every step is Codex's (also in a subclass made around it)
+        mark = self.workdir / self.FORMAT_FILE
+        try:   # a conversation begun in the other format cannot be carried on in this one: start afresh
+            began = mark.read_text(encoding="utf-8").strip() if mark.is_file() else "anthropic"   # before OpenAI's: Claude's
+            if self.thread and began != fmt:
+                self.thread = None
+            if not self.ephemeral and self.workdir.is_dir():
+                mark.write_text(fmt, encoding="utf-8")
+        except OSError:
+            pass
+
+    @staticmethod
+    def live(event):   # either command line's events, whichever is running
+        return CodexRun.live(event) + ClaudeRun.live(event)
+
+    def _send_prompt(self, proc, prompt):
+        return CodexRun._send_prompt(self, proc, prompt) if self.openai else super()._send_prompt(proc, prompt)
+
+    def _poll(self):
+        return CodexRun._poll(self) if self.openai else super()._poll()
+
+    def _finish(self):
+        return CodexRun._finish(self) if self.openai else super()._finish()
+
+    def _event(self, line, on_event):
+        return CodexRun._event(self, line, on_event) if self.openai else super()._event(line, on_event)
+
     def argv(self):
+        if self.openai:
+            return ApiOpenAIRun.argv(self)
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
-            raise MatrixError(f"模型接口还没填好：{name} 的 API Key、地址和模型都要有。在 设置 → AI 执行 → 模型接口 里填。")
+            raise MatrixError(f"模型接口还没填好：{name} 的 API Key、地址和模型都要有。在 设置 → 驱动小波 → 用 API 里填。")
         plain = self.config.model_copy(update={"worker_mcp_tools": [], "worker_claude_model": model})
         keep, self.config = self.config, plain
         try:
@@ -595,6 +677,8 @@ class ApiRun(ClaudeRun):
             self.config = keep
 
     def env(self):
+        if self.openai:
+            return ApiOpenAIRun.env(self)
         env = super().env()
         _, base, model = api_target(self.config)
         home = Path.home() / ".agent-matrix" / "claude-api"
@@ -807,6 +891,9 @@ def failure_text(name, lines, timed_out=False, limit=""):
         return "API Key 不对或已失效：到服务商后台重新复制一个填进来。"
     if name == "api" and any(w in low for w in ("402", "insufficient", "balance", "quota")):
         return "账户余额或额度不够了：到服务商后台充值后再测。"
+    if name == "api" and "responses" in low and any(w in low for w in ("404", "not found", "405")):
+        return ("这个地址不支持 OpenAI 的 Responses 接口，只有老的 Chat Completions，Codex 调不了。"
+                "换成它的 Anthropic 格式地址（DeepSeek、Kimi、智谱都有 /anthropic），或者用支持 Responses 的中转。")
     if "login" in low or "logged in" in low or "unauthorized" in low or "401" in problem:
         return problem + "（没登录：在终端运行一次这个命令行并登录）"
     return problem

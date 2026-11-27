@@ -99,9 +99,24 @@ function reset(item) {
   assert.doesNotMatch(pane("ai"),/codex 命令行/, "no GPT row once nothing uses it");
   evaluate('D.settings.engine_fallback="api"; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   one = pane("ai");
-  assert.match(one,/模型接口/); assert.match(one,/还没填 Key/); assert.match(one,/DeepSeek 后台/);
+  assert.match(one,/<b>API Key<\/b>/); assert.match(one,/没有订阅也能用/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
+  evaluate('S.apiOpen=true'); one = pane("ai");
+  assert.match(one,/去 DeepSeek 后台申请/); assert.match(one,/保存并拉取模型/); assert.match(one,/Anthropic 格式/);
+  assert.equal((one.match(/id="apikey"/g)||[]).length, 1, "one place to fill the key in, not again under DIY");
+  // 自定义: the owner picks the format; OpenAI's is said to need the Responses API. The provider's list is offered as chips.
+  evaluate('D.settings.api={...D.settings.api,provider:"custom",key:true,format:"openai",formats:{anthropic:"a",openai:"o"},target:["自定义","https://relay.example/v1","m-2"],list:{models:[{value:"m-1",label:"m-1"},{value:"m-2",label:"m-2"}]}}');
+  one = pane("ai");
+  assert.match(one,/saveApi\(\{worker_api_format:'anthropic'\}\)/); assert.match(one,/class="chip on" onclick="saveApi\(\{worker_api_format:'openai'\}\)/);
+  assert.match(one,/Responses 接口/); assert.match(one,/class="chip on" onclick="pickApiModel\(&quot;m-2&quot;\)"/);
+  // an API Key that answers drives 小波 like a subscription: the guide's 「AI 接手」 is ticked
+  evaluate('D.settings.engine="api"; D.settings.engine_tests={api:{ok:true,seconds:2,at:"11-27 20:00"}}');
+  assert.deepEqual(plain('setupSteps().find(x=>x.k==="driver")').state, "ok");
+  assert.match(pane("ai"),/✓ 正在用/);
+  evaluate('D.settings.engine_tests={api:{ok:false,at:"11-27 20:00",error:"x"}}');
+  assert.equal(plain('setupSteps().find(x=>x.k==="driver")').text, "API Key 还没测通");
+  evaluate('delete D.settings.engine_tests; D.settings.engine="codex"; S.apiOpen=undefined; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   evaluate('D.settings.wake={cindy:{name:"Cindy",hook:false,standin:{since:"2026-11-23T15:20:00+08:00",why:"Cindy 没开着",engine:"api"}}}');
-  assert.match(pane("ai"),/现在由 模型接口 顶上（15:20 起）：Cindy 没开着/);
+  assert.match(pane("ai"),/现在由 DeepSeek API 顶上（15:20 起）：Cindy 没开着/);
   evaluate('delete D.settings.engine_fallback; delete D.settings.api; delete D.settings.wake');
   assert.match(one,/class="chip on" onclick="setSetting\('engine','cindy'\)"/); assert.match(one,/class="chip on" onclick="setSetting\('engine_sort','cindy'\)"/);
   evaluate('D.settings.engine_sort="codex"');

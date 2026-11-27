@@ -205,10 +205,16 @@ def available(config, root=None):
             continue
         known = modelcheck.known(root, name) if root is not None else None
         own = getattr(config, modelcheck.FIELD[name], "") or ""
-        if name == "api":
+        if name == "api":   # the provider's own list for this key (fetched in settings), else the model filled in
             out_name = api_target(config)[0] or NAMES[name]
-        else:
-            out_name = NAMES[name]
+            own = api_target(config)[2]
+            listed = [[m["value"], m["label"]] for m in (known or {}).get("models") or []] \
+                if (known or {}).get("sig") == modelcheck.api_sig(config) else []
+            models = listed + ([[own, own]] if own and own not in {v for v, _ in listed} else [])
+            if models:
+                out[name] = {"name": out_name, "default": own, "models": models, "checked": (known or {}).get("at", ""), "checking": False}
+            continue
+        out_name = NAMES[name]
         if known:
             models = [[m["value"], m["label"]] for m in known.get("models") or []]
             if not models:

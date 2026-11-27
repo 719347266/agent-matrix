@@ -155,3 +155,84 @@ def check_later(root, config, name, sig=None):
 
 def busy(name):
     return name in _BUSY
+
+
+# 模型接口 (the owner's own address and key): the models are asked of the provider itself, the way Cindy lists them.
+NOT_CHAT = re.compile(r"embed|whisper|tts|dall-?e|image|audio|moderation|transcri|realtime|rerank|speech|babbage|davinci|ocr|"
+                      r"sora|omni-moderation", re.I)
+
+
+def _api_urls(base, fmt):
+    """Where a provider lists its models, most likely first. Anthropic-format addresses (…/anthropic) usually list them
+    at the provider's own root, the OpenAI way."""
+    base = base.rstrip("/")
+    urls = []
+    if fmt == "openai":
+        urls += [base + "/models"] + ([] if base.endswith("/v1") else [base + "/v1/models"])
+    else:
+        urls.append(base + "/v1/models")
+        root = re.sub(r"/anthropic(/v1)?$", "", base)
+        if root != base:
+            urls += [root + "/v1/models", root + "/models"] + ([root + "/paas/v4/models"] if "bigmodel" in root else [])
+    return list(dict.fromkeys(urls))
+
+
+def api_sig(config):
+    """Which address, format and key a list was fetched with: a list for another key is not offered as this one's."""
+    import hashlib
+    from .engines import api_format, api_target
+    _, base, _ = api_target(config)
+    return hashlib.sha1(f"{base}|{api_format(config)}|{config.worker_api_key}".encode()).hexdigest()[:12]
+
+
+def api_fetch(config, timeout=20):
+    """The provider's model names for this key: (names, error). Nothing is guessed: no list is an empty list."""
+    import urllib.error
+    import urllib.request
+    from .engines import api_format, api_target
+    _, base, _ = api_target(config)
+    key = config.worker_api_key
+    if not (base and key):
+        return [], "先填地址和 API Key。"
+    headers = {"Authorization": f"Bearer {key}", "x-api-key": key, "anthropic-version": "2023-06-01",
+               "Accept": "application/json", "User-Agent": "xiaobo"}
+    error = ""
+    for url in _api_urls(base, api_format(config)):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code in (401, 403):
+                return [], "API Key 不对或没有权限：到服务商后台重新复制一个。"
+            if exc.code == 402:
+                return [], "账户余额或额度不够了：到服务商后台充值。"
+            error = error or f"{url} 回了 {exc.code}"
+            continue
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            error = error or f"连不上 {url}：{getattr(exc, 'reason', exc)}"
+            continue
+        except ValueError:
+            error = error or f"{url} 回的不是模型列表"
+            continue
+        rows = (data.get("data") or data.get("models") or []) if isinstance(data, dict) else data if isinstance(data, list) else []
+        names = []
+        for row in rows:
+            name = (row.get("id") or row.get("name") or "") if isinstance(row, dict) else str(row)
+            name = str(name).removeprefix("models/").strip()
+            if name and not NOT_CHAT.search(name) and re.fullmatch(r"[\w.\-:/\[\]@]{1,80}", name):
+                names.append(name)
+        if names:
+            return sorted(dict.fromkeys(names), key=str.lower), ""
+        error = error or f"{url} 没列出模型"
+    return [], error or "这个地址没有列出模型。"
+
+
+def api_list(root, config):
+    """Fetch the provider's models for this key and keep them for the menus (as 「models:api」)."""
+    from . import thread as conversation
+    names, error = api_fetch(config)
+    out = {"at": datetime.now(TZ).strftime("%m-%d %H:%M"), "sig": api_sig(config),
+           "models": [{"value": n, "label": n, "id": n} for n in names], "failed": {}, **({"error": error} if error else {})}
+    conversation.set_setting(Path(root), "models:api", out)
+    return out
