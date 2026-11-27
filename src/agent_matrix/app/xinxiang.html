@@ -3411,6 +3411,7 @@ function thread(i){
   return out.length?`<div class="thread">${out.join("")}</div>`:`<div class="hint" style="margin:0">还没有对话。在下面跟 AI 说一句，它就从这件事开始。</div>`;
 }
 function nowText(i){
+  if(planWaits(i)) return [`小波写好了计划，等你看一眼：先看下面的简报，没问题就点「${TERM.act.planOk}」，要调整点「${TERM.act.planEdit}」。`,"violet"];
   if(blockedAI(i)) return [`${TERM.status.reply}：<b>${esc(i.blocker)}</b>${i.tried?`<div class="hint" style="margin:4px 0 0">它已经试过：${esc(i.tried)}</div>`:""}`,"red"];
   if(isWorking(i)){ const c=jobOf(i); return [`${esc(c.driver||"AI")} 正在做：${esc(c.step||"")}。有补充直接在下面说；要停下点「${TERM.act.cancel}」，已经完成点「${TERM.act.done}」，AI 会立即停止。`,"blue"]; }
   if(i.status==="待验收"){ const v=(D.deliverables[i.n]||[]).length||1; return [`${TERM.status.review}。满意就点「${TERM.act.approve}」；要改就在下面告诉 AI，它会改出 v${v+1}。`,"amber"]; }
@@ -4369,7 +4370,7 @@ function render(){
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
   changed=putHTML("#adder",S.adding?addView():S.moving?moveView():S.bugging?bugView():"")||changed;
   if(changed) alignRows();
-  syncQuick();
+  syncQuick(); if(typeof requestAnimationFrame==="function") requestAnimationFrame(syncQuick);   // again once laid out
   if(changed){
     for(const field of document.querySelectorAll("#main [data-draft], #detail [data-draft], #onboard [data-draft], #adder [data-draft]")){
       if(drafts.has(field.dataset.draft))field.value=drafts.get(field.dataset.draft);
@@ -4386,7 +4387,7 @@ function syncQuick(){
   try{
     for(const head of document.querySelectorAll(".d-head")){
       const acts=head.parentElement&&head.parentElement.querySelector(".op .op-acts.task, .next .acts");
-      const out=!!acts&&acts.getBoundingClientRect().bottom<head.getBoundingClientRect().bottom;
+      const r=acts&&acts.getBoundingClientRect(), out=!!r&&r.height>0&&r.bottom<head.getBoundingClientRect().bottom;   // not laid out yet: not scrolled away
       if(head.classList.contains("quick")===out) continue;
       head.classList.toggle("quick",out);
       const pane=head.closest("#detail"); if(pane) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");
