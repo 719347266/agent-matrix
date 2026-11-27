@@ -67,8 +67,23 @@ function reset(item) {
   // the menu says what is chosen now, and a page only shows what follows from the choices made
   evaluate('D.settings={engine:"cindy",engine_sort:"codex",intake_mode:"manual"}; D.system={record:{feishu_ready:false,mode:"device"},store:{local:true}}');
   const menu = evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0];
-  for (const label of ["驱动小波的 AI","接入","AI 做事","数据与通知","问题反馈","版本与更新","更多","都没接","Cindy","只存本机","平衡"]) assert.ok(menu.includes(label), label);
-  assert.equal((menu.match(/class="cell /g)||[]).length, 7, "seven places in the settings, no more");
+  for (const label of ["驱动小波的 AI","接入","运行时间","AI 做事","数据与通知","问题反馈","版本与更新","更多","都没接","Cindy","只存本机","平衡"]) assert.ok(menu.includes(label), label);
+  assert.equal((menu.match(/class="cell /g)||[]).length, 8, "eight places in the settings, no more");
+  // 运行时间: the owner chooses; until then it says so. The way first, the days and hours only once 「上班时间」 is chosen
+  evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 还没设上班时间"}}`);
+  let runPg = evaluate('S.setTab="run"; sysPage()');
+  assert.match(runPg,/还没设/); assert.match(runPg,/跟着上班时间[\s\S]*推荐[\s\S]*下班后只盯急事[\s\S]*一直运行/);
+  assert.doesNotMatch(runPg,/上班的日子/, "the days come once a way with hours is chosen"); assert.doesNotMatch(runPg,/run-card on/, "nothing chosen for the owner");
+  evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,text:"已停 · 明天 08:30 开始"}}`);
+  runPg = evaluate('S.setTab="run"; sysPage()');
+  assert.match(runPg,/class="run-card on" onclick="saveRun\(\{run_mode:'work'\}\)"/); assert.match(runPg,/上班的日子[\s\S]*周一[\s\S]*上下班[\s\S]*type="time"[\s\S]*提前开始[\s\S]*30 分钟/);
+  assert.match(runPg,/现在：已停 · 明天 08:30 开始/); assert.match(runPg.split('class="set-pane"')[0],/周一至周五 09:00–18:30/);
+  // the top of every page says whether 小波 is running now
+  evaluate('D.system.listener="运行中"'); assert.match(evaluate("runChip()"),/class="runchip off"[\s\S]*已停 · 明天 08:30 开始/);
+  evaluate(`D.settings.run.state={on:true,text:"运行中 · 18:30 下班后停"}`); assert.match(evaluate("runChip()"),/class="runchip on"[\s\S]*18:30 下班后停/);
+  evaluate('D.system.listener="没在运行"'); assert.match(evaluate("runChip()"),/后台程序没在运行/);
+  assert.ok(plain('OB.map(o=>o.key)').includes("run"), "the guide asks it too");
+  evaluate('delete D.settings.run; D.system.listener=undefined');
   // 聊天判断: every line read says what became of it, and why it was not taken
   evaluate('S.chatlog=[{who:"Carl",chat:"Slack · Carl",p2p:true,at:"2026-11-23 18:40",text:"好的",verdict:"drop",why:"只是客套话或表情"},{who:"Carl",chat:"Slack · Carl",p2p:true,at:"2026-11-23 14:24",text:"部署后通知我",verdict:"item",why:31}]');
   const log = evaluate('S.setTab="chatlog"; S.clQ="carl"; sysPage()');
@@ -195,7 +210,7 @@ function reset(item) {
   evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/你想接飞书/);
   evaluate('D.settings.want_feishu=false');
-  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","ai"], "who you are, where work comes from, what the AI may look at, your role and its way of working, then one message to your AI");
+  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","run","ai"], "who you are, where work comes from, what the AI may look at, your role, when 小波 runs, then the AI");
   // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小波 says so
   evaluate(`D.settings.positioning={text:"产品",by:"AI"}; S.ob={step:OB.findIndex(x=>x.key==="role")}`);
   let rolePg = evaluate("obView()");

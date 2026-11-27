@@ -1425,6 +1425,14 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
     kinds limits what it takes: e.g. Cindy takes only items, the built-in driver then only sorting work.
     builtin: the built-in driver asks (it takes the items of the local AIs, each run with its own AI).
     only: one item by its record id, that the owner or another AI handed to whoever got the message."""
+    chats_only = False
+    if not only and not builtin:   # another AI asking for work after hours: none (or only the chats, if so chosen)
+        from . import worktime
+        run = worktime.state(root)
+        if not run["on"]:
+            if not run.get("urgent"):
+                return None
+            chats_only = True
     root = Path(root)
     from . import aidrivers
     allow, name_for = None, None
@@ -1442,6 +1450,8 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         # Cindy's schedule and every AI that said hello take what was handed to them, whatever their prompt asks for
         kinds, allow = kinds_for(root, driver), item_filter(root, driver)
     wanted = set(kinds or (*SORTING, "item"))
+    if chats_only:
+        wanted &= {"chat"}
     if "setup" in wanted:   # the owner is waiting on this one: it goes before anything else
         job = _prepare_setup(root, config, driver)
         if job:
@@ -1583,13 +1593,18 @@ def cindy_header(root, job):
 def work_for(root, config, driver):
     """What this AI would get if it asked now, checked in code before it is woken (a schedule's pre-run check):
     "setup", "profile", "organize", "tidy", "item", "meeting", "chat", "triage", or None. No model, no job opened."""
-    from . import memory, setupasks, tidy, versions
+    from . import memory, setupasks, tidy, versions, worktime
     kinds = set(kinds_for(root, driver))
+    run = worktime.state(root)
+    if not run["on"]:   # outside the hours the owner chose: nothing (下班后只盯急事: only the chats)
+        if not run.get("urgent"):
+            return None
+        kinds &= {"chat"}
     for kind, asked in (("setup", setupasks.pending), ("profile", memory.scan_asked), ("organize", versions.organize_asked),
                         ("tidy", tidy.due)):
         if kind in kinds and not _busy(root, kind) and asked(root):
             return kind
-    if has_items_for(root, config, driver):
+    if "item" in kinds and has_items_for(root, config, driver):
         return "item"
     if kinds & set(SORTING):
         return has_sorting_for(root, config)

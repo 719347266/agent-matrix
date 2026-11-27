@@ -286,6 +286,12 @@ def run_loop(root, config, *, max_jobs=200):
     os.environ["XINXIANG_DRIVER"] = name
     from . import aistatus
     from .engines import engine_name
+    from . import worktime
+    run = worktime.state(root)
+    if not run["on"] and not run.get("urgent"):   # outside the hours the owner chose: wait, quietly
+        activity.beat(root, "AI 员工", run["text"])
+        return {"ok": True, "jobs": 0, "paused": run["text"]}
+    only_chats = not run["on"]   # 下班后只盯急事: only the chat extraction (it runs for urgent lines only then)
     used = {engine_name(engine(root)), engine_name(engine(root, "sort"))} - {""}
     downs = [aistatus.down(root, n) for n in used]
     if used and all(downs):   # every AI it would use is out (limit used up …): wait for it, quietly; it goes on by itself
@@ -302,6 +308,8 @@ def run_loop(root, config, *, max_jobs=200):
                 try:
                     # items go to Cindy when the owner chose it (设置 → AI 执行); this driver then only sorts
                     kinds = drive.local_kinds(root)   # what was handed to Cindy is Cindy's
+                    if only_chats:
+                        kinds = [k for k in kinds if k == "chat"]
                     job = drive.next_job(root, config, name, skip=set(failed), kinds=kinds, builtin=True) if kinds else None
                 except (MatrixError, MatrixBusy, OSError) as exc:
                     activity.log(root, "error", f"{name}领活出错", detail=str(exc)[:300], status="failed")

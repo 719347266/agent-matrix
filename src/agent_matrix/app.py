@@ -35,6 +35,25 @@ POLL_CHOICES = (1, 5, 10, 15, 30, 60)  # 多久读一次聊天, minutes
 PAGE = Path(__file__).with_name("app") / "xinxiang.html"
 
 
+OWNER_ACTS = {"/api/commands", "/api/cmd", "/api/say", "/api/plan", "/api/item/new", "/api/item/ai", "/api/session/start",
+              "/api/session/pickup"}   # the owner asks 小波 to do something: it runs now, whatever the hours
+
+
+def _sync_work_hours(root, run):
+    """The chosen hours are the work hours everywhere: the brief counts them, and chats are extracted in full within
+    them (outside, only urgent lines). 一直运行 puts the chat hours back to their usual."""
+    from datetime import datetime, timedelta
+    from .config import load as load_config, save as save_config
+    config = load_config(root / "config.yaml")
+    config.work_start, config.work_end = run["start"], run["end"]
+    if run["mode"] == "always":
+        config.chat_extract_from, config.chat_extract_until = "08:30", "22:00"
+    else:
+        begin = datetime.strptime(run["start"], "%H:%M") - timedelta(minutes=run["lead"])
+        config.chat_extract_from, config.chat_extract_until = begin.strftime("%H:%M"), run["end"]
+    save_config(root / "config.yaml", config)
+
+
 _WAITING = {"at": 0.0, "root": "", "text": ""}
 
 
@@ -345,6 +364,8 @@ def build_state(root):
         settings["part_prompts"] = {part: setupshim.part_prompt(part) for part in setupshim.PARTS}   # one part to a second AI
         settings["setup"] = setup_view(root)   # what the owner asked the driving AI to set up, and how far it got
         settings["gemini_key"] = bool(cfg.worker_gemini_api_key)   # only whether one is set; the key itself never leaves the config
+        from . import worktime   # 运行时间: the owner's choice, and whether 小波 runs right now
+        settings["run"] = {**worktime.get(root), "state": worktime.state(root)}
         from .engines import API_FORMATS, API_PROVIDERS, api_format, api_target
         listed = modelcheck.known(root, "api") or {}
         settings["api"] = {"provider": cfg.worker_api_provider, "base": cfg.worker_api_base_url, "model": cfg.worker_api_model,
@@ -867,6 +888,12 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, {"error": "bad json"})
         root, path = self.server.root, urlparse(self.path).path
+        if path in OWNER_ACTS or (path == "/api/xiaobo" and body.get("op") == "say"):
+            try:
+                from . import worktime
+                worktime.touch(root)
+            except Exception:
+                pass
         try:
             if path in {"/api/commands", "/api/cmd", "/api/say"}:
                 if path == "/api/say":
@@ -1322,6 +1349,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/settings":
                 from . import thread
                 from . import aidrivers
+                if any(k in body for k in ("run_mode", "run_days", "run_start", "run_end", "run_lead")):   # 运行时间
+                    from . import worktime
+                    try:
+                        run = worktime.choose(root, mode=body.get("run_mode"), days=body.get("run_days"), start=body.get("run_start"),
+                                              end=body.get("run_end"), lead=body.get("run_lead"))
+                    except (ValueError, TypeError) as exc:
+                        return self._send(400, {"ok": False, "reply": str(exc)})
+                    _sync_work_hours(root, run)
                 ai_names = {aidrivers.setting_of(d["name"]) for d in aidrivers.known(root)}
                 if body.get("engine") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:
                     thread.set_setting(root, "engine", body["engine"])

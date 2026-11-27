@@ -74,6 +74,10 @@ def wechat_loop(root, path, wake=None):
             config = load(path)
             if not config.wechat_enabled or config.intake_mode == "manual":
                 continue
+            from . import worktime
+            run = worktime.state(root)
+            if not run["on"] and not run.get("urgent"):   # after hours: read in the morning (the cursors keep the place)
+                continue
             state = State(root / "state/state.db")
             try:
                 seen = wechat.cursors(state)
@@ -459,7 +463,12 @@ class Listener:
         no_feishu = feishu_free(cfg)        # no Feishu table: briefs, meeting prep cards, weekly review are off
         no_source = not reads_feishu(cfg)   # Feishu / Lark meetings, chats and tasks need it; Slack does not
         lark = cfg.lark_brand == "lark"     # Lark's API quota is per company and small: read less often
-        if self.every("minute", 300) and not no_source:
+        from . import activity, worktime
+        run = worktime.state(self.root)
+        chats_on = run["on"] or bool(run.get("urgent"))   # 下班后只盯急事: chats are still read
+        if self.every("run_state", 60):
+            activity.beat(self.root, "运行时间", run["text"])
+        if run["on"] and self.every("minute", 300) and not no_source:   # after hours: meetings wait for the morning
             def minute(config, client, state):
                 from .agents import meeting_prep, weekly_review
                 from .reply import catch_up_briefs
@@ -486,7 +495,7 @@ class Listener:
                     self.trouble("minute", "；".join(wrong))
                 return out
             jobs.append(("minute", minute))
-        if self.every("snapshot", 600):
+        if run["on"] and self.every("snapshot", 600):
             def snapshot(config, client, state):
                 from .workflow import Gateway
                 from . import monitor
@@ -496,7 +505,7 @@ class Listener:
             jobs.append(("snapshot", snapshot))
         from .sources import chats, slack
         # every chat_poll_minutes, working hours only (chat_poll); the first poll of the day catches up on the night
-        if auto and cfg.chat_watch_enabled and not no_source and self.every("chats", cfg.chat_poll_minutes * 60):
+        if chats_on and auto and cfg.chat_watch_enabled and not no_source and self.every("chats", cfg.chat_poll_minutes * 60):
             def chat_poll(config, client, state):
                 if not config.chat_watch_enabled or config.intake_mode == "manual":
                     return "off"
@@ -505,7 +514,7 @@ class Listener:
                     return "off_hours"
                 return chats.poll(config, client, state, datetime.now(TZ), skip_chat_ids=[state.get("inbox:chat_id")])
             jobs.append(("chats", chat_poll))
-        if auto and cfg.chat_watch_enabled and slack.token(cfg) and self.every("slack", cfg.chat_poll_minutes * 60):
+        if chats_on and auto and cfg.chat_watch_enabled and slack.token(cfg) and self.every("slack", cfg.chat_poll_minutes * 60):
             def slack_poll(config, client, state):
                 if not config.chat_watch_enabled or config.intake_mode == "manual":
                     return "off"
@@ -514,7 +523,7 @@ class Listener:
                     self.wake_worker(config)  # don't wait for the periodic kick; the worker decides if it's time
                 return out
             jobs.append(("slack", slack_poll))
-        if auto and self.every("jira", 600):  # Jira Cloud limits are per user and generous; no Feishu needed
+        if run["on"] and auto and self.every("jira", 600):  # Jira Cloud limits are per user and generous; no Feishu needed
             from .sources import jira as jira_source
             if jira_source.connected(cfg):
                 def jira_sync(config, client, state):
@@ -524,13 +533,13 @@ class Listener:
                     from .engines import translate_jira
                     return jira.sync(config, client, state, datetime.now(TZ), translate=translate_jira)
                 jobs.append(("jira", jira_sync))
-        if auto and cfg.feishu_tasks_enabled and not no_source and self.every("tasks", 3600 if lark else 900):   # Lark: hourly
+        if run["on"] and auto and cfg.feishu_tasks_enabled and not no_source and self.every("tasks", 3600 if lark else 900):   # Lark: hourly
             def tasks(config, client, state):
                 from .sources import feishu_tasks
                 on = config.feishu_tasks_enabled and config.intake_mode != "manual"
                 return feishu_tasks.sync(config, client, state, datetime.now(TZ)) if on else "off"
             jobs.append(("tasks", tasks))
-        if self.every("worker", 600):
+        if chats_on and self.every("worker", 600):   # after hours the AI is not woken (「urgent」: only for chats)
             self.wake_worker(cfg)
         if self.every("schedule", 60):
             self.fixed_times()
@@ -547,6 +556,9 @@ class Listener:
                 try:
                     from . import wakeup
                     if not 8 <= datetime.now(TZ).hour < 23 and not wakeup.chosen(self.root):
+                        return
+                    from . import worktime
+                    if not worktime.running(self.root):   # after hours: the AI in another app is not called either
                         return
                     done = wakeup.watch(self.root, load(self.path))
                     if done:
