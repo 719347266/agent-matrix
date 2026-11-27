@@ -408,6 +408,9 @@ button:disabled{opacity:.44;cursor:not-allowed}
 
 .proj-list .list{background:transparent;border:0;box-shadow:none;border-radius:0;overflow:visible;display:flex;flex-direction:column;gap:1px}
 .proj-list .sec-h{margin:14px 8px 4px;padding:0;border:0;font-size:12px;color:var(--ink3)}
+.proj-list button.sec-h{width:calc(100% - 16px);background:none;cursor:pointer;font-family:inherit;text-align:left;align-items:center}
+.proj-list button.sec-h:hover{color:var(--ink2)}.proj-list button.sec-h .chev{margin-left:auto;font-size:13px;transition:transform .15s;transform:rotate(90deg)}
+.proj-list button.sec-h[aria-expanded=false] .chev{transform:none}.proj-list:not(.q) .list[data-fold]{display:none}
 .proj-list .sec-h:first-child{margin-top:2px}
 .proj-list .cell{border:0;border-radius:7px;min-height:32px;padding:5px 9px;font-size:13.5px;color:var(--ink2)}
 .proj-list .cell:hover{background:var(--hover);color:var(--ink)}
@@ -2155,13 +2158,17 @@ const DIMS=[["recent","按来源"],["people","按联系人"],["type","按分工"
 const dimNow = () => DIMS.some(([k])=>k===S.dim)?S.dim:"recent";
 const dimSeg = by => `<div class="seg dim-seg" role="tablist" aria-label="事项分组方式">${DIMS.map(([k,l])=>`<button class="${k===by?"on":""}" role="tab" aria-selected="${k===by}" onclick="setDim('${k}')">${l}</button>`).join("")}</div>`;
 function setDim(k){ S.dim=k; S.who=null; S.ent=null; S.whoQ=""; drafts.delete("who-q"); render(); }
-const split = (left,right) => `<div class="proj-grid"><div class="proj-list">${left}</div><div>${right}</div></div>`;
+const split = (left,right) => `<div class="proj-grid"><div class="proj-list${String(S.whoQ||"").trim()?" q":""}">${left}</div><div>${right}</div></div>`;
 const PEOPLE_KINDS=["客户","同事","好友"];   // 微信来的默认好友；同事、客户只由你来标
 const personInfo = name => (D.people||[]).find(p=>p.name===name);
 const whoKind = (name,client,friend) => { const p=personInfo(name), t=((D.settings||{}).people||{})[name]; return PEOPLE_KINDS.includes(t)?t:p?p.kind:client?"客户":friend?"好友":"同事"; };
 const shortAt = at => { const s=String(at||"").replace("T"," "); return s.startsWith(D.today||"~")?s.slice(11,16):s.slice(5,10).replace("-","/"); };
 const hideCell = name => { const q=String(S.whoQ||"").trim(); return q&&!String(name).includes(q)?' style="display:none"':""; };
-function filterCells(q){ S.whoQ=q; q=String(q||"").trim(); document.querySelectorAll(".proj-list [data-name]").forEach(e=>{ e.style.display=!q||e.dataset.name.includes(q)?"":"none"; }); }
+function filterCells(q){ S.whoQ=q; q=String(q||"").trim(); document.querySelectorAll(".proj-list").forEach(e=>e.classList?.toggle("q",!!q)); document.querySelectorAll(".proj-list [data-name]").forEach(e=>{ e.style.display=!q||e.dataset.name.includes(q)?"":"none"; }); }
+/* 客户 / 同事 / 好友 each fold away; remembered on this computer. Searching shows the folded ones too */
+const PEOPLE_FOLD_KEY="people.fold";
+function peopleFolded(){ try{ return new Set(JSON.parse(localStorage.getItem(PEOPLE_FOLD_KEY)||"[]")); }catch(e){ return S.peopleFold||new Set(); } }
+function foldKind(kind){ const f=peopleFolded(); f.has(kind)?f.delete(kind):f.add(kind); S.peopleFold=f; try{ localStorage.setItem(PEOPLE_FOLD_KEY,JSON.stringify([...f])); }catch(e){} render(); }
 const findBox = ph => `<input class="who-q" data-draft="who-q" value="${esc(S.whoQ||"")}" placeholder="${ph}" aria-label="${ph}" oninput="filterCells(this.value)">`;
 const rowsOf = (list,pick) => `<div class="list">${list.slice().sort(byDue).map(i=>row(i,{pick})).join("")}</div>`;
 const emptyList = t => `<div class="list"><div class="empty">${t||"没有"}</div></div>`;
@@ -2221,7 +2228,9 @@ function peopleView(shown,pick){
   const {people}=contactsOf(shown); PEOPLE_SHOWN=people;
   const cur=people.find(x=>x.name===S.who)||null;
   const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span><span class="val ${n?"need":""}">${n?`${n} 件等你`:x.items.length?`${x.items.length} 件`:(x.last?shortAt(x.last):"")}</span></button>`; };
-  const groups=PEOPLE_KINDS.map(kind=>{ const xs=people.map((x,k)=>[x,k]).filter(([x])=>x.kind===kind); return xs.length?`<div class="sec-h">${kind}<span class="n">${xs.length}</span></div><div class="list">${xs.map(([x,k])=>cell(x,k)).join("")}</div>`:""; }).join("");
+  const folded=peopleFolded();
+  const groups=PEOPLE_KINDS.map(kind=>{ const xs=people.map((x,k)=>[x,k]).filter(([x])=>x.kind===kind), open=!folded.has(kind);
+    return xs.length?`<button class="sec-h" aria-expanded="${open}" onclick="foldKind('${kind}')">${kind}<span class="n">${xs.length}</span><span class="chev">›</span></button><div class="list"${open?"":" data-fold"}>${xs.map(([x,k])=>cell(x,k)).join("")}</div>`:""; }).join("");
   const left=findBox("找人")+(groups||emptyList("还没有打过交道的人"));
   const right=cur?personPage(cur.name,cur.items,pick,cur.kind)
     :people.some(x=>x.items.length)?people.filter(x=>x.items.length).map(x=>`<div class="sec-h">${x.kind==="客户"?'<span class="pill amber">客户</span>':""}${esc(x.name)}<span class="n">${x.items.length}</span></div>${rowsOf(x.items,pick)}`).join("")

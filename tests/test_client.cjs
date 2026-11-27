@@ -537,6 +537,13 @@ function reset(item) {
   evaluate('setDim("people")'); const book = evaluate("allPage()");
   for (const label of ["找人","许佳婷","陈娈娇","王客户"]) assert.ok(book.includes(label), label);
   assert.ok(book.indexOf(">客户<") < book.indexOf(">同事<"), "clients first");
+  // each group folds away with a click on its heading, and is remembered; a search still finds who is folded
+  assert.match(book,/<button class="sec-h" aria-expanded="true" onclick="foldKind\('同事'\)">同事<span class="n">\d+<\/span>/);
+  evaluate('foldKind("同事")'); const fold = evaluate("allPage()");
+  assert.match(fold,/aria-expanded="false" onclick="foldKind\('同事'\)"[\s\S]*?<div class="list" data-fold>/, "folded");
+  assert.match(fold,/data-name="陈娈娇"/, "still there for a search to find");
+  evaluate('S.whoQ="陈"'); assert.match(evaluate("allPage()"),/class="proj-list q"/, "searching shows folded groups"); evaluate('S.whoQ=""');
+  evaluate('foldKind("同事")'); assert.doesNotMatch(evaluate("allPage()"),/data-fold/, "and back");
   evaluate('S.who="陈娈娇"'); const chen = evaluate("allPage()");
   assert.match(chen,/markPerson\(&quot;陈娈娇&quot;,'好友'\)">好友</); assert.match(chen,/AI 空闲时会写一份/, "nobody written about yet says so");
   // someone from WeChat is a 好友 unless the owner says otherwise; the 好友 group comes after 同事
