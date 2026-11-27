@@ -226,6 +226,7 @@ class ConversationTests(unittest.TestCase):
             settings = json.loads(full[full.index("--settings") + 1])
             self.assertNotIn("disableAllHooks", settings)
             self.assertTrue(settings["sandbox"]["enabled"])                 # still writes only inside the folder
+            self.assertTrue(settings["sandbox"]["enableWeakerNetworkIsolation"])   # macOS: lark-cli can verify TLS certificates
             self.assertEqual(Path(settings["autoMemoryDirectory"]).name, "memory")  # the owner's own memory
             from agent_matrix import worker
             listed = ("claude.ai Notion: https://mcp.notion.com/mcp - ✔ Connected\n"

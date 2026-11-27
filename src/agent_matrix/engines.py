@@ -323,6 +323,8 @@ class ClaudeRun(CodexRun):
     NAME = "本机 Claude"
     OWNER_SETUP = True
     SANDBOX = json.dumps({"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
+                                      # macOS: lets Go tools (lark-cli) reach the system certificate check; without it every TLS call fails (x509 OSStatus -26276)
+                                      "enableWeakerNetworkIsolation": True,
                                       "network": {"allowedDomains": ["*"]}}})
 
     def argv(self):
