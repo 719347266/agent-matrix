@@ -120,7 +120,7 @@ SCHEMAS = {
             created TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)""",
         "CREATE TABLE IF NOT EXISTS item_projects (record_id TEXT PRIMARY KEY, project_id INTEGER NOT NULL, created TEXT NOT NULL)",
     ], [
-        # what went wrong while using 心响, written down until it is handed in (bugs.py)
+        # what went wrong while using 小波, written down until it is handed in (bugs.py)
         """CREATE TABLE IF NOT EXISTS bugs (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, text TEXT NOT NULL,
             diag TEXT, status TEXT NOT NULL DEFAULT 'open')""",
     ], [

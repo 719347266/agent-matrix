@@ -1,4 +1,4 @@
-"""整理记忆：once a day the AI that drives 心响 reads the whole memory and proposes changes (Letta's sleep-time tidying;
+"""整理记忆：once a day the AI that drives 小波 reads the whole memory and proposes changes (Letta's sleep-time tidying;
 Zep's newer fact replaces the older one). Most changes are made at once and can be undone (最近记下的 → 撤销): putting
 an item in a project (a guess on the item, the owner says 对 or moves it), an old decision replaced by a newer one, a
 small fact added to 关于你, a lesson added to the 经验库. Only a change that rewrites, removes or moves what is already

@@ -35,7 +35,7 @@ internal sealed class XinxiangWindow : Form
     private XinxiangWindow(Uri uri)
     {
         start = uri;
-        Text = "心响";
+        Text = "小波";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         var area = Screen.FromPoint(Cursor.Position).WorkingArea.Size;

@@ -3,9 +3,9 @@
 set -e
 cd "$(dirname "$0")"
 root="$(cd .. && pwd)"
-app="$HOME/Applications/心响.app"
+app="$HOME/Applications/小波.app"
 app_port="$("$root/.venv/bin/python" -c 'import sys; from pathlib import Path; from agent_matrix.config import load; p=Path(sys.argv[1]); print(load(p).app_port if p.exists() else 47865)' "$root/config.yaml")"
-build="$(mktemp -d)/心响.app"
+build="$(mktemp -d)/小波.app"
 mkdir -p "$build/Contents/MacOS" "$build/Contents/Resources"
 cp AppIcon.icns "$build/Contents/Resources/AppIcon.icns"  # redraw with: python make_icon.py
 swiftc -O -parse-as-library -target arm64-apple-macos14 AgentMatrixMonitor.swift ClientLinks.swift -o "$build/Contents/MacOS/AgentMatrixMonitor"
@@ -14,8 +14,8 @@ cat > "$build/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>com.agent-matrix.monitor</string>
-  <key>CFBundleName</key><string>心响</string>
-  <key>CFBundleDisplayName</key><string>心响</string>
+  <key>CFBundleName</key><string>小波</string>
+  <key>CFBundleDisplayName</key><string>小波</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>CFBundleExecutable</key><string>AgentMatrixMonitor</string>

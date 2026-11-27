@@ -265,7 +265,7 @@ def _say_no_permission(client, queue, row):
     link = f"\n[打开会议]({meta['source_url']})" if str(meta.get("source_url") or "").startswith("https://") else ""
     key = "meeting-no-permission-" + sha256(str(row.get("meeting_id")).encode()).hexdigest()[:24]
     text = (f"【会议妙记看不了】{topic}（{start}）\n妙记属于别人，你的飞书账号没有查看权限，会上分给你的事还提不出来。"
-            f"\n在飞书里申请查看，或让主持人给你开权限；拿到后心响 5 分钟内自动接着提取。{link}")
+            f"\n在飞书里申请查看，或让主持人给你开权限；拿到后小波 5 分钟内自动接着提取。{link}")
     try:
         queue.state.once(key, lambda: client.send_self(text, key))
     except MatrixError as exc:

@@ -1,5 +1,5 @@
-"""接入飞书 / Slack / 微信 with one click: the AI that drives 心响 gets it as a job, says what the owner must do by hand,
-and 心响 itself checks that it really works before the ask goes away."""
+"""接入飞书 / Slack / 微信 with one click: the AI that drives 小波 gets it as a job, says what the owner must do by hand,
+and 小波 itself checks that it really works before the ask goes away."""
 import tempfile
 import unittest
 from pathlib import Path

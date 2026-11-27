@@ -1,9 +1,9 @@
 """One click to the newest version.
 
-心响 looks at its own releases page now and then (a plain request, nothing about the owner is sent). When there
+小波 looks at its own releases page now and then (a plain request, nothing about the owner is sent). When there
 is a newer version the owner clicks once:
 
-  the Windows client   downloads the new installer, runs it silently and starts 心响 again
+  the Windows client   downloads the new installer, runs it silently and starts 小波 again
   a copy from source   (git clone of the release branch, nothing changed locally) pulls, reinstalls, restarts
 
 A copy that is being developed (another branch, local changes) is left alone: it says so instead.
@@ -58,7 +58,7 @@ def _source_root():
 
 
 def _client_dir():
-    """Where the Windows installer put 心响, when this is that copy."""
+    """Where the Windows installer put 小波, when this is that copy."""
     app = Path(sys.executable).resolve().parent.parent
     return app if os.name == "nt" and (app / "xinxiang.ico").is_file() and (app / "python").is_dir() else None
 
@@ -75,7 +75,7 @@ def how(root=None):
         return "client", True, ""
     repo = _source_root()
     if not repo:
-        return "other", False, "这份心响不是用安装包或 git 装的，请按当初的装法更新。"
+        return "other", False, "这份小波不是用安装包或 git 装的，请按当初的装法更新。"
     try:
         code, branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
         dirty = _git(repo, "status", "--porcelain", "--untracked-files=no")[1]
@@ -158,8 +158,8 @@ def _update_client(root, seen):
             out.write(chunk)
     if target.stat().st_size < 1_000_000:
         raise OSError("下载下来的安装包不完整")
-    _say(root, "正在安装，心响会自己重新打开…")
-    # the installer stops this very program, so what runs it and starts 心响 again must live outside of it
+    _say(root, "正在安装，小波会自己重新打开…")
+    # the installer stops this very program, so what runs it and starts 小波 again must live outside of it
     again = f'start "" "{app}\\python\\pythonw.exe" -m agent_matrix.winclient --no-window'
     subprocess.Popen(f'cmd /c ""{target}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- & {again}"', cwd=tempfile.gettempdir(),
                      creationflags=0x00000008 | 0x00000200 | NO_WINDOW, close_fds=True)   # detached, its own group
@@ -191,7 +191,7 @@ def start(root):
     kind, can, why = how(root)
     seen = check(root, force=True)
     if not can:
-        return {"ok": False, "reply": why or "这份心响不能自己更新。"}
+        return {"ok": False, "reply": why or "这份小波不能自己更新。"}
     if not newer(seen.get("version"), current()):
         return {"ok": False, "reply": "已经是最新版本。"}
     if kind == "client" and not seen.get("setup"):

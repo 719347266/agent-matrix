@@ -345,7 +345,7 @@ class ClaudeRun(CodexRun):
         allowed = ["--allowedTools", " ".join(["Bash Read Write Edit Glob Grep WebFetch WebSearch Skill", *mcp])]
         if self.guard:
             # 开发模式: whatever would prompt comes to us over stdin/stdout (control_request can_use_tool) and waits
-            # for the owner in 心响. "risky": the RISKY commands prompt; "every": nothing is pre-allowed.
+            # for the owner in 小波. "risky": the RISKY commands prompt; "every": nothing is pre-allowed.
             from .approvals import RISKY
             settings["sandbox"] = {**settings["sandbox"], "autoAllowBashIfSandboxed": False}
             if self.guard["mode"] == "every":
@@ -670,7 +670,7 @@ def _claude_relay():
 
 
 def _account_env(config, name, account):
-    """The environment for asking one account of this AI: "" is the usual one, None the one chosen in 驱动心响."""
+    """The environment for asking one account of this AI: "" is the usual one, None the one chosen in 驱动小波."""
     from . import accounts
     from .workenv import _env, worker_codex_home
     env = _env(config)
@@ -758,7 +758,7 @@ def subscriptions(config):
 
 def login(config, name, account=""):
     """Open a terminal running the official login of this AI (for one of its accounts); the owner signs in there
-    (心响 never sees it)."""
+    (小波 never sees it)."""
     import shlex
     from . import accounts
     from .sessions import open_terminal

@@ -1,4 +1,4 @@
-"""心响: conversations per item, the local inbox, the local send channel and the local server."""
+"""小波: conversations per item, the local inbox, the local send channel and the local server."""
 import http.client
 import json
 from pathlib import Path
@@ -97,7 +97,7 @@ class InboxTests(unittest.TestCase):
                          [("#9 写周报", "今天到期", None, []), ("#26 核对清单", "清单已整理", "https://x.feishu.cn/docx/a", []),
                           ("#24 定发布日期", "还没定什么时候做完", None, [])])
         flat = json.dumps(m["blocks"], ensure_ascii=False)
-        self.assertNotIn("只读", flat)                         # the Feishu footer is not repeated inside 心响
+        self.assertNotIn("只读", flat)                         # the Feishu footer is not repeated inside 小波
         self.assertNotIn("看板", flat)
 
     def test_local_channel_never_calls_feishu(self):

@@ -1,4 +1,4 @@
-"""Problems written down while using 心响: kept with what the program knew, handed in together, nothing private."""
+"""Problems written down while using 小波: kept with what the program knew, handed in together, nothing private."""
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -28,7 +28,7 @@ class BugTests(unittest.TestCase):
         listed = bugs.all(self.root)
         self.assertEqual([b["text"].splitlines()[0] for b in listed], ["点更新后一直显示正在更新", "窗口打开太窄，设置页挤成竖排"])
         said = bugs.report(self.root)
-        for words in ("心响问题反馈（2 条）", "## 1. 窗口打开太窄", "## 2. 点更新后", "等了十分钟", "后台定时任务出错：minute", "99991663", "timer failed minute"):
+        for words in ("小波问题反馈（2 条）", "## 1. 窗口打开太窄", "## 2. 点更新后", "等了十分钟", "后台定时任务出错：minute", "99991663", "timer failed minute"):
             self.assertIn(words, said)
         self.assertNotIn("聊天里发现", said)                       # only its own errors, nothing about what was read
         self.assertNotIn("timer snapshot", said)
@@ -44,7 +44,7 @@ class BugTests(unittest.TestCase):
 
     def test_no_home_folder_names_and_nothing_that_looks_like_a_key(self):
         home = str(Path.home())
-        said = bugs.scrub(f"读不到 {home}/心响/config.yaml；C:\\Users\\王小明\\AppData 里 token=abcdEFGH1234 和 xoxp-12345-abcdef，/Users/wang/x")
+        said = bugs.scrub(f"读不到 {home}/小波/config.yaml；C:\\Users\\王小明\\AppData 里 token=abcdEFGH1234 和 xoxp-12345-abcdef，/Users/wang/x")
         for secret in (home, "王小明", "abcdEFGH1234", "xoxp-12345", "/Users/wang"):
             self.assertNotIn(secret, said)
         self.assertIn("config.yaml", said)
@@ -57,9 +57,9 @@ class BugTests(unittest.TestCase):
         with patch.object(update, "fetch_latest", return_value=latest), patch.object(update, "current", return_value="0.4.2"), \
              patch.object(update, "how", return_value=("client", True, "")):
             update.check(self.root)
-            thread.set_setting(self.root, "update:doing", {"step": "正在安装，心响会自己重新打开…", "error": "", "at": datetime.now(TZ).isoformat()})
-            self.assertEqual(update.status(self.root)["doing"], "正在安装，心响会自己重新打开…")
-            thread.set_setting(self.root, "update:doing", {"step": "正在安装，心响会自己重新打开…", "error": "",
+            thread.set_setting(self.root, "update:doing", {"step": "正在安装，小波会自己重新打开…", "error": "", "at": datetime.now(TZ).isoformat()})
+            self.assertEqual(update.status(self.root)["doing"], "正在安装，小波会自己重新打开…")
+            thread.set_setting(self.root, "update:doing", {"step": "正在安装，小波会自己重新打开…", "error": "",
                                                            "at": (datetime.now(TZ) - timedelta(minutes=10)).isoformat()})
             st = update.status(self.root)
             self.assertEqual(st["doing"], ""); self.assertIn("更新没有完成", st["failed"])

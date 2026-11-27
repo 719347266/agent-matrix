@@ -232,7 +232,7 @@ class Feishu:
         if command in {"+record-batch-update", "+record-batch-create"} and self.local_items(args):
             from . import itemstore, records
             records.ensure_local(self)  # first use: bring the Feishu table home before writing locally
-            return itemstore.apply_call(self, command, args)  # 心响 local store; Feishu gets it via backup
+            return itemstore.apply_call(self, command, args)  # 小波 local store; Feishu gets it via backup
         argv = ["base", command, *args, "--as", "user", "--format", "json"]
         if write:
             try:

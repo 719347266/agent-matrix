@@ -176,7 +176,7 @@ class AllowAllTests(unittest.TestCase):
                                                        ensure_ascii=False) + "\n", encoding="utf-8")
         mine = self.home / ".claude" / "projects" / "-Users-x--agent-matrix-w1-rec1"
         mine.mkdir(parents=True)
-        (mine / "a.jsonl").write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "心响自己的活"}}, ensure_ascii=False), encoding="utf-8")
+        (mine / "a.jsonl").write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "小波自己的活"}}, ensure_ascii=False), encoding="utf-8")
         self.project = project
 
     def test_everything_once_allowed_and_nothing_once_taken_back(self):
@@ -184,8 +184,8 @@ class AllowAllTests(unittest.TestCase):
         self.assertEqual((xiaobo.sessions(self.root), xiaobo.session_dirs(self.root)), ([], []))
         xiaobo.set_access(self.root, True)
         self.assertTrue(xiaobo.allowed(self.root, self.project))
-        self.assertFalse(xiaobo.allowed(self.root, self.home / ".agent-matrix" / "w1"), "心响's own work folders are not the owner's")
-        self.assertEqual(len(xiaobo.sessions(self.root)), 3, "心响's own runs are left out")
+        self.assertFalse(xiaobo.allowed(self.root, self.home / ".agent-matrix" / "w1"), "小波's own work folders are not the owner's")
+        self.assertEqual(len(xiaobo.sessions(self.root)), 3, "小波's own runs are left out")
         (g,) = [x for x in xiaobo.session_dirs(self.root) if x["ai"] == "Claude Code"]
         self.assertEqual((g["count"], g["folder"]), (3, str(self.project)))
         self.assertIn(str(self.home / "Desktop" / "人生模拟器"), xiaobo.folders(self.root), "the projects found here are in reach")

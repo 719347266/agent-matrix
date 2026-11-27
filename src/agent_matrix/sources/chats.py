@@ -300,7 +300,7 @@ def verdict(config, text, kind, muted, ours):
     if skipped_text(config, text):
         return "命中你设的跳过词"
     if ours:
-        return "心响替你发出去的回复，算在原来那件事里"
+        return "小波替你发出去的回复，算在原来那件事里"
     if not kind:
         return "只是客套话或表情"
     if muted and kind != "@你":
@@ -327,7 +327,7 @@ def record(state, message_id, chat_id, chat_name, mode, sender_id, sender, sent_
 
 
 def sent_refs(root):
-    """Ids of the messages 心响 posted (replies.py writes state/replies/*.json; read here, not imported: sources sit below replies) for the owner (Slack ts / Lark message_id). Chat intake skips them: what
+    """Ids of the messages 小波 posted (replies.py writes state/replies/*.json; read here, not imported: sources sit below replies) for the owner (Slack ts / Lark message_id). Chat intake skips them: what
     the reply says (even "我再去跑一下") belongs to the item it was sent from, not to a new one."""
     refs = set()
     if not root:

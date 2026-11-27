@@ -1,5 +1,5 @@
-"""通讯录: everyone the owner deals with, colleagues and clients, found in what 心响 already keeps locally (the
-chats it read, the meeting transcripts, the items), with what 心响 understands about each one, kept so the work can
+"""通讯录: everyone the owner deals with, colleagues and clients, found in what 小波 already keeps locally (the
+chats it read, the meeting transcripts, the items), with what 小波 understands about each one, kept so the work can
 use it ("who is asking, what do they care about, how do they like things").
 
     directory(root, self_names)   [{name, kind, guessed, messages, chats, meetings, last, understood, note}]
@@ -21,7 +21,7 @@ from . import db as database
 FOLDER = "state/people"
 META, NOTES, ASKED = "people:meta", "people:notes", "people:asked"
 SECTIONS = ("是谁", "在意什么", "怎么跟TA打交道", "最近和本人在做的事")
-MIN_DEALINGS = 5          # a person needs this much (a message counts 1, a meeting together 3) before 心响 writes about them
+MIN_DEALINGS = 5          # a person needs this much (a message counts 1, a meeting together 3) before 小波 writes about them
 NEW_DEALINGS = 6          # and this much new since the last time before it writes again
 REWRITE_AFTER = timedelta(days=3)
 RETRY_AFTER = timedelta(hours=6)   # a round that did not come back: the same person is tried again after this long
@@ -89,7 +89,7 @@ def _chat_rows(root):
 
 
 def meetings(root):
-    """The meetings 心响 has a transcript of, newest first, with who spoke."""
+    """The meetings 小波 has a transcript of, newest first, with who spoke."""
     try:
         db = database.read(Path(root) / "state/state.db")
         try:
@@ -203,7 +203,7 @@ def dealings(person):
     return int(person.get("messages") or 0) + 3 * len(person.get("meetings") or ())
 
 
-# ---- what 心响 understands ---------------------------------------------------------------------------
+# ---- what 小波 understands ---------------------------------------------------------------------------
 
 def understanding(root, name):
     try:
@@ -278,7 +278,7 @@ def mark_tried(root, names, now):
 
 def evidence(root, person, rows=(), cap=9000):
     """What the AI reads about one person: their words in chats, what they said in meetings, the items with them,
-    what 心响 wrote last time and the owner's own words. Newest kept when it is too long."""
+    what 小波 wrote last time and the owner's own words. Newest kept when it is too long."""
     name = person["name"]
     chats = []
     for cid, chat, mode, sender, at, text in _chat_rows(root)[0]:
@@ -299,7 +299,7 @@ def evidence(root, person, rows=(), cap=9000):
         text = f"{_one(r.get('标题'))} {_one(r.get('原话引用'))} {_one(r.get('下一步动作'))}"
         if name in text:
             items.append(f"- #{_one(r.get('编号'))} {_one(r.get('标题'))}（{_one(r.get('状态'))}）")
-    parts = [f"# {name}", f"- 心响的分组：{person.get('kind') or '同事'}" + ("（本人标的）" if not person.get("guessed", True) else "（程序猜的）")]
+    parts = [f"# {name}", f"- 小波的分组：{person.get('kind') or '同事'}" + ("（本人标的）" if not person.get("guessed", True) else "（程序猜的）")]
     if person.get("note"):
         parts += ["", "## 本人写的（以这里为准）", person["note"]]
     old = understanding(root, name)
@@ -352,7 +352,7 @@ def accept(root, person, text, now):
 
 
 def about(root, names, cap=1500):
-    """For the work: what 心响 understands about these people, with the owner's words first. [] when nothing."""
+    """For the work: what 小波 understands about these people, with the owner's words first. [] when nothing."""
     out = []
     for name in dict.fromkeys(_name(n) for n in names if n):
         own, text = note(root, name), understanding(root, name)
@@ -365,7 +365,7 @@ def about(root, names, cap=1500):
 
 
 def known_names(root):
-    """The people 心响 has something on (an understanding or the owner's words)."""
+    """The people 小波 has something on (an understanding or the owner's words)."""
     folder = Path(root) / FOLDER
     names = {f.stem for f in folder.glob("*.md")} if folder.is_dir() else set()
     return names | set(_get(root, NOTES))

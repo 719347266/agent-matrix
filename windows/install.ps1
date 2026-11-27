@@ -1,4 +1,4 @@
-﻿# agent-matrix 的 Windows 安装脚本：Python 环境、依赖、开机启动（监听 + 托盘）和三个定时任务。
+﻿﻿# agent-matrix 的 Windows 安装脚本：Python 环境、依赖、开机启动（监听 + 托盘）和三个定时任务。
 # 用法（在项目根目录）：powershell -ExecutionPolicy Bypass -File windows\install.ps1
 # 卸载：powershell -ExecutionPolicy Bypass -File windows\uninstall.ps1
 $ErrorActionPreference = "Stop"
@@ -46,4 +46,4 @@ Start-ScheduledTask -TaskName "AgentMatrix Listener"
 Start-ScheduledTask -TaskName "AgentMatrix Tray"
 Write-Host ""
 Write-Host "完成。托盘图标在任务栏右下角（可能收在 ^ 里）。"
-Write-Host "接 AI：打开心响「设置」，点「复制给 AI 的话」发给你的 AI，它会自己报到、建好定时领活。"
+Write-Host "接 AI：打开小波「设置」，点「复制给 AI 的话」发给你的 AI，它会自己报到、建好定时领活。"

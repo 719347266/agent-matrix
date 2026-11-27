@@ -389,7 +389,7 @@ class Item:
             activity.swallowed(self.root, "itemwork.release", exc)
 
     def mirror_reply(self):
-        """What the AI said at the end of its turn goes into the item's conversation in 心响."""
+        """What the AI said at the end of its turn goes into the item's conversation in 小波."""
         try:
             text = (self.workdir / ".last.txt").read_text(encoding="utf-8").strip()
         except OSError:
@@ -452,7 +452,7 @@ class Item:
         left = " ".join(str(result.get("left") or "").split())[:60]
         if left:   # an action the AI could not do: what it prepared is above, what is left says so plainly
             conversation.add(self.root, self.rid, "ai", "say", f"还差：{left}", driver=os.environ.get("XINXIANG_DRIVER"))
-        if str(result.get("reply") or "").strip():   # waits in 心响 for the owner's 发送; never sent from here
+        if str(result.get("reply") or "").strip():   # waits in 小波 for the owner's 发送; never sent from here
             from . import replies
             replies.save(self.root, self.rid, result["reply"])
         if isinstance(result.get("notify"), dict):   # a group notice (e.g. PR is up): also waits for 发送

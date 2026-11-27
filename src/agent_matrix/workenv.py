@@ -110,7 +110,7 @@ def _env(config):
     if own is not None:
         env["CODEX_HOME"] = str(own)
     from .accounts import env as account_env
-    for name in ("codex", "claude"):   # 驱动心响 → 换了个订阅账号: that account's own folder
+    for name in ("codex", "claude"):   # 驱动小波 → 换了个订阅账号: that account's own folder
         env.update(account_env(name))
     env.pop("VIRTUAL_ENV", None)
     node = working_node_dir()
@@ -151,7 +151,7 @@ def parse_scutil_proxy(text):
 def system_proxy():
     """The Mac's own web proxy (System Settings → Network → Proxies, which Clash and the like switch on), as
     environment variables, when it is on and answering. Some command-line AIs (Claude Code) only follow these
-    variables, not the system setting, so started from 心响 instead of a terminal they would not get online.
+    variables, not the system setting, so started from 小波 instead of a terminal they would not get online.
     Asked again at most once a minute."""
     if sys.platform != "darwin":
         return {}
@@ -284,7 +284,7 @@ def claude_binary(config):
 
 
 def owner_claude_memory():
-    """The memory the owner's own `claude` uses when opened in a fresh terminal (the home folder): every Claude 心响
+    """The memory the owner's own `claude` uses when opened in a fresh terminal (the home folder): every Claude 小波
     starts points here (setting autoMemoryDirectory), instead of an empty one per item folder."""
     home = Path.home()
     return str(home / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(home)) / "memory")

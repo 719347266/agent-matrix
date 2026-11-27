@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="xb_e_excited_main" x1="16%" y1="10%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#4AC0FF"/>
+      <stop offset="48%" stop-color="#1778FF"/>
+      <stop offset="100%" stop-color="#0B52E4"/>
+    </linearGradient>
+    <linearGradient id="xb_e_excited_echo" x1="14%" y1="16%" x2="86%" y2="88%">
+      <stop offset="0%" stop-color="#70D4FF"/>
+      <stop offset="100%" stop-color="#268BFF"/>
+    </linearGradient>
+    <linearGradient id="xb_e_excited_accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5CD0FF"/>
+      <stop offset="100%" stop-color="#1A7BFF"/>
+    </linearGradient>
+  </defs>
+  <style>
+    @keyframes xb_e_excited_jump {
+      0%, 100% { transform: translateY(0px) scaleX(1.06) scaleY(0.92); }
+      45% { transform: translateY(-30px) scaleX(0.93) scaleY(1.09); }
+    }
+    @keyframes xb_e_excited_echo {
+      0%, 100% { transform: translateY(0px) scaleX(1.06) scaleY(0.93); opacity: 0.28; }
+      50% { transform: translateY(-38px) scaleX(0.94) scaleY(1.14); opacity: 0.40; }
+    }
+    @keyframes xb_e_excited_ring {
+      0% { transform: scale(0.88); opacity: 0.85; }
+      100% { transform: scale(1.16); opacity: 0; }
+    }
+    .xb_e_excited_main { transform-origin: 256px 398px; animation: xb_e_excited_jump 0.68s cubic-bezier(0.36, 0, 0.24, 1) infinite; }
+    .xb_e_excited_echo { transform-origin: 256px 398px; animation: xb_e_excited_echo 0.68s cubic-bezier(0.36, 0, 0.24, 1) infinite 0.05s; }
+    .xb_e_excited_ring { transform-origin: 256px 260px; animation: xb_e_excited_ring 0.68s ease-out infinite; }
+        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+  <!-- Energetic pulsing arcs bursting outward -->
+  <g class="xb_e_excited_ring" stroke="url(#xb_e_excited_accent)" stroke-width="14" stroke-linecap="round">
+    <path d="M 86 218 C 72 248, 72 284, 86 312"/>
+    <path d="M 436 184 C 456 214, 460 250, 448 282"/>
+  </g>
+  <g class="xb_e_excited_echo">
+    <path d="M 68 338
+C 66 314, 84 290, 106 268
+C 132 242, 152 192, 180 152
+C 202 120, 238 114, 266 138
+C 294 162, 310 234, 340 234
+C 364 234, 378 188, 404 198
+C 426 206, 438 262, 434 316
+C 430 356, 404 382, 358 386
+C 288 392, 206 392, 130 384
+C 88 380, 70 362, 68 338
+Z" fill="url(#xb_e_excited_echo)"/>
+  </g>
+  <g class="xb_e_excited_main">
+    <path d="M 78 352
+C 74 328, 96 306, 118 286
+C 146 258, 166 206, 194 166
+C 218 132, 256 128, 282 154
+C 308 180, 322 252, 354 252
+C 378 252, 392 204, 418 214
+C 442 224, 452 282, 444 334
+C 438 374, 412 396, 368 400
+C 298 406, 214 406, 138 398
+C 98 394, 82 376, 78 352
+Z" fill="url(#xb_e_excited_main)"/>
+    <!-- Bright eager wide-open capsule eyes -->
+    <g fill="#FFFFFF" transform="rotate(11 236 280)">
+      <rect x="188" y="238" width="28" height="80" rx="14"/>
+      <rect x="256" y="246" width="28" height="66" rx="14"/>
+    </g>
+  </g>
+</svg>

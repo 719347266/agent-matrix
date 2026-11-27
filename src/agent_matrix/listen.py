@@ -111,7 +111,7 @@ def wechat_loop(root, path, wake=None):
 
 
 def backup_loop(root, path):
-    """心响 keeps the items on this computer; this copies every change to the Feishu table in the background,
+    """小波 keeps the items on this computer; this copies every change to the Feishu table in the background,
     in its own thread, so a slow or failing Feishu never holds up a click or another timer."""
     from . import itemstore
     client, wait = None, 3
@@ -290,7 +290,7 @@ class Listener:
         return "updated" if in_place else "handled"
 
     def on_slack_item(self, config, client, state, payload):
-        """A choice tapped on a Slack item message (我来 / 交给 AI / 不做 / 通过…): run like the 心响 button."""
+        """A choice tapped on a Slack item message (我来 / 交给 AI / 不做 / 通过…): run like the 小波 button."""
         from .approval_push import on_item_tap
         return on_item_tap(config, client, state, payload)   # reply.handle wakes the AI itself for 交给 AI / 继续
 
@@ -574,7 +574,7 @@ class Listener:
 
     def run(self):
         if not self.only_copy():
-            log("another 心响 background program is already running for", self.root, "· this copy stops")
+            log("another 小波 background program is already running for", self.root, "· this copy stops")
             return
         config = load(self.path)
         from .itemstore import feishu_free
@@ -588,7 +588,7 @@ class Listener:
         from .approval_push import slack_loop
         threading.Thread(target=slack_loop, args=(self.root, self.path, log, lambda p: self.inbox.put(("slack.item", p)),
                                                      lambda e: self.inbox.put(("slack.text", e))), daemon=True, name="xinxiang-slack-approval").start()
-        log("listener started", self.root, "· 心响", f"http://127.0.0.1:{config.app_port}/" if served else "(port busy, served elsewhere)")
+        log("listener started", self.root, "· 小波", f"http://127.0.0.1:{config.app_port}/" if served else "(port busy, served elsewhere)")
         while True:
             try:
                 key, event = self.inbox.get(timeout=5)

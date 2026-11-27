@@ -1,9 +1,9 @@
-"""The 心响 app icon.
+"""The 小波 app icon.
 
     python macapp/make_icon.py                      # from macapp/icon-source.* if present, else the drawn heart
     python macapp/make_icon.py --from picture.png   # use any picture (cropped square, rounded, macOS margins)
 
-Writes macapp/AppIcon.icns and AppIcon.png (1024 px; also used by the 心响 page as its logo).
+Writes macapp/AppIcon.icns and AppIcon.png (1024 px; also used by the 小波 page as its logo).
 
 Needs Pillow (already installed for the Windows tray) and macOS `iconutil`.
 """
@@ -71,7 +71,7 @@ def from_picture(path, size=1024, content=0.86, radius=0.2):
 
 
 def main():
-    p = argparse.ArgumentParser(description="心响 app icon")
+    p = argparse.ArgumentParser(description="小波 app icon")
     p.add_argument("--from", dest="source", type=Path)
     args = p.parse_args()
     source = args.source or next(iter(sorted(HERE.glob("icon-source.*"))), None)

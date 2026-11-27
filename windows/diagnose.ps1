@@ -1,4 +1,4 @@
-﻿# 按用户真实的样子在一台干净的 Windows 上把心响走一遍，查「打开是空的、连不上本机的心响」：
+﻿﻿# 按用户真实的样子在一台干净的 Windows 上把小波走一遍，查「打开是空的、连不上本机的小波」：
 #   装旧版 → 从开始菜单打开、用一用 → 不关它，直接双击新安装包覆盖安装 → 再从开始菜单打开
 #   → 接下来 3 分钟每 10 秒看一次：后台还是不是同一个进程、页面数据读不读得出来、读不出是什么错 → 截屏、留日志
 #   powershell -ExecutionPolicy Bypass -File windows\diagnose.ps1 -From v0.4.26 -Setup dist\Xinxiang-Setup-x.y.z.exe -Out diag
@@ -21,7 +21,7 @@ function Shot([string]$name) {
 }
 $url = "http://127.0.0.1:47865/"
 $data = "$env:LOCALAPPDATA\Xinxiang"
-$start = Join-Path ([Environment]::GetFolderPath("Programs")) "心响.lnk"
+$start = Join-Path ([Environment]::GetFolderPath("Programs")) "小波.lnk"
 function Listeners { @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*agent_matrix.listen*" } | ForEach-Object { $_.ProcessId }) }
 function Token { try { (Get-Content "$data\state\app-token" -Raw -ErrorAction Stop).Trim() } catch { "" } }
 function Probe {
@@ -78,7 +78,7 @@ if ($From -or $OldSetup) {
     Shot "1-old-version"
 }
 
-Say "[2] 不关心响，直接双击新安装包覆盖安装（用户的做法）"
+Say "[2] 不关小波，直接双击新安装包覆盖安装（用户的做法）"
 $p = Start-Process (Resolve-Path $Setup).Path -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru -Wait
 Say "new installer exit $($p.ExitCode)"
 Shot "2-after-install"

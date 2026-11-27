@@ -1,9 +1,9 @@
-"""Whichever AI the owner hands 心响 to, drives it.
+"""Whichever AI the owner hands 小波 to, drives it.
 
 Nothing is chosen in advance. The owner pastes one message to an AI (Antigravity, Gemini, Claude Code, Cursor,
 Cindy … any that can run a command). That AI says who it is (`xinxiang hello`), which makes it the one that does
-the work, and then comes by on its own schedule (a pre-run `gate` decides whether to wake it) or is woken by 心响 through
-the address it gave (`wake-hook`). 心响 learns the list of AIs on this computer from who came and said hello; one that
+the work, and then comes by on its own schedule (a pre-run `gate` decides whether to wake it) or is woken by 小波 through
+the address it gave (`wake-hook`). 小波 learns the list of AIs on this computer from who came and said hello; one that
 does not come is woken, and when that fails the built-in driver stands in for it (wakeup.py).
 Sending the message to another AI hands the work over to that one.
 """
@@ -115,7 +115,7 @@ def hook_of(root, value):
 
 
 def set_hook(root, value, url, secret=None):
-    """An AI (or the owner) tells 心响 how to wake it: an https address that starts one round of its schedule."""
+    """An AI (or the owner) tells 小波 how to wake it: an https address that starts one round of its schedule."""
     url = str(url or "").strip()
     if url and not url.startswith("https://"):
         raise ValueError("叫醒地址要以 https:// 开头。")
@@ -143,7 +143,7 @@ WAKE_SAID = {401: "叫醒密钥对不上（两边的签名密钥不一样）", 4
 def send_wake(hook, work, opener=urllib.request.urlopen):
     """One signed request that starts a round on the AI's side. Says nothing but the kind of work waiting."""
     if not hook or not hook.get("url"):
-        return {"ok": False, "why": "它没给心响叫醒的入口，只能等它自己的定时任务来"}
+        return {"ok": False, "why": "它没给小波叫醒的入口，只能等它自己的定时任务来"}
     msg_id, stamp = "xinxiang-" + uuid.uuid4().hex, str(int(time.time()))
     body = json.dumps({"type": "xinxiang.work", "work": work}, ensure_ascii=False)
     request = urllib.request.Request(hook["url"], data=body.encode(), method="POST", headers={
@@ -242,7 +242,7 @@ def resolve(root, text):
             return setting_of(entry)
     if low == "cindy":
         return "cindy"
-    for key, name in LOCAL.items():   # the built-in ones by their 心响 name ("本机 Claude"); a bare "Claude" is an outside AI
+    for key, name in LOCAL.items():   # the built-in ones by their 小波 name ("本机 Claude"); a bare "Claude" is an outside AI
         if low == name.lower().replace(" ", "") or (key == "codex" and low == "codex"):
             return key
     return setting_of(raw)

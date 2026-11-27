@@ -123,7 +123,7 @@ class SetupCheckTests(unittest.TestCase):
         from agent_matrix import aidrivers
         from agent_matrix.timeutil import TZ
         by = {x["key"]: x for x in self.report(BARE)["items"]}
-        self.assertIn("你自己来当心响的 AI", by["engine"]["steps"][0])            # no local AI: the simplest way out comes first
+        self.assertIn("你自己来当小波的 AI", by["engine"]["steps"][0])            # no local AI: the simplest way out comes first
         aidrivers.hello(self.root, "Antigravity", app="Antigravity", model="gemini-3")
         self.assertEqual((thread.setting(self.root, "engine", ""), thread.setting(self.root, "engine_sort", "")), ("driver:Antigravity", "driver:Antigravity"))
         by = {x["key"]: x for x in self.report(BARE)["items"]}
@@ -142,7 +142,7 @@ class SetupCheckTests(unittest.TestCase):
         thread.set_setting(self.root, "engine", "gemini")
         system = {**BARE, "here": {**BARE["here"], "platform": "windows", "client": True}}
         by = {x["key"]: x for x in self.report(system)["items"]}
-        self.assertIn("重新打开「心响」", by["listener"]["steps"][0])
+        self.assertIn("重新打开「小波」", by["listener"]["steps"][0])
         self.assertIn("winget install OpenJS.NodeJS.LTS", "\n".join(by["engine"]["steps"]))
         self.assertIn("@google/gemini-cli", "\n".join(by["engine"]["steps"]))
 

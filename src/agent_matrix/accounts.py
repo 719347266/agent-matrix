@@ -1,7 +1,7 @@
-"""几个订阅账号换着用（这台电脑上）：Claude Code、Codex 各自可以再登几个账号，在「驱动心响」里选当前用哪个。
+"""几个订阅账号换着用（这台电脑上）：Claude Code、Codex 各自可以再登几个账号，在「驱动小波」里选当前用哪个。
 
 每个多出来的账号是一个自己的设置文件夹（Claude 认 CLAUDE_CONFIG_DIR，Codex 认 CODEX_HOME），在那里走官方登录，
-登录只存在那个账号里；心响不读、不搬登录凭证。平时的技能、插件、设置和会话记录接到本人原来的设置上，
+登录只存在那个账号里；小波不读、不搬登录凭证。平时的技能、插件、设置和会话记录接到本人原来的设置上，
 所以换账号不丢做事的习惯，接着聊的会话也接得上。「默认」就是本人在终端里用的那个。
 
     listing(name)          这个 AI 的账号：默认 + 多加的
@@ -63,7 +63,7 @@ def _usual(name):
     """The owner's usual setup the shared parts link to."""
     if name == "claude":
         return Path.home() / ".claude"
-    own = Path.home() / ".agent-matrix" / "codex-home"   # workenv.worker_codex_home: where 心响's own items talk
+    own = Path.home() / ".agent-matrix" / "codex-home"   # workenv.worker_codex_home: where 小波's own items talk
     return own if own.is_dir() else Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
 

@@ -1,7 +1,7 @@
-"""心响 · 主动层：什么值得打扰本人、什么时候打扰、说什么。
+"""小波 · 主动层：什么值得打扰本人、什么时候打扰、说什么。
 
 Everything that reaches the owner first lands in the inbox (inbox.py). This layer decides which of
-those messages are worth an interruption (an alert: system notification or 心响's own banner) and when:
+those messages are worth an interruption (an alert: system notification or 小波's own banner) and when:
 
     important  AI finished and waits for review · AI is stuck and asks a question · a new item that is the
                owner's to decide · something broke · (later) a waiting condition came due, a topic came back
@@ -46,7 +46,7 @@ def _body(message):
 
 def alert_of(message):
     refs = message.get("refs") or []
-    title = HEADLINE.get(message.get("kind")) or message.get("title") or "心响"
+    title = HEADLINE.get(message.get("kind")) or message.get("title") or "小波"
     body = _body(message) if message.get("kind") in HEADLINE else (message.get("summary") or "")
     if message.get("kind") == "updated":
         body = str(message.get("title") or "") + "　" + _body(message).replace("\n", "、")

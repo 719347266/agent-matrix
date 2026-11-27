@@ -1,4 +1,4 @@
-"""心响 local client: one window for everything. Feishu is only the database.
+"""小波 local client: one window for everything. Feishu is only the database.
 
     python -m agent_matrix.app            # serve on 127.0.0.1:<app_port> (the listener starts this for you)
     python -m agent_matrix.app --open     # and open it in the browser
@@ -58,7 +58,7 @@ def token(root):
         with os.fdopen(fd, "w") as out:
             out.write(value)
         return value
-    raise OSError("心响的访问令牌写不进去：看看数据目录 state/ 能不能写。")
+    raise OSError("小波的访问令牌写不进去：看看数据目录 state/ 能不能写。")
 
 
 # ---- the data the page shows -------------------------------------------------------------------------
@@ -113,7 +113,7 @@ def build_state(root):
             import traceback
             broken[name] = f"{type(exc).__name__}: {exc}"[:240]
             activity.swallowed(root, f"app.build_state.{name}", exc)
-            print(f"心响页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
+            print(f"小波页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
             return default
     snap = part("事项", lambda: _snapshot(root), {})
     rows = snap.get("rows") or []
@@ -180,7 +180,7 @@ def build_state(root):
             if r.get("创建时间") else []
         msgs += h.get("messages", [])
         dv = h.get("deliverables") or []
-        if not dv and url:  # delivered before 心响 kept versions
+        if not dv and url:  # delivered before 小波 kept versions
             dv = [{"v": 1, "at": _hm(r.get("完成时间")), "summary": item["summary"] or "", "url": url, "confirm": "", "assumptions": [], "sources": []}]
         if dv and not any(m["kind"] == "deliver" for m in msgs):
             msgs += [{"at": v["at"], "from": "ai", "kind": "deliver", "text": v["summary"] or "交付", "url": v["url"], "driver": "AI"} for v in dv]
@@ -369,7 +369,7 @@ def _specs_module():
 
 
 def _contacts_view(root, items):
-    """D.people: everyone the owner deals with (contacts.directory), with what 心响 understands about each; D.meetings:
+    """D.people: everyone the owner deals with (contacts.directory), with what 小波 understands about each; D.meetings:
     the meetings with a transcript and who spoke. Items know their chat partner even when the chat was not kept."""
     from . import contacts
     extra = [(i.get("origin") or {}).get("person") for i in items]
@@ -785,7 +785,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {**build_state(self.server.root), "commands": commands})
             except Exception as exc:
                 import traceback
-                print("心响页面数据出错：", traceback.format_exc(), file=sys.stderr, flush=True)   # into logs/listen.log
+                print("小波页面数据出错：", traceback.format_exc(), file=sys.stderr, flush=True)   # into logs/listen.log
                 return self._send(500, {"error": f"{type(exc).__name__}: {exc}"[:300]})
         return self._send(404, {"error": "not found"})
 
@@ -844,7 +844,7 @@ class Handler(BaseHTTPRequestHandler):
                     setattr(config, attr, bool(v) if k == "enabled" else int(v or 1024) if k == "dims" else str(v or "").strip()[:300])
                 save_config(root / "config.yaml", config)
                 hymem.mark(root, hymem.ready(config))
-                queued = hymem.backfill(root) if hymem.ready(config) and not was_on else 0   # just switched on: start from what 心响 knows
+                queued = hymem.backfill(root) if hymem.ready(config) and not was_on else 0   # just switched on: start from what 小波 knows
                 return self._send(200, {"ok": True, "ready": hymem.ready(config), "queued": queued})
             if path == "/api/profile":  # 关于你: the owner writes or corrects it; every AI reads it before work
                 from . import memory
@@ -971,7 +971,7 @@ class Handler(BaseHTTPRequestHandler):
                     from . import versions
                     versions.ask_organize(root)
                 return self._send(200, {"ok": True, **setup_view(root)["driver"]})
-            if path == "/api/setup":  # 接入飞书 / Slack / 微信, or 剩下没配好的: the AI that drives 心响 does it
+            if path == "/api/setup":  # 接入飞书 / Slack / 微信, or 剩下没配好的: the AI that drives 小波 does it
                 from . import setupasks, thread
                 what = str(body.get("what") or "")
                 if what not in setupasks.WHAT:
@@ -1134,7 +1134,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     specs.save(root, kind, str(body.get("text") or ""))
                 return self._send(200, {"ok": True})
-            if path == "/api/person":  # the owner says who this is (客户 / 同事, "" = back to the guess), writes about them, or asks 心响 to (re)write its understanding
+            if path == "/api/person":  # the owner says who this is (客户 / 同事, "" = back to the guess), writes about them, or asks 小波 to (re)write its understanding
                 from . import contacts, people
                 try:
                     if "note" in body:
@@ -1390,7 +1390,7 @@ class Handler(BaseHTTPRequestHandler):
                         jira.disconnect(root)
                         return self._send(200, {"ok": True})
                 except MatrixBusy:
-                    return self._send(400, {"ok": False, "reply": "心响正在忙别的，过一会儿再点一次。"})
+                    return self._send(400, {"ok": False, "reply": "小波正在忙别的，过一会儿再点一次。"})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 except OSError:
@@ -1577,29 +1577,29 @@ def start_background(root, config):
     try:
         server = make_server(root, config.app_port)
     except OSError:
-        # Busy: fine if it is another 心响; if some other program holds the port, say so loudly.
+        # Busy: fine if it is another 小波; if some other program holds the port, say so loudly.
         if not is_xinxiang(config.app_port):
             from . import activity
-            activity.log(root, "error", f"心响打不开：端口 {config.app_port} 被别的程序占用",
-                         detail="在 config.yaml 里把 app_port 改成别的数字，再重启监听和心响.app（macapp/build.sh）。", status="failed")
+            activity.log(root, "error", f"小波打不开：端口 {config.app_port} 被别的程序占用",
+                         detail="在 config.yaml 里把 app_port 改成别的数字，再重启监听和小波.app（macapp/build.sh）。", status="failed")
         return None
     threading.Thread(target=server.serve_forever, daemon=True, name="xinxiang").start()
     return server
 
 
 def is_xinxiang(port):
-    """Is the program answering on this port 心响 (and not some other local server)?"""
+    """Is the program answering on this port 小波 (and not some other local server)?"""
     import urllib.request
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as r:
-            return "<title>心响</title>" in r.read(4000).decode("utf-8", "ignore")
+            return any(t in r.read(4000).decode("utf-8", "ignore") for t in ("<title>小波</title>", "<title>小波</title>"))
     except Exception:
         return False
 
 
 def main(argv=None):
     from .config import load
-    p = argparse.ArgumentParser(description="心响本机客户端")
+    p = argparse.ArgumentParser(description="小波本机客户端")
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     p.add_argument("--open", action="store_true")
     args = p.parse_args(argv)

@@ -1,4 +1,4 @@
-"""和小波说话：本人在心响里直接跟管家小波聊。
+"""和小波说话：本人直接跟小波聊。
 
 问它（「今天有什么要我处理的」「#118 现在怎样了」），或者让它办事（「#118 先不做原型」「帮我记一件事」
 「以后给老板看的文档都先讲用途」）。小波每次都带着本人手上的事、它写的计划和档案回答；本人明确要它做的，它去做，
@@ -239,7 +239,7 @@ def feed(turn, kind, text):
     elif kind == "step":
         if last and last["k"] == "text":
             last["open"] = False
-        if ACTIONS_FILE in text:   # its own notes to 心响, not something the owner needs to read
+        if ACTIONS_FILE in text:   # its own notes to 小波, not something the owner needs to read
             text = "记下要办的事"
         blocks.append({"k": "step", "t": text})
 

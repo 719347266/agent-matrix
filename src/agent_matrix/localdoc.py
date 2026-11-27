@@ -1,6 +1,6 @@
 """A deliverable kept on this computer, for an owner who has not connected Feishu.
 
-The AI's 交付.md is stored once per content under state/deliveries/<item>/<digest>.md and opened through 心响's own
+The AI's 交付.md is stored once per content under state/deliveries/<item>/<digest>.md and opened through 小波's own
 address (/doc/<item>/<digest>), so an item's 交付 link works the same way with or without a document service.
 """
 import html

@@ -30,7 +30,7 @@
 | `tidy.md` | 每天整理记忆，直接生效（可撤销） | `tidy.json` | `tidy` |
 | `profile_scan.md` | 第一次认识本人，写「关于你」草稿 | `画像.md` | `memory` |
 | `profile_update.md` | 核对「关于你」有没有变化 | `profile-updates.json` | `memory` |
-| `setup_wechat.md` | 接入微信的步骤（给驱动心响的 AI 看） | — | `setupcheck` |
+| `setup_wechat.md` | 接入微信的步骤（给驱动小波的 AI 看） | — | `setupcheck` |
 
 ## 写法
 

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="xb_n7_m" x1="16%" y1="10%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#4AC0FF"/>
+      <stop offset="48%" stop-color="#1778FF"/>
+      <stop offset="100%" stop-color="#0B52E4"/>
+    </linearGradient>
+    <linearGradient id="xb_n7_e" x1="14%" y1="16%" x2="86%" y2="88%">
+      <stop offset="0%" stop-color="#70D4FF"/>
+      <stop offset="100%" stop-color="#268BFF"/>
+    </linearGradient>
+    <linearGradient id="xb_n7_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#66D6FF"/>
+      <stop offset="100%" stop-color="#1C7EFF"/>
+    </linearGradient>
+  </defs>
+  <defs>
+    <clipPath id="xb_n7_vc">
+      <rect x="176" y="268" width="124" height="36" rx="18"/>
+    </clipPath>
+    <linearGradient id="xb_n7_beam" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1778FF" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#0E64F0" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#1778FF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <style>
+    @keyframes xb_n7_hover {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    @keyframes xb_n7_scan {
+      0%, 100% { transform: translateX(-46px); }
+      50% { transform: translateX(88px); }
+    }
+    .xb_n7_m { transform-origin: 256px 394px; animation: xb_n7_hover 3.0s ease-in-out infinite; }
+    .xb_n7_e { transform-origin: 256px 394px; animation: xb_n7_hover 3.0s ease-in-out infinite 0.14s; }
+    .xb_n7_s { animation: xb_n7_scan 2.2s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+  <g class="xb_n7_e"><path d="M 68 338 C 66 314 84 290 106 268 C 132 242 152 192 180 152 C 202 120 238 114 266 138 C 294 162 310 234 340 234 C 364 234 378 188 404 198 C 426 206 438 262 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z" fill="url(#xb_n7_e)" opacity="0.25"/></g>
+  <g class="xb_n7_m">
+    <path d="M 78 352 C 74 328 96 306 118 286 C 146 258 166 206 194 166 C 218 132 256 128 282 154 C 308 180 322 252 354 252 C 378 252 392 204 418 214 C 442 224 452 282 444 334 C 438 374 412 396 368 400 C 298 406 214 406 138 398 C 98 394 82 376 78 352 Z" fill="url(#xb_n7_m)"/>
+    <!-- Sleek pure-white cyber visor with gliding blue scan shimmer -->
+    <g transform="rotate(10 238 286)">
+      <rect x="176" y="268" width="124" height="36" rx="18" fill="#FFFFFF"/>
+      <g clip-path="url(#xb_n7_vc)">
+        <rect class="xb_n7_s" x="176" y="262" width="52" height="48" fill="url(#xb_n7_beam)"/>
+      </g>
+    </g>
+  </g>
+</svg>

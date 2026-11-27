@@ -67,7 +67,7 @@ function reset(item) {
   // the menu says what is chosen now, and a page only shows what follows from the choices made
   evaluate('D.settings={engine:"cindy",engine_sort:"codex",intake_mode:"manual"}; D.system={record:{feishu_ready:false,mode:"device"},store:{local:true}}');
   const menu = evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0];
-  for (const label of ["驱动心响的 AI","接入","AI 做事","数据与通知","问题反馈","版本与更新","更多","都没接","Cindy","只存本机","平衡"]) assert.ok(menu.includes(label), label);
+  for (const label of ["驱动小波的 AI","接入","AI 做事","数据与通知","问题反馈","版本与更新","更多","都没接","Cindy","只存本机","平衡"]) assert.ok(menu.includes(label), label);
   assert.equal((menu.match(/class="cell /g)||[]).length, 7, "seven places in the settings, no more");
   // 聊天判断: every line read says what became of it, and why it was not taken
   evaluate('S.chatlog=[{who:"Carl",chat:"Slack · Carl",p2p:true,at:"2026-11-23 18:40",text:"好的",verdict:"drop",why:"只是客套话或表情"},{who:"Carl",chat:"Slack · Carl",p2p:true,at:"2026-11-23 14:24",text:"部署后通知我",verdict:"item",why:31}]');
@@ -78,7 +78,7 @@ function reset(item) {
   // 记忆增强: off by default; on → the owner's own endpoint and key, a few suggested providers, a test button
   evaluate('D.settings.memory_boost={enabled:false,installed:true,presets:{siliconflow:{name:"硅基流动",base_url:"https://api.siliconflow.cn/v1",llm:"deepseek-ai/DeepSeek-V3",embed:"BAAI/bge-m3",dims:1024,key_url:"https://cloud.siliconflow.cn/account/ak"},deepseek:{name:"DeepSeek（向量另配）",base_url:"https://api.deepseek.com",llm:"deepseek-chat",embed:"",dims:1024}},status:{}}');
   let boost = pane("data");
-  for (const label of ["检索增强","Hy Memory","按意思","不交给它","关着","boostSave({enabled:true})","心响自己的记忆照常工作"]) assert.ok(boost.includes(label), label);
+  for (const label of ["检索增强","Hy Memory","按意思","不交给它","关着","boostSave({enabled:true})","小波自己的记忆照常工作"]) assert.ok(boost.includes(label), label);
   assert.doesNotMatch(boost,/bz-key/, "off: no form");
   evaluate('D.settings.memory_boost.enabled=true; D.settings.memory_boost.has_key=true; S.boost=null');
   boost = pane("data");
@@ -120,12 +120,12 @@ function reset(item) {
   await evaluate("setDevMode('off')"); evaluate('S.view="sys"');
   await evaluate("setStyle('start','none')"); assert.equal(evaluate("wsNow().preset"), "custom"); await evaluate("setGlobalMode('auto')");
   // setup check: every essential thing says whether it works, and what to do next when it does not
-  evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"",aliases:[]},engine_tests:{}}; D.system={listener:"没在运行",engines:{codex:false,claude:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac",root:"/x/心响",python:"/x/py",lark_cli:true}}');
+  evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"",aliases:[]},engine_tests:{}}; D.system={listener:"没在运行",engines:{codex:false,claude:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac",root:"/x/小波",python:"/x/py",lark_cli:true}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["listener","engine","me"]);
   let check = evaluate("checkList()");
   for (const label of ["还差 3 步才能用","复制给 AI 的话","copySetupPrompt()","不用自己动手","去填"]) assert.ok(check.includes(label), label);
   assert.doesNotMatch(check,/npm install|install-listen|class="cmd"/, "the owner is not handed commands: the AI gets them");
-  assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/驱动心响的 AI<\/span><span class="val">[^<]* · 还差 3 步/);
+  assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/驱动小波的 AI<\/span><span class="val">[^<]* · 还差 3 步/);
   assert.match(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/还差 3 步才能用/);
   evaluate('D.system.here.client=true'); assert.match(evaluate("checkList()"),/从开始菜单重新打开/); evaluate('D.system.here.client=false');
   evaluate('D.settings.me={name:"王小明",aliases:[]}; D.settings.engine_tests={codex:{ok:true,seconds:3,at:"11-20 10:00"}}; D.system.engines.codex=true; D.system.listener="运行中"');
@@ -259,7 +259,7 @@ function reset(item) {
   evaluate("S.subs=null");
   let guide = evaluate('S.ob={step:OB.findIndex(x=>x.key==="ai"),started:true}; obView()');
   for (const label of ["AI 接手","Antigravity 在这儿","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
-  assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/驱动心响的 AI<\/span><span class="val">Antigravity</);
+  assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/驱动小波的 AI<\/span><span class="val">Antigravity</);
   assert.match(evaluate("checkList()"),/做事的 AI：Antigravity/); assert.match(evaluate("checkList()"),/按定时任务来领活（gemini-3）/);
   evaluate('D.settings.drivers[0].online=false');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/现在不在（上次来是 11-20 16:40）/);
@@ -445,9 +445,9 @@ function reset(item) {
   assert.match(chen,/标成客户/); assert.match(chen,/AI 空闲时会写一份/, "nobody written about yet says so");
   evaluate('S.who="许佳婷"'); const folded = evaluate("allPage()");
   assert.ok(folded.includes("测试，负责走查") && folded.includes(">展开<"), "one line on who they are");
-  assert.doesNotMatch(folded, /你写的|心响对TA的理解/, "the rest is folded away");
+  assert.doesNotMatch(folded, /你写的|小波对TA的理解/, "the rest is folded away");
   evaluate('S.pcOpen="许佳婷"'); const xu = evaluate("allPage()");
-  for (const label of ["心响对TA的理解","重新理解","你写的","以这里为准","一起开过的会","AI项目例会","聊天 7 条",">收起<"]) assert.ok(xu.includes(label), label);
+  for (const label of ["小波对TA的理解","重新理解","你写的","以这里为准","一起开过的会","AI项目例会","聊天 7 条",">收起<"]) assert.ok(xu.includes(label), label);
   evaluate('openMeeting("m1")'); assert.equal(plain("[S.dim,S.ent]").join(), "recent,m:m1");
   const meet = evaluate("allPage()");
   for (const label of ["AI项目例会","参会","许佳婷","陈娈娇","会议记录 ↗","这场会收进来的事"]) assert.ok(meet.includes(label), label);
@@ -481,9 +481,9 @@ function reset(item) {
   assert.match(evaluate("newsView()"),/重新走一遍/); evaluate("S.ob=null; S.news=false");
   const last = evaluate('D.settings.drivers=[]; D.settings.engine="codex"; S.ob={step:OB.length-1}; obView()');
   for (const label of ["等你把那段话发给 AI","配好后才能开始","copySetupPrompt()","大约还要","先复制这段话","pulse"]) assert.ok(last.includes(label), label);
-  assert.match(last,/<button class="btn pri" disabled onclick="obDone\(\)">/, "the first time, 心响 opens only once the AI has set it up");
+  assert.match(last,/<button class="btn pri" disabled onclick="obDone\(\)">/, "the first time, 小波 opens only once the AI has set it up");
   assert.doesNotMatch(last,/先进去用|跳过|>关闭</);
-  assert.match(evaluate('D.settings.onboarded=true; obView()'),/>关闭</, "an owner who already uses 心响 can leave the guide");
+  assert.match(evaluate('D.settings.onboarded=true; obView()'),/>关闭</, "an owner who already uses 小波 can leave the guide");
   evaluate('D.settings.onboarded=false; D.settings.drivers=[{name:"Codex",online:true}]; D.settings.engine="driver:Codex"; D.system.listener="运行中"; D.memory.profile={text:"x"}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}');
   assert.match(evaluate("obView()"),/>开始使用</, "all set up: start");
   assert.doesNotMatch(last,/本机 GPT|本机 Claude|测试连接/, "the newcomer does not choose an engine");
@@ -581,7 +581,7 @@ function reset(item) {
   assert.match(pane("notify"),/早晚简报也发到飞书/);
   evaluate('D.system={record:{feishu_ready:false}}');   // nothing connected: no Feishu switches, notifications stay in the app
   assert.match(pane("tool"),/setupAsk\('feishu'\)/); assert.doesNotMatch(pane("tool"),/读会议/);
-  assert.match(pane("notify"),/所有通知都只在心响里/);
+  assert.match(pane("notify"),/所有通知都只在小波里/);
   await evaluate('setSetting("intake_mode","all")');
   assert.deepEqual(plain("[D.settings.intake_mode,D.settings.auto_assign,D.settings.prework_enabled]"),["all",true,true]);
   evaluate("addOpen()"); assert.match(evaluate("addView()"),/要做什么[\s\S]*谁来做[\s\S]*创建/); evaluate("S.adding=null");
@@ -674,7 +674,9 @@ function reset(item) {
   evaluate("S.ob=null"); assert.match(evaluate('S.setTab="more"; sysPage()'), /小波能读的范围[\s\S]*全部（只读）[\s\S]*收回/);
   evaluate('D.settings.xiaobo={access:false}'); assert.match(evaluate("newsView()"), /让小波认识你[\s\S]*全部允许/, "those who went through an older guide are asked once too");
   // talking with 小波: a page of its own, from the sidebar and from an item
-  assert.match(evaluate("sideHTML()"), /xb-face nav-face[\s\S]*小波/);
+  let xbSide = evaluate("sideHTML()");
+  assert.match(xbSide, /class="brand-hit[^"]*" onclick="go\('xiaobo'\)"[\s\S]*src="\/xiaobo\/idle\.svg"[\s\S]*brand-name">小波/, "the face top-left opens the chat");
+  assert.doesNotMatch(xbSide, /class="nav[^"]*" onclick="go\('xiaobo'\)"/, "no separate 小波 row");
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; S.view="xiaobo"');
   let xc = evaluate("xiaoboPage()");
   for (const label of ["我是小波，你的管家","今天有什么要我处理的？","以后给老板看的文档","问小波，或者让它办事",'class="xc-send"','title="更多操作"','id="xbfile"']) assert.ok(xc.includes(label), label);

@@ -1,5 +1,5 @@
 """M3 事项关系补全: triage also proposes what comes before / after a new item and what its version will bring;
-expected things with a date are told in 心响 the day before and on the day, once each."""
+expected things with a date are told in 小波 the day before and on the day, once each."""
 from datetime import date
 import json
 from pathlib import Path

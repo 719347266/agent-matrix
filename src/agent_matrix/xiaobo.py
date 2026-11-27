@@ -1,4 +1,4 @@
-"""小波：心响的管家。它不亲自做事，只把每件交给 AI 的事想清楚：归到哪个档案（项目 / 客户 / 例行）、背景在哪、
+"""小波：小波的管家。它不亲自做事，只把每件交给 AI 的事想清楚：归到哪个档案（项目 / 客户 / 例行）、背景在哪、
 本人要的是什么、给谁看、做到什么算完，写成一份计划交给执行的 AI；交回来先由它核对，再交本人验收。
 
     home(root)                     小波的工作区 state/xiaobo：AGENTS.md（它的职责）、档案/、计划/
@@ -603,7 +603,7 @@ def set_folders(root, paths):
 
 def allowed(root, path, picked=None):
     """Is this path inside a folder the owner let 小波 look at? With everything allowed: any folder of the owner's,
-    except private ones (system folders, credentials) and 心响's own work folders."""
+    except private ones (system folders, credentials) and 小波's own work folders."""
     if picked is None and access(root):
         from . import discover
         try:

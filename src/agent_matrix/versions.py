@@ -2,7 +2,7 @@
 
 A version belongs to a project and has a status: 当前 (current), 下一版 (next), 规划中 (planned), 已完成 (done).
 Items sit in one version; each version also keeps what is expected to come up in it (预计会遇到的事). The AI that
-drives 心响 proposes all of this from the owner's project table and items (drive: kind "organize"); the owner's own
+drives 小波 proposes all of this from the owner's project table and items (drive: kind "organize"); the owner's own
 placing always wins over the AI's. Kept on this computer only (state/xinxiang.db).
 """
 from datetime import date, datetime, timedelta
@@ -112,7 +112,7 @@ def expect(root, version_id, title, why="", due=""):
 
 
 def expected_due(root, today=None):
-    """Open expected things whose date is tomorrow or today: one message in 心响 the day before and one on the day.
+    """Open expected things whose date is tomorrow or today: one message in 小波 the day before and one on the day.
     Each (thing, day) is noted in meta once told, so running this often still tells each only once a day."""
     from . import inbox
     today = today or datetime.now(TZ).date()

@@ -75,7 +75,7 @@ def slack_owner(config, state, api=slack.call):
 
 def push_slack(root, config, state, *, api=slack.post, call=slack.call):
     """Post each new waiting request to the owner's DM with the bot; turn the buttons into the outcome once it is
-    decided anywhere (心响, Feishu, Slack) or expired."""
+    decided anywhere (小波, Feishu, Slack) or expired."""
     sent = state.get("approval:slack") or {}
     waiting = {e["id"]: e for e in approvals.pending(root)}
     changed = 0
@@ -142,7 +142,7 @@ def on_slack_action(root, config, state, payload, *, api=slack.post, call=slack.
     return "no_action"
 
 
-# ---- 要你决定的事项: the same choices as the buttons on the 心响 page (rowButtons in xinxiang.html) -----------
+# ---- 要你决定的事项: the same choices as the buttons on the 小波 page (rowButtons in xinxiang.html) -----------
 
 # status → (what it is, [(label, command verb, style)])
 CHOICES = {
@@ -200,12 +200,12 @@ def item_blocks(row, result=None):
         buttons.append({"type": "button", "action_id": "item-open", "url": url, "text": {"type": "plain_text", "text": "打开交付物"}})
     blocks.append({"type": "actions", "elements": buttons})
     if status == "待验收":
-        blocks.append({"type": "context", "elements": [{"type": "plain_text", "text": "要退回改的话，在心响里写意见。"}]})
+        blocks.append({"type": "context", "elements": [{"type": "plain_text", "text": "要退回改的话，在小波里写意见。"}]})
     return json.dumps(blocks, ensure_ascii=False)
 
 
 def push_items(root, config, state, rows, *, api=slack.post, call=slack.call):
-    """New items waiting on the owner → one Slack DM each with the choices; once handled anywhere (心响, Slack, a reply)
+    """New items waiting on the owner → one Slack DM each with the choices; once handled anywhere (小波, Slack, a reply)
     the message turns into what happened. A status change (e.g. AI done → 待验收) is a new message."""
     from .values import number, single
     pushed = state.get("attention:slack") or {}
@@ -239,7 +239,7 @@ def push_items(root, config, state, rows, *, api=slack.post, call=slack.call):
 
 
 def on_item_tap(config, client, state, payload, *, handle=None, api=slack.post, call=slack.call):
-    """A choice tapped in Slack: run it exactly like the same button in 心响 (a reply command), then show the outcome."""
+    """A choice tapped in Slack: run it exactly like the same button in 小波 (a reply command), then show the outcome."""
     if handle is None:
         from .reply import handle
     if (payload.get("user") or {}).get("id") != slack_owner(config, state, call):
@@ -263,7 +263,7 @@ def on_item_tap(config, client, state, payload, *, handle=None, api=slack.post, 
 
 
 def on_text(config, client, state, event, *, handle=None, api=slack.post, call=slack.call):
-    """The owner typed in the bot's DM: run it like a reply in 心响 (「32 退 少了定价」「拒绝 <id> 理由」), answer there.
+    """The owner typed in the bot's DM: run it like a reply in 小波 (「32 退 少了定价」「拒绝 <id> 理由」), answer there.
     In the thread of an item message the number may be left out:「退 少了定价」."""
     import re
     if handle is None:

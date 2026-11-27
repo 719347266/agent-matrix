@@ -1,9 +1,9 @@
-"""心响 for Windows: the one program the owner double-clicks.
+"""小波 for Windows: the one program the owner double-clicks.
 
 Nothing to set up by hand. The first start makes a place for the data (%LOCALAPPDATA%\\Xinxiang) with a
 config that needs no account at all (items live on this computer, nothing is read from anywhere), starts
-the background program, opens 心响 in its own window and sits in the tray. Office tools and the AI are
-connected later, in 心响 itself (设置 → 配置检查 says what is missing and what to do).
+the background program, opens 小波 in its own window and sits in the tray. Office tools and the AI are
+connected later, in 小波 itself (设置 → 配置检查 says what is missing and what to do).
 
     pythonw -m agent_matrix.winclient            the normal start (Start menu, desktop, at sign-in)
     python  -m agent_matrix.winclient --headless no window and no tray: for checking a build
@@ -55,7 +55,7 @@ def url_of(root):
 def serving(url):
     try:
         with urllib.request.urlopen(url, timeout=3) as r:
-            return "<title>心响</title>" in r.read(4000).decode("utf-8", "ignore")
+            return any(t in r.read(4000).decode("utf-8", "ignore") for t in ("<title>小波</title>", "<title>小波</title>"))
     except Exception:
         return False
 
@@ -135,7 +135,7 @@ class Keeper:
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="心响 Windows 客户端")
+    p = argparse.ArgumentParser(description="小波 Windows 客户端")
     p.add_argument("--headless", action="store_true", help="不开窗口、不进托盘（检查构建用）")
     p.add_argument("--no-window", action="store_true", help="开机自启时用：只进托盘，不弹窗口")
     args = p.parse_args(argv)
@@ -143,7 +143,7 @@ def main(argv=None):
         env = dict(os.environ, PYTHONUTF8="1", XINXIANG_CLIENT="1")
         return subprocess.call([sys.executable, "-m", "agent_matrix.winclient", *(argv if argv is not None else sys.argv[1:])],
                                env=env, creationflags=NO_WINDOW)
-    os.environ["XINXIANG_CLIENT"] = "1"   # the page then says "reopen 心响", not "run the install script"
+    os.environ["XINXIANG_CLIENT"] = "1"   # the page then says "reopen 小波", not "run the install script"
     root = data_root()
     (root / "logs").mkdir(parents=True, exist_ok=True)
     if sys.stdout is None:  # pythonw: no console
@@ -154,7 +154,7 @@ def main(argv=None):
     already = serving(url)
     keeper = Keeper(root, url)
     ok = keeper.start()
-    print(f"心响 {url} data={root} first_run={first} serving={ok}", flush=True)
+    print(f"小波 {url} data={root} first_run={first} serving={ok}", flush=True)
     if args.headless:
         if not ok:
             return 1
@@ -180,7 +180,7 @@ def main(argv=None):
             def open(self, target):
                 open_window(target) if target and target.startswith(url) else super().open(target)
         ClientTray(root).run()   # returns when the owner picks 退出
-    except Exception as exc:     # no tray on this desktop: 心响 still has to keep running
+    except Exception as exc:     # no tray on this desktop: 小波 still has to keep running
         print(f"tray unavailable ({type(exc).__name__}: {exc}); running without it", flush=True)
         threading.Event().wait()   # until this program is closed; the keeper thread looks after the background program
     finally:

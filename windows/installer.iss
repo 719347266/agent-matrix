@@ -1,4 +1,4 @@
-﻿; 心响 Windows 安装包（Inno Setup 6）。由 .github/workflows/windows.yml 构建：
+﻿; 小波 Windows 安装包（Inno Setup 6）。由 .github/workflows/windows.yml 构建：
 ;   iscc /DAppVersion=0.3.0 /DSource=..\dist\Xinxiang windows\installer.iss
 ; 装在当前用户下，不需要管理员权限。数据在 %LOCALAPPDATA%\Xinxiang，卸载时不删。
 #ifndef AppVersion
@@ -10,11 +10,11 @@
 
 [Setup]
 AppId={{6B0B3C52-6D0E-4E0B-9C1D-7A3E5F2B8A41}
-AppName=心响
+AppName=小波
 AppVersion={#AppVersion}
 AppPublisher=agent-matrix
 DefaultDirName={localappdata}\Programs\Xinxiang
-DefaultGroupName=心响
+DefaultGroupName=小波
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
@@ -22,7 +22,7 @@ OutputDir=..\dist
 OutputBaseFilename=Xinxiang-Setup-{#AppVersion}
 SetupIconFile={#Source}\xinxiang.ico
 UninstallDisplayIcon={app}\xinxiang.ico
-UninstallDisplayName=心响
+UninstallDisplayName=小波
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -45,15 +45,15 @@ Type: filesandordirs; Name: "{app}\python"
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\心响"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
-Name: "{autodesktop}\心响"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
-Name: "{userstartup}\心响"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: autostart
+Name: "{autoprograms}\小波"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
+Name: "{autodesktop}\小波"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
+Name: "{userstartup}\小波"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: autostart
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; Description: "现在打开心响"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; Description: "现在打开小波"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// 升级安装前先停掉正在运行的心响（只停装在这个目录里的那一份）
+// 升级安装前先停掉正在运行的小波（只停装在这个目录里的那一份）
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;
 begin

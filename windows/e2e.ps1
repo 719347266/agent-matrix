@@ -1,4 +1,4 @@
-﻿# 按用户的方式把心响走一遍：装好 → 从开始菜单打开 → 用一用 → 后台被关掉能自己回来 → 卸载。每一步截屏。
+﻿﻿# 按用户的方式把小波走一遍：装好 → 从开始菜单打开 → 用一用 → 后台被关掉能自己回来 → 卸载。每一步截屏。
 #   powershell -ExecutionPolicy Bypass -File windows\e2e.ps1 -Setup dist\Xinxiang-Setup-x.y.z.exe -Shots shots
 param([Parameter(Mandatory = $true)][string]$Setup, [string]$Shots = "shots")
 $ErrorActionPreference = "Stop"
@@ -50,11 +50,11 @@ Write-Host "[1] 安装"
 $p = Start-Process (Resolve-Path $Setup).Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru -Wait
 Check "安装包静默安装成功" ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
 Stop-Xinxiang
-$start = Join-Path ([Environment]::GetFolderPath("Programs")) "心响.lnk"
-$desk = Join-Path ([Environment]::GetFolderPath("Desktop")) "心响.lnk"
-$boot = Join-Path ([Environment]::GetFolderPath("Startup")) "心响.lnk"
-Check "开始菜单里有心响" (Test-Path $start)
-Check "桌面上有心响" (Test-Path $desk)
+$start = Join-Path ([Environment]::GetFolderPath("Programs")) "小波.lnk"
+$desk = Join-Path ([Environment]::GetFolderPath("Desktop")) "小波.lnk"
+$boot = Join-Path ([Environment]::GetFolderPath("Startup")) "小波.lnk"
+Check "开始菜单里有小波" (Test-Path $start)
+Check "桌面上有小波" (Test-Path $desk)
 Check "开机自启已登记" (Test-Path $boot)
 $plain = Join-Path $env:TEMP "xinxiang-check.lnk"   # the scripting object cannot open a shortcut with a Chinese name
 Copy-Item -LiteralPath $start -Destination $plain -Force
@@ -76,7 +76,7 @@ Check "知道自己是安装包版" ($state.system.here.client -eq $true)
 Check "配置文件是不用账号的那种" ((Get-Content "$data\config.yaml" -Raw -Encoding UTF8) -match "item_store: device")
 $icon = Invoke-WebRequest "${url}icon.png" -UseBasicParsing -TimeoutSec 20
 Check "图标能取到" ($icon.StatusCode -eq 200 -and $icon.RawContentLength -gt 2000) "$($icon.StatusCode) $($icon.RawContentLength)"
-Check "有心响的窗口" (@(Get-Process | Where-Object { $_.MainWindowTitle -like "*心响*" }).Count -ge 1) ((Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { $_.ProcessName + ":" + $_.MainWindowTitle }) -join " | ")
+Check "有小波的窗口" (@(Get-Process | Where-Object { $_.MainWindowTitle -like "*小波*" }).Count -ge 1) ((Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { $_.ProcessName + ":" + $_.MainWindowTitle }) -join " | ")
 Check "托盘程序在" ((Procs "*agent_matrix.winclient*").Count -ge 1)
 Check "没有弹出来的终端窗口" (@(Get-Process | Where-Object { $_.MainWindowTitle -and ($_.ProcessName -match "^(cmd|powershell|pwsh|conhost|WindowsTerminal|OpenConsole)$") -and $_.Id -ne $PID -and $_.MainWindowTitle -notmatch "e2e|Administrator|runner|GitHub|hosted-compute" }).Count -eq 0) ((Get-Process | Where-Object { $_.MainWindowTitle -and $_.ProcessName -match "cmd|powershell|pwsh|Terminal" } | ForEach-Object { $_.ProcessName + ":" + $_.MainWindowTitle }) -join " | ")
 
@@ -92,7 +92,7 @@ $shim = "$env:USERPROFILE\.agent-matrix\bin\xinxiang-setup.cmd"
 Check "给 AI 用的命令装好了" (Test-Path $shim)
 $doctor = (& cmd /c "`"$shim`" doctor" 2>&1 | Out-String)
 Check "检查命令能说出缺什么" ($doctor -match "要处理" -and $doctor -match "飞书") ($doctor.Substring(0, [Math]::Min(300, $doctor.Length)))
-Check "检查命令的中文没乱码" ($doctor -match "心响现在的配置情况")
+Check "检查命令的中文没乱码" ($doctor -match "小波现在的配置情况")
 $set = (& cmd /c "`"$shim`" set owner_aliases=小王,明哥" 2>&1 | Out-String)
 Check "AI 能替用户改设置" ($set -match '"ok": true') $set
 Check "改的设置生效了" (((Api "api/state").settings.me.aliases -join ",") -eq "小王,明哥")
@@ -122,7 +122,7 @@ $rule = "name：对外文案约定`ndescription：写对外文案时参考`n`n##
 Check "写入一条工作经验" ((Api "api/memory/library" @{ text = $rule }).ok)
 Check "反馈一个问题" ((Api "api/bugs" @{ add = "这是安装检查时记的一条" }).ok)
 $rep = Api "api/bugs" @{ report = $true }
-Check "问题能汇总成一份" ($rep.report -match "心响问题反馈（1 条）" -and $rep.issue_url -like "https://github.com/*")
+Check "问题能汇总成一份" ($rep.report -match "小波问题反馈（1 条）" -and $rep.issue_url -like "https://github.com/*")
 $cmd = Api "api/commands" @{ text = "$($a.n) 完成"; request_id = [guid]::NewGuid().ToString("N") }
 Check "点「完成」被接收" ($cmd.ok -eq $true) "$($cmd.reply)"
 $done = $false
@@ -139,7 +139,7 @@ Check "给 AI 领活的命令装好了" (Test-Path $xin)
 $hello = (& cmd /c "`"$xin`" hello --name Antigravity --app Antigravity --model `"Gemini 3 Pro`"" 2>&1 | Out-String)
 Check "AI 报到成功" ($hello -match '"you": "Antigravity"') $hello
 $state = Api "api/state"
-Check "心响记下了是谁在做事" ($state.settings.engine -eq "driver:Antigravity" -and @($state.settings.drivers | Where-Object { $_.name -eq "Antigravity" -and $_.model -eq "Gemini 3 Pro" }).Count -eq 1) "engine=$($state.settings.engine)"
+Check "小波记下了是谁在做事" ($state.settings.engine -eq "driver:Antigravity" -and @($state.settings.drivers | Where-Object { $_.name -eq "Antigravity" -and $_.model -eq "Gemini 3 Pro" }).Count -eq 1) "engine=$($state.settings.engine)"
 $c = Api "api/item/new" @{ title = "整理一份周会议程草稿"; who = "AI"; note = "三项议题，每项一句话" }
 $raw = (& cmd /c "`"$xin`" next --driver Antigravity --wait 90" 2>&1 | Out-String)
 $job = $null; try { $job = $raw | ConvertFrom-Json } catch { }
@@ -189,7 +189,7 @@ Check "恢复后数据还在" (@((Api "api/state").items | Where-Object { $_.tit
 
 Write-Host "[6] 全部关掉，再按开机自启的方式起来（不弹窗口）"
 Stop-Xinxiang
-Get-Process XinxiangWindow,msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "*心响*" } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+Get-Process XinxiangWindow,msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "*小波*" } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
 Start-Sleep 3
 Start-Process $boot
 Check "开机自启的方式能起来" (Wait-Page 120)

@@ -2,7 +2,7 @@
 
 A conversation counts as ongoing while it is open: a live Claude process, a Cindy session or a Codex thread used in
 the last few hours. Each one says which app it is in, what it is about (its title and the latest request), whether it
-is replying right now, and which 心响 item it belongs to: a conversation clearly about one item (opened from that
+is replying right now, and which 小波 item it belongs to: a conversation clearly about one item (opened from that
 item, or naming it) binds itself; the owner binds the rest by hand, or undoes a binding on the item."""
 from contextlib import closing
 from datetime import datetime
@@ -169,7 +169,7 @@ def _codex(home,now):
                 alive[proc.get("conversationId")]=proc.get("turnId")
     for p in sorted(base.glob("state_[0-9]*.sqlite"),reverse=True)[:1]:
         with closing(_ro(p)) as db:
-            # `codex exec` runs are scripts (心响's own jobs, other apps' judges), not conversations the owner opened
+            # `codex exec` runs are scripts (小波's own jobs, other apps' judges), not conversations the owner opened
             scripted="AND source!='exec'" if "source" in {c[1] for c in db.execute("PRAGMA table_info(threads)")} else ""
             rows=db.execute(f"""SELECT id,title,cwd,rollout_path,updated_at FROM threads WHERE archived=0 {scripted}
                 ORDER BY updated_at DESC LIMIT 48""").fetchall()
@@ -207,7 +207,7 @@ def _db(root):
 
 
 def _title(text):
-    """A run 心响 started shows its first line as the title: 「# 你是本人的 AI 员工。这一轮只做一件事：#61 …」 → 「#61 …」."""
+    """A run 小波 started shows its first line as the title: 「# 你是本人的 AI 员工。这一轮只做一件事：#61 …」 → 「#61 …」."""
     return re.sub(r"^#\s*你是本人的 AI 员工。?\s*这一轮只做一件事：", "", str(text or "")).strip() or str(text or "")
 
 
@@ -222,13 +222,13 @@ def _public(rec, present):
             "started":datetime.fromtimestamp(rec["stamp"],TZ).strftime("%m-%d %H:%M")}
 
 
-ITEM_RUN = re.compile(r"^\s*心响\s*#(\d{1,5})\s")   # a scheduled run reports its job first: 「心响 #94 标题 …」
+ITEM_RUN = re.compile(r"^\s*(?:小波|小波)\s*#(\d{1,5})\s")   # a scheduled run reports its job first: 「小波 #94 标题 …」
 SCHEDULED = CINDY_SOURCES["scheduler"]
 
 
 def _bind_of(root, rec, items):
-    """The item a conversation is clearly about, or None: it runs in the item's own folder (opened from 心响);
-    a scheduled run that did that item's work (its report starts 「心响 #94 …」, not a meeting, a lesson or a
+    """The item a conversation is clearly about, or None: it runs in the item's own folder (opened from 小波);
+    a scheduled run that did that item's work (its report starts 「小波 #94 …」, not a meeting, a lesson or a
     tidy-up that only mentions items); or it names one item ("#62", or the item's full title) in its title or, for
     Claude and Codex, in the owner's last request. Cindy's preview is not read for this: it is often the AI's own
     report of whatever it did last, other items and meetings too."""
@@ -410,7 +410,7 @@ def pickup_choice(root, found=None):
 
 
 def gpt_open_choice(root, found=None):
-    return "here"   # the built-in GPT's conversation is always read in 心响 (the choice was taken away)
+    return "here"   # the built-in GPT's conversation is always read in 小波 (the choice was taken away)
 
 
 def _gpt_said(root, record_id, limit=12):
@@ -428,7 +428,7 @@ def _gpt_said(root, record_id, limit=12):
 
 
 def write_context(root, item, history="", *, buddy=False):
-    """The item's folder becomes the place to pick it up: 心响事项.md with the facts, the conversation so far and what
+    """The item's folder becomes the place to pick it up: 小波事项.md with the facts, the conversation so far and what
     the built-in GPT already did, plus AGENTS.md / CLAUDE.md so whichever AI opens the folder reads it first."""
     from . import eventbrief, itemwork
     folder = itemwork.workdir_for(root, item["record_id"])
@@ -440,20 +440,20 @@ def write_context(root, item, history="", *, buddy=False):
     if told:   # the brief: standing on its own, nothing to dig for; the conversation so far follows it
         lines = [told.rstrip()]
         if history:
-            lines += ["", "## 这件事之前的对话（心响记录）", history]
+            lines += ["", "## 这件事之前的对话（小波记录）", history]
         said = _gpt_said(root, item["record_id"])
         if said:
             lines += ["", "## 本机 GPT 之前做这件事时说的话", *said]
         (folder / "事件.md").write_text(told, encoding="utf-8")
-        (folder / "心响事项.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        guide = (f"这个文件夹是心响事项 #{item['n']}「{item.get('title') or ''}」的工作文件夹。下面是这件事的简报，照它接着做，不要从头来；"
+        (folder / "小波事项.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        guide = (f"这个文件夹是小波事项 #{item['n']}「{item.get('title') or ''}」的工作文件夹。下面是这件事的简报，照它接着做，不要从头来；"
                  "先用两三句话说清现在到哪一步、还差什么，再问本人接下来要做什么。\n\n" + told)
         if buddy:
             guide = "接手：照下面的简报接着做，按所属项目规范直接续做；没有新反馈不重做、不代验收。\n\n" + told
         for name in ("AGENTS.md", "CLAUDE.md"):
             (folder / name).write_text(guide, encoding="utf-8")
         return folder
-    lines = [f"# 心响事项 #{item['n']}：{item.get('title') or ''}", "",
+    lines = [f"# 小波事项 #{item['n']}：{item.get('title') or ''}", "",
              f"- 状态：{item.get('status') or ''}；谁来做：{item.get('who') or ''}；截止：{item.get('due') or '无'}",
              f"- 来源：{item.get('source') or '手动'} {item.get('source_url') or ''}".rstrip(),
              f"- 要做：{item.get('next') or item.get('title') or ''}"]
@@ -471,16 +471,16 @@ def write_context(root, item, history="", *, buddy=False):
     if files:
         lines += ["", "## 这个文件夹里已有的材料", *[f"- {name}" for name in files]]
     if history:
-        lines += ["", "## 这件事之前的对话（心响记录）", history]
+        lines += ["", "## 这件事之前的对话（小波记录）", history]
     said = _gpt_said(root, item["record_id"])
     if said:
         lines += ["", "## 本机 GPT 之前做这件事时说的话", *said]
-    (folder / "心响事项.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    guide = (f"这个文件夹是心响事项 #{item['n']}「{item.get('title') or ''}」的工作文件夹。\n"
-             "接手时先读 心响事项.md：里面有来龙去脉、之前的对话和已经做出的东西。接着往下做，不要从头来；"
+    (folder / "小波事项.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    guide = (f"这个文件夹是小波事项 #{item['n']}「{item.get('title') or ''}」的工作文件夹。\n"
+             "接手时先读 小波事项.md：里面有来龙去脉、之前的对话和已经做出的东西。接着往下做，不要从头来；"
              "先用两三句话说清现在到哪一步、还差什么，再问本人接下来要做什么。\n")
     if buddy:
-        guide = "接手：先读 心响事项.md、已有交付和最新反馈，再按所属项目规范直接续做；没有新反馈不重做、不代验收。\n"
+        guide = "接手：先读 小波事项.md、已有交付和最新反馈，再按所属项目规范直接续做；没有新反馈不重做、不代验收。\n"
     for name in ("AGENTS.md", "CLAUDE.md"):
         (folder / name).write_text(guide, encoding="utf-8")
     return folder
@@ -532,7 +532,7 @@ def start_in_terminal(root, config, item, history="", cli="claude"):
     binary = {"claude": workenv.claude_binary, "gemini": workenv.gemini_binary}.get(cli, workenv.codex_binary)(config)
     if not binary:
         raise MatrixError(f"没有找到 {cli} 命令行。")
-    prompt = "照当前文件夹 心响事项.md 里的简报接着这件事往下做（不用再去翻别处）。先说清现在到哪一步、还差什么，再问我接下来要做什么。"
+    prompt = "照当前文件夹 小波事项.md 里的简报接着这件事往下做（不用再去翻别处）。先说清现在到哪一步、还差什么，再问我接下来要做什么。"
     sessions.open_terminal(f"cd {shlex.quote(str(folder))} && {shlex.join([binary, prompt])}")
     return {"opened": "terminal", "folder": str(folder)}
 
@@ -566,7 +566,7 @@ def open_gpt_in_chatgpt(thread_id):
 def start_for_item(root, config, item, history=""):
     """The same, in the Claude app."""
     folder = write_context(root, item, history)
-    prompt = "照当前文件夹 心响事项.md 里的简报接着这件事往下做（不用再去翻别处）。先说清现在到哪一步、还差什么，再问我接下来要做什么。"
+    prompt = "照当前文件夹 小波事项.md 里的简报接着这件事往下做（不用再去翻别处）。先说清现在到哪一步、还差什么，再问我接下来要做什么。"
     from urllib.parse import urlencode
     url = "claude://code/new?" + urlencode({"folder": str(folder), "q": prompt})
     try:
@@ -611,7 +611,7 @@ def recover_cindy(root, jobs):
                     WHERE h.name=? AND s.hidden_at IS NULL AND r.fired_at<=?
                       AND coalesce(r.finished_at,s.last_activity_at)>=?""",
                                       (SCHEDULE_NAME, claimed + 999, claimed))
-                prefix = f"心响 #{job['n']} {job['title']}"
+                prefix = f"小波 #{job['n']} {job['title']}"
                 hits = {sid for sid, preview in rows if ID.fullmatch(sid or "") and (preview or "").startswith(prefix)}
                 if len(hits) != 1:
                     continue
@@ -645,7 +645,7 @@ def cindy_projects(home=None, limit=8):
 
 
 def cindy_schedule(home=None):
-    """Cindy's pickup schedule for 心响, read from Cindy's own records: set up or not, active, last run."""
+    """Cindy's pickup schedule for 小波, read from Cindy's own records: set up or not, active, last run."""
     db_path = _cindy_db(home)
     if not db_path:
         return None
@@ -721,7 +721,7 @@ def cindy_setup_text(root):
     cmd = str(shim_path())
     return f"""请用你的定时任务工具一次做完下面的配置，中间不要停下来问我，也不要留步骤给我；做完再一起告诉我结果。
 
-第一步，建（已有同名的就改成下面这样）一个定时任务，替心响做事：
+第一步，建（已有同名的就改成下面这样）一个定时任务，替小波做事：
 
 - 名称：{SCHEDULE_NAME}
 - 频率：每 5 分钟（cronExpr="*/5 * * * *"，timezone="Asia/Shanghai"，recurring=true）
@@ -731,13 +731,13 @@ def cindy_setup_text(root):
 - 前置检查：用 schedule_set_pre_run_hook 挂一个前置检查，执行 `{cmd} gate`，原样沿用它的退出码：0 = 有活放行，2 = 没活跳过本轮（不烧 token）
 - prompt 用下面这段：
 
-你是本人在 Cindy 里的 AI 员工，替心响做事。一次只做一件，做完就结束。
+你是本人在 Cindy 里的 AI 员工，替小波做事。一次只做一件，做完就结束。
 1. 运行 `{cmd} next --driver Cindy --session "<当前 Cindy 对话的实际会话编号>"`，拿到这件事（folder、instructions、job）。返回 {{"idle": true}} 就直接结束。
-2. 回复第一行写「心响 #编号 标题」。
-3. kind 是 item 的，属于当前项目：按本项目的规范、模板和记忆来做；心响只是派活、收交付的系统，不是要做需求的产品。kind 是 meeting、chat、triage、learn 的是整理类的活：只按 instructions 做，不要套用项目模板。
+2. 回复第一行写「小波 #编号 标题」。
+3. kind 是 item 的，属于当前项目：按本项目的规范、模板和记忆来做；小波只是派活、收交付的系统，不是要做需求的产品。kind 是 meeting、chat、triage、learn 的是整理类的活：只按 instructions 做，不要套用项目模板。
 4. 按 instructions 做，交付文件写到 folder 里；按 instructions 末尾的命令报进度、交活：`{cmd} submit --job <job>`。返回 fix 就按 problem 改好再交。
 
-第二步，让心响有活时能马上叫你，不用等下一个 5 分钟：
+第二步，让小波有活时能马上叫你，不用等下一个 5 分钟：
 1. 用 schedule_update 给「{SCHEDULE_NAME}」打开 Webhook 触发：webhookTrigger 设为 {{"source": {{"preset": "standard-webhooks", "signed": false}}}}。
    不验签就行：收到请求只会跑一轮前置检查，没活照样跳过、不花 token，也不用密钥。
 2. 用 schedule_webhook_list 找到这个定时任务的接收地址。

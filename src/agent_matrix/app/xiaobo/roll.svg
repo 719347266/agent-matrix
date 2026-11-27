@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="xb_n6_m" x1="16%" y1="10%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#4AC0FF"/>
+      <stop offset="48%" stop-color="#1778FF"/>
+      <stop offset="100%" stop-color="#0B52E4"/>
+    </linearGradient>
+    <linearGradient id="xb_n6_e" x1="14%" y1="16%" x2="86%" y2="88%">
+      <stop offset="0%" stop-color="#70D4FF"/>
+      <stop offset="100%" stop-color="#268BFF"/>
+    </linearGradient>
+    <linearGradient id="xb_n6_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#66D6FF"/>
+      <stop offset="100%" stop-color="#1C7EFF"/>
+    </linearGradient>
+  </defs>
+  <style>
+    @keyframes xb_n6_glide {
+      0%, 100% { transform: translate(0px, 0px) rotate(11deg); }
+      50% { transform: translate(58px, -4px) rotate(-8deg); }
+    }
+    .xb_n6_k { transform-origin: 236px 286px; animation: xb_n6_glide 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+  <path d="M 68 338 C 66 314 84 290 106 268 C 132 242 152 192 180 152 C 202 120 238 114 266 138 C 294 162 310 234 340 234 C 364 234 378 188 404 198 C 426 206 438 262 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z" fill="url(#xb_n6_e)" opacity="0.26">
+    <animate attributeName="d" dur="3.6s" begin="0.16s" repeatCount="indefinite"
+      calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+      values="M 68 338 C 66 314 84 290 106 268 C 132 242 152 192 180 152 C 202 120 238 114 266 138 C 294 162 310 234 340 234 C 364 234 378 188 404 198 C 426 206 438 262 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z;M 68 338 C 66 314 82 280 104 260 C 130 236 154 198 182 192 C 210 186 232 238 262 238 C 292 238 316 160 346 128 C 372 102 404 118 418 170 C 434 226 440 278 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z;M 68 338 C 66 314 84 290 106 268 C 132 242 152 192 180 152 C 202 120 238 114 266 138 C 294 162 310 234 340 234 C 364 234 378 188 404 198 C 426 206 438 262 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z" />
+  </path>
+  <path d="M 78 352 C 74 328 96 306 118 286 C 146 258 166 206 194 166 C 218 132 256 128 282 154 C 308 180 322 252 354 252 C 378 252 392 204 418 214 C 442 224 452 282 444 334 C 438 374 412 396 368 400 C 298 406 214 406 138 398 C 98 394 82 376 78 352 Z" fill="url(#xb_n6_m)">
+    <animate attributeName="d" dur="3.6s" repeatCount="indefinite"
+      calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+      values="M 78 352 C 74 328 96 306 118 286 C 146 258 166 206 194 166 C 218 132 256 128 282 154 C 308 180 322 252 354 252 C 378 252 392 204 418 214 C 442 224 452 282 444 334 C 438 374 412 396 368 400 C 298 406 214 406 138 398 C 98 394 82 376 78 352 Z;M 78 352 C 74 328 92 292 114 274 C 140 250 164 212 192 206 C 220 200 242 254 272 254 C 302 254 326 176 356 144 C 382 118 414 134 428 186 C 444 242 450 294 444 334 C 438 374 412 396 368 400 C 298 406 214 406 138 398 C 98 394 82 376 78 352 Z;M 78 352 C 74 328 96 306 118 286 C 146 258 166 206 194 166 C 218 132 256 128 282 154 C 308 180 322 252 354 252 C 378 252 392 204 418 214 C 442 224 452 282 444 334 C 438 374 412 396 368 400 C 298 406 214 406 138 398 C 98 394 82 376 78 352 Z" />
+  </path>
+  <g class="xb_n6_k" fill="#FFFFFF">
+    <rect x="192" y="250" width="24" height="72" rx="12"/>
+    <rect x="260" y="257" width="24" height="58" rx="12"/>
+  </g>
+</svg>

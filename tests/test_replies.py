@@ -1,4 +1,4 @@
-"""Replies the AI drafts for the person who asked: shown in 心响, sent only when the owner presses 发送."""
+"""Replies the AI drafts for the person who asked: shown in 小波, sent only when the owner presses 发送."""
 import json
 import tempfile
 import unittest

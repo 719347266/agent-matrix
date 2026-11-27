@@ -94,7 +94,7 @@ class ApprovalPushTest(unittest.TestCase):
         tok, method, params = fake.calls[0]
         self.assertEqual((tok, method, params["channel"]), ("xoxb-b", "chat.postMessage", "UOWNER"))
         self.assertIn('"action_id": "approve"', params["blocks"])
-        approvals.decide(self.root, a, True)   # decided in 心响
+        approvals.decide(self.root, a, True)   # decided in 小波
         approval_push.push_slack(self.root, CONFIG, state, api=fake.post, call=fake.call)
         self.assertEqual(fake.calls[-1][1], "chat.update")
         self.assertNotIn("actions", fake.calls[-1][2]["blocks"])
@@ -185,7 +185,7 @@ class ApprovalPushTest(unittest.TestCase):
         self.assertIn("缺报价单", blocks["#3 事3"])
         self.assertIn('"e|5 过"', blocks["#5 事5"])
         self.assertIn("https://x.test/doc", blocks["#5 事5"])
-        rows[0] = row("a", 1, "进行中", "AI")   # handled in 心响 → that message shows the outcome, no new one
+        rows[0] = row("a", 1, "进行中", "AI")   # handled in 小波 → that message shows the outcome, no new one
         rows[2] = row("c", 3, "待验收", "AI")   # AI finished after being stuck → a new message to accept it
         fake.calls.clear()
         approval_push.push_items(self.root, CONFIG, state, rows, api=fake.post, call=fake.call)

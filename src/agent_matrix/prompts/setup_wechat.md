@@ -1,13 +1,13 @@
 # 接入微信（给 AI 看的完整步骤）
 
-心响不自己读微信：读微信全部交给开源项目 wechat-cli（它在本机读微信自己的聊天库，不登录、不调用微信接口，所以不碰风控）。
-心响只是调用它的命令（`sessions`、`history`、`new-messages`），只读、不上传、不发消息。
+小波不自己读微信：读微信全部交给开源项目 wechat-cli（它在本机读微信自己的聊天库，不登录、不调用微信接口，所以不碰风控）。
+小波只是调用它的命令（`sessions`、`history`、`new-messages`），只读、不上传、不发消息。
 
 - 源码与说明（安装和初始化以这里的 README 为准，下面是按我们踩过的坑补充的）：https://github.com/freestylefly/wechat-cli
 - npm 包：`@canghe_ai/wechat-cli`（会按系统自动带上对应的程序：macOS Apple 芯片 / Intel、Windows x64、Linux）
 - 数据位置：`~/.wechat-cli/config.json`（配置）、`~/.wechat-cli/all_keys.json`（读取钥匙，**绝不打印、不外传**）
 
-先用一句话告诉本人：要做什么（让心响能读到他电脑上的微信聊天，只在本机读）、大概 5 分钟、中途要他做哪一两件事。
+先用一句话告诉本人：要做什么（让小波能读到他电脑上的微信聊天，只在本机读）、大概 5 分钟、中途要他做哪一两件事。
 
 ## 1. 先查电脑上有什么（你自己查，不用问他）
 
@@ -47,7 +47,7 @@ npm install -g @canghe_ai/wechat-cli
 
 - `wechat-cli sessions --limit 3` 能列出最近的聊天，就算成功。
 - 0.2.4 版结尾可能写「提取到 0 个数据库密钥」，这句不准，以 `sessions` 能列出来为准。
-- 然后打开心响里的微信：`xinxiang-setup set wechat_enabled=true`，再运行 `xinxiang-setup doctor --only wechat`。
+- 然后打开小波里的微信：`xinxiang-setup set wechat_enabled=true`，再运行 `xinxiang-setup doctor --only wechat`。
 - 告诉本人：「微信接好了，以后私聊和群里找你的事会自动收进来。只在这台电脑上读。」
 
 ## 出错怎么办

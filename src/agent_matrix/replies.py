@@ -1,5 +1,5 @@
 """Replies the AI drafted for the person who asked. Nothing is sent on its own: the owner reads the draft
-in 心响, may edit it, and presses 发送; only then does 心响 post it, as the owner, under the original message.
+in 小波, may edit it, and presses 发送; only then does 小波 post it, as the owner, under the original message.
 
 One JSON file per item under state/replies/ (the worker writes drafts, the app server sends), each side
 replacing the whole file. The AI itself cannot send: its lark-cli send commands are refused (engines.LARK_DENY).

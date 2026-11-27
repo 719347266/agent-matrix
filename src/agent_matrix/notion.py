@@ -1,9 +1,9 @@
-"""Items → a Notion database. 心响 keeps the items in state/items.db; this mirrors each changed item to Notion
+"""Items → a Notion database. 小波 keeps the items in state/items.db; this mirrors each changed item to Notion
 in the background (same queue as the Feishu backup). One way only: an edit made in Notion is overwritten by
 the next change to that item.
 
 Connect: create an internal integration at notion.so/profile/integrations, share one page with it
-(··· → Connections), paste the secret and the page link. 心响 creates the "心响事项" database under that page.
+(··· → Connections), paste the secret and the page link. 小波 creates the "小波事项" database under that page.
 """
 import json
 import re
@@ -126,7 +126,7 @@ def push(config, *, api=call):
 
 
 def connect(root, tok, link, *, api=call):
-    """Check the secret, create the 心响事项 database under the shared page, switch items to Notion and queue
+    """Check the secret, create the 小波事项 database under the shared page, switch items to Notion and queue
     every existing item for the first copy. Never echoes the secret back."""
     from . import itemstore, storemode
     from .config import load, save
@@ -138,7 +138,7 @@ def connect(root, tok, link, *, api=call):
     path = root / "config.yaml"
     made = api(tok, "POST", "databases", {
         "parent": {"type": "page_id", "page_id": parent},
-        "title": [{"text": {"content": "心响事项"}}],
+        "title": [{"text": {"content": "小波事项"}}],
         "properties": schema(FIELDS)})
     config = load(path)
     config.notion_token, config.notion_database_id = tok, made["id"]

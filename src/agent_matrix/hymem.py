@@ -1,7 +1,7 @@
 """检索增强 (optional): Tencent Hunyuan's Hy Memory (https://github.com/Tencent-Hunyuan/Hy-Memory, Apache-2.0) as better
 search over the owner's history — not a second memory.
 
-心响's memory (关于你, 我的交付物, 经验, 身边的人) lives only in 心响 and works without this. When the owner
+小波's memory (关于你, 我的交付物, 经验, 身边的人) lives only in 小波 and works without this. When the owner
 switches this on and fills in an OpenAI-compatible endpoint and key of their own (DeepSeek, 通义, 硅基流动, OpenAI …), the
 history — meeting outcomes, deliverables, verdicts — is indexed in Hy Memory, and before an AI works on an item what it
 finds by meaning is put into the item's background as related history, for reference only (the brief wins).
@@ -88,7 +88,7 @@ def client(root, config):
         Path(env["MEMORY_DATA_DIR"]).mkdir(parents=True, exist_ok=True)
         os.environ.update(env)
         import logging
-        for name in ("hy_memory", "chromadb", "httpx"):   # it logs every step at INFO: keep 心响's own log readable
+        for name in ("hy_memory", "chromadb", "httpx"):   # it logs every step at INFO: keep 小波's own log readable
             logging.getLogger(name).setLevel(logging.WARNING)
         from hy_memory import HyMemoryClient
         _CLIENT[key] = HyMemoryClient(mode="pro")
@@ -214,20 +214,20 @@ def search_via_app(root, query, limit=8, timeout=40):
 def test(root, config):
     """Try the owner's settings once: the model answers, a memory is written and found again."""
     if not installed():
-        return {"ok": False, "error": "这台电脑上的心响还没带上 Hy Memory，更新到最新版再试"}
+        return {"ok": False, "error": "这台电脑上的小波还没带上 Hy Memory，更新到最新版再试"}
     if not ready(config):
         return {"ok": False, "error": "还没填全：接口地址、API Key、大模型和向量模型都要有"}
     try:
         c = client(root, config)
-        c.add("测试：心响检索增强已接通。", user_id="xinxiang-test")
-        found = c.search("心响检索增强", user_ids=["xinxiang-test"], limit=3)
+        c.add("测试：小波检索增强已接通。", user_id="xinxiang-test")
+        found = c.search("小波检索增强", user_ids=["xinxiang-test"], limit=3)
         return {"ok": True, "found": bool((found or {}).get("memories"))}
     except Exception as exc:
         return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:240]}"}
 
 
 def remember_profile(root, text, previous=""):
-    """关于你 is 心响's own memory, not history to search: it is no longer written into Hy Memory (kept so callers stay
+    """关于你 is 小波's own memory, not history to search: it is no longer written into Hy Memory (kept so callers stay
     simple)."""
     return False
 
@@ -270,7 +270,7 @@ def _remember_profile_old(root, text, previous=""):
 
 
 def backfill(root):
-    """When 检索增强 is switched on: queue what 心响 already knows, so Hy Memory does not start empty."""
+    """When 检索增强 is switched on: queue what 小波 already knows, so Hy Memory does not start empty."""
     from . import memory
     n = 0
     for m in memory.moments(root, limit=300):

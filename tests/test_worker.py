@@ -252,7 +252,7 @@ class ConversationTests(unittest.TestCase):
 
     def test_dev_mode_waits_for_the_owner_before_each_asked_step(self):
         """开发模式: the fake speaks claude's stdio permission protocol (shapes from a real run); the owner allows one
-        step and refuses the other in 心响, and each answer goes back to the same request."""
+        step and refuses the other in 小波, and each answer goes back to the same request."""
         import threading, time
         from unittest.mock import patch
         from agent_matrix import approvals

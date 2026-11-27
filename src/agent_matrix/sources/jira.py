@@ -353,7 +353,7 @@ def _moment(value):
 
 
 def _reopen(gateway, row, theirs):
-    """完成 in 心响, still open in Jira, and someone else wrote after it was finished → back to 待确认."""
+    """完成 in 小波, still open in Jira, and someone else wrote after it was finished → back to 待确认."""
     from ..brief_migration import single
     done = _moment(row.get("完成时间"))
     if single(row.get("状态")) != "完成" or not theirs or not done or theirs <= done:

@@ -1,4 +1,4 @@
-﻿# 试运行构建好的客户端：全新的数据目录，不开窗口，看它能不能自己建配置、启动、新建一件事。
+﻿﻿# 试运行构建好的客户端：全新的数据目录，不开窗口，看它能不能自己建配置、启动、新建一件事。
 #   powershell -ExecutionPolicy Bypass -File windows\smoke.ps1 [-App dist\Xinxiang]
 param([string]$App = "dist\Xinxiang")
 $ErrorActionPreference = "Stop"
@@ -22,7 +22,7 @@ try {
         try { $page = (Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 3).Content; if ($page) { break } } catch { }
     }
     if (-not $page) { Fail "the page never came up" }
-    if ($page -notmatch "<title>") { Fail "not the 心响 page" }
+    if ($page -notmatch "<title>") { Fail "not the 小波 page" }
     $token = (Get-Content "$Data\state\app-token" -Raw).Trim()
     $headers = @{ "X-Xinxiang-Token" = $token }
     $body = [System.Text.Encoding]::UTF8.GetBytes('{"title":"试一件事：检查安装包","who":"我"}')
@@ -45,7 +45,7 @@ try {
     if (-not $state.system.here.client) { Fail "the page does not know it runs in the client" }
     $cfg = Get-Content "$Data\config.yaml" -Raw -Encoding UTF8
     if ($cfg -notmatch "item_store: device") { Fail "first config is not the no-account one" }
-    # nothing 心响 starts may flash a terminal: a console child started the usual way must have no window
+    # nothing 小波 starts may flash a terminal: a console child started the usual way must have no window
     $quiet = & "$App\python\python.exe" -c "import agent_matrix, subprocess, sys; child='import ctypes;print(ctypes.windll.kernel32.GetConsoleWindow())'; a=subprocess.run([sys.executable,'-c',child],capture_output=True,text=True).stdout.strip(); b=subprocess.run([sys.executable,'-c',child],capture_output=True,text=True,creationflags=0x10).stdout.strip(); print(getattr(subprocess.Popen,'_xinxiang_quiet',False), a, b)"
     Write-Host "console windows: patched / window handle of a child started normally / with its own new console = $quiet"
     if ($quiet -notmatch "^True ") { Fail "console programs are not started hidden" }

@@ -1,4 +1,4 @@
-"""An item the owner adds by hand in 心响: no meeting, chat or task tool behind it.
+"""An item the owner adds by hand in 小波: no meeting, chat or task tool behind it.
 
 Works the same whether items are kept in the Feishu table, in Notion or only on this computer.
 """

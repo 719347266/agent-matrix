@@ -114,13 +114,13 @@ class SessionTests(unittest.TestCase):
             db.executescript("CREATE TABLE sessions(id,list_preview,hidden_at,last_activity_at);"
                              "CREATE TABLE schedules(id,name); CREATE TABLE schedule_runs(session_id,schedule_id,fired_at,finished_at);")
             db.execute("INSERT INTO schedules VALUES(1,?)", (local_sessions.SCHEDULE_NAME,))
-            for sid, preview in [("one", "心响 #12 原始标题 已交付"), ("two", "心响 #12 原始标题 修改")]:
+            for sid, preview in [("one", "小波 #12 原始标题 已交付"), ("two", "小波 #12 原始标题 修改")]:
                 db.execute("INSERT INTO sessions VALUES(?,?,NULL,?)", (sid, preview, claimed + 1000))
                 db.execute("INSERT INTO schedule_runs VALUES(?,1,?,?)", (sid, claimed - 1000, claimed + 1000))
         with patch.object(local_sessions, "_cindy_db", return_value=path):
             self.assertFalse(sessions.by_item(self.root, recover=local_sessions.recover_cindy)["rec12"][0]["can_open"])
             with closing(sqlite3.connect(path)) as db, db:
-                db.execute("UPDATE sessions SET list_preview='心响 #99 另一件事' WHERE id='two'")
+                db.execute("UPDATE sessions SET list_preview='小波 #99 另一件事' WHERE id='two'")
             local_sessions._last_recovery.pop(self.root)
             self.assertEqual(sessions.by_item(self.root, recover=local_sessions.recover_cindy)["rec12"][0]["link"], "cindy://session/one")
         self.assertEqual(sessions._job(self.root, "original")["session"], "one")

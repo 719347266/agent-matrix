@@ -198,7 +198,7 @@ class BriefTests(unittest.TestCase):
         self.assertIn("核对清单已整理</font> · [打开文档](https://x.feishu.cn/docx/a)", flat); self.assertNotIn("另有说明", flat)
         footer = c["body"]["elements"][-1]
         self.assertEqual(footer["element_id"], "footer")
-        self.assertIn("心响", footer["content"]); self.assertIn("[看板](https://x.feishu.cn/base/b)", footer["content"])
+        self.assertIn("小波", footer["content"]); self.assertIn("[看板](https://x.feishu.cn/base/b)", footer["content"])
         self.assertLessEqual(len([b for b in c["body"]["elements"] if b["tag"] == "interactive_container"]), 5)
 
     def test_text_brief_has_no_reply_instructions(self):
@@ -246,7 +246,7 @@ class PrepAndWeeklyTests(unittest.TestCase):
         for word in ['"button"', '"callback"', "回「"]:
             self.assertNotIn(word, flat)
         self.assertIn("[进入会议](https://vc.feishu.cn/j/1)", flat)
-        # The 心响 inbox copy keeps every line, the document link and the join link; not the Feishu-only footer.
+        # The 小波 inbox copy keeps every line, the document link and the join link; not the Feishu-only footer.
         title, blocks, refs = inbox.from_card(card)
         self.assertEqual((title, refs), ("09:45 2.2需求确认", [13, 14]))
         rows_ = blocks[1]["rows"]

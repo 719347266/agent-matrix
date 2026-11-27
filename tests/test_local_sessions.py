@@ -26,7 +26,7 @@ class LocalSessions(unittest.TestCase):
         with closing(sqlite3.connect(data / "cindy-test.db")) as db, db:
             db.execute("CREATE TABLE sessions(id,title,active_turn_started_at,sdk_session_id,status,hidden_at,last_turn_ended_at,last_activity_at)")
             for sid, end in [("current", 0), ("finished", self.now*1000+5)]:
-                db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?)",(sid,"心响",self.now*1000,"underlying","active",None,end,self.now*1000))
+                db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?)",(sid,"小波",self.now*1000,"underlying","active",None,end,self.now*1000))
         folder = self.home / ".claude/sessions"
         folder.mkdir(parents=True)
         for index, (sid, status) in enumerate([("underlying","busy"),("standalone","running"),("idle","idle")]):
@@ -103,9 +103,9 @@ class LocalSessions(unittest.TestCase):
                  {"rid": "r9", "n": 9, "title": "写方案时照会上定的写", "status": "进行中"},
                  {"rid": "r62", "n": 62, "title": "复验 2.1 版本反馈的问题", "status": "未开始"}]
         run = lambda sid, doing: ls._record("cindy", sid, "[Schedule] 心响｜领活来做", self.now, doing=doing, app="Cindy 定时任务")
-        did = run("s-1", "心响 #94 制定旅程任务能量奖励方案 已提交。方案建议每阶段奖励 3、5、7 颗")
-        meeting = run("s-2", "心响 #7711910987926424840 提取会议待办：AI项目例会 新增本人待办：**复验 2.1 版本反馈的问题**")
-        lesson = run("s-3", "心响 #learn-20261124 从评审里学规矩 收录 1 条：写方案时照会上定的写 #9")
+        did = run("s-1", "小波 #94 制定旅程任务能量奖励方案 已提交。方案建议每阶段奖励 3、5、7 颗")
+        meeting = run("s-2", "小波 #7711910987926424840 提取会议待办：AI项目例会 新增本人待办：**复验 2.1 版本反馈的问题**")
+        lesson = run("s-3", "小波 #learn-20261124 从评审里学规矩 收录 1 条：写方案时照会上定的写 #9")
         chat = ls._record("cindy", "s-4", "随便聊聊", self.now, doing="已经帮你看了 #62，也顺便看了 #9")
         found = {r["key"]: r for r in (did, meeting, lesson, chat)}
         by_item = {}
@@ -119,7 +119,7 @@ class LocalSessions(unittest.TestCase):
 
     def test_old_scheduled_runs_bound_by_a_mention_come_off_once(self):
         items = [{"rid": "r62", "n": 62, "title": "复验 2.1 版本反馈的问题", "status": "未开始"}]
-        wrong = ls._record("cindy", "s-9", "[Schedule] 心响｜领活来做", self.now, doing="心响 #7711 提取会议待办：复验 2.1 版本反馈的问题", app="Cindy 定时任务")
+        wrong = ls._record("cindy", "s-9", "[Schedule] 心响｜领活来做", self.now, doing="小波 #7711 提取会议待办：复验 2.1 版本反馈的问题", app="Cindy 定时任务")
         mine = ls._record("cindy", "s-8", "我自己的对话", self.now)
         with closing(ls._db(self.home)) as db, db:
             for r in (wrong, mine):
@@ -158,7 +158,7 @@ class LocalSessions(unittest.TestCase):
         self.assertTrue(url.startswith("claude://code/new?"))
         from urllib.parse import parse_qs, urlsplit
         self.assertEqual(parse_qs(urlsplit(url).query)["folder"], [str(work)])
-        self.assertIn("先画一级页面", (work / "心响事项.md").read_text(encoding="utf-8"))
+        self.assertIn("先画一级页面", (work / "小波事项.md").read_text(encoding="utf-8"))
 
 
 class PickUpInCindy(unittest.TestCase):
@@ -173,10 +173,10 @@ class PickUpInCindy(unittest.TestCase):
                  patch.object(ls.subprocess, "run") as run:
                 out = ls.start_in_cindy(root, None, item, history="你：注册权重再高一点")
             self.assertEqual(run.call_args.args[0], ["open", "-a", str(app), "--", str(work)])
-            note = (work / "心响事项.md").read_text(encoding="utf-8")
+            note = (work / "小波事项.md").read_text(encoding="utf-8")
             for words in ("注册权重再高一点", "已完成材料", "- 交付.md"):
                 self.assertIn(words, note)
-            self.assertIn("先读 心响事项.md", (work / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertIn("先读 小波事项.md", (work / "AGENTS.md").read_text(encoding="utf-8"))
             self.assertEqual(out["opened"], "cindy")
 
     def test_without_cindy_it_says_so(self):

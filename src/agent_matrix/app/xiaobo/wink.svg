@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="xb_e_wink_main" x1="16%" y1="10%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#4AC0FF"/>
+      <stop offset="48%" stop-color="#1778FF"/>
+      <stop offset="100%" stop-color="#0B52E4"/>
+    </linearGradient>
+    <linearGradient id="xb_e_wink_echo" x1="14%" y1="16%" x2="86%" y2="88%">
+      <stop offset="0%" stop-color="#70D4FF"/>
+      <stop offset="100%" stop-color="#268BFF"/>
+    </linearGradient>
+    <linearGradient id="xb_e_wink_accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5CD0FF"/>
+      <stop offset="100%" stop-color="#1A7BFF"/>
+    </linearGradient>
+  </defs>
+  <style>
+    @keyframes xb_e_wink_tilt {
+      0%, 100% { transform: rotate(0deg) translateY(0px); }
+      30%, 62% { transform: rotate(7deg) translateY(-10px); }
+    }
+    @keyframes xb_e_wink_echo {
+      0%, 100% { transform: rotate(0deg) translateY(0px); opacity: 0.25; }
+      35%, 65% { transform: rotate(9deg) translateY(-14px); opacity: 0.32; }
+    }
+    @keyframes xb_e_wink_dot {
+      0%, 24%, 76%, 100% { transform: scale(0.4); opacity: 0; }
+      42%, 58% { transform: scale(1.08); opacity: 0.95; }
+    }
+    .xb_e_wink_main { transform-origin: 256px 394px; animation: xb_e_wink_tilt 2.4s cubic-bezier(0.34, 1.5, 0.64, 1) infinite; }
+    .xb_e_wink_echo { transform-origin: 256px 394px; animation: xb_e_wink_echo 2.4s cubic-bezier(0.34, 1.5, 0.64, 1) infinite 0.08s; }
+    .xb_e_wink_spark { transform-origin: 416px 156px; animation: xb_e_wink_dot 2.4s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+  <circle class="xb_e_wink_spark" cx="416" cy="156" r="13" fill="#46C4FF"/>
+  <g class="xb_e_wink_echo">
+    <path d="M 68 338
+C 66 314, 84 290, 106 268
+C 132 242, 152 192, 180 152
+C 202 120, 238 114, 266 138
+C 294 162, 310 234, 340 234
+C 364 234, 378 188, 404 198
+C 426 206, 438 262, 434 316
+C 430 356, 404 382, 358 386
+C 288 392, 206 392, 130 384
+C 88 380, 70 362, 68 338
+Z" fill="url(#xb_e_wink_echo)"/>
+  </g>
+  <g class="xb_e_wink_main">
+    <path d="M 78 352
+C 74 328, 96 306, 118 286
+C 146 258, 166 206, 194 166
+C 218 132, 256 128, 282 154
+C 308 180, 322 252, 354 252
+C 378 252, 392 204, 418 214
+C 442 224, 452 282, 444 334
+C 438 374, 412 396, 368 400
+C 298 406, 214 406, 138 398
+C 98 394, 82 376, 78 352
+Z" fill="url(#xb_e_wink_main)"/>
+    <g transform="rotate(10 236 286)">
+      <!-- Left crisp signature capsule eye -->
+      <rect x="190" y="250" width="24" height="72" rx="12" fill="#FFFFFF"/>
+      <!-- Right crisp joyful upward wink arc -->
+      <path d="M 248 292 C 258 260, 288 260, 298 290" fill="none" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

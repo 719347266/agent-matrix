@@ -25,7 +25,7 @@ def _one(value):
 
 def known(root):
     """What the page needs from the local records, read once per page load: meeting topics by meeting id, and what
-    心响 learned about each chat (its name, p2p or group, external) by chat id."""
+    小波 learned about each chat (its name, p2p or group, external) by chat id."""
     meetings, chats, external = {}, {}, set()
     try:
         db = database.read(Path(root) / "state/state.db")
