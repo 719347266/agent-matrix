@@ -495,6 +495,11 @@ function reset(item) {
   assert.match(sub, /✓ 正在用[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
   assert.match(sub, /接入 微信|接入微信/); assert.match(sub, /setupAsk\('wechat'\)">接入/); assert.match(sub, />开始使用</, "a tool not yet connected does not hold the owner back");
   assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /都用 本机 Claude/, "split: one click puts it back on one AI");
+  // getting to know the owner goes on in the background: it does not hold up 开始使用; WeChat switched on but unreadable is not 「接好了」
+  sub = evaluate(`D.memory.profile={scanning:{step:"读 Claude 的对话"}}; S.ob.started=true; D.system.wechat={enabled:true,installed:true,status:{ok:false,fda:"/Users/me/Applications/小波.app"}}; obView()`);
+  assert.match(sub, />开始使用</); assert.match(sub, /后台接着认识你/);
+  assert.match(sub, /还差一个系统权限/); assert.doesNotMatch(sub, /接入微信<\/b><span>接好了/);
+  evaluate('D.memory.profile={text:"x"}; D.system.wechat={}');
   evaluate('D.settings.engine_sort="claude"; delete D.settings.want_wechat; S.subs=null');
   evaluate('D.settings.onboarded=false; D.settings.drivers=[{name:"Codex",online:true}]; D.settings.engine="driver:Codex"; D.system.listener="运行中"; D.memory.profile={text:"x"}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}');
   assert.match(evaluate("obView()"),/>开始使用</, "all set up: start");

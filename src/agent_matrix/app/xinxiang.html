@@ -2616,7 +2616,10 @@ function setupSteps(){
   const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&(S.subs?SUB_OK(sub):true);
   out.push({k:"driver",name:"AI 接手",state:d||local?"ok":"wait",text:d?`${d.name} 在这儿`:local?`用你的 ${(sub||{}).label||engName(main)}`:"等你把那段话发给 AI"});
   out.push({k:"listener",name:"后台程序",state:s.listener==="运行中"?"ok":"wait",text:s.listener==="运行中"?"在运行":"等 AI 启动"});
-  tool("feishu","飞书",!!r.feishu_ready); tool("slack","Slack",!!s.slack); tool("wechat","微信",wxOn(s));
+  tool("feishu","飞书",!!r.feishu_ready); tool("slack","Slack",!!s.slack);
+  const wxs=(s.wechat||{}).status||{}, wxBlocked=wxOn(s)&&wxs.ok===false;   // switched on is not connected: it has to read
+  if(wxBlocked) out.push({k:"wechat",name:"接入微信",state:"bad",text:wxs.fda?"还差一个系统权限：在「设置 → 接入 → 微信」里照着点":"开着但读不到："+String(wxs.error||"").slice(0,60)});
+  else tool("wechat","微信",wxOn(s));
   const known=!P.asked&&!P.scanning&&!!(P.text||P.draft);
   if(P.asked||P.scanning||(P.draft&&!P.text)||(S.ob&&S.ob.started&&known)) out.push({k:"know",name:"认识你",state:known?"ok":P.scanning?"doing":"wait",
     text:known?"「关于你」写好了，在「记忆」里能看、能改":P.scanning?(P.scanning.step||"正在看"):"排着队",go:known?"mem":""});
@@ -2664,7 +2667,9 @@ const OB=[
       <p class="hint" style="margin:6px 2px 0">点「接入」会在终端里打开你的 ${esc(sub.label)}，照它说的做；接好这里自动打勾。也可以先用，回头在设置里接。</p></div>`:"";
     const viaPrompt=!local&&obDriver(st);
     return mainAiCards()+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list):"")
-      +`<p class="ob-tip ${done?"ok":""}">${done?"都好了，可以开始用了。":local?"选好了。":S.ob.copied?"粘贴到你的 AI 里发出去，它接手后这里会打勾。":"选一个已经登录的订阅；都没有，就展开下面复制一段话给你常用的 AI。"}</p>`; }},
+      +`<p class="ob-tip ${done?"ok":""}">${done?"都好了，可以开始用了。"+(list.some(x=>OB_BACKGROUND.includes(x.k)&&x.state!=="ok")?"小波会在后台接着认识你，好了在「记忆」里看。":"")
+        :obWaiting(list).length?"还在等："+obWaiting(list).map(x=>`${esc(x.name)}（${esc(x.text)}）`).join("；")
+        :local?"选好了。":S.ob.copied?"粘贴到你的 AI 里发出去，它接手后这里会打勾。":"选一个已经登录的订阅；都没有，就展开下面复制一段话给你常用的 AI。"}</p>`; }},
 ];
 async function obRole(text){
   text=String(text||"").replace(/\s+/g," ").trim().slice(0,60); if(!text) return;
@@ -2681,7 +2686,9 @@ async function xbAllow(on){
   load();
 }
 function obScan(k,all){ S.ob.scan=pickToggle(S.ob.scan,k,all); render(); }
-const obReady=list=>list.every(x=>x.state==="ok"||x.state==="bad"||x.state==="later");   // 「later」: a tool the owner connects when they like   // everything set up (or the AI said why it could not)
+const OB_BACKGROUND=["know","organize"];   // getting to know the owner goes on in the background: it does not hold up 开始使用
+const obReady=list=>list.every(x=>OB_BACKGROUND.includes(x.k)||x.state==="ok"||x.state==="bad"||x.state==="later");   // 「later」: a tool the owner connects when they like
+const obWaiting=list=>list.filter(x=>!OB_BACKGROUND.includes(x.k)&&(x.state==="wait"||x.state==="doing"));   // everything set up (or the AI said why it could not)
 function obView(){
   const i=S.ob.step, step=OB[i], last=i===OB.length-1, st=D.settings||{}, ready=last&&obReady(setupSteps()), free=S.ob.again||!!st.onboarded;   // the first time, 小波 opens only once the AI has set it up
   return `<div class="ob-mask"><div class="ob" role="dialog" aria-modal="true" aria-label="开始使用小波">
