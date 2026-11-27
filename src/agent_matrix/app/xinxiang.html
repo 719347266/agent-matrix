@@ -3833,7 +3833,7 @@ function xbModelBtn(){
   const rows=Object.entries(ch).map(([e,info])=>{ const dn=info.down, hm=dn&&String(dn.until||"").slice(11,16);
     const note=dn?`<span class="xc-mn bad">${esc(TERM.health.down[dn.kind]||"用不了")}${hm?` · ${esc(hm)} 恢复`:""}</span>`:info.checking?`<span class="xc-mn">正在试哪些型号能用</span>`:"";
     return `<div class="xc-mh"><span>${esc(info.name)}</span>${note}</div>`+((info.models||[]).length?"":dn?`<div class="xc-mx">${esc(dn.text)}</div>`:"")+(info.models||[]).map(([v,l])=>{
-      const on=u.engine===e&&(u.model||"")===(v||info.default||"");
+      const cur=u.model||"", on=u.engine===e&&(cur===(v||"")||!cur&&v===info.default);   // one tick: the model in use
       return `<button class="xc-mi${on?" on":""}${dn?" out":""}" onmousedown="event.preventDefault()" onclick="xbSetModel('${esc(e)}','${esc(v)}')"><span>${esc(l)}</span>${on?`<i>✓</i>`:""}</button>`; }).join(""); }).join("");
   const follow=c.engine?`<div class="xc-mf"><button class="lnk" onmousedown="event.preventDefault()" onclick="xbSetModel('','')">跟设置走（${esc(((ch[u.engine]||{}).name)||"")}）</button></div>`:"";
   return `<div class="xc-model"><button class="xc-mp${open?" on":""}" onmousedown="event.preventDefault()" onclick="S.xbModel=!S.xbModel;S.xbMenu=null;render()" title="这段对话用的 AI 和型号">${esc(u.name)}<b>${esc(u.label||"")}</b>${XI.down}</button>
