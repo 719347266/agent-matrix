@@ -771,6 +771,25 @@ def login(config, name, account=""):
     return {"opened": True}
 
 
+def failure_text(name, lines, timed_out=False, limit=""):
+    """Why a run gave no answer, in words the owner can act on, from what the program printed."""
+    if timed_out:
+        return f"超时了（{limit}没回）" if limit else "超时了"
+    said = [str(l).strip() for l in lines if str(l).strip()]
+    errors = [l for l in said if any(w in l.lower() for w in ("error", "failed", "unauthorized", "401", "403", "not found", "invalid"))]
+    problem = (errors or said or ["没有回复"])[-1][:300]
+    low = problem.lower()
+    if "no longer supported" in problem or "IneligibleTier" in problem or "GEMINI_API_KEY" in problem:
+        return "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到下面的「API Key」里再测。"
+    if name == "api" and any(w in low for w in ("401", "unauthorized", "invalid api key", "authentication")):
+        return "API Key 不对或已失效：到服务商后台重新复制一个填进来。"
+    if name == "api" and any(w in low for w in ("402", "insufficient", "balance", "quota")):
+        return "账户余额或额度不够了：到服务商后台充值后再测。"
+    if "login" in low or "logged in" in low or "unauthorized" in low or "401" in problem:
+        return problem + "（没登录：在终端运行一次这个命令行并登录）"
+    return problem
+
+
 def test_engine(root, config, name):
     """Can this AI be reached right now? One tiny turn in a scratch folder: did it answer, how long, which model.
     The result is kept for the settings page."""
