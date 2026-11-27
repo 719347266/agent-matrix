@@ -988,6 +988,13 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .api-form{margin-top:12px;padding-top:12px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:10px}
 .api-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.api-r>.k{width:64px;flex:none;font-size:13.5px;color:var(--ink3);align-self:flex-start;padding-top:5px}
 .api-r>div{flex:1;min-width:0}.api-r input{height:32px;padding:4px 10px;width:300px;max-width:100%}.api-r a{font-size:13.5px}
+.outage{padding:14px 16px;border-radius:var(--r-lg);border:1px solid var(--line2);background:var(--sheet);margin:0 0 14px}
+.health-panel .outage{border:0;padding:2px 0;margin:0;background:none}
+.outage .oc-h{display:flex;align-items:baseline;gap:10px}.outage .oc-h b{font-size:16px;color:var(--red)}.outage .oc-h span{font-size:14px;color:var(--ink2)}
+.outage .oc-d{font-size:14px;color:var(--ink2);margin-top:6px}.outage .oc-list{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.7}
+.outage .oc-list a{color:var(--ink);text-decoration:none}.outage .oc-list a:hover{text-decoration:underline}.outage .oc-list .more{color:var(--ink3);list-style:none;margin-left:-20px}
+.outage .oc-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hl-more>summary{cursor:pointer;font-size:13.5px;color:var(--ink3);padding:8px 0}
 .sub-other{margin:10px 0 0}.sub-other>summary{cursor:pointer;font-size:14px;color:var(--ink2);padding:6px 2px}.sub-other .sub-card{margin-top:8px}
 .sc-split{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 8px;border-radius:var(--r-md,10px);background:var(--brand-soft);font-size:14px}
 .ob-tools-list{margin-top:14px}.ob-tools-list>.k{font-size:13.5px;color:var(--ink3);margin-bottom:6px}
@@ -1961,6 +1968,32 @@ function aiDown(){   // the AIs in use that cannot be used now
   const st=D.settings||{}, down=(D.system||{}).ai_down||{}, used=new Set([st.engine||"codex",st.engine_sort||st.engine||"codex"]);
   return Object.entries(down).filter(([k])=>used.has(k)).map(([k,v])=>({name:k,...v}));
 }
+/* AI 用不了时只说这一件事：哪个 AI、几点恢复；哪些事因此停着；能换成谁（点一下就换，换完马上接着做）；不换就到点自动接着做 */
+function switchTo(exclude){
+  const st=D.settings||{}, down=(D.system||{}).ai_down||{}, out=[];
+  for(const x of S.subs||[]) if(SUB_OK(x)&&!down[x.name]&&x.name!==exclude) out.push([x.name,x.label]);
+  const a=st.api||{}, t=(st.engine_tests||{}).api;
+  if(a.key&&(a.target||[])[2]&&t&&t.ok&&!down.api&&exclude!=="api") out.push(["api",engName("api")]);
+  for(const d of st.drivers||[]) if(d.online&&"driver:"+d.name!==exclude) out.push(["driver:"+d.name,d.name]);
+  return out;
+}
+function outageCard(inPanel){
+  const d=aiDown()[0]; if(!d) return "";
+  if(!inPanel&&S.outageWait===d.until) return "";   // 「先等着」: the dot at the top right still says it
+  if(!S.subs&&!S.subsLoading&&LIVE){ S.subsLoading=true; setTimeout(loadSubs,0); }
+  const H=TERM.health, hm=String(d.until||"").slice(11,16), wait=["quota","rate"].includes(d.kind);
+  const items=(D.items||[]).filter(i=>i.who==="AI"&&!["完成","取消","待验收"].includes(i.status)), sorting=(D.system||{}).ai_waiting||"";
+  const list=[...items.slice(0,4).map(i=>`<li><a href="#" onclick="openItem(${i.n});return false">#${i.n} ${esc(i.title)}</a></li>`),
+    ...(items.length>4?[`<li class="more">还有 ${items.length-4} 件</li>`]:[]), ...(sorting?[`<li>${esc(sorting)}：有新内容等着处理</li>`]:[])];
+  const opts=switchTo(d.name);
+  const acts=wait&&opts.length?opts.map(([v,l],k)=>`<button class="btn ${k?"":"pri"}" onclick="useMainAi(${esc(JSON.stringify(v))})">换成 ${esc(l)}</button>`).join("")
+    :`<button class="btn pri" onclick="S.setTab='ai';go('sys')">${d.kind==="login"?"去登录":wait?"去换一个 AI":"去设置"}</button>`;
+  return `<div class="outage"><div class="oc-h"><b>${esc(engName(d.name))} ${esc(H.down[d.kind]||"用不了")}</b>${hm?`<span>${esc(hm)} 恢复</span>`:""}</div>
+    <div class="oc-d">${list.length?`小波的事都交给它做，这些现在停着：`:`现在没有等它做的事，${wait?"停着也不耽误；到点自动恢复。":"但新来的事会做不了。"}`}</div>
+    ${list.length?`<ul class="oc-list">${list.join("")}</ul>`:""}
+    <div class="oc-acts">${acts}${wait&&!inPanel?`<button class="btn ghost" onclick="S.outageWait=${esc(JSON.stringify(d.until))};render()">先等着${hm?`，${esc(hm)} 自动接着做`:""}</button>`:""}</div>
+    ${wait&&opts.length?`<div class="hint" style="margin:8px 0 0">换了马上接着做。想换回来，在「设置 → 驱动小波」里点一下。</div>`:""}</div>`;
+}
 const STEP_NAME={"代做 check":"看哪些事能先替你做","后台定时任务":"后台定时检查","回复处理（poll）":"读你在飞书的回复"};
 const stepName=w=>{ const k=String(w||"").trim(); return STEP_NAME[k]||k.replace(/领活$/," 领活"); };
 function healthIssues(){
@@ -2000,13 +2033,12 @@ async function dismissNotice(id){
 function healthPanel(){
   if(!S.health||!D) return "";
   const you=setupProblems(), fix=healthIssues(), down=aiDown(), hm=t=>String(t||"").slice(11,16);
-  const rows=[...down.map(d=>{ const wait=["quota","rate"].includes(d.kind);
-      return `<div class="hl"><b>${esc(d.text)}</b><span>${wait?"在这之前，收进来的事、写计划、AI 做事都先停着，到点自动接着做。等不及就换一个 AI。":"在这之前，交给它的事都做不了。"}</span>
-      <div class="hl-acts"><button class="btn pri" onclick="S.health=false;S.setTab='ai';go('sys')">${d.kind==="login"?"去登录":d.kind==="key"||d.kind==="balance"?"去设置":"换一个 AI"}</button></div></div>`; }),
-    ...you.map(x=>`<div class="hl"><b>需你处理：${esc(x.title)}</b><span>${x.text}</span></div>`),
+  const rest=[...you.map(x=>`<div class="hl"><b>需你处理：${esc(x.title)}</b><span>${x.text}</span></div>`),
     ...fix.map(x=>`<div class="hl"><b>${x.you?"需你处理：":""}${esc(x.text)}</b><span>${x.you?esc(x.detail||"这一步只能由你完成。")
         :`${x.why?`原因：${esc(x.why)}`:""}${x.at?`${x.why?"　·　":""}最后一次 ${esc(hm(x.at)||ago(x.at))}${x.count>1?`，一小时内 ${x.count} 次`:""}`:""}`}</span>
       ${(x.links||[]).length||x.id?`<div class="hl-acts">${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn ${x.you?"pri":""}" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">不用管了</button>`:""}</div>`:""}</div>`)];
+  const onPage=down.length&&S.outageWait!==down[0].until;   // already at the top of the page: not said twice
+  const rows=down.length?[...(onPage?[]:[`<div class="hl">${outageCard(true)}</div>`]),...(rest.length?[onPage?rest.join(""):`<details class="hl-more"><summary>其他 ${rest.length} 条</summary>${rest.join("")}</details>`]:[])]:rest;
   return `<div class="health-panel">${rows.join("")||`<div class="hl"><b>${TERM.health.ok}</b><span>收消息、整理、AI 处理事项都在正常运行。</span></div>`}
     <div class="hl-foot">${you.length?`<button class="btn pri" onclick="S.health=false;S.setTab=fixTab();go('sys')">去配好</button>`:""}<button class="btn ghost" onclick="S.health=false;S.inboxTab='system';go('inbox')">全部系统消息</button><button class="btn ghost" onclick="S.health=false;render()">收起</button></div></div>`;
 }
@@ -2050,6 +2082,7 @@ function laterBlock(){
 }
 /* 今天的最上面：还没配好的（要你来），以及配置进行中 */
 function todayTop(){
+  if(aiDown().length) return "";   // the AI that is out is said at the top of every page; nothing else competes with it
   const left=setupProblems();
   if(setupBusy()) return `<div class="pg-card" onclick="S.ob={step:OB.length-1,started:true};render()">${progressBoard(setupSteps())}</div>`;
   return left.length?`<div class="sum bad" style="cursor:pointer" onclick="S.setTab=fixTab();go('sys')"><div><b>还差 ${left.length} 步才能用</b><br><span>${left.map(x=>esc(x.title.split("：")[0])).join("、")}没配好</span></div><button class="btn pri">去看看</button></div>`:"";
@@ -4507,7 +4540,7 @@ function render(){
   if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
   const page=S.q?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];
   putHTML("#health",healthDot());
-  let changed=putHTML("#main",healthPanel()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
+  let changed=putHTML("#main",healthPanel()+outageCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
   changed=putHTML("#detail",split?itemView(item):"")||changed;
   const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;

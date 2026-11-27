@@ -35,6 +35,27 @@ POLL_CHOICES = (1, 5, 10, 15, 30, 60)  # 多久读一次聊天, minutes
 PAGE = Path(__file__).with_name("app") / "xinxiang.html"
 
 
+_WAITING = {"at": 0.0, "root": "", "text": ""}
+
+
+def _ai_waiting(root):
+    """While an AI is out: which sorting work is waiting for it (「整理聊天」, 「整理会议」…), checked at most once a
+    minute (it reads the queues)."""
+    import time as _time
+    if _WAITING["root"] == str(root) and _time.monotonic() - _WAITING["at"] < 60:
+        return _WAITING["text"]
+    text = ""
+    try:
+        from .config import load as load_config
+        from .drive import WORK_WORDS, has_sorting_for
+        kind = has_sorting_for(root, load_config(root / "config.yaml"))
+        text = WORK_WORDS.get(kind, "") if kind else ""
+    except Exception:
+        pass
+    _WAITING.update(at=_time.monotonic(), root=str(root), text=text)
+    return text
+
+
 def _subs_with_models(root, config, subs):
     """Each subscription with the models it really answers with. Signed in (or the account changed) and not tried yet
     for this sign-in: tried now in the background; the page shows 「正在拉取可用的模型」 meanwhile."""
@@ -666,8 +687,9 @@ def system_info(root):
         ai_down, errors = aistatus.active(root), activity.failures(root)
     except Exception:
         ai_down, errors = {}, []
+    waiting = _ai_waiting(root) if ai_down else ""
     return {"engines": found, "slack": slack, "jira": jira, "wechat": wechat, "here": here, "record": record, "problems": problems, "push": status,
-            "ai_down": ai_down, "errors": errors, "listener": "运行中" if alive else "没在运行", "subs": "、".join(f"{names.get(k, k)} {'✓' if v == 'live' else '未订阅'}"
+            "ai_down": ai_down, "errors": errors, "ai_waiting": waiting, "listener": "运行中" if alive else "没在运行", "subs": "、".join(f"{names.get(k, k)} {'✓' if v == 'live' else '未订阅'}"
                                                                     for k, v in status.items())}
 
 
@@ -1315,6 +1337,11 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get("main_ai") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:   # one AI drives everything
                     thread.set_setting(root, "engine", body["main_ai"])
                     thread.set_setting(root, "engine_sort", body["main_ai"])
+                    try:   # what was waiting (an AI out of its limit …) goes on with the new one at once
+                        from .workenv import kick
+                        kick(root, force=True)
+                    except Exception as exc:
+                        activity.swallowed(root, "app.main_ai", exc)
                 if body.get("engine_fallback") in {"codex", "claude", "gemini", "api", ""}:
                     thread.set_setting(root, "engine_fallback", body["engine_fallback"])
                 if "cindy_wake_url" in body:   # the address of Cindy's webhook trigger, pasted by the owner: tried at once

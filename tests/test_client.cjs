@@ -466,8 +466,18 @@ function reset(item) {
   // the AI in use cannot be used: said first, by name and reason, with what to do; not 「出错」
   evaluate(`D.settings.engine="claude"; D.settings.engine_sort="claude"; D.system.ai_down={claude:{kind:"quota",text:"本机 Claude 的额度用完了，21:30 恢复",until:"2026-11-27T21:30+08:00"}}`);
   assert.match(evaluate("healthDot(0)"),/class="health red"[\s\S]*本机 Claude 额度用完/);
-  hp = evaluate("S.health=true; healthPanel()");
-  assert.match(hp,/<b>本机 Claude 的额度用完了，21:30 恢复<\/b>/); assert.match(hp,/到点自动接着做/); assert.match(hp,/换一个 AI/); evaluate("S.health=false");
+  // one card, at the top of every page: which AI, when back, what stops, what to switch to (one click)
+  evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"第三方中转"}];
+    D.items.push({n:300,title:"调研运营活动玩法",who:"AI",status:"进行中"}); D.system.ai_waiting="整理聊天"`);
+  let card = evaluate("outageCard()");
+  assert.match(card,/<b>本机 Claude 额度用完<\/b><span>21:30 恢复<\/span>/); assert.match(card,/这些现在停着/);
+  assert.match(card,/#300 调研运营活动玩法/); assert.match(card,/整理聊天：有新内容等着处理/);
+  assert.match(card,/useMainAi\(&quot;codex&quot;\)">换成 Codex（ChatGPT）/); assert.doesNotMatch(card,/换成 Claude Code/, "not the one that is out");
+  assert.match(card,/先等着，21:30 自动接着做/);
+  hp = evaluate("S.health=true; healthPanel()"); assert.doesNotMatch(hp,/class="outage"/, "on the page already: not twice"); evaluate("S.health=false");
+  assert.doesNotMatch(evaluate("todayTop()"),/还差/, "nothing competes with it");
+  evaluate(`S.outageWait=D.system.ai_down.claude.until`); assert.equal(evaluate("outageCard()"),"", "先等着: off the page");
+  assert.match(evaluate("S.health=true; healthPanel()"),/class="outage"/, "still there from the dot"); evaluate("S.health=false; S.outageWait=null; S.subs=null; D.items.pop(); D.system.ai_waiting=''");
   assert.doesNotMatch(plain("setupProblems().map(x=>x.key)").join(),/engine/, "set up fine, just out for now: not a setup step, said once");
   assert.doesNotMatch(hp,/需你处理：做事的 AI/);
   evaluate(`D.system.ai_down={codex:{kind:"quota",text:"x"}}`); assert.doesNotMatch(evaluate("healthDot(0)"),/额度用完/, "an AI not in use is not the owner's trouble");
