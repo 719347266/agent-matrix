@@ -359,7 +359,7 @@ function reset(item) {
     D.inbox=[{id:1,at:TODAY+"T09:00:00",kind:"done",title:"#1 做完了",refs:[1],read:false},{id:2,at:TODAY+"T08:30:00",kind:"brief",title:"早报",text:"早报\\n第二行",read:false},{id:3,at:"2026-01-01T08:30:00",kind:"pending",title:"「投流方案」该定了",read:false}]; S.view=null; S.all="今天"; S.dim="type"; S.openMsg=null; S.working=false; render()`);
   assert.equal(evaluate("S.view"),"all", "事项 opens first");
   const today = evaluate("allPage()");
-  for (const label of [">最近<",">通讯录<",">分类<",">项目<",">今天<",">全部<",">已结束<","待我处理","等验收的事","问你的事","我负责","今天要交的事","提醒","投流方案"]) assert.ok(today.includes(label), label);
+  for (const label of [">按来源<",">按联系人<",">按分工<",">按项目<",">今天<",">全部<",">已结束<","待我处理","等验收的事","问你的事","我负责","今天要交的事","提醒","投流方案"]) assert.ok(today.includes(label), label);
   assert.doesNotMatch(today,/别人的事|下周的事|排队的事|AI 自己判断能不能做/, "今天: only today's; the AI switch is in settings");
   assert.deepEqual([...today.matchAll(/class="sec-h"[^>]*>([^<]+)</g)].map(m=>m[1]),["提醒","待我处理","我负责"], "what waits on you first");
   const everything = evaluate('S.all="全部"; allPage()');
@@ -403,13 +403,13 @@ function reset(item) {
   assert.match(youPanel, /需你处理：[\s\S]*href="https:\/\/applink.feishu.cn\/x\?meetingId=1"[^>]*>打开会议 ↗<[\s\S]*dismissNotice\(88\)/);
   await evaluate("dismissNotice(88)"); assert.doesNotMatch(evaluate("healthPanel()"), /观己需求对齐会/); evaluate("S.health=false");
   evaluate("D.inbox=[]"); assert.equal(evaluate("healthDot(0)"),"", "all well: no dot at all");
-  // 事项: the left column switches how to look (最近 / 通讯录 / 分类 / 项目), no switch at the top right.
+  // 事项: the left column switches how to look (按来源 / 按联系人 / 按分工 / 按项目), no switch at the top right.
   // 最近: the people, meetings, groups with something on, mixed, what waits on you first. 通讯录: everyone dealt with.
   evaluate(`S.view="all"; S.dim=null; S.all="全部"; S.who=null; S.ent=null; S.pcOpen=null; D.people=[{name:"许佳婷",kind:"同事",guessed:true,messages:7,meetings:["m1"],chats:[],last:"2026-11-26 14:06",
     text:"## 是谁\\n- 测试，负责走查（11-24 例会）",note:"",understood:"2026-11-26T14:52:00",enough:true}];
     D.meetings=[{id:"m1",topic:"AI项目例会",at:"2026-11-24 09:15",url:"https://x.test/m",people:["许佳婷","陈娈娇"]}]`);
   const recent = evaluate("allPage()");
-  for (const label of [">最近<",">通讯录<",">分类<",">项目<","王客户","陈娈娇","找人、会议、群"]) assert.ok(recent.includes(label), label);
+  for (const label of [">按来源<",">按联系人<",">按分工<",">按项目<","王客户","陈娈娇","找人、会议、群"]) assert.ok(recent.includes(label), label);
   assert.doesNotMatch(recent, /怎么分组|按类型/, "the way to look is switched on the left");
   evaluate('S.ent="p:王客户"'); assert.match(evaluate("allPage()"),/不是客户/);
   evaluate('setDim("people")'); const book = evaluate("allPage()");
