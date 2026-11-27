@@ -1506,6 +1506,19 @@ class Handler(BaseHTTPRequestHandler):
                     from . import modelcheck
                     modelcheck.check_later(root, cfg, name)
                 return self._send(200, {"ok": True, **result})
+            if path == "/api/wechat/fda":   # macOS keeps WeChat's files from 小波: open the settings page and show the program to add
+                import subprocess
+                from .workenv import State
+                st = State(root / "state/state.db")
+                try:
+                    app_path = (st.get("wechat:status") or {}).get("fda") or ""
+                finally:
+                    st.close()
+                if sys.platform != "darwin" or not app_path:
+                    return self._send(400, {"ok": False, "reply": "现在不需要这一步。"})
+                subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"], timeout=20)
+                subprocess.run(["open", "-R", app_path], timeout=20)
+                return self._send(200, {"ok": True, "app": app_path})
             if path == "/api/models/check":   # try every model this AI might use; keep those that answer
                 from .config import load
                 from . import modelcheck

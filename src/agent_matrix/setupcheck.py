@@ -189,7 +189,13 @@ def report(root):
     renew = ("提取微信的读取钥匙（`wechat-cli init --force`，macOS 要用 sudo 跑原生程序，Windows 要管理员 PowerShell；具体命令见 guide）。"
              "这一步要本人在场：macOS 先请他给终端开「完全磁盘访问权限」，再在终端里输一次开机密码；只有在系统拦住时才可能要重新签名微信，那会改动微信应用，先讲清楚、他同意再做。")
     status = wx.get("status") or {}
-    if wechat_on and status.get("ok") is False:
+    if wechat_on and status.get("ok") is False and status.get("fda"):   # not a setup problem: macOS keeps the files from 小波
+        out.append({"key": "wechat", "title": "微信", "need": True, "ok": False,
+                    "say": "微信命令行没问题，但小波的后台程序没有 macOS 的「完全磁盘访问权限」，被系统挡在微信的聊天文件外。",
+                    "steps": [f"请本人打开「系统设置 → 隐私与安全性 → 完全磁盘访问权限」，点「＋」，加入 `{status['fda']}`（在选择窗口里按 ⌘⇧G 粘贴这个路径），并打开它的开关。小波「设置 → 接入」里的「打开权限设置」会把设置页和这个程序都打开。",
+                              "这是本人电脑的系统权限，只能本人点；不要用 sudo 或改系统设置绕过。",
+                              "开好后等两分钟，小波会自己再读一次；还不行就重启后台程序再等两分钟，然后再运行 doctor。"]})
+    elif wechat_on and status.get("ok") is False:
         out.append({"key": "wechat", "title": "微信", "need": True, "ok": False, "say": f"开着，但读不到：{status.get('error') or '原因不明'}。",
                     "steps": [guide, "确认微信已经在这台电脑上打开并登录。", renew, "验证：`wechat-cli sessions --limit 3` 能列出聊天。"]})
     elif wechat_on and status.get("behind"):

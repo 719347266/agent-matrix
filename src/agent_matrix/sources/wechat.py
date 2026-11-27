@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from hashlib import sha1
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -25,6 +26,19 @@ LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\] (.*?): (.*)$", re
 NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)\]")
 NOT_PEOPLE = {"filehelper", "weixin", "notifymessage", "fmessage", "medianote", "floatbottle", "qmessage", "newsapp", "mphelper"}
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+def blocked_app(error):
+    """macOS keeps WeChat's files from a program without 「完全磁盘访问权限」. When that is why a read failed: the
+    program to add there (the app bundle of the Python running 小波's background program), else ""."""
+    import sys
+    if sys.platform != "darwin" or "Operation not permitted" not in str(error or ""):
+        return ""
+    exe = Path(sys.executable).resolve()
+    app = next((p for p in [exe, *exe.parents] if p.suffix == ".app"), None)
+    if app is None and exe.parent.name == "bin" and (exe.parent.parent / "Resources" / "Python.app").is_dir():
+        app = exe.parent.parent / "Resources" / "Python.app"   # a framework Python runs as Python.app: that is what macOS asks about
+    return str(app or exe)
 
 
 def binary(config):

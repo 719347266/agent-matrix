@@ -2753,7 +2753,10 @@ function setupChecks(){
   const wxBad=wxOn(s)&&((s.wechat.status||{}).ok===false);
   if(r.feishu_ready&&r.feishu_broken) out.push({key:"feishu",need:true,title:"飞书",state:"bad",
     text:`接着，但从 ${esc(r.feishu_broken.since||"刚才")} 起读不到：${esc(r.feishu_broken.why||"原因不明")}。会议、聊天、飞书任务都收不进来。${ASK_AI}带你重新登录，中途请你在浏览器里点一次同意。`});
-  const missing=[st.want_feishu&&!r.feishu_ready&&"飞书",st.want_slack&&!s.slack&&"Slack",(st.want_wechat&&!wxOn(s)||wxBad)&&"微信"].filter(Boolean), have=[r.feishu_ready&&"飞书",s.slack&&"Slack",wxOn(s)&&!wxBad&&"微信"].filter(Boolean);
+  const fda=wxBad&&(s.wechat.status||{}).fda;   // macOS keeps WeChat's files from 小波: only the owner can allow it
+  if(fda) out.push({key:"wechat",need:true,title:"微信",state:"bad",text:`微信本身能读，但 macOS 没让小波的后台程序碰微信的聊天文件。点右边按钮，在打开的「完全磁盘访问权限」里点「＋」，把访达里选中的 <b>Python</b> 加进去并打开开关；两分钟后小波会自己再读。`,
+    ctl:`<button class="btn pri" onclick="openFda()">打开权限设置</button>`});
+  const missing=[st.want_feishu&&!r.feishu_ready&&"飞书",st.want_slack&&!s.slack&&"Slack",(st.want_wechat&&!wxOn(s)||wxBad&&!fda)&&"微信"].filter(Boolean), have=[r.feishu_ready&&"飞书",s.slack&&"Slack",wxOn(s)&&!wxBad&&"微信"].filter(Boolean);
   const manage=`<button class="btn ghost" onclick="S.setTab='tool';render()">${have.length||missing.length?"管理":"去接"}</button>`;
   out.push({key:"tools",need:missing.length>0,title:"办公工具",...(missing.length?{state:"todo",text:`你想接${missing.join("和")}，还没接好。${ASK_AI}带你接，中途请你在浏览器里登录、点一次同意。${have.length?`已接入${have.join("、")}。`:""}`,ctl:manage}
     :have.length?{state:"ok",text:`已接入${have.join("、")}${manual?"；现在设成「不自动接」，不会自动收":""}。`,ctl:manage}
@@ -2775,6 +2778,11 @@ function checkList(){
   const sum=bad.length?`<div class="sum ${bad.some(x=>x.state==="bad")?"bad":"todo"}"><div><b>还差 ${bad.length} 步才能用</b><br><span>不用自己动手：点右边复制一段话，粘贴到你常用的 AI（Cindy、Claude、Codex、Cursor…）里发送，它会把剩下的配好。配好一项，这里就变绿一项。</span></div>${ai}</div>`
     :`<div class="sum"><div><b>都配好了，可以用</b><br><span>以后要改什么，也可以把这段话发给你的 AI 让它来弄。</span></div>${ai}</div>`;
   return sum+`<div class="list">${list.map(x=>`<div class="chk ${x.state}"><span class="mark">${MARK[x.state]}</span><div><div class="k">${esc(x.title)}${x.need||x.state==="ok"?"":`<span class="hint" style="margin:0 0 0 8px;font-weight:400">可选</span>`}</div><div class="d">${x.text}</div></div><div class="ctl">${x.ctl||""}</div></div>`).join("")}</div>`;
+}
+async function openFda(){
+  if(!LIVE) return toast("原型里打不开");
+  try{ await api("/api/wechat/fda",{}); toast("在打开的设置里点「＋」，把访达里选中的 Python 加进去，再打开它的开关"); }
+  catch(e){ toast(e.message||"没打开"); }
 }
 async function recheck(){ if(!LIVE) return toast("原型里不能检查"); await load(); const n=setupProblems().length; toast(n?`还差 ${n} 步`:"都配好了"); }
 /* ---------- 问题反馈：随手记一条，攒起来一起交 ---------- */

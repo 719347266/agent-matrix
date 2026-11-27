@@ -143,3 +143,14 @@ class WechatErrorTests(unittest.TestCase):
             text = setupcheck.guide(Path("."), "wechat")
         self.assertIn("`/home/me/.agent-matrix/bin/xinxiang-setup set wechat_enabled=true`", text)
         self.assertNotIn("`xinxiang-setup set", text)
+
+
+class WechatPermissionTests(unittest.TestCase):
+    def test_a_macos_permission_block_names_the_program_to_allow(self):
+        from unittest.mock import patch
+        from agent_matrix.sources import wechat
+        with patch("sys.platform", "darwin"):
+            self.assertTrue(wechat.blocked_app("PermissionError: [Errno 1] Operation not permitted: '/Users/x/Library/Containers/com.tencent.xinWeChat'"))
+            self.assertEqual(wechat.blocked_app("sqlite3.DatabaseError"), "")
+        with patch("sys.platform", "win32"):
+            self.assertEqual(wechat.blocked_app("Operation not permitted"), "")

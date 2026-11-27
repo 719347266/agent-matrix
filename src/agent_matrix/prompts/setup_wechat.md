@@ -29,7 +29,7 @@ npm install -g @canghe_ai/wechat-cli
 
 ### macOS
 
-1. 请本人打开「系统设置 → 隐私与安全性 → 完全磁盘访问权限」，把「终端」（或你所在的应用）打开，然后**重开终端**。一句话说清为什么：微信的聊天文件在受保护的目录里。
+1. 请本人打开「系统设置 → 隐私与安全性 → 完全磁盘访问权限」，把「终端」（或你所在的应用）打开，然后**重开终端**。一句话说清为什么：微信的聊天文件在受保护的目录里。小波的后台程序以后也要读这些文件，同样要加进这个列表：第 4 步的 doctor 会写出是哪个程序。
 2. 在终端运行（会要本人输一次**电脑开机密码**；先告诉他，密码只输在终端里，不要发给你）：
    ```
    sudo env HOME="$HOME" "$(npm root -g)/@canghe_ai/wechat-cli/node_modules/@canghe_ai/wechat-cli-darwin-arm64/bin/wechat-cli" init --force
@@ -62,6 +62,7 @@ npm install -g @canghe_ai/wechat-cli
 | `task_for_pid failed`（macOS） | 系统不让读微信内存 | 工具可能建议**重新签名微信**：这会改动微信应用、可能影响自动更新。先把这一点讲清楚，本人同意了再做；不同意就停在这里，告诉他可以先不接微信 |
 | 重新签名后微信打不开 | 签名权限不对 | 从官网重装微信即可恢复，不要自己加别的权限 |
 | 最近的消息读不出来、只看到每个聊天最后一条 | 微信换了数据库钥匙 | 微信开着时再 `init --force` 一次 |
+| 终端里 `sessions` 能读，小波里却显示 `PermissionError: Operation not permitted …xinWeChat…`（macOS） | 小波的后台程序没有「完全磁盘访问权限」（终端有，它没有） | 运行 `xinxiang-setup doctor --only wechat`，它会写出要加进「完全磁盘访问权限」的那个程序；请本人加进去、打开开关，等两分钟再看 |
 
 ## 不要做
 

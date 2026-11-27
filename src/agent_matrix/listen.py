@@ -84,7 +84,8 @@ def wechat_loop(root, path, wake=None):
             except MatrixError as exc:
                 state = State(root / "state/state.db")
                 try:
-                    state.set("wechat:status", {"ok": False, "at": now.strftime("%m-%d %H:%M"), "error": str(exc)[:160]})
+                    blocked = wechat.blocked_app(exc)   # macOS keeps WeChat's files from this program: the owner grants it once
+                    state.set("wechat:status", {"ok": False, "at": now.strftime("%m-%d %H:%M"), "error": str(exc)[:160], **({"fda": blocked} if blocked else {})})
                 finally:
                     state.close()
                 log("wechat", "→", str(exc)[:160])
