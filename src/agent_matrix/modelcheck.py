@@ -73,8 +73,10 @@ def label(name, model, real=""):
 
 def named(name, entry):
     """A kept model's name as it is shown now (lists kept before the names were tidied still read well)."""
+    if not entry.get("value"):   # 「账号默认（Opus 5.5）」: named when it was tried
+        return entry.get("label") or "账号默认"
     real = entry.get("id") if entry.get("id") and entry.get("id") != entry.get("value") else ""
-    return label(name, entry.get("value") or "", real) if entry.get("value") or real else (entry.get("label") or "账号默认")
+    return label(name, entry["value"], real)
 
 
 def probe(root, config, name, model):
