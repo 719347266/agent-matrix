@@ -207,8 +207,10 @@ def build_state(root):
     for v in part("项目和版本", lambda: version_store.all(root), []):
         for x in v["items"]:
             in_version[x["rid"]] = {"id": v["id"], "name": f"{v['project']} · {v['name']}", "status": v["status_label"]}
+    from . import xiaobo
     for item in items:
         item["version"] = in_version.get(item["rid"])
+        item["plan"] = part("小波的计划", lambda: xiaobo.view(root, item["rid"]), None)
         item["cindy_pickup"] = pickups.get(item["rid"])
         item["ai_for"] = handed.get(item["rid"])   # handed to one AI on its own; None = the AI chosen in settings
         item["sessions"] = sessions_of.get(item["rid"], [])
@@ -254,6 +256,7 @@ def build_state(root):
     settings["work_mode"] = part("做事方式", lambda: _specs_module().mode(root), "auto")
     settings["work_style"] = part("做事方式的三个选择", lambda: {**_specs_module().style(root), "text": _specs_module().describe(_specs_module().style(root))}, {})
     settings["positioning"] = part("你主要做什么", lambda: positioning.get(root), {})
+    settings["xiaobo"] = part("小波", lambda: _xiaobo_view(root), {})
     settings["catalog"] = part("我的交付物整理到哪了", lambda: {k: thread.setting(root, f"catalog:{k}", "") for k in ("asked", "at", "tried")}, {})
     settings["specs"] = part("交付规格", lambda: [{**s, "text": _specs_module().text(root, s["kind"]), "proposal": _specs_module().proposed(root, s["kind"])}
                                               for s in _specs_module().overview(root)], [])
@@ -345,6 +348,14 @@ def _work_views(root, items):
                         "own_mode": _own_mode(root, item["rid"]), "outline": read("提纲.md")[:6000],
                         "waiting_outline": bool(p.get("outline")) and bool(read("提纲.md")) and item.get("status") == "卡住",
                         "review": review[:30], "fixed": sum(1 for ln in review if "改" in ln[:6])}
+
+
+def _xiaobo_view(root):
+    """设置 → AI 做事 → 小波: the folders it may read, and the skills already on this computer (used as they are)."""
+    from . import xiaobo
+    skills = xiaobo.installed_skills_cached()
+    return {"name": xiaobo.NAME, "folders": xiaobo.folders(root), "skills": len(skills),
+            "skill_names": [s["name"] for s in skills][:300], "dossiers": [d["name"] for d in xiaobo.dossiers(root)]}
 
 
 def _own_mode(root, rid):
@@ -975,6 +986,37 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"ok": False, "reply": "后台正忙，过几秒再点一次。"})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/plan":   # 小波's plan: the owner says 「照计划做」
+                from . import thread, xiaobo
+                rid = str(body.get("rid") or "")
+                try:
+                    done = xiaobo.approve(root, rid) if body.get("op") == "approve" else None
+                except ValueError as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
+                if not done:
+                    return self._send(400, {"ok": False, "reply": "这份计划已经不在等你了，刷新看看。"})
+                thread.add(root, rid, "me", "feedback", "照小波的计划做")
+                from .config import load as load_config
+                from .workenv import kick
+                threading.Thread(target=kick, args=(root, load_config(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
+                return self._send(200, {"ok": True})
+            if path == "/api/xiaobo":   # 小波 may read these folders (only these), and which ones there are to pick from
+                from . import xiaobo
+                if body.get("op") == "set_folders" and isinstance(body.get("folders"), list):
+                    return self._send(200, {"ok": True, "folders": xiaobo.set_folders(root, body["folders"])})
+                if body.get("op") == "candidates":
+                    from . import discover
+                    try:
+                        found = discover.scan().get("projects") or []
+                    except Exception as exc:
+                        activity.swallowed(root, "app.xiaobo.candidates", exc)
+                        found = []
+                    picked = set(xiaobo.folders(root))
+                    extra = [{"name": Path(f).name, "path": f, "age": "", "via": []} for f in picked if f not in {x["path"] for x in found}]
+                    return self._send(200, {"ok": True, "folders": [{"name": x["name"], "path": x["path"], "age": x.get("age", ""),
+                                                                     "via": x.get("via") or []} for x in found[:40]] + extra,
+                                            "picked": sorted(picked)})
+                return self._send(400, {"ok": False, "reply": "不认识这个操作。"})
             if path == "/api/positioning":   # 你主要做什么: one line in the owner's own words
                 from . import positioning
                 text = positioning.clean(body.get("text"))

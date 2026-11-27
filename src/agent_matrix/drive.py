@@ -1000,6 +1000,109 @@ def _history_text(root, record_id, limit=30):
                      for m in msgs)
 
 
+# ---- 小波 writes the plan before an item goes to the AI that does it ---------------------------------------------
+
+def _plans_wanted(root, checked=None):
+    """Items ready to be worked on whose plan is missing or older than what the owner last said: [(record_id, version)]."""
+    from . import xiaobo
+    from .workenv import _check
+    if checked is None:
+        code, checked = _check(root, "agent_matrix.prework")
+        if code != 0:
+            return []
+    taken = {j["ref"].get("record_id") for j in open_jobs(root) if j["kind"] in ("item", "plan")}
+    return [(r["record_id"], r.get("input_version")) for r in checked.get("ready") or []
+            if r.get("status") in {"queued", "running", "prepared"} and r["record_id"] not in taken
+            and xiaobo.needs(root, r["record_id"], r.get("input_version"))]
+
+
+def _prepare_plan(root, config, driver):
+    from . import background, eventbrief, xiaobo
+    from .itemwork import _changes, workdir_for
+    from .prework import read_notes
+    from .workenv import project, scratch
+    from .workflow import Gateway
+    if _busy(root, "plan"):
+        return None
+    wanted = _plans_wanted(root)
+    if not wanted:
+        return None
+    rid, version = wanted[0]
+    stamp = now().strftime("%Y%m%d%H%M%S")
+    folder = scratch(root, "plan", f"{rid}-{stamp}")
+    with project(root, config) as (client, state):
+        rows = Gateway(client, state).rows()
+        row = next((r for r in rows if r["record_id"] == rid), None)
+        if row is None:
+            return None
+        (folder / "事件.md").write_text(eventbrief.build(root, rid, rows), encoding="utf-8")
+        (folder / "任务单.md").write_text(background.task_sheet(row, rows), encoding="utf-8")
+        own_base = "/base/" + config.base_token if getattr(config, "base_token", "") else ""
+        (folder / "背景.md").write_text(background.build(root, client, rows, background.with_parent_source(row, rows), now(),
+                                                       notes=read_notes(root, rid), skip_urls=[own_base], copy_to=folder), encoding="utf-8")
+    write = lambda name, data: (folder / name).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    write("档案.json", xiaobo.dossiers(root))
+    write("文件夹.json", xiaobo.folder_index(root))
+    write("会话.json", xiaobo.sessions(root))
+    write("技能.json", [{k: s[k] for k in ("name", "description", "where")} for s in xiaobo.installed_skills()])
+    old = xiaobo.plan_of(root, rid)
+    if old and isinstance(old.get("plan"), dict):
+        write("上一版计划.json", old["plan"])
+        changes = _changes(workdir_for(root, rid), row)
+        if changes:
+            (folder / "本人新的要求.md").write_text("\n".join(f"- {c}" for c in changes), encoding="utf-8")
+    from .background import _one
+    n = row.get("编号")
+    return {"id": f"plan-{rid}-{str(version)[:8]}", "kind": "plan", "title": f"小波给 #{n} {_one(row.get('标题'))[:20]} 写计划",
+            "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder),
+            "ref": {"record_id": rid, "version": version}, "output": ["计划.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
+            "instructions": promptfile.read(root, "plan.md")}
+
+
+def _submit_plan(root, config, job):
+    from . import inbox, xiaobo
+    from . import thread as conversation
+    rid, version = job["ref"]["record_id"], job["ref"]["version"]
+    try:
+        data = json.loads((Path(job["folder"]) / "计划.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    plan, problems = xiaobo.validate(data, skills=xiaobo.installed_skills(), folders_ok=lambda f: xiaobo.allowed(root, f))
+    if problems:
+        if job["rounds"] < MAX_FIX_ROUNDS:
+            job["rounds"] += 1
+            _save(root, job)
+            return {"ok": False, "status": "fix", "problem": "计划.json 要改：" + "；".join(problems)}
+        xiaobo.skip(root, rid, version, "；".join(problems))
+        conversation.add(root, rid, "ai", "say", "小波这次没写出能用的计划，先照原来的方式交给 AI 做。", driver=xiaobo.NAME)
+        _close(root, job, "done")
+        return {"ok": True, "status": "done", "skipped": True}
+    saved = xiaobo.save(root, rid, version, plan)
+    dossier = xiaobo.dossier_of(data)
+    if dossier:
+        try:
+            xiaobo.write_dossier(root, plan["project"]["name"], plan["project"]["kind"], dossier)
+        except (OSError, ValueError) as exc:
+            activity.swallowed(root, "drive._submit_plan.dossier", exc)
+    n = job.get("n")
+    if saved["state"] == "waiting":
+        ask = f"\n要你定：{plan['question']}" if plan.get("question") else ""
+        conversation.add(root, rid, "ai", "say", f"计划写好了，等你看一眼：{plan['goal']}{ask}", driver=xiaobo.NAME)
+        inbox.add(root, f"plan-{rid}-{str(version)[:8]}", f"小波 · #{n} 的计划写好了，等你看一眼\n{plan['goal']}{ask}", kind="plan")
+    else:
+        conversation.add(root, rid, "ai", "say", f"计划：{plan['goal']}。做到这些算完：{'；'.join(plan['done_when'])}。交给 AI 去做了。",
+                         driver=xiaobo.NAME)
+    activity.log(root, "detect", f"小波给 #{n} 写了计划（{plan['tier']}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
+    _close(root, job, "done")
+    if saved["state"] == "ok":
+        try:
+            from .workenv import kick
+            kick(root, config, force=True)   # the item can go now, not at the next tick
+        except Exception as exc:
+            activity.swallowed(root, "drive._submit_plan.kick", exc)
+    return {"ok": True, "status": "done", "state": saved["state"]}
+
+
 def _prepare_item(root, config, driver, skip=(), allow=None, name_for=None):
     from .itemwork import Item
     from .itemwork import pick_next
@@ -1021,7 +1124,8 @@ def _prepare_item(root, config, driver, skip=(), allow=None, name_for=None):
 
 
 def _item_job(root, config, driver, item, client, rows, row, notes):
-    from .itemwork import _changes, first_prompt, resume_prompt
+    from .itemwork import _changes, first_prompt, planned_prompt, resume_prompt
+    from . import xiaobo
     from .workenv import project
     from .prework import add_note
     add_note(root, item.rid, f"{driver} 开始处理")
@@ -1035,7 +1139,12 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     from .eventbrief import build as brief
     told = brief(root, item.rid, rows)
     stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
-    base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
+    plan = xiaobo.plan_of(root, item.rid)
+    planned = bool(plan and plan.get("state") == "ok" and isinstance(plan.get("plan"), dict))
+    if planned:   # 小波 thought it through: its plan is what the AI reads, the brief and background are material on disk
+        base = planned_prompt(root, row, xiaobo.render(plan["plan"], xiaobo.installed_skills()), item.workdir) + "\n\n" + stage
+    else:
+        base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
     extra = []
     if history:
         extra += ["", "## 这件事之前的对话（心响保存；可能是别的 AI 做的，接着往下，不要从头来）", history]
@@ -1043,7 +1152,7 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         extra += ["", "## 本人新补充的要求（这一轮必须照做）", *[f"- {c}" for c in changes]]
     return {"id": f"item-{item.rid}-{item.version[:8]}", "kind": "item", "title": item.title, "n": int(str(item.n)) if item.n else None,
             "folder": str(item.workdir), "ref": {"record_id": item.rid, "version": item.version},
-            "output": ["交付.md", "结果.json"], "lease_until": _lease(ITEM_LEASE_MINUTES),
+            "output": ["交付.md", "结果.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "planned": planned,
             "instructions": base + "\n".join(extra),
             # the built-in GPT resumes its own conversation instead of re-reading everything
             "builtin_prompt": resume_prompt(changes, (item.workdir / ".timed_out").is_file()) + "\n\n" + stage if any((item.workdir / f).is_file() for f in (".thread", ".claude-session")) else base}
@@ -1067,7 +1176,7 @@ def _stage(root, item, rows, row):
     return specs.work_text(root, p)
 
 
-SORTING = ("triage", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
+SORTING = ("triage", "plan", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
 
 
 def item_runner(root):
@@ -1134,6 +1243,8 @@ def has_sorting_for(root, config):
             from .snapshot import _snapshot
             if _pending_new(_snapshot(root).get("rows") or [], conversation.judgments(root)):
                 return "triage"
+        if not _busy(root, "plan") and _plans_wanted(root):
+            return "plan"
         if not _busy(root, "donecheck"):
             from . import donecheck
             from .snapshot import _snapshot
@@ -1186,7 +1297,7 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         job = _prepare_organize(root, config, driver)
         if job:
             return _open(root, job, driver)
-    for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_meeting, _prepare_chat, _prepare_learn, _prepare_donecheck, None, None)):
+    for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_plan, _prepare_meeting, _prepare_chat, _prepare_learn, _prepare_donecheck, None, None)):
         if kind not in wanted or prepare is None:
             continue
         if kind in {"chat", "learn"}:
@@ -1248,7 +1359,10 @@ def _open(root, job, driver):
             project_id = projects.chosen(root).get(rid)
             from .snapshot import _snapshot
             version = versions.context_text(root, rid, {r.get("record_id"): r for r in _snapshot(root).get("rows") or []})
-        head = memory_text(root, job.get("folder")) + profile_text(root) + common_text(root) + version
+        if job.get("planned"):   # 小波 already read the memory and 关于你 and wrote what matters into the plan
+            head = common_text(root) + version
+        else:
+            head = memory_text(root, job.get("folder")) + profile_text(root) + common_text(root) + version
         job["instructions"] = head + job["instructions"]
         if job.get("builtin_prompt"):
             job["builtin_prompt"] = head + job["builtin_prompt"]
@@ -1324,7 +1438,7 @@ def work_for(root, config, driver):
     return None
 
 
-WORK_WORDS = {"setup": "接入设置", "profile": "「认识你」", "organize": "整理项目和版本", "tidy": "整理记忆",
+WORK_WORDS = {"plan": "小波写计划", "setup": "接入设置", "profile": "「认识你」", "organize": "整理项目和版本", "tidy": "整理记忆",
               "item": "交给 AI 的事", "meeting": "整理会议", "chat": "整理聊天", "triage": "判断新进来的事",
               "donecheck": "看你的事办完没有", "people": "认识身边的人", "catalog": "整理你平时写的几类东西"}
 
@@ -1337,8 +1451,9 @@ def has_items_for(root, config, driver="Cindy"):
         return False
     taken = {j["ref"].get("record_id") for j in open_jobs(root) if j["kind"] == "item"}
     mine = item_filter(root, driver)
+    from . import xiaobo
     return any(r.get("status") in {"queued", "running", "prepared"} and r["record_id"] not in taken and mine(r["record_id"])
-               for r in checked.get("ready") or [])
+               and xiaobo.ready(root, r["record_id"], r.get("input_version")) for r in checked.get("ready") or [])
 
 
 def public(job):
@@ -1448,6 +1563,8 @@ def submit(root, config, job_id, driver=None):
         return _submit_item(root, config, job)
     if kind == "triage":
         return _submit_triage(root, job)
+    if kind == "plan":
+        return _submit_plan(root, config, job)
     if kind == "donecheck":
         return _submit_donecheck(root, job)
     if kind == "people":

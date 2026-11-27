@@ -134,8 +134,15 @@ class CindyRunner(unittest.TestCase):
         args = ["gate", "--config", str(self.root / "config.yaml")]
         (self.root / "config.yaml").write_text("{}", encoding="utf-8")
         from agent_matrix import aidrivers
-        waiting = (0, {"ready": [{"record_id": "rA", "status": "queued"}, {"record_id": "rB", "status": "queued"}]})
+        from agent_matrix import xiaobo
+        waiting = (0, {"ready": [{"record_id": "rA", "status": "queued", "input_version": "v1"},
+                                 {"record_id": "rB", "status": "queued", "input_version": "v1"}]})
         with patch.object(drive, "install_shim"), patch("agent_matrix.workenv._check", return_value=waiting), redirect_stdout(io.StringIO()):
+            aidrivers.assign(self.root, "rB", "cindy")
+            self.assertEqual(drive.main(args), 2)              # handed to Cindy, but 小波 has not written its plan yet
+            aidrivers.assign(self.root, "rB", "")
+            for rid in ("rA", "rB"):
+                xiaobo.skip(self.root, rid, "v1", "测试：不写计划")
             self.assertEqual(drive.main(args), 2)              # items are done locally: nothing for Cindy
             aidrivers.assign(self.root, "rB", "cindy")
             self.assertEqual(drive.main(args), 0)              # but this one was handed to Cindy

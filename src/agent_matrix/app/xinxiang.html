@@ -640,6 +640,18 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .d-more .chain{margin:4px 0 0}
 
 /* Calm Flat Next-Action Block */
+.chip .x{margin-left:6px;opacity:.55}.chip .age{font-style:normal;color:var(--ink3);margin-left:6px;font-size:11px}
+.plan-card{margin:14px 26px 0;padding:13px 16px;border-radius:var(--r-lg);border:1px solid var(--line2);background:var(--sheet)}
+.plan-card.wait{border-color:var(--amber-line,var(--line-strong));box-shadow:0 0 0 1px var(--amber-soft) inset}
+.plan-card.quiet{display:flex;align-items:center;gap:8px;padding:9px 14px}
+.pc-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px}
+.pc-proj{color:var(--ink2)}.pc-proj i{font-style:normal;color:var(--amber);margin-left:6px}
+.xb-face{width:20px;height:20px;border-radius:6px;background:url(/icon.png) center/cover;flex:none;box-shadow:var(--shadow-xs)}
+.pc-goal{font-size:13.5px;font-weight:600;color:var(--ink);line-height:1.55}.pc-reader{font-size:12px;color:var(--ink3);margin-top:2px}
+.pc-sec{margin-top:10px}.pc-k{font-size:12px;color:var(--ink3);margin-bottom:4px;font-weight:550}.pc-k .aside{font-weight:400;margin-left:8px}
+.pc-sec ul,.pc-sec ol{margin:0;padding-left:18px;font-size:12.8px;line-height:1.6;color:var(--ink2)}.pc-sec .src{color:var(--ink3);font-size:11.5px}
+.pc-done li::marker{content:"☐ "}
+.plan-card .acts{margin-top:12px}
 .next{margin:14px 26px 0;padding:16px 18px;border-radius:var(--r-lg);background:var(--sheet);border:1px solid var(--line2);box-shadow:0 1px 3px rgba(15,18,25,.03)}
 .next.amber{border-color:color-mix(in srgb,var(--amber-dot) 26%,var(--line2))}
 .next.red{border-color:color-mix(in srgb,var(--red-dot) 30%,var(--line2))}
@@ -1267,7 +1279,7 @@ const TERM={
   sec:{mine:"待我处理",assign:"待分配",maybe:"疑似已完成",me:"我负责",ai:"AI 负责",other:"他人负责",remind:"提醒",closed:"AI 已关闭"},
   act:{me:"我负责",ai:"交给 AI",done:"标为完成",cancel:"不做",restore:"撤销",approve:"验收通过",focus:"让 AI 修改",answer:"答复…",
        cont:"按现有资料继续",first:"优先处理",date:"改截止日…",notdone:"未完成",evidence:"查看依据",
-       allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部不做",outlineOk:"按提纲写",outlineEdit:"修改提纲…"},
+       allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部不做",outlineOk:"按提纲写",outlineEdit:"修改提纲…",planOk:"照计划做",planEdit:"改计划…"},
   mode:{fast:"快速",auto:"平衡",careful:"仔细"},
   health:{ok:"运行正常",fixing:"自动修复中",you:n=>`需你处理 ${n} 项`},
 };
@@ -1278,7 +1290,8 @@ const jobOf = i => doingList().find(d => d.n === i.n);
 const isWorking = i => !["完成","取消","待确认"].includes(i.status) && !!jobOf(i);
 const stepIndex = c => { const m=String(c&&c.step||"").match(/(\d)\s*\/\s*4/); return m ? Math.min(4,+m[1]) : 1; };
 const blockedAI = i => i.who==="AI" && i.status==="卡住";
-const needsYou = i => live(i) && (blockedAI(i) || (i.status==="待验收"&&!isWorking(i)) || (i.status==="待确认"&&i.who!=="别人"));
+const planWaits = i => !!(i.plan&&i.plan.state==="waiting") && !["完成","取消","待确认"].includes(i.status);
+const needsYou = i => live(i) && (blockedAI(i) || planWaits(i) || (i.status==="待验收"&&!isWorking(i)) || (i.status==="待确认"&&i.who!=="别人"));
 function addDays(d,k){ const x=new Date(d); x.setDate(x.getDate()+k); return x.toISOString().slice(0,10); }
 
 /* ---------- what is new: unread inbox messages, per item ---------- */
@@ -1290,7 +1303,7 @@ function markItemRead(n){
   if(LIVE) api("/api/read",{ids}).catch(()=>{});
   announce();
 }
-const KIND={done:["交付","amber"],blocked:[TERM.status.reply,"red"],new:["新事项","violet"],updated:["背景更新","blue"],pending:["到期提醒","amber"],recall:["相关讨论","blue"],
+const KIND={plan:["小波的计划","amber"],done:["交付","amber"],blocked:[TERM.status.reply,"red"],new:["新事项","violet"],updated:["背景更新","blue"],pending:["到期提醒","amber"],recall:["相关讨论","blue"],
   brief:["简报",""],prep:["会前准备",""],weekly:["周报",""],system:["系统",""]};
 function kindOf(m){ return KIND[m.kind]||["消息",""]; }
 function eventTitle(m){ const i=(m.refs||[]).length===1&&byN(m.refs[0]); return i?`#${i.n} ${i.title}`:String(m.title||""); }
@@ -1313,6 +1326,7 @@ const CMD={restore:n=>`${n} 恢复`,approve:n=>`${n} 过`,reject:(n,t)=>`${n} �
 function rowButtons(i){
   const A=TERM.act;
   if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"]];
+  if(planWaits(i)) return [[A.planOk,"plan_ok","pri"]];
   if(blockedAI(i)) return [[A.answer,"answer","pri","直接答复 AI 的问题"]];
   if(i.status==="待验收"&&!isWorking(i)) return [[A.approve,"approve","pri"]];
   if(i.status==="待确认"&&i.who!=="别人") return [[A.me,"me",""],[A.ai,"ai","pri"]];
@@ -1326,6 +1340,7 @@ function listButtons(i){
 function detailButtons(i){
   const A=TERM.act, date=[A.date,"date","","例如：周五 / 11-20"];
   if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"],[A.outlineEdit,"answer","","告诉 AI 提纲要怎么改"],[A.cancel,"cancel","ghost"]];
+  if(planWaits(i)) return [[A.planOk,"plan_ok","pri"],[A.planEdit,"add","","告诉小波要怎么改，它会重写计划"],[A.cancel,"cancel","ghost"]];
   if(blockedAI(i)) return [[A.cont,"cont","pri"],[A.me,"me",""],[A.cancel,"cancel","ghost"]];
   if(isWorking(i)) return [[A.cancel,"cancel",""],[A.done,"done",""]];
   if(i.status==="待验收") return [[A.approve,"approve","pri"],[A.focus,"focus",""],[A.cancel,"cancel","ghost"]];
@@ -1378,9 +1393,37 @@ function workPage(){
        <details class="more-set"><summary>写文档时（提纲、自审）：${esc(docs.map(([d])=>wsOpt(d,st[d])).join(" · "))}</summary><div class="ws-panel">${docs.map(dim).join("")}</div></details></div>`
     :`<div class="set-sec"><div class="sec-h">搭好的三种</div><div class="ws-cards">${Object.keys(WS_PRESETS).map(card).join("")}${custom}</div></div>
       <div class="set-sec"><div class="sec-h">逐项选<span class="aside">改了任何一项，就成了「自定义」</span></div><div class="ws-panel">${WS.map(dim).join("")}</div></div>`;
-  return `<div class="set-sec"><div class="sec-h">模式</div>${modes}</div>${intakePart()}${body}
+  return `${xiaoboPart()}<div class="set-sec"><div class="sec-h">模式</div>${modes}</div>${intakePart()}${body}
     <div class="set-sec"><div class="list">${setRow("暂停 AI 做事",paused?"已暂停：交给 AI 的事先排着，不开工。":"交给 AI 的事会自动开始，做完交你验收。",switchCtl(paused,`setSetting('prework_enabled',${paused})`))}</div></div>
     <p class="hint" style="margin:10px 2px 0">你自己点「交给 AI」的事总是直接开工；会议里提的事，AI 只建议，等你点了才开工。单独一件可以在它详情的「更多」里换。删数据、对外发消息、付款这类事，AI 只准备材料，不执行。</p>`;
+}
+/* 小波：它能看哪些项目文件夹（只读，只看你选的），本机已经装好的技能（装过的直接用，不重新装） */
+function xiaoboPart(){
+  const X=(D.settings||{}).xiaobo||{}, picked=X.folders||[], c=S.xbCands;
+  const base=f=>String(f).split(/[\\/]/).filter(Boolean).pop()||f;
+  const chosen=picked.length?`<div class="chips">${picked.map(f=>`<button class="chip on" title="${esc(f)}" onclick="xbToggle(${esc(JSON.stringify(f))})">${esc(base(f))}<span class="x" aria-label="不让小波看">×</span></button>`).join("")}</div>`
+    :`<span class="hint" style="margin:0">还没选。不选的话，小波只看会议、聊天和文档，不看你在其它 AI 里聊过的。</span>`;
+  const more=c?(c.length?`<div class="chips" style="margin-top:8px">${c.filter(x=>!picked.includes(x.path)).slice(0,24).map(x=>`<button class="chip" title="${esc(x.path)}" onclick="xbToggle(${esc(JSON.stringify(x.path))})">＋ ${esc(x.name)}${x.age?`<i class="age">${esc(x.age)}</i>`:""}</button>`).join("")}</div>`
+      :`<span class="hint" style="margin:6px 0 0;display:block">这台电脑上没找到 AI 用过的项目文件夹。</span>`)
+    :`<button class="btn" style="margin-top:8px" onclick="xbCandidates()">从这台电脑上选</button>`;
+  const n=X.skills||0;
+  return `<div class="set-sec"><div class="sec-h"><span class="xb-face" style="display:inline-block;vertical-align:-4px;margin-right:6px"></span>小波<span class="aside">每件交给 AI 的事，小波先归档、写计划，做完先核对再交你</span></div><div class="list">
+    ${setRow("能看的项目文件夹","只读。小波会看里面的说明文件、文档，以及你在 Claude Code、Codex 里对这些项目聊过的内容。",chosen,more)}
+    ${setRow("已装的技能",n?`这台电脑上已经装了 ${n} 个，小波按事情挑着用，不会重新装。`:"这台电脑上还没装技能。",n?`<details><summary class="lnk">看看有哪些</summary><div class="hint" style="margin:6px 0 0;max-width:420px">${esc((X.skill_names||[]).join("、"))}</div></details>`:"")}
+  </div></div>`;
+}
+async function xbCandidates(){
+  if(!LIVE){ S.xbCands=[]; return render(); }
+  try{ const r=await api("/api/xiaobo",{op:"candidates"},30000); S.xbCands=r.folders||[]; }catch(e){ toast(e.message||"没读到"); S.xbCands=[]; }
+  render();
+}
+async function xbToggle(path){
+  const X=(D.settings||{}).xiaobo||{}, cur=X.folders||[], next=cur.includes(path)?cur.filter(f=>f!==path):[...cur,path];
+  D.settings={...(D.settings||{}),xiaobo:{...X,folders:next}}; render();
+  if(!LIVE) return;
+  try{ await api("/api/xiaobo",{op:"set_folders",folders:next}); toast(cur.includes(path)?"小波不再看这个文件夹":"小波可以看这个文件夹了（只读）"); }
+  catch(e){ toast(e.message||"没保存成功"); }
+  load();
 }
 /* 接哪些事：按来源分开选。分给你的任务通常就是要做的，聊天里的话常常只是说说 */
 const INTAKE=[
@@ -1439,6 +1482,7 @@ function act(n,k,ph,el){
 }
 function say(n, from, kind, text){ (D.threads[n] ||= []).push({at:TODAY.slice(5)+" "+clock(), from, kind, text, driver: from==="ai"?"本机 GPT":""}); }
 async function apply(n,k,arg){
+  if(k==="plan_ok") return approvePlan(n);
   if(LIVE){
     if(pendingFor(n))return;
     const body=k==="answer"||k==="add"?{kind:"say",n,text:arg}:{kind:"cmd",text:CMD[k](n,arg)};
@@ -1463,6 +1507,14 @@ async function apply(n,k,arg){
   render();
 }
 
+async function approvePlan(n){
+  const i=byN(n); if(!i||!i.plan) return;
+  i.plan={...i.plan,state:"ok"}; render();
+  if(!LIVE) return toast("照小波的计划做（原型）");
+  try{ await api("/api/plan",{rid:i.rid,op:"approve"}); toast("交给 AI 照这份计划做了"); }
+  catch(e){ toast(e.message||"没成功，刷新看看"); }
+  load();
+}
 /* ---------- rows ---------- */
 function statusGlyph(i){
   if(blockedAI(i)||i.status==="卡住") return `<span class="st-glyph" title="等待处理"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--red-dot)" stroke-width="1.5"/><path d="M8 5.2v3.3M8 10.7h.01" stroke="var(--red-dot)" stroke-width="1.6" stroke-linecap="round"/></svg></span>`;
@@ -1480,6 +1532,7 @@ function sub(i){
     return `<div class="s work-row"><svg class="ring" viewBox="0 0 12 12" aria-hidden="true"><circle class="rt" cx="6" cy="6" r="4.5"/><circle class="rp" cx="6" cy="6" r="4.5" stroke-dasharray="${dash}" stroke-dashoffset="${off}"/></svg><span><b>${esc(c.driver||"AI")}</b> 正在做：${esc(String(c.step||"").replace(/^\d\/4\s*/,""))}，已 ${c.minutes} 分钟</span></div>`; }
   if(blockedAI(i)) return `<div class="s wrap"><b>${TERM.status.reply}：</b>${esc(i.blocker)}</div>`;
   if(i.status==="卡住"&&i.blocker) return `<div class="s wrap"><b>${TERM.status.blocked}：</b>${esc(i.blocker)}</div>`+kidLine(i);
+  if(planWaits(i)) return `<div class="judge"><b>小波写好了计划，等你看一眼</b>　${esc(i.plan.question?"要你定："+i.plan.question:i.plan.goal||"")}</div>`;
   const j = D.judgments && D.judgments[i.n];
   if(j && i.status==="待确认" && j.decision==="ask") return `<div class="judge"><b>需确认是否接下</b>　${esc(String(j.reason||"").replace(/[，,]?\s*等你确认接不接$/,"").replace(/^别人/,"他人").replace(/分给你的$/,"分配给你"))}</div>`;
   if(j && i.status==="待确认") return `<div class="judge"><b>AI 建议：${esc({ai:"交给 AI",prep:"我负责，AI 先备材料",me:"我负责",skip:"不做",done:"已完成"}[j.decision]||"")}</b>　${esc(j.reason||"")}</div>`;
@@ -1534,6 +1587,7 @@ function inboxText(m,one){
   const name=one?`#${one.n} ${one.title}`:t;
   if(m.kind==="done") return ["AI 交付","amber",name,one?(one.status==="待验收"?"AI 已交付，待验收":`已交付，当前状态：${statusOf(one)[0]}`):"AI 已交付，待验收"];
   if(m.kind==="blocked") return [TERM.status.reply,"red",name,one&&one.blocker?one.blocker:lead];
+  if(m.kind==="plan") return ["小波的计划","amber",one?name:t.split("\n")[0],one&&one.plan?(one.plan.state==="waiting"?"写好了，等你看一眼":"你已经看过了"):""];
   if(m.kind==="new") return ["新事项","violet",one?name:t.split("：")[0],one?(src?`来自${src}`:""):(m.refs||[]).map(n=>"#"+n).join(" ")];
   if(m.kind==="updated") return ["背景更新","blue",one?name:t,one?src:(m.refs||[]).map(n=>"#"+n).join("、")];
   if(m.kind==="prep") return ["会议","",t,meetingSoon(m)?"快开始了":"会前提醒"];
@@ -3243,6 +3297,25 @@ function nextCard(i){
       ${dvTags(i)}${last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:""}`:"";
   return `<div class="next ${tone}">${dv}<div class="what">${what}</div>${reachLine(i)}${lessonLine(i)}<div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
 }
+/* 小波的计划：归到哪、要做成什么、给谁看、做到什么算完、依据和假设。先给你看的，点「照计划做」才开工 */
+const XB = () => `<span class="xb-face" aria-hidden="true"></span><b>小波</b>`;
+function planCard(i){
+  const p=i.plan; if(!p||["完成","取消"].includes(i.status)) return "";
+  if(p.state==="skipped") return `<div class="plan-card quiet">${XB()}<span class="hint" style="margin:0">这次没写出计划，照原来的方式交给 AI 做。</span></div>`;
+  const pj=p.project||{}, wait=p.state==="waiting", open=wait||S.planOpen===i.n;
+  const list=(xs,f)=>(xs||[]).map(f).join("");
+  const head=`<div class="pc-h">${XB()}<span class="pill ${wait?"amber":""}">${esc(p.tier||"")}</span><span class="pc-proj">${esc(pj.kind||"")}「${esc(pj.name||"")}」${pj.sure&&pj.sure!=="高"?`<i>把握${esc(pj.sure)}</i>`:""}</span><span style="flex:1"></span>${wait?"":`<button class="lnk" onclick="S.planOpen=S.planOpen===${i.n}?null:${i.n};render()">${open?"收起":"看计划"}</button>`}</div>`;
+  const goal=`<div class="pc-goal">${esc(p.goal||"")}</div><div class="pc-reader">给 ${esc(p.reader||"")}</div>`;
+  if(!open) return `<div class="plan-card">${head}${goal}</div>`;
+  const body=`<div class="pc-sec"><div class="pc-k">做到这些才算完</div><ul class="pc-done">${list(p.done_when,x=>`<li>${esc(x)}</li>`)}</ul></div>
+    ${(p.basis||[]).length?`<div class="pc-sec"><div class="pc-k">依据</div><ul>${list(p.basis,b=>`<li>${esc(b.text)}<span class="src">　${esc(b.from)}</span></li>`)}</ul></div>`:""}
+    ${(p.assumptions||[]).length?`<div class="pc-sec"><div class="pc-k">小波的假设<span class="aside">不对就点「${TERM.act.planEdit}」</span></div><ul>${list(p.assumptions,x=>`<li>${esc(x)}</li>`)}</ul></div>`:""}
+    <details class="pc-sec"><summary class="pc-k">步骤（${(p.steps||[]).length}）${(p.skills||[]).length?`· 用技能 ${esc(p.skills.join("、"))}`:""}</summary><ol>${list(p.steps,x=>`<li>${esc(x)}</li>`)}</ol>
+      ${(p.folders||[]).length?`<div class="hint" style="margin:4px 0 0">先看：${list(p.folders,f=>`<code>${esc(f)}</code> `)}</div>`:""}</details>
+    ${p.question?`<div class="nc-confirm"><b>要你定</b>${esc(p.question)}</div>`:""}`;
+  const acts=wait?`<div class="acts">${detailButtons(i).filter(b=>b[1]!=="cancel").map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}`:"";
+  return `<div class="plan-card ${wait?"wait":""}">${head}${goal}${body}${acts}</div>`;
+}
 function composer(i){
   const n=i.n, busy=pendingFor(n), cancelled=i.status==="取消", v=(D.deliverables[n]||[]).length;
   const what=cancelled?"这件事已取消，点「恢复」后才能交给 AI"
@@ -3261,7 +3334,7 @@ function itemView(i){
       ${originalChat(i)}
       <button class="btn ghost" onclick="S.more=S.more===${i.n}?null:${i.n};render()" aria-expanded="${S.more===i.n}">${S.more===i.n?"收起":"更多"}</button></div>
     <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div></div>
-    ${moreView(i)}${aiPickView(i)}${outlineCard(i)}${nextCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
+    ${moreView(i)}${aiPickView(i)}${planCard(i)}${outlineCard(i)}${nextCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
     <div class="d-body">${cur==="sessions"?sessionsTab(i):cur==="source"?sourceTab(i):cur==="prompt"?promptTab(i):thread(i)+replyState(i)}</div><div class="spacer"></div>
     ${cur==="talk"?composer(i):""}`;

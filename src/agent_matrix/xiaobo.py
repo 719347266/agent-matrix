@@ -1,0 +1,464 @@
+"""小波：心响的管家。它不亲自做事，只把每件交给 AI 的事想清楚：归到哪个档案（项目 / 客户 / 例行）、背景在哪、
+本人要的是什么、给谁看、做到什么算完，写成一份计划交给执行的 AI；交回来先由它核对，再交本人验收。
+
+    home(root)                     小波的工作区 state/xiaobo：AGENTS.md（它的职责）、档案/、计划/
+    status / ready / needs         一件事的计划现在怎样：none（还没写）、stale（本人又补了要求，要重写）、
+                                   waiting（先给本人看）、ok（可以做了）、skipped（写不出计划，照旧做）
+    validate(data, ...)            小波交来的计划，代码逐项检查（档位、验收条件、出处、文件夹、技能）
+    save / approve / skip          存计划；本人点「照这个做」；写不出就放行
+    render(plan)                   计划写成 Markdown：执行的 AI 读它，页面也照它显示
+    dossiers / write_dossier       档案：每个项目 / 客户 / 例行一份 Markdown，改之前留一份旧的
+    installed_skills()             本机已经装好的技能（Claude、Codex、Gemini、通用目录、Claude 插件里的），装过的直接用
+    folders / set_folders          本人允许小波看的项目文件夹（只读）
+    sessions(root)                 这些文件夹里，本人和其它 AI 的最近会话：只列位置和第一句话，要看时只读打开
+"""
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+
+from .timeutil import TZ
+
+NAME = "小波"
+TIERS = ("直接做", "计划后直接做", "先给你看")
+KINDS = ("项目", "客户", "例行")
+SURE = ("高", "中", "低")
+MAX_DONE_WHEN, MAX_STEPS, MAX_SKILLS = 6, 8, 3
+STATES = ("waiting", "ok", "skipped")
+
+
+def _now():
+    return datetime.now(TZ).isoformat(timespec="seconds")
+
+
+def home(root):
+    path = Path(root) / "state" / "xiaobo"
+    for sub in ("档案", "计划"):
+        (path / sub).mkdir(parents=True, exist_ok=True)
+    agents = path / "AGENTS.md"
+    if not agents.is_file():
+        from . import promptfile
+        try:
+            agents.write_text(promptfile.read(root, "xiaobo_agents.md"), encoding="utf-8")
+        except OSError:
+            pass
+    return path
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+
+
+# ---- plans ---------------------------------------------------------------------------------------------------
+
+def _plan_file(root, rid):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", str(rid or "")):
+        raise ValueError("事项 ID 无效。")
+    return home(root) / "计划" / f"{rid}.json"
+
+
+def plan_of(root, rid):
+    try:
+        data = json.loads(_plan_file(root, rid).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def status(root, rid, version):
+    p = plan_of(root, rid)
+    if not p or p.get("state") not in STATES:
+        return "none"
+    if p.get("version") != version:
+        return "stale"
+    return p["state"]
+
+
+def ready(root, rid, version):
+    """The item can be worked on: its plan is agreed, or no plan could be written and it goes on as before."""
+    return status(root, rid, version) in ("ok", "skipped")
+
+
+def needs(root, rid, version):
+    return status(root, rid, version) in ("none", "stale")
+
+
+def save(root, rid, version, plan):
+    """waiting while the owner should look first (先给你看, or a question only they can answer), else ok."""
+    waiting = plan["tier"] == "先给你看" or bool(plan.get("question"))
+    old = plan_of(root, rid) or {}
+    data = {"version": version, "state": "waiting" if waiting else "ok", "at": _now(), "plan": plan,
+            "rounds": int(old.get("rounds") or 0) + 1}
+    _write(_plan_file(root, rid), json.dumps(data, ensure_ascii=False, indent=1))
+    return data
+
+
+def approve(root, rid):
+    p = plan_of(root, rid)
+    if not p or p.get("state") != "waiting":
+        return None
+    p.update(state="ok", approved_at=_now())
+    _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
+    return p
+
+
+def skip(root, rid, version, why):
+    """No usable plan could be written: the item goes on the old way, and says why."""
+    old = plan_of(root, rid) or {}
+    data = {**old, "version": version, "state": "skipped", "at": _now(), "why": str(why)[:200]}
+    _write(_plan_file(root, rid), json.dumps(data, ensure_ascii=False, indent=1))
+    return data
+
+
+def _text(value, limit):
+    return " ".join(str(value or "").split())[:limit]
+
+
+def validate(data, *, skills=(), folders_ok=None):
+    """(plan, problems). problems are said so the AI can fix them; the plan is only used when there are none."""
+    problems = []
+    if not isinstance(data, dict):
+        return None, ["计划.json 要是一个对象，格式见说明里的例子。"]
+    proj = data.get("project") if isinstance(data.get("project"), dict) else {}
+    project = {"name": _text(proj.get("name"), 30), "kind": proj.get("kind"), "sure": proj.get("sure"), "why": _text(proj.get("why"), 80)}
+    if not project["name"]:
+        problems.append("project.name 没写：这件事归到哪个项目、客户或例行。")
+    if project["kind"] not in KINDS:
+        problems.append("project.kind 只能是：" + "、".join(KINDS) + "。")
+    if project["sure"] not in SURE:
+        problems.append("project.sure 只能是：高、中、低。")
+    if project["sure"] == "低" and not project["why"]:
+        problems.append("把握低时 project.why 要写为什么拿不准。")
+    tier = data.get("tier")
+    if tier not in TIERS:
+        problems.append("tier 只能是：" + "、".join(TIERS) + "。")
+    goal, reader = _text(data.get("goal"), 120), _text(data.get("reader"), 80)
+    if not goal:
+        problems.append("goal 没写：这件事做成后解决什么。")
+    if not reader:
+        problems.append("reader 没写：交付给谁看、他关心什么。")
+    done_when = [_text(x, 80) for x in data.get("done_when") or [] if _text(x, 80)] if isinstance(data.get("done_when"), list) else []
+    if not done_when:
+        problems.append("done_when 没写：做到什么算完，写成能逐条打勾的句子。")
+    elif len(done_when) > MAX_DONE_WHEN:
+        problems.append(f"done_when 最多 {MAX_DONE_WHEN} 条，留最要紧的。")
+    basis = []
+    for b in data.get("basis") or [] if isinstance(data.get("basis"), list) else []:
+        if not isinstance(b, dict):
+            continue
+        text, src = _text(b.get("text"), 120), _text(b.get("from"), 80)
+        if text and not src:
+            problems.append(f"依据「{text[:20]}」没写出处：会上谁几点说的、哪份文档、哪件事。没有出处就挪到 assumptions。")
+        elif text:
+            basis.append({"text": text, "from": src})
+    assumptions = [_text(x, 100) for x in data.get("assumptions") or [] if _text(x, 100)] if isinstance(data.get("assumptions"), list) else []
+    steps = [_text(x, 120) for x in data.get("steps") or [] if _text(x, 120)] if isinstance(data.get("steps"), list) else []
+    if not steps:
+        problems.append("steps 没写：给执行的 AI 的 3–7 步。")
+    elif len(steps) > MAX_STEPS:
+        problems.append(f"steps 最多 {MAX_STEPS} 步。")
+    known = {s["name"] for s in skills}
+    chosen = [_text(x, 60) for x in data.get("skills") or [] if _text(x, 60)] if isinstance(data.get("skills"), list) else []
+    unknown = [s for s in chosen if s not in known]
+    if unknown:
+        problems.append("这些技能本机没装：" + "、".join(unknown) + "。只能从 技能.json 里挑。")
+    if len(chosen) > MAX_SKILLS:
+        problems.append(f"技能最多挑 {MAX_SKILLS} 个。")
+    folders = [str(x) for x in data.get("folders") or [] if str(x or "").strip()] if isinstance(data.get("folders"), list) else []
+    bad = [f for f in folders if not Path(f).is_dir() or (folders_ok is not None and not folders_ok(f))]
+    if bad:
+        problems.append("这些文件夹不存在或不在本人允许的范围里：" + "、".join(bad[:3]) + "。只写 文件夹.json 里的。")
+    links = [str(x) for x in data.get("links") or [] if str(x or "").startswith("http")] if isinstance(data.get("links"), list) else []
+    question = _text(data.get("question"), 40)
+    dossier = str(data.get("dossier") or "").strip()
+    if dossier and len(dossier) > 6000:
+        problems.append("dossier 太长：档案只写项目是什么、资料在哪、定过什么、读者是谁，6000 字以内。")
+    plan = {"project": project, "tier": tier, "goal": goal, "reader": reader, "done_when": done_when[:MAX_DONE_WHEN],
+            "basis": basis[:10], "assumptions": assumptions[:8], "steps": steps[:MAX_STEPS], "skills": chosen[:MAX_SKILLS],
+            "folders": folders[:6], "links": links[:10], "question": question}
+    return plan, problems
+
+
+def dossier_of(data):
+    return str((data or {}).get("dossier") or "").strip() if isinstance(data, dict) else ""
+
+
+def render(plan, skills=()):
+    """The plan as Markdown: what the AI doing the item reads first, and what the page shows."""
+    where = {s["name"]: s.get("path") for s in skills}
+    p, pj = plan, plan.get("project") or {}
+    out = [f"## 小波的计划（{p.get('tier')}）", "",
+           f"- **归属**：{pj.get('kind')}「{pj.get('name')}」（把握{pj.get('sure')}{'：' + pj['why'] if pj.get('why') else ''}）",
+           f"- **要做成什么**：{p.get('goal')}", f"- **给谁看**：{p.get('reader')}", "", "### 做到这些才算完（交之前逐条对）"]
+    out += [f"- [ ] {x}" for x in p.get("done_when") or []]
+    if p.get("basis"):
+        out += ["", "### 依据（照这些做，不另起炉灶）"] + [f"- {b['text']}（出处：{b['from']}）" for b in p["basis"]]
+    if p.get("assumptions"):
+        out += ["", "### 小波的假设（拿不准的先这样定；交付里照写，本人一眼能改）"] + [f"- {x}" for x in p["assumptions"]]
+    out += ["", "### 步骤"] + [f"{k + 1}. {x}" for k, x in enumerate(p.get("steps") or [])]
+    if p.get("folders"):
+        out += ["", "### 先看这些文件夹（只读；先读里面的 AGENTS.md / CLAUDE.md / README）"] + [f"- `{f}`" for f in p["folders"]]
+    if p.get("skills"):
+        out += ["", "### 用这些技能"] + [f"- {s}" + (f"：`{where[s]}`" if where.get(s) else "") for s in p["skills"]]
+    if p.get("links"):
+        out += ["", "### 相关链接"] + [f"- {u}" for u in p["links"]]
+    if p.get("question"):
+        out += ["", f"### 要本人定的一件事\n{p['question']}（没定之前，按小波的假设先做）"]
+    return "\n".join(out)
+
+
+def view(root, rid, version=None):
+    """What the item page shows: the plan, its state, and whether it waits for the owner."""
+    p = plan_of(root, rid)
+    if not p:
+        return None
+    out = {"state": p.get("state"), "at": str(p.get("at") or "")[5:16].replace("T", " "), "rounds": p.get("rounds") or 1}
+    if version is not None and p.get("version") != version:
+        out["stale"] = True
+    if p.get("state") == "skipped":
+        out["why"] = p.get("why") or ""
+    if isinstance(p.get("plan"), dict):
+        out.update(p["plan"])
+    return out
+
+
+# ---- 档案 -----------------------------------------------------------------------------------------------------
+
+def _dossier_path(root, name):
+    name = re.sub(r'[\\/:*?"<>|\n]', "", str(name or "")).strip()[:30]
+    if not name:
+        raise ValueError("档案名不能为空。")
+    return home(root) / "档案" / f"{name}.md"
+
+
+def dossiers(root):
+    out = []
+    for f in sorted((home(root) / "档案").glob("*.md")):
+        try:
+            text = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        m = re.search(r"^类型[:：]\s*(\S+)", text, re.M)
+        lines = [ln.strip("# ").strip() for ln in text.splitlines() if ln.strip() and not ln.startswith("类型")]
+        out.append({"name": f.stem, "kind": m.group(1) if m else "项目", "path": str(f),
+                    "summary": " ".join(lines[1:4])[:160], "updated": datetime.fromtimestamp(f.stat().st_mtime, TZ).strftime("%m-%d")})
+    return out
+
+
+def write_dossier(root, name, kind, text):
+    """One 档案 per project / customer / routine; the version before is kept under 档案/.history so a bad change can be undone."""
+    path = _dossier_path(root, name)
+    body = str(text or "").strip()
+    if not body:
+        return None
+    if not re.search(r"^类型[:：]", body, re.M):
+        body = f"类型：{kind if kind in KINDS else '项目'}\n\n" + body
+    if path.is_file():
+        old = path.read_text(encoding="utf-8")
+        if old.strip() == body:
+            return path
+        keep = path.parent / ".history" / path.stem
+        keep.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, keep / (datetime.now(TZ).strftime("%Y%m%d-%H%M%S") + ".md"))
+    _write(path, body + "\n")
+    return path
+
+
+# ---- 本机已经装好的技能 ------------------------------------------------------------------------------------------
+
+def _skill_roots():
+    h = Path.home()
+    return [("Claude", h / ".claude" / "skills"), ("通用", h / ".agents" / "skills"), ("Codex", h / ".codex" / "skills"),
+            ("Gemini", h / ".gemini" / "skills")]
+
+
+def _front(text):
+    """name / description from a SKILL.md's front matter."""
+    m = re.match(r"\s*---\s*\n(.*?)\n---", text, re.S)
+    head = m.group(1) if m else ""
+    def field(key):
+        f = re.search(rf"^{key}\s*:\s*(.+?)\s*$", head, re.M)
+        v = f.group(1).strip() if f else ""
+        if v in (">", "|", ">-", "|-"):   # folded on the next lines
+            rest = head[f.end():]
+            v = " ".join(ln.strip() for ln in rest.splitlines() if ln.startswith((" ", "\t")))
+        return v.strip("'\"")
+    return field("name"), field("description")
+
+
+def installed_skills(roots=None, plugins=True):
+    """[{name, description, path, where: [Claude, Codex, …]}]: skills already on this computer, used as they are.
+    Nothing is installed or changed here; an owner who has used skills for a long time keeps exactly what they have."""
+    found = {}
+    places = list(roots or _skill_roots())
+    if plugins and roots is None:
+        base = Path.home() / ".claude" / "plugins"
+        try:
+            for f in base.glob("**/skills/*/SKILL.md") if base.is_dir() else []:
+                if len(f.relative_to(base).parts) <= 8:
+                    places.append(("Claude 插件", f.parent.parent))
+        except OSError:
+            pass
+    for label, base in places:
+        try:
+            entries = sorted(base.iterdir()) if base.is_dir() else []
+        except OSError:
+            continue
+        for d in entries:
+            f = d / "SKILL.md"
+            try:
+                if not f.is_file():
+                    continue
+                name, desc = _front(f.read_text(encoding="utf-8", errors="replace")[:4000])
+            except OSError:
+                continue
+            name = name or d.name
+            item = found.setdefault(name, {"name": name, "description": desc[:300], "path": str(f), "where": []})
+            if label not in item["where"]:
+                item["where"].append(label)
+    return sorted(found.values(), key=lambda s: s["name"].lower())
+
+
+_CACHE = {"at": 0.0, "skills": []}
+
+
+def installed_skills_cached(seconds=300):
+    """The same list, looked up at most every few minutes (the page asks often)."""
+    import time
+    if time.monotonic() - _CACHE["at"] > seconds or not _CACHE["at"]:
+        _CACHE.update(at=time.monotonic(), skills=installed_skills())
+    return _CACHE["skills"]
+
+
+# ---- 本人允许小波看的项目文件夹，和那里的 AI 会话 ------------------------------------------------------------------
+
+def folders(root):
+    from .thread import setting
+    value = setting(Path(root), "xiaobo_folders", [])
+    return [str(p) for p in value if isinstance(p, str)] if isinstance(value, list) else []
+
+
+def set_folders(root, paths):
+    from .thread import set_setting
+    clean = list(dict.fromkeys(str(Path(p).expanduser()) for p in paths or [] if str(p or "").strip()))[:30]
+    set_setting(Path(root), "xiaobo_folders", clean)
+    return clean
+
+
+def allowed(root, path, picked=None):
+    """Is this path inside a folder the owner let 小波 look at?"""
+    picked = folders(root) if picked is None else picked
+    try:
+        p = os.path.realpath(str(path))
+    except OSError:
+        return False
+    return any(p == os.path.realpath(f) or p.startswith(os.path.realpath(f) + os.sep) for f in picked)
+
+
+def folder_index(root):
+    """文件夹.json: the picked folders, with the rule files each one has (an AI reads those first)."""
+    out = []
+    for f in folders(root):
+        p = Path(f)
+        if not p.is_dir():
+            continue
+        rules = [n for n in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md") if (p / n).is_file()]
+        try:
+            mtime = p.stat().st_mtime
+        except OSError:
+            mtime = 0
+        out.append({"path": f, "name": p.name, "rules": rules, "changed": datetime.fromtimestamp(mtime, TZ).strftime("%m-%d") if mtime else ""})
+    return out
+
+
+def _encoded(path):
+    """How Claude Code names a folder's conversations under ~/.claude/projects."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
+
+
+def _first_user_line(f, read_lines=400):
+    """The owner's first real message in a conversation log (Claude Code or Codex), cut short; "" if none."""
+    try:
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for k, line in enumerate(fh):
+                if k >= read_lines:
+                    break
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                text = ""
+                msg = e.get("message") if isinstance(e.get("message"), dict) else None
+                if e.get("type") == "user" and msg and msg.get("role") == "user":
+                    c = msg.get("content")
+                    text = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict) and x.get("type") == "text")
+                pay = e.get("payload") if isinstance(e.get("payload"), dict) else None
+                if pay and pay.get("type") == "message" and pay.get("role") == "user":
+                    text = " ".join(x.get("text", "") for x in pay.get("content") or [] if isinstance(x, dict))
+                text = " ".join(text.split())
+                if text and not text.startswith("<") and not text.startswith("Caveat:"):
+                    return text[:80]
+    except OSError:
+        pass
+    return ""
+
+
+def _codex_cwd(f):
+    try:
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            return ((json.loads(fh.readline()) or {}).get("payload") or {}).get("cwd") or ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def sessions(root, limit=40, days=60):
+    """会话.json: the owner's recent conversations with other AIs in the picked folders, newest first: which AI,
+    which folder, where the log is, when, and the first thing the owner asked. Only listed; read only when needed."""
+    picked = folders(root)
+    if not picked:
+        return []
+    cut = datetime.now(TZ).timestamp() - days * 86400
+    out = []
+    claude = Path.home() / ".claude" / "projects"
+    if claude.is_dir():
+        for f in picked:
+            names = {_encoded(f), _encoded(os.path.realpath(f))}   # the folder as typed, and as the system resolves it
+            try:
+                dirs = [d for d in claude.iterdir() if d.is_dir() and any(d.name == e or d.name.startswith(e + "-") for e in names)]
+            except OSError:
+                dirs = []
+            for d in dirs:
+                for log in d.glob("*.jsonl"):
+                    try:
+                        at = log.stat().st_mtime
+                    except OSError:
+                        continue
+                    if at >= cut:
+                        out.append({"ai": "Claude Code", "folder": f, "path": str(log), "at": at})
+    codex = Path.home() / ".codex" / "sessions"
+    if codex.is_dir():
+        try:
+            logs = sorted(codex.rglob("*.jsonl"), key=lambda x: x.stat().st_mtime, reverse=True)[:400]
+        except OSError:
+            logs = []
+        for log in logs:
+            try:
+                at = log.stat().st_mtime
+            except OSError:
+                continue
+            if at < cut:
+                break
+            cwd = _codex_cwd(log)
+            if cwd and allowed(root, cwd, picked):
+                out.append({"ai": "Codex", "folder": next(f for f in picked if allowed(root, cwd, [f])), "path": str(log), "at": at})
+    out.sort(key=lambda s: s["at"], reverse=True)
+    out = out[:limit]
+    for s in out:
+        s["first"] = _first_user_line(s["path"])
+        s["at"] = datetime.fromtimestamp(s["at"], TZ).strftime("%m-%d %H:%M")
+    return [s for s in out if s["first"]]

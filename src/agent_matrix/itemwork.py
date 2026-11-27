@@ -187,6 +187,44 @@ def first_prompt(root, row):
     return template.format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", templates=hints)
 
 
+GUIDE_SECTIONS = ("工作方式", "改全与核实", "改代码时", "网页与联网调研", "发现值得补的经验")
+GUIDE_FILE = "做事须知.md"
+
+
+def _sections(text):
+    """[(heading, body)] of a prompt split at its 「## 」 headings; the part before the first one has heading ""."""
+    parts, head, body = [], "", []
+    for line in text.splitlines():
+        if line.startswith("## "):
+            parts.append((head, "\n".join(body)))
+            head, body = line[3:].strip(), [line]
+        else:
+            body.append(line)
+    parts.append((head, "\n".join(body)))
+    return parts
+
+
+def planned_prompt(root, row, plan_text, workdir):
+    """What the AI doing a planned item reads: 小波's plan first, then only how to hand in. The general ways of working
+    go to 做事须知.md in its folder, read when the work calls for them, instead of filling half of every message."""
+    from .background import _one
+    from .promptfile import read as prompt_text
+    template = prompt_text(root, "worker.md")
+    hints = "；".join(f"{k}：{v}" for k, v in TEMPLATE_HINT.items())
+    text = template.format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", templates=hints)
+    keep, guide = [], ["# 做事须知（和这件事有关的部分要照做）"]
+    for head, body in _sections(text):
+        (guide if head.startswith(GUIDE_SECTIONS) else keep).append(body)
+    (Path(workdir) / GUIDE_FILE).write_text("\n\n".join(guide), encoding="utf-8")
+    (Path(workdir) / "计划.md").write_text(plan_text, encoding="utf-8")
+    first, *rest = keep
+    first = first.replace("上面的「事件」简报写了要什么、会上定了什么、本人后来说了什么、做到哪了、接下来做什么，以它为准。",
+                          "小波（心响的管家）已经把这件事想清楚了：下面的计划写了要做成什么、给谁看、做到什么算完、依据和步骤，以它为准。"
+                          f"`事件.md`、`背景.md`、`任务单.md` 是原始材料，核对时再看；改代码、上网调研、补经验前读一遍 `{GUIDE_FILE}`。")
+    body = "\n\n".join(rest).replace("1. **方向照简报定，记忆照着用**：", "1. **方向照小波的计划定**：计划里的依据直接用，不另起炉灶；计划没写到的，")
+    return first + "\n\n" + plan_text + "\n\n" + body
+
+
 def resume_prompt(changes, timed_out):
     if changes:
         lines = "\n".join("- " + c for c in changes)
@@ -219,9 +257,11 @@ def _pending_new(rows, judged):
 def pick_next(root, config, skip=(), allow=None):
     """Next AI item: the owner's "先做" first, then by due date (prework.check already orders by due date).
     allow: only items this AI may take (an item handed to one AI is that AI's alone)."""
+    from . import xiaobo
     code, checked = _check(root, "agent_matrix.prework")
     ready = [r for r in checked.get("ready") or [] if r.get("status") in {"queued", "running", "prepared"}
-             and r["record_id"] not in skip and (allow is None or allow(r["record_id"]))]
+             and r["record_id"] not in skip and (allow is None or allow(r["record_id"]))
+             and xiaobo.ready(root, r["record_id"], r.get("input_version"))]   # 小波 writes the plan first
     with project(root, config, client=False, wait=60) as (_, state):
         first = state.get("work:first", [])
     ready.sort(key=lambda r: (r["record_id"] not in first, first.index(r["record_id"]) if r["record_id"] in first else 0))

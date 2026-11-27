@@ -630,6 +630,26 @@ function reset(item) {
   assert.equal((outline.match(/按提纲写/g)||[]).length, 1, "one place for each button");
   assert.match(evaluate('row({n:99,title:"交付",status:"待验收",who:"AI",url:"https://x.test/d"})'), /class="doc-link" href="https:\/\/x.test\/d"[^>]*>文档 ↗</, "the deliverable opens straight from the row");
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
+  // 小波's plan: one to look at first waits for the owner, shows what it will make, for whom, and when it is done
+  const PLAN='{state:"waiting",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"中"},goal:"定下第三阶段玩法",reader:"本人和设计同事",'
+    +'done_when:["写清第三阶段为什么做","出 3 屏原型"],basis:[{text:"要用前两阶段的经历",from:"#118 退回意见"}],assumptions:["原型做成本地 HTML"],'
+    +'steps:["读项目 README","写玩法说明"],skills:["frontend-design"],folders:["/x/人生模拟器"],question:""}';
+  evaluate(`D.items.push({n:118,rid:"rec118",title:"人生模拟器开脑洞",status:"未开始",who:"AI",plan:${PLAN}})`);
+  assert.ok(evaluate("needsYou(byN(118))"), "a plan waiting for the owner is something to do");
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["照计划做","不做"]);
+  assert.match(evaluate("row(byN(118))"), /小波写好了计划，等你看一眼/);
+  let pv = evaluate("itemView(byN(118))");
+  for (const label of ["plan-card wait","小波","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","做到这些才算完","出 3 屏原型","#118 退回意见","小波的假设","照计划做","改计划…","frontend-design"])
+    assert.ok(pv.includes(label), label);
+  assert.ok(pv.indexOf("plan-card") < pv.indexOf('class="next'), "the plan comes before what to do now");
+  await evaluate("approvePlan(118)"); pv = evaluate("itemView(byN(118))");
+  assert.ok(!evaluate("needsYou(byN(118))")); assert.match(pv, /看计划/); assert.doesNotMatch(pv, /做到这些才算完/, "an agreed plan stays folded");
+  evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("itemView(byN(118))"), /这次没写出计划/);
+  assert.deepEqual(plain('inboxText({kind:"plan",title:"小波 · #118 的计划写好了，等你看一眼\\n定下",refs:[118]},byN(118)).slice(0,2)'), ["小波的计划","amber"]);
+  evaluate('D.settings.xiaobo={folders:["/x/01 项目"],skills:143,skill_names:["writing-prds","pptx"]}');
+  const xb = evaluate('S.setTab="work"; sysPage()');
+  for (const label of ["小波","能看的项目文件夹","01 项目","已经装了 143 个","不会重新装","从这台电脑上选"]) assert.ok(xb.includes(label), label);
+  evaluate("D.items=D.items.filter(i=>i.n!==118); S.setTab=null");
   // 不做 from the list itself: a small thing done on the side is dropped without opening it
   assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), ["不做"]);
   assert.deepEqual(plain("listButtons(byN(71)).map(b=>b[0])"), ["按提纲写","不做"]);
