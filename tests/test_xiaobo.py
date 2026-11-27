@@ -95,6 +95,17 @@ class PlanTests(unittest.TestCase):
         xiaobo.skip(self.root, "r4", "v1", "写不出")
         self.assertTrue(xiaobo.ready(self.root, "r4", "v1"), "no plan could be written: the item goes on as before")
 
+    def test_a_renamed_agents_file_is_brought_up_to_date(self):
+        # the product was renamed 小波/心响 → 小清/超级清单; an AGENTS.md written under the old name must self-heal,
+        # or the butler keeps calling itself the old name
+        home = xiaobo.home(self.root)
+        (home / "AGENTS.md").write_text("# 小波\n\n你是小波，心响里的管家。本人加的一句规矩。", encoding="utf-8")
+        text = (xiaobo.home(self.root) / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertNotIn("小波", text)
+        self.assertNotIn("心响", text)
+        self.assertIn("你是小清，超级清单里的管家", text)
+        self.assertIn("本人加的一句规矩", text, "the owner's own additions are kept")
+
     def test_a_dossier_keeps_the_version_before(self):
         xiaobo.write_dossier(self.root, "人生模拟器", "项目", "# 人生模拟器\n观己里的玩法")
         xiaobo.write_dossier(self.root, "人生模拟器", "项目", "# 人生模拟器\n观己里的玩法，第三阶段在做")

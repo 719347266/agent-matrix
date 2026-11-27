@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for lark-cli used only by the isolated test copy of 心响.
+"""A stand-in for lark-cli used only by the isolated test copy of 超级清单.
 
 It answers from world.json (meetings, transcripts, Feishu tasks, documents) in the current directory,
 appends every call to fake-lark-calls.jsonl, and refuses anything it does not know (exit 1) so a

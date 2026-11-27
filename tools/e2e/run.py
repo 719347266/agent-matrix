@@ -426,7 +426,7 @@ def scenario_idle():
 
 
 def scenario_page(made):
-    print("\n[8] 心响页面数据", flush=True)
+    print("\n[8] 超级清单页面数据", flush=True)
     S = "页面"
     from agent_matrix import app
     page = app.build_state(ROOT)

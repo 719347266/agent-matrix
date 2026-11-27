@@ -6,7 +6,7 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/xinxiang-e2e.XXXXXX")
-SANDBOX="$TMP/演练-心响/sandbox"   # 带中文，和真实项目路径一样，AI 工作文件夹会放到测试主目录下
+SANDBOX="$TMP/演练-超级清单/sandbox"   # 带中文，和真实项目路径一样，AI 工作文件夹会放到测试主目录下
 mkdir -p "$TMP/home"
 "$ROOT/.venv/bin/python" "$ROOT/tools/e2e/setup.py" "$ROOT" "$SANDBOX" "$ROOT/tools/e2e/lark-cli" >/dev/null
 set +e

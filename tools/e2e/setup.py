@@ -1,4 +1,4 @@
-"""Build an isolated copy of the live 心响 project for end-to-end tests.
+"""Build an isolated copy of the live 超级清单 project for end-to-end tests.
 
     python setup.py <live root> <sandbox dir> <fake lark-cli>
 

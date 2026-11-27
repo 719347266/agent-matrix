@@ -1,4 +1,4 @@
-"""小清：小清的管家。它不亲自做事，只把每件交给 AI 的事想清楚：归到哪个档案（项目 / 客户 / 例行）、背景在哪、
+"""小清：超级清单里的管家。它不亲自做事，只把每件交给 AI 的事想清楚：归到哪个档案（项目 / 客户 / 例行）、背景在哪、
 本人要的是什么、给谁看、做到什么算完，写成一份计划交给执行的 AI；交回来先由它核对，再交本人验收。
 
     home(root)                     小清的工作区 state/xiaobo：AGENTS.md（它的职责）、档案/、计划/
@@ -50,6 +50,14 @@ def home(root):
         from . import promptfile
         try:
             agents.write_text(promptfile.read(root, "xiaobo_agents.md"), encoding="utf-8")
+        except OSError:
+            pass
+    else:
+        try:   # the product was renamed: an AGENTS.md written under the old name still calls the butler 小波 / 心响
+            cur = agents.read_text(encoding="utf-8")
+            fixed = cur.replace("小波", "小清").replace("心响", "超级清单")
+            if fixed != cur:
+                _write(agents, fixed)
         except OSError:
             pass
     return path

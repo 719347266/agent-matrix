@@ -484,7 +484,7 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .row{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 14px;margin:0 -14px;border-radius:10px;cursor:pointer;transition:background .13s var(--ease)}
 .row + .row:before{content:"";position:absolute;left:46px;right:14px;top:0;height:1px;background:var(--line2);pointer-events:none;transition:opacity .12s}
 .row:hover + .row:before,.row.sel + .row:before,.row:hover:before,.row.sel:before{opacity:0}
-.row:after{content:"";position:absolute;right:0;top:8px;bottom:8px;width:2.5px;border-radius:2px 0 0 2px;background:var(--brand);transform:scaleY(0);opacity:0;transition:transform .18s var(--ease),opacity .14s var(--ease)}
+.row:after{content:"";position:absolute;left:3px;top:9px;bottom:9px;width:2.5px;border-radius:99px;background:var(--brand);transform:scaleY(0);opacity:0;transition:transform .18s var(--ease),opacity .14s var(--ease)}
 .row:hover{background:var(--hover-solid)}
 .row.sel{background:var(--sel-solid)}
 .row.sel:after{transform:scaleY(1);opacity:1}
@@ -1112,17 +1112,16 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .outage .oc-list a{color:var(--ink);text-decoration:none}.outage .oc-list a:hover{text-decoration:underline}.outage .oc-list .more{color:var(--ink3);list-style:none;margin-left:-20px}
 .outage .oc-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .hl-more>summary{cursor:pointer;font-size:13.5px;color:var(--ink3);padding:8px 0}
-.sub-other{margin:10px 0 0}.sub-other>summary{cursor:pointer;font-size:14px;color:var(--ink2);padding:6px 2px}.sub-other .sub-card{margin-top:8px}
 .sc-split{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin:4px 0 10px;border-radius:12px;background:var(--brand-soft);font-size:14px}
 .mdl{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.mdl-in{display:flex;gap:6px;align-items:center}.mdl-note{display:flex;gap:8px;align-items:center;font-size:13px}
 .set-row details summary{cursor:pointer;color:var(--brand);font-size:13.5px}
-.set-sum{cursor:pointer;padding:12px 16px;font-size:14px;font-weight:500;color:var(--ink2)}details[open]>.set-sum{border-bottom:1px solid var(--line2)}
 .boost-form label{display:block;margin-top:8px}.boost-form .d{font-size:13.5px}
 .states{display:flex;gap:6px 16px;flex-wrap:wrap}
 .guide{padding:14px 16px}.guide pre{white-space:pre-wrap;margin:0 0 12px;font:13px/1.65 var(--mono);color:var(--ink2)}
 
 .eng-state{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink3);white-space:nowrap}
 .eng-state:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--line)}
+.eng-state.nodot:before{display:none}
 .eng-state.ok{color:var(--green)}.eng-state.ok:before{background:var(--green-dot)}
 .eng-state.bad{color:var(--red)}.eng-state.bad:before{background:var(--red-dot)}
 .eng-state.warn{color:var(--amber)}.eng-state.warn:before{background:var(--amber-dot)}
@@ -1170,9 +1169,9 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .chk.ok .mark{background:var(--green-dot)}.chk.bad .mark{background:var(--dot)}.chk.todo .mark{background:var(--amber-dot)}.chk.off .mark{background:none;border:1.5px solid var(--ink3);color:var(--ink3)}
 .chk .k{font-weight:600;font-size:15px}.chk .d{font-size:13.5px;color:var(--ink3);margin-top:2px}.chk.bad .d,.chk.todo .d{color:var(--ink2)}
 .chk .ctl{display:flex;gap:6px;align-items:center}
-.sum{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r-lg);margin:10px 0 14px;background:var(--inspector);border:1px solid var(--line);border-left:3px solid var(--green-dot)}
-.sum.bad{border-left-color:var(--red-dot);background:color-mix(in srgb,var(--red-soft) 52%,var(--sheet))}
-.sum.todo{border-left-color:var(--amber-dot);background:color-mix(in srgb,var(--amber-soft) 52%,var(--sheet))}
+.sum{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r-lg);margin:10px 0 14px;background:var(--inspector);border:1px solid var(--line)}
+.sum.bad{border-color:color-mix(in srgb,var(--red) 24%,var(--line));background:color-mix(in srgb,var(--red-soft) 52%,var(--sheet))}
+.sum.todo{border-color:color-mix(in srgb,var(--amber) 26%,var(--line));background:color-mix(in srgb,var(--amber-soft) 52%,var(--sheet))}
 .sum b{font-size:15px;font-weight:650}.sum span{color:var(--ink2);font-size:14px}.sum .btn{margin-left:auto}
 .said{margin-top:6px;padding:8px 10px;border-radius:var(--r-sm);background:var(--amber-soft);color:var(--ink);font-weight:500}
 .cmd{display:flex;gap:8px;align-items:center;margin-top:4px;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-sm);padding:5px 5px 5px 10px}
@@ -2749,7 +2748,7 @@ function mdBlock(text){
 }
 function aboutView(){
   const P=(D.memory||{}).profile||{}, editing=S.profEdit||(!P.text&&!P.draft);
-  const head=`<div class="mem-h"><span class="hint" style="margin:0">${P.at?`${esc(P.at)} 更新`:""}</span>${P.text&&!editing?`<button class="btn" onclick="S.profEdit=true;render()">编辑</button>`:""}</div>`;
+  const head=`<div class="mem-h"><span class="hint" style="margin:0">${P.at?`${esc(P.at)} 更新`:"关于你的工作档案"}</span>${P.text&&!editing?`<button class="btn" onclick="S.profEdit=true;render()">编辑</button>`:""}</div>`;
   const body=!editing&&!P.text?"":editing?`<div class="list" style="padding:12px 14px"><textarea id="prof" data-draft="prof" rows="14" style="width:100%" placeholder="${esc(PROFILE_HINT)}">${esc(P.text||"")}</textarea>
       <div class="acts" style="margin-top:8px;justify-content:flex-end">${P.text?`<button class="btn" onclick="S.profEdit=false;render()">取消</button>`:""}<button class="btn pri" onclick="saveProfile()">保存</button></div></div>`
     :`<div class="list mem-doc">${mdBlock(P.text)}</div>`;
@@ -3615,7 +3614,7 @@ function apiCard(){
   const [cls,word]=!a.key?["","无需订阅即可使用"]:testing?["busy","正在测试…"]:pulling?["busy","正在获取模型…"]:!model?["","请选择模型"]
     :!t?["","未测试"]:t.ok?["ok","可用"]:["bad","连接失败"];
   const open=S.apiOpen??(on&&!ready);
-  const act=on&&ready?`<span class="eng-state ok">✓ 使用中</span>`:ready?`<button class="btn pri" onclick="useMainAi('api')">启用</button>`
+  const act=on&&ready?`<span class="eng-state ok nodot">✓ 使用中</span>`:ready?`<button class="btn pri" onclick="useMainAi('api')">启用</button>`
     :`<button class="btn" onclick="S.apiOpen=${!open};render()">${open?"收起":a.key?"编辑配置":"配置 API Key"}</button>`;
   const head=`<div class="sc-h">${brandIcon("api",24)}<b>API Key</b><span class="eng-state ${cls}">${esc(word)}</span>${a.key&&pname?`<span class="hint" style="margin:0">${esc(pname)}${model?` · ${esc(model)}`:""}</span>`:""}<span style="flex:1"></span>${act}${ready&&!open?`<button class="lnk" onclick="S.apiOpen=true;render()">编辑配置</button>`:""}</div>
     <div class="d">DeepSeek、Kimi、智谱、OpenAI，或任何 OpenAI / Anthropic 格式的地址。按用量付费，Key 只存在这台电脑上。</div>`;
@@ -3738,17 +3737,17 @@ function mainAiCards(){
     const act=!x.installed?`<a class="btn" href="${SUB_HOW[x.name]||"#"}" target="_blank" rel="noopener">安装指南</a>`
       :x.state==="没登录"?`<button class="btn pri" onclick="subLogin('${x.name}','')">登录</button>`
       :x.state==="用不了"?`<button class="btn" onclick="checkModels('${x.name}').then(refreshSubs)">重试</button>`
-      :on?`<span class="eng-state ok">✓ 使用中</span>`:`<button class="btn ${ok?"pri":""}" onclick="useMainAi('${x.name}')">启用</button>`;
+      :on?`<span class="eng-state ok nodot">✓ 使用中</span>`:`<button class="btn ${ok?"pri":""}" onclick="useMainAi('${x.name}')">启用</button>`;
     const dn=((D.system||{}).ai_down||{})[x.name];
     return `<div class="sub-card ${on?"on":""}"><div class="sc-h">${brandIcon(x.name,24)}<b>${esc(x.label)}</b>${dn?`<span class="eng-state bad">${esc(TERM.health.down[dn.kind]||"不可用")}${dn.until?` · ${esc(String(dn.until).slice(11,16))} 恢复`:""}</span>`:`<span class="eng-state ${ok?"ok":x.installed?"bad":""}">${esc(subStateText(x.state))}</span>`}${x.who?`<span class="hint" style="margin:0">${esc(x.who)}</span>`:""}<span style="flex:1"></span>${act}</div>
       <div class="d">${esc(x.detail||"")}</div>${on&&ok?mainModels(x):""}${x.name==="gemini"&&x.installed&&(!ok||st.gemini_key)?geminiKeyRow(st):""}</div>`; };
   const drivers=(st.drivers||[]).map(d=>{ const v="driver:"+d.name, on=main===v;
-    return `<div class="sub-card ${on?"on":""}"><div class="sc-h">${brandIcon(d.name,24)||brandIcon("terminal",24)}<b>${esc(d.name)}</b><span class="eng-state ${d.online?"ok":""}">${d.online?"在线":`上次在线 ${esc(d.seen||"")}`}</span><span style="flex:1"></span>${on?`<span class="eng-state ok">✓ 使用中</span>`:`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(v))})">启用</button>`}</div></div>`; }).join("");
-  const cindy=(st.cindy||{}).installed===false?"":`<div class="sub-card ${main==="cindy"?"on":""}"><div class="sc-h">${brandIcon("cindy",24)}<b>Cindy</b><span style="flex:1"></span>${main==="cindy"?`<span class="eng-state ok">✓ 使用中</span>`:`<button class="btn" onclick="useMainAi('cindy')">启用</button>`}</div><div class="d">Cindy 定时任务每 5 分钟检查一次待办任务。</div></div>`;
+    return `<div class="sub-card ${on?"on":""}"><div class="sc-h">${brandIcon(d.name,24)||brandIcon("terminal",24)}<b>${esc(d.name)}</b><span class="eng-state ${d.online?"ok":""}">${d.online?"在线":`上次在线 ${esc(d.seen||"")}`}</span><span style="flex:1"></span>${on?`<span class="eng-state ok nodot">✓ 使用中</span>`:`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(v))})">启用</button>`}</div></div>`; }).join("");
+  const cindy=(st.cindy||{}).installed===false?"":`<div class="sub-card ${main==="cindy"?"on":""}"><div class="sc-h">${brandIcon("cindy",24)}<b>Cindy</b><span style="flex:1"></span>${main==="cindy"?`<span class="eng-state ok nodot">✓ 使用中</span>`:`<button class="btn" onclick="useMainAi('cindy')">启用</button>`}</div><div class="d">Cindy 定时任务每 5 分钟检查一次待办任务。</div></div>`;
   const other=`<details class="sub-other" ${S.otherAiOpen?"open":""} ontoggle="S.otherAiOpen=this.open"><summary>${any?"使用其他 AI 引擎（Cursor、Antigravity、Cindy 等）":"本机暂无可用订阅？可复制引导词接入常用 AI"}</summary>
       <div class="ob-copy"><button class="btn ${any?"":"pri"}" onclick="copySetupPrompt()">复制引导词给 AI</button><span>支持命令行执行的 AI 均可接入，报到后将显示在此处</span></div>${drivers}${cindy}</details>`;
   const split=sort!==main?`<div class="sc-split">当前执行使用 ${esc(engName(main))}，规划与对话使用 ${esc(engName(sort))}。<button class="btn" onclick="useMainAi(${esc(JSON.stringify(main))})">统一使用 ${esc(engName(main))}</button></div>`:"";
-  return split+(X?`<div class="sub-cards">${subs.map(card).join("")}${apiCard()}</div>`:`<div class="hint" style="margin:4px 2px">正在检测本机已安装的 AI 与登录状态…</div><div class="sub-cards">${apiCard()}</div>`)+other+`<div class="set-row" style="border:0;padding:6px 2px"><div class="d"><a href="#" onclick="refreshSubs();return false">刚完成登录？刷新状态</a></div></div>`;
+  return split+(X?`<div class="sub-cards">${subs.map(card).join("")}${apiCard()}</div>`:`<div class="hint" style="margin:4px 2px">正在检测本机已安装的 AI 与登录状态…</div><div class="sub-cards">${apiCard()}</div>`)+other+`<div class="sub-foot"><a href="#" onclick="refreshSubs();return false">刚完成登录？刷新状态</a></div>`;
 }
 async function useMainAi(v){
   const st=D.settings||{};
@@ -3832,7 +3831,7 @@ function cindyRows(c,st={}){
 function talkSection(st){
   const f=st.apps||{};
   return setSec("talk","","",
-    setRow("默认接管应用","在事项详情中点击接管执行时默认启动的应用。单个事项可在其「AI 会话」中临时切换，不影响此处默认配置。",
+    setRow("默认接管应用","在事项详情中点击接管执行时默认启动的应用。单个事项可在其「AI 会话」中临时切换，不影响此处默认配置。","",
       choice("pickup_app",st.pickup_app,[["cindy","Cindy",f.cindy],["claude","Claude",f.claude],["terminal-claude","终端 · Claude",f["terminal-claude"]],["terminal-codex","终端 · Codex",f["terminal-codex"]],["terminal-gemini","终端 · Gemini",f["terminal-gemini"]]])));
 }
 function wechatRows(st,s){
