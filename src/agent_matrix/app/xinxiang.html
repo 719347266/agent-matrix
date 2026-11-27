@@ -306,6 +306,7 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .content{padding:2px 30px 84px;min-width:0;width:100%;max-width:1120px;margin:0 auto}
 .app[data-view="inbox"] .content,.app[data-view="mem"] .content{max-width:860px}
 .app.with-detail .content{max-width:none;padding:2px 24px 84px}
+.app[data-view="xiaobo"] .content{flex:1;display:flex;flex-direction:column;max-width:none;padding:0}   /* the box sits at the bottom of the window, like Cindy */
 .app[data-view="sys"] .content{max-width:980px;margin:0}
 .demo{font-size:12.5px;color:var(--ink);padding:8px 28px;background:var(--amber-soft);border-bottom:1px solid var(--line2)}
 .demo label{margin-left:14px;cursor:pointer}
@@ -641,20 +642,84 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 
 /* Calm Flat Next-Action Block */
 .nav-face{width:15px;height:15px;border-radius:4px;opacity:.95}
-.xc{display:flex;flex-direction:column;gap:12px;padding:18px 26px 24px;max-width:780px;margin:0 auto}
-.xc-row{display:flex;gap:9px;align-items:flex-start}.xc-row.me{justify-content:flex-end}
-.xc-b{max-width:80%;padding:9px 13px;border-radius:14px;font-size:13.5px;line-height:1.65;color:var(--ink);background:var(--sheet);border:1px solid var(--line2);word-break:break-word}
-.xc-row.me .xc-b{background:var(--brand-soft);border-color:transparent;border-bottom-right-radius:5px}.xc-row.xb .xc-b{border-top-left-radius:5px}
-.xc-acts{list-style:none;margin:8px 0 0;padding:7px 0 0;border-top:1px dashed var(--line2);font-size:12.5px;color:var(--green)}.xc-acts li.bad{color:var(--amber)}
-.xc-at{font-size:11px;color:var(--ink3);margin-top:5px}
-.xc-think{display:flex;align-items:center;gap:4px;color:var(--ink3)}.xc-think span{margin-left:6px}
-.xc-think i{width:5px;height:5px;border-radius:50%;background:var(--ink3);animation:xcdot 1.2s infinite ease-in-out}.xc-think i:nth-child(2){animation-delay:.15s}.xc-think i:nth-child(3){animation-delay:.3s}
+/* 和小波说话：照 Cindy 的对话页——本人的话在右边的气泡里，小波的回答不带气泡；它做的每一步收在「正在工作 / 已工作」里 */
+.xc{display:flex;flex-direction:column;gap:18px;padding:22px 26px 28px;max-width:760px;width:100%;margin:0 auto;box-sizing:border-box;flex:1}
+.xc-row{display:flex;gap:10px;align-items:flex-start}.xc-row.me{justify-content:flex-end}
+.xc-mine{display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:78%}
+.xc-b{padding:9px 14px;border-radius:16px;font-size:15px;line-height:1.6;color:var(--ink);background:var(--subtle);word-break:break-word}
+.xc-row.me.queued .xc-b{opacity:.62}
+.xc-q{position:relative;font-size:12px;color:var(--ink3)}.xc-q .lnk{font-size:12px;color:var(--ink3)}
+.xc-qm{position:absolute;right:0;top:20px;z-index:5;display:flex;flex-direction:column;min-width:108px;padding:4px;border-radius:var(--r-lg);background:var(--raise);border:1px solid var(--line);box-shadow:var(--shadow-pop,0 8px 24px rgba(0,0,0,.12))}
+.xc-qm button{all:unset;cursor:pointer;padding:6px 10px;border-radius:7px;font-size:13px;color:var(--ink)}.xc-qm button:hover{background:var(--hover)}
+.xc-row.xb>.xb-face{margin-top:2px}
+.xc-turn{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.xc-text{font-size:15px;line-height:1.6;color:var(--ink);word-break:break-word}
+.xc-text code,.xc-b code{font:.88em var(--mono);padding:1px 5px;border-radius:5px;background:var(--subtle)}
+.xc-caret{display:inline-block;width:7px;height:1em;vertical-align:-2px;margin-left:2px;border-radius:1px;background:var(--ink3);animation:xcblink 1s steps(2) infinite}
+@keyframes xcblink{to{opacity:0}}
+.xc-work{font-size:14px;color:var(--ink2)}
+.xc-wh{display:flex;align-items:center;gap:7px;min-height:24px;cursor:default;list-style:none;user-select:none}
+details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-marker{display:none}
+.xc-wh svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.xc-wh .chev{width:13px;height:13px;color:var(--ink3);transition:transform .15s}details.xc-work[open]>summary .chev{transform:rotate(90deg)}
+.xc-time{margin-left:auto;font:12px var(--mono);color:var(--ink3)}
+.xc-wl{margin:4px 0 2px 6px;padding-left:12px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:1px}
+.xc-act{display:flex;align-items:flex-start;gap:6px;padding:2px 8px 2px 0;border-radius:8px;font-size:13.5px;line-height:1.55;color:var(--ink2);word-break:break-all}
+.xc-act .st{width:16px;flex:none;display:inline-flex;justify-content:center;color:var(--ink3);font-size:12px;padding-top:2px}
+.xc-act.note{font-style:italic;color:var(--ink3)}
+.xc-spin{width:12px;height:12px;border-radius:50%;border:1.6px solid var(--line-strong);border-top-color:var(--ink2);animation:xcspin .8s linear infinite;flex:none;display:inline-block}
+@keyframes xcspin{to{transform:rotate(360deg)}}
+.xc-acts{list-style:none;margin:2px 0 0;padding:0;font-size:13px;color:var(--green);display:flex;flex-direction:column;gap:2px}.xc-acts li.bad{color:var(--amber)}
+.xc-err{display:flex;gap:8px;align-items:flex-start;padding:9px 12px;border-radius:var(--r-lg);background:var(--subtle);font-size:14px;line-height:1.6;color:var(--ink)}
+.xc-err>span{flex:none;width:18px;height:18px;border-radius:50%;background:var(--red);color:#fff;font:700 12px/18px var(--font);text-align:center;margin-top:2px}
+.xc-bar{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink3);opacity:0;transition:opacity .15s}.xc-row:hover .xc-bar{opacity:1}
+.xc-bar button{all:unset;cursor:pointer;width:24px;height:24px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink3)}.xc-bar button:hover{background:var(--hover);color:var(--ink)}
+.xc-bar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.xc-meta{font-size:12px;color:var(--ink3)}
+.xb-face.big{width:44px;height:44px;border-radius:12px}
+/* the box at the bottom (Cindy's composer): a card with the words, the files above them, 「+」 on the left, send on the right */
+.xc-foot{position:sticky;bottom:0;z-index:3;padding:0 26px 20px;background:linear-gradient(180deg,transparent,var(--sheet) 32px)}
+.xc-wrap{position:relative;max-width:780px;margin:0 auto;padding-top:32px}
+.xc-paused{max-width:780px;margin:0 auto -20px;padding-top:20px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;color:var(--ink2)}
+.xc-card{position:relative;display:flex;flex-direction:column;gap:2px;padding:11px 11px 6px;border-radius:var(--r-lg);border:1px solid var(--line-strong);background:var(--sheet);box-shadow:var(--shadow-xs);transition:border-color .15s}
+.xc-card:focus-within{border-color:color-mix(in srgb,var(--ink3) 55%,transparent)}
+.xc-card.drop::after{content:"放到这里，和这句话一起发给小波";position:absolute;inset:0;border-radius:var(--r-lg);border:2px dashed var(--brand-line);background:color-mix(in srgb,var(--brand-soft) 70%,var(--sheet));display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--brand);pointer-events:none}
+.xc-card textarea{all:unset;display:block;width:100%;box-sizing:border-box;min-height:22px;max-height:186px;overflow-y:auto;padding:0 3px;font:400 15px/1.467 var(--font);color:var(--ink);white-space:pre-wrap;word-break:break-word;font-variant-numeric:tabular-nums}
+.xc-card textarea::placeholder{color:var(--ink3);opacity:.8}
+.xc-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px}.xc-tools .l,.xc-tools .r{display:flex;align-items:center;gap:8px}
+.xc-plus,.xc-send,.xc-stop2,.xc-cancel{all:unset;box-sizing:border-box;width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.xc-plus{color:var(--ink2);border:1px solid transparent}.xc-plus:hover,.xc-plus.on{border-color:var(--line-strong);background:var(--subtle)}
+.xc-plus svg,.xc-send svg,.xc-stop2 svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.xc-send{background:var(--cta);color:var(--cta-ink);transition:background .15s,opacity .15s}.xc-send:hover{background:var(--cta-hover)}.xc-send:active{box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+.xc-send:disabled{opacity:.4;cursor:not-allowed}.xc-send:focus-visible,.xc-plus:focus-visible{outline:2px solid var(--brand-line);outline-offset:2px}
+.xc-send .i-stop,.xc-send .i-ok{display:none}.xc-send .i-stop rect,.xc-stop2 rect{fill:currentColor;stroke:none}
+.xc-card.busy:not(.has):not(.editing) .xc-send .i-send{display:none}.xc-card.busy:not(.has):not(.editing) .xc-send .i-stop{display:block}
+.xc-card.editing .xc-send .i-send{display:none}.xc-card.editing .xc-send .i-ok{display:block}
+.xc-stop2{display:none;border:1px solid var(--line-strong);color:var(--ink)}.xc-card.busy.has:not(.editing) .xc-stop2{display:inline-flex}.xc-stop2:hover{background:var(--subtle)}
+.xc-cancel{font-size:18px;color:var(--ink2)}.xc-cancel:hover{background:var(--subtle)}
+.xc-files{display:flex;gap:8px;overflow-x:auto;padding:2px 8px 8px 2px;scrollbar-width:none}.xc-files::-webkit-scrollbar{display:none}
+.xc-files.sent{padding:0;justify-content:flex-end;flex-wrap:wrap}
+.xc-img{position:relative;flex:none;width:56px;height:56px;border-radius:8px;overflow:visible}.xc-img img{width:56px;height:56px;border-radius:8px;object-fit:cover;display:block;border:1px solid var(--line)}
+.xc-img.busy img{opacity:.5}
+.xc-file{position:relative;flex:none;display:flex;align-items:center;gap:8px;height:56px;max-width:220px;padding:0 10px 0 8px;box-sizing:border-box;border-radius:12px;background:var(--subtle)}
+.xc-file .ic{width:40px;height:40px;border-radius:8px;background:var(--sheet);display:flex;align-items:center;justify-content:center;flex:none;color:var(--ink2)}
+.xc-file .ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+.xc-file .tx{display:flex;flex-direction:column;min-width:0}.xc-file b{font-size:12px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xc-file i{font-style:normal;font-size:11px;color:var(--ink2)}
+.xc-file.bad{background:var(--red-soft)}.xc-ferr{color:var(--red)}
+.xc-up{position:absolute;right:6px;bottom:6px;width:12px;height:12px;border-radius:50%;border:1.6px solid var(--line-strong);border-top-color:var(--ink2);animation:xcspin .8s linear infinite}
+.xc-x{all:unset;position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;background:var(--ink);color:var(--sheet);opacity:0;font-size:11px;line-height:16px;text-align:center;cursor:pointer;transition:opacity .15s}
+.xc-img:hover .xc-x,.xc-file:hover .xc-x,.xc-ref:hover .xc-x{opacity:.75}
+.xc-ref{position:relative;flex:none;align-self:center;display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:13px;background:var(--brand-soft);color:var(--brand);font-size:12.5px;white-space:nowrap}
+/* 「+」 and 「@」: add a file or picture, or name one of the items */
+.xc-menu{position:absolute;left:0;bottom:calc(100% - 32px + 6px);z-index:6;width:min(480px,100%);max-height:400px;overflow:auto;padding:6px;box-sizing:border-box;border-radius:var(--r-lg);background:var(--raise);border:1px solid var(--line);box-shadow:var(--shadow-pop,0 10px 30px rgba(0,0,0,.14))}
+.xc-menu input{all:unset;box-sizing:border-box;width:100%;padding:8px 10px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--ink)}
+.xc-mh{padding:8px 10px 4px;font-size:11.5px;color:var(--ink3)}
+.xc-mi{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:13.5px;color:var(--ink);cursor:pointer}
+.xc-mi.on,.xc-mi:hover{background:var(--hover)}.xc-mi svg{width:14px;height:14px;flex:none;fill:none;stroke:var(--ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.xc-mi span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xc-mi i{font-style:normal;font-size:12px;color:var(--ink3)}
+.xc-mf{border-top:1px solid var(--line);margin-top:4px;padding:6px 10px 2px}.xc-mf .lnk{font-size:12px;color:var(--ink3)}
 @keyframes xcdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
 .xc-hello{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:22px 4px}.xc-hello b{font-size:16px}.xc-hello p{margin:0;color:var(--ink2);font-size:13px;line-height:1.7;max-width:560px}
-.xb-face.big{width:44px;height:44px;border-radius:12px}
-.xc-input{position:sticky;bottom:0;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;max-width:780px;margin:0 auto;padding:12px 26px 18px;background:linear-gradient(180deg,transparent,var(--bg,var(--sheet)) 30%)}
-.xc-input textarea{flex:1;min-width:260px;resize:vertical;border-radius:12px;padding:10px 12px;font:inherit;font-size:13.5px}
-.xc-input .pill .lnk{margin-left:4px}
 .chip .x{margin-left:6px;opacity:.55}.chip .age{font-style:normal;color:var(--ink3);margin-left:6px;font-size:11px}
 .ob-allow{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line2);border-radius:var(--r-lg);background:var(--sheet);margin:4px 0 12px}
 .ob-allow .xb-face{width:34px;height:34px;border-radius:9px}.ob-allow>div{flex:1}
@@ -2433,7 +2498,7 @@ async function addSubmit(){
 /* 新手引导：你是谁 → 在哪收到工作 → 让 AI 认识你 → 交给你的 AI，然后看着它一步步配好（第几步、还剩几步、大约多久） */
 const GUIDE_VERSION=6;   // bump when the guide asks for something new: everyone who went through an older one is told
 const WHATS_NEW=["新来了管家「小波」：交给 AI 的事先由它归到项目、找齐背景、写计划（要做成什么、给谁看、做到什么算完），大事先给你看一眼",
-  "左边点「小波」就能和它聊：问事情做到哪了，或者直接让它改计划、记一件事、记一条以后都照做的规矩；事项里点「问小波」会带上这件事",
+  "左边点「小波」就能和它聊：它边想边说，查了什么、做了哪几步都看得到，随时能停；能附文件和图片，输入 @ 选一件事项。问事情做到哪了，或者直接让它改计划、记一件事、记一条以后都照做的规矩",
   "做完先由小波对着计划核对，过了才交你验收；验收时点「能直接用」「让 AI 修改」或「我去别处做了」，小波据此改进",
   "设置 →「驱动心响」：直接接入你已登录的 Claude Code、Codex 订阅；想自己搭也可以。去掉了内置的岗位角色，小波直接用你电脑上已经装好的技能"];
 function obOpen(again){ S.ob={step:0,again:!!again}; S.news=false; render(); }
@@ -3338,37 +3403,246 @@ function nextCard(i){
   return `<div class="next ${tone}">${dv}${checkView(i)}<div class="what">${what}</div>${reachLine(i)}${lessonLine(i)}<div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
 }
 /* 和小波说话：问事情的进展，或者让它办事（改计划、记一件事、记一条以后都照做的规矩）。它做了什么写在回复下面 */
-let XB_CHAT={messages:[],thinking:false,loaded:false};
+let XB_CHAT={messages:[],thinking:false,live:null,queued:[],paused:false,loaded:false};
 const XB_TRY=["今天有什么要我处理的？","哪些事卡住了，卡在哪？","帮我记一件事：","以后给老板看的文档，开头先讲这份文档是干什么的"];
-async function loadChat(){
-  XB_CHAT.loaded=true;
-  if(LIVE){ try{ const r=await api("/api/xiaobo",{op:"messages"}); XB_CHAT={...XB_CHAT,messages:r.messages||[],thinking:!!r.thinking}; }catch(e){} }
-  render();
-  clearTimeout(loadChat.h); if(XB_CHAT.thinking) loadChat.h=setTimeout(loadChat,1500);
+const XB_MB=25, XB_HIST={i:-1,saved:"",shown:""};
+const xbPref=()=>{ try{ return localStorage.getItem("xb.send")==="mod"?"mod":"enter"; }catch(e){ return "enter"; } };
+const XI={   // the composer's icons (lucide-like strokes)
+  plus:'<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
+  send:'<svg class="i-send" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>',
+  stop:'<svg class="i-stop" viewBox="0 0 16 16"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5"/></svg>',
+  ok:'<svg class="i-ok" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+  clip:'<svg viewBox="0 0 16 16"><path d="m13.5 7.5-5.6 5.6a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3l-5.6 5.6a1 1 0 0 1-1.5-1.5l5.1-5.1"/></svg>',
+  item:'<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="m5.5 8 1.8 1.8L10.8 6"/></svg>',
+  file:'<svg viewBox="0 0 16 16"><path d="M9 2H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 14h6a1.5 1.5 0 0 0 1.5-1.5V5.5Z"/><path d="M9 2v3.5h3.5"/></svg>',
+  copy:'<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>',
+  layers:'<svg viewBox="0 0 16 16"><path d="m8 2 6 3-6 3-6-3Z"/><path d="m2 8 6 3 6-3M2 11l6 3 6-3"/></svg>',
+  chev:'<svg class="chev" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg>'};
+function xbTake(r){   // what the server says now; true when what is on the page changed beyond the words being said
+  const old=XB_CHAT, ms=r.messages||[];
+  const sig=x=>(x.messages||[]).map(m=>(m.id||m.at)+(m.text||"").length).join()+"|"+!!x.thinking+"|"+(x.queued||[]).join()+"|"+((x.live||{}).answers||[]).join()+"|"+!!(x.live||{}).stopping+"|"+!!x.paused;
+  XB_CHAT={...old,messages:ms,thinking:!!r.thinking,live:r.live||null,queued:r.queued||[],paused:!!r.paused};
+  return sig(old)!==sig(XB_CHAT);
 }
-function chatText(t){ return linkify(t).replace(/(^|[\s（(，,、：:；;])#(\d{1,5})/g,(m,pre,n)=>byN(+n)?`${pre}<button class="lnk" onclick="openItem(${n})">#${n}</button>`:m).replace(/\n/g,"<br>"); }
+async function loadChat(){
+  const first=!XB_CHAT.loaded; XB_CHAT.loaded=true; let redraw=true;
+  if(LIVE){ try{ redraw=xbTake(await api("/api/xiaobo",{op:"messages"})); }catch(e){} }
+  const near=xbNearEnd();
+  if(redraw||!$("#xc-live")) render(); else putHTML("#xc-live",xbLiveInner());   // while it talks only its words change: the box keeps focus and IME
+  if(near||first) xbToEnd();
+  clearTimeout(loadChat.h); if(XB_CHAT.thinking&&S.view==="xiaobo") loadChat.h=setTimeout(loadChat,700);
+}
+function xbNearEnd(){ const m=document.querySelector(".main"); return !m||m.scrollHeight-m.scrollTop-m.clientHeight<140; }
+function xbToEnd(){ const m=document.querySelector(".main"); if(m) m.scrollTop=m.scrollHeight; }
+function chatText(t){   // plain words, with the bits of Markdown an AI writes: `code`, **bold**; #118 opens that item
+  return linkify(t).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")
+    .replace(/(^|[\s（(，,、：:；;])#(\d{1,5})/g,(m,pre,n)=>byN(+n)?`${pre}<button class="lnk" onclick="openItem(${n})">#${n}</button>`:m).replace(/\n/g,"<br>");
+}
+const xbSize=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
+const xbExt=n=>(String(n).match(/\.([a-z0-9]{1,6})$/i)||[,"文件"])[1].toUpperCase();
+const xbSrc=f=>f.url||(LIVE&&f.path?`/api/xiaobo/file?p=${encodeURIComponent(f.path)}&t=${encodeURIComponent(TOKEN)}`:"");
+function xbFileChip(f,k){   // a picture is a square thumbnail; any other file a card with its type and size
+  const x=k==null?"":`<button class="xc-x" onclick="event.stopPropagation();xbDrop(${k})" aria-label="移除">×</button>`;
+  const state=f.busy?`<span class="xc-up"></span>`:f.err?`<span class="xc-ferr">${esc(f.err)}</span>`:"";
+  if(f.image&&xbSrc(f)&&!f.err) return `<span class="xc-img${f.busy?" busy":""}" title="${esc(f.name)}"><img src="${esc(xbSrc(f))}" alt="${esc(f.name)}">${state}${x}</span>`;
+  return `<span class="xc-file${f.err?" bad":""}" title="${esc(f.name)}"><span class="ic">${XI.file}</span><span class="tx"><b>${esc(f.name)}</b><i>${f.err?state:`${esc(xbExt(f.name))} · ${xbSize(f.size||0)}`}</i></span>${f.busy?state:""}${x}</span>`;
+}
+function xbWorkRows(rows,live){
+  return rows.map((r,k)=>{ const note=/^「/.test(r), now=live&&k===rows.length-1;
+    return `<div class="xc-act${note?" note":""}"><span class="st">${now?`<span class="xc-spin"></span>`:note?"":"✓"}</span><span>${esc(note?r.slice(1,-1):r)}</span></div>`; }).join("");
+}
+function xbWorkHead(rows,secs,live){
+  const read=rows.filter(r=>/^读 /.test(r)).length, find=rows.filter(r=>/^搜/.test(r)).length;
+  const took=secs>=60?`${Math.floor(secs/60)} 分 ${secs%60} 秒`:`${secs} 秒`;
+  return live?`<span class="xc-spin"></span><span>正在工作…</span><span class="xc-time">${secs}s</span>`
+    :`${XI.layers}<span>已工作 ${took}${read?` · 读取 ${read} 个文件`:""}${find?` · 搜索 ${find} 次`:""}</span>${XI.chev}`;
+}
+function xbLiveInner(){
+  const t=XB_CHAT.live||{}, bl=t.blocks||[], secs=t.since?Math.max(0,Math.round((Date.now()-Date.parse(t.since))/1000)):0;
+  const last=bl[bl.length-1], answer=last&&last.k==="text"?last.t:"";
+  const rows=bl.filter(b=>b!==(answer?last:null)).map(b=>b.k==="step"?b.t:"「"+b.t.trim()+"」").filter(r=>r!=="「」");
+  const work=`<div class="xc-work live"><div class="xc-wh">${xbWorkHead(rows,secs,true)}</div>${rows.length?`<div class="xc-wl">${xbWorkRows(rows.slice(-5),!answer)}</div>`:""}</div>`;
+  return work+(answer?`<div class="xc-text">${chatText(answer)}<span class="xc-caret"></span></div>`:"")+(t.stopping?`<div class="xc-meta">在停…</div>`:"");
+}
+function xbMe(m,waiting){
+  const files=(m.files||[]).length?`<div class="xc-files sent">${m.files.map(f=>xbFileChip(f)).join("")}</div>`:"";
+  const editing=S.xbEdit===m.id;
+  const q=waiting?`<div class="xc-q">${editing?`<span>✎ 正在下方输入框编辑…</span>`:`<button class="lnk" onclick="S.xbQ=S.xbQ==='${esc(m.id)}'?null:'${esc(m.id)}';render()">排队中 ▾</button>`}
+    ${S.xbQ===m.id&&!editing?`<div class="xc-qm"><button onclick="xbEditStart('${esc(m.id)}')">编辑</button><button onclick="xbWithdraw('${esc(m.id)}')">取消发送</button></div>`:""}</div>`:"";
+  return `<div class="xc-row me${waiting?" queued":""}"><div class="xc-mine">${files}${m.text?`<div class="xc-b">${chatText(m.text)}</div>`:""}${q}</div></div>`;
+}
+function xbHim(m){
+  const rows=m.steps||[];
+  const work=rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds||0,false)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:"";
+  const acts=(m.actions||[]).length?`<ul class="xc-acts">${m.actions.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}</li>`).join("")}</ul>`:"";
+  const body=m.failed?`<div class="xc-err"><span>!</span><div>${chatText(m.text||"")}</div></div>`:m.text?`<div class="xc-text">${chatText(m.text)}</div>`:"";
+  return `<div class="xc-row xb"><span class="xb-face"></span><div class="xc-turn">${work}${body}${acts}
+    <div class="xc-bar">${m.text&&!m.failed?`<button onclick="xbCopy('${esc(m.id||"")}')" title="复制">${XI.copy}</button>`:""}<span>${m.stopped?"已停止 · ":""}${esc(String(m.at||"").slice(5,16).replace("T"," "))}</span></div></div></div>`;
+}
+function xbMenuItems(){
+  const q=String((S.xbMenu||{}).q||"").trim().toLowerCase();
+  const items=(D&&D.items||[]).filter(i=>!["完成","取消"].includes(i.status)).filter(i=>!q||String(i.n).includes(q.replace(/^#/,""))||String(i.title||"").toLowerCase().includes(q))
+    .sort((a,b)=>b.n-a.n).slice(0,8).map(i=>({kind:"item",n:i.n,label:`#${i.n} ${i.title||""}`,hint:i.status||""}));
+  const add=!q||"添加文件图片附件".includes(q)?[{kind:"file",label:"添加文件或图片…"}]:[];
+  return [...add,...items];
+}
+function xbMenuList(){
+  const list=xbMenuItems(), sel=Math.min((S.xbMenu||{}).sel||0,Math.max(0,list.length-1));
+  const row=(x,k)=>`<button class="xc-mi${k===sel?" on":""}" onmousedown="event.preventDefault()" onclick="xbPick(${k})">${x.kind==="file"?XI.clip:XI.item}<span>${esc(x.label)}</span>${x.hint?`<i>${esc(x.hint)}</i>`:""}</button>`;
+  const head=t=>`<div class="xc-mh">${t}</div>`;
+  const files=list.filter(x=>x.kind==="file"), items=list.filter(x=>x.kind==="item");
+  return (files.length?head("添加")+files.map(x=>row(x,list.indexOf(x))).join(""):"")+(items.length?head("事项")+items.map(x=>row(x,list.indexOf(x))).join(""):"")
+    +(list.length?"":`<div class="xc-mh">没有对得上的事项</div>`)
+    +(S.xbMenu&&!S.xbMenu.at?`<div class="xc-mf"><button class="lnk" onmousedown="event.preventDefault()" onclick="xbSwapPref()">${xbPref()==="mod"?"⌘↩ 发送，Enter 换行":"Enter 发送，Shift+Enter 换行"}</button></div>`:"");
+}
 function xiaoboPage(){
   if(!XB_CHAT.loaded) setTimeout(loadChat,0);
-  const ms=XB_CHAT.messages||[];
-  const bubble=m=>m.from==="me"?`<div class="xc-row me"><div class="xc-b">${chatText(m.text)}</div></div>`
-    :`<div class="xc-row xb"><span class="xb-face"></span><div class="xc-b">${chatText(m.text)}${(m.actions||[]).length?`<ul class="xc-acts">${m.actions.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}</li>`).join("")}</ul>`:""}<div class="xc-at">${esc(String(m.at||"").slice(5,16).replace("T"," "))}</div></div></div>`;
+  S.xbFiles=S.xbFiles||[];
+  const ms=XB_CHAT.messages||[], now=new Set(((XB_CHAT.live||{}).answers)||[]), waiting=new Set((XB_CHAT.queued||[]).filter(id=>!now.has(id)&&(XB_CHAT.thinking||XB_CHAT.paused)));
   const hello=`<div class="xc-hello"><span class="xb-face big"></span><b>我是小波，你的管家</b><p>交给 AI 的事，我先想清楚、写好计划，做完先核对再交给你。你可以问我事情做到哪了，也可以直接让我办：改计划、记一件事、记一条以后都照做的规矩。</p>
     <div class="chips">${XB_TRY.map(t=>`<button class="chip" onclick="xbTry(${esc(JSON.stringify(t))})">${esc(t)}</button>`).join("")}</div></div>`;
-  const think=XB_CHAT.thinking?`<div class="xc-row xb"><span class="xb-face"></span><div class="xc-b xc-think"><i></i><i></i><i></i><span>小波在想…</span></div></div>`:"";
+  const liveRow=XB_CHAT.thinking?`<div class="xc-row xb"><span class="xb-face"></span><div class="xc-turn" id="xc-live">${xbLiveInner()}</div></div>`:"";
+  const one=m=>m.from==="me"?xbMe(m,waiting.has(m.id)):xbHim(m);
+  // the words being answered come before the live turn; words sent since then wait below it
+  const before=ms.filter(m=>!waiting.has(m.id)), after=ms.filter(m=>waiting.has(m.id));
   const ask=LIVE&&!xbAllowed()?`<div class="ob-allow" style="margin:0 0 4px"><span class="xb-face"></span><div><b>让小波认识你</b><div class="hint" style="margin:4px 0 0">小波要只读你电脑上的项目文件夹、你和其它 AI 的对话，回答和做事才对得上。只在这台电脑上整理。</div></div><button class="btn pri" onclick="xbAllow(true)">全部允许</button></div>`:"";
-  return `<div class="xc">${ask}${ms.length?ms.map(bubble).join(""):hello}${think}</div>
-    <div class="xc-input">${S.xbN?`<span class="pill">带着 #${S.xbN}<button class="lnk" onclick="S.xbN=null;render()" aria-label="不带这件事">×</button></span>`:""}<textarea id="xbbox" data-draft="xb-chat" rows="2" placeholder="问小波，或者让它办事。写 #编号 指某件事，⌘↩ 发送" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();xbSend()}"></textarea><button class="btn pri" onclick="xbSend()">发送</button></div>`;
+  const paused=XB_CHAT.paused&&!XB_CHAT.thinking?`<div class="xc-paused"><span>已停下，排着的 ${after.length||""} 句先不发</span><button class="btn" onclick="xbResume()">继续发送</button></div>`:"";
+  const chipN=S.xbN?`<span class="xc-ref">#${S.xbN} ${esc(String((byN(S.xbN)||{}).title||"").slice(0,16))}<button class="xc-x" onclick="S.xbN=null;render()" aria-label="不带这件事">×</button></span>`:"";
+  const files=S.xbFiles.length||chipN?`<div class="xc-files" id="xc-files">${chipN}${S.xbFiles.map((f,k)=>xbFileChip(f,k)).join("")}</div>`:`<div id="xc-files"></div>`;
+  const menu=S.xbMenu?`<div class="xc-menu">${S.xbMenu.at?"":`<input id="xbq" data-draft="xb-q" placeholder="搜索事项" autocomplete="off" oninput="S.xbMenu.q=this.value;S.xbMenu.sel=0;putHTML('#xc-ml',xbMenuList())" onkeydown="xbMenuKey(event)">`}<div id="xc-ml">${xbMenuList()}</div></div>`:"";
+  const edit=S.xbEdit?`<button class="xc-cancel" onmousedown="event.preventDefault()" onclick="xbEditCancel()" title="取消编辑（Esc）">×</button>`:"";
+  const ph=ms.length?"继续聊一聊…":"问小波，或者让它办事。写 #编号 指某件事";
+  return `<div class="xc">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):hello+liveRow}</div>
+    <div class="xc-foot">${paused}<div class="xc-wrap">${menu}
+      <div class="xc-card${XB_CHAT.thinking?" busy":""}${S.xbEdit?" editing":""}" ondragenter="xbDrag(event,1)" ondragover="event.preventDefault()" ondragleave="xbDrag(event,-1)" ondrop="xbDropFiles(event)" onclick="xbBlank(event)">
+        ${files}<textarea id="xbbox" data-draft="xb-chat" rows="1" placeholder="${esc(ph)}" oninput="xbInput(this)" onkeydown="xbKey(event)" onpaste="xbPaste(event)"></textarea>
+        <div class="xc-tools"><div class="l"><button class="xc-plus${S.xbMenu&&!S.xbMenu.at?" on":""}" onmousedown="event.preventDefault()" onclick="xbMenuToggle()" title="更多操作" aria-label="操作菜单">${XI.plus}</button></div>
+          <div class="r">${edit}<button class="xc-stop2" onmousedown="event.preventDefault()" onclick="xbStop()" title="停止生成">${XI.stop}</button><button class="xc-send" onmousedown="event.preventDefault()" onclick="xbPrimary()">${XI.send}${XI.stop}${XI.ok}</button></div></div>
+        <input type="file" id="xbfile" multiple hidden onchange="xbAddFiles(this.files);this.value=''">
+      </div></div></div>`;
 }
-function xbTry(t){ drafts.set("xb-chat",t); render(); const b=$("#xbbox"); if(b){ b.value=t; b.focus(); } }
+/* after each redraw: the box fits its words and the buttons match what is in it */
+function xbAfter(){ const b=$("#xbbox"); if(b){ xbGrow(b); xbSync(); } if(S.xbMenu&&!S.xbMenu.at&&document.activeElement?.id!=="xbq") $("#xbq")?.focus(); }
+function xbGrow(b){ if(!b.style) return; b.style.height="auto"; b.style.height=Math.min(Math.max(b.scrollHeight,22),186)+"px"; }
+function xbHas(){ return !!(($("#xbbox")||{}).value||"").trim()||(S.xbFiles||[]).some(f=>!f.err); }
+function xbSync(){
+  const card=document.querySelector(".xc-card"), send=document.querySelector(".xc-send"); if(!card?.classList||!send) return;
+  const has=xbHas(); card.classList.toggle("has",has);
+  const pref=xbPref()==="mod"?"⌘↩":"Enter";
+  send.title=S.xbEdit?"保存编辑（回车）":XB_CHAT.thinking&&!has?"停止生成":XB_CHAT.thinking?`排队发送 · ${pref}`:`发送消息 · ${pref}`;
+  send.disabled=!S.xbEdit&&!has&&!XB_CHAT.thinking;
+}
+function xbBlank(e){ if(e.target.classList?.contains("xc-card")||e.target.classList?.contains("xc-tools")){ const b=$("#xbbox"); if(b){ b.focus(); b.setSelectionRange(b.value.length,b.value.length); } } }
+function xbInput(b){
+  xbGrow(b); xbSync(); drafts.set("xb-chat",b.value);
+  if(XB_HIST.i>=0&&b.value!==XB_HIST.shown) XB_HIST.i=-1;
+  const before=b.value.slice(0,b.selectionStart), at=before.match(/(?:^|\s)@([^\s@]*)$/);   // 「@」 picks an item, like Cindy
+  if(at){ const had=!!S.xbMenu; S.xbMenu={at:true,q:at[1],sel:had?S.xbMenu.sel||0:0}; had?putHTML("#xc-ml",xbMenuList()):render(); }
+  else if(S.xbMenu&&S.xbMenu.at){ S.xbMenu=null; render(); }
+}
+function xbKey(e){
+  const b=e.target;
+  if(e.isComposing||e.keyCode===229) return;   // the input method is still choosing characters
+  if(S.xbMenu&&S.xbMenu.at&&xbMenuNav(e)) return;
+  if(e.key==="Escape"){ if(S.xbMenu){ S.xbMenu=null; render(); } else if(S.xbEdit) xbEditCancel(); else if(XB_CHAT.thinking) xbStop(); e.preventDefault(); return; }
+  if(e.key==="Enter"){
+    const mod=e.metaKey||e.ctrlKey, plain=!mod&&!e.shiftKey&&!e.altKey;
+    if((xbPref()==="enter"&&(plain||mod))||(xbPref()==="mod"&&mod)){ e.preventDefault(); if(!e.repeat) xbPrimary(true); }
+    return;
+  }
+  const mine=(XB_CHAT.messages||[]).filter(m=>m.from==="me"&&m.text).map(m=>m.text).reverse();
+  const browsing=b.value===""||(XB_HIST.i>=0&&b.value===XB_HIST.shown);
+  if(e.key==="ArrowUp"&&browsing&&XB_HIST.i<mine.length-1){ e.preventDefault(); if(XB_HIST.i<0) XB_HIST.saved=b.value; XB_HIST.i++; xbShow(b,mine[XB_HIST.i]); }
+  else if(e.key==="ArrowDown"&&XB_HIST.i>=0&&b.value===XB_HIST.shown){ e.preventDefault(); XB_HIST.i--; xbShow(b,XB_HIST.i<0?XB_HIST.saved:mine[XB_HIST.i]); }
+}
+function xbShow(b,t){ b.value=t; XB_HIST.shown=t; drafts.set("xb-chat",t); xbGrow(b); xbSync(); b.setSelectionRange(t.length,t.length); }
+function xbMenuNav(e){
+  const n=xbMenuItems().length; if(!n&&e.key!=="Escape") return false;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); S.xbMenu.sel=((S.xbMenu.sel||0)+(e.key==="ArrowDown"?1:-1)+n)%n; putHTML("#xc-ml",xbMenuList()); return true; }
+  if(e.key==="Enter"||e.key==="Tab"){ e.preventDefault(); xbPick(Math.min(S.xbMenu.sel||0,n-1)); return true; }
+  if(e.key==="Escape"){ e.preventDefault(); S.xbMenu=null; render(); $("#xbbox")?.focus(); return true; }
+  return false;
+}
+function xbMenuKey(e){
+  if(e.isComposing||e.keyCode===229) return;
+  if(e.key==="Backspace"&&!e.target.value){ e.preventDefault(); S.xbMenu=null; render(); $("#xbbox")?.focus(); return; }
+  xbMenuNav(e);
+}
+function xbMenuToggle(){ S.xbMenu=S.xbMenu&&!S.xbMenu.at?null:{q:"",sel:0}; drafts.set("xb-q",""); render(); if(!S.xbMenu) $("#xbbox")?.focus(); }
+function xbPick(k){
+  const x=xbMenuItems()[k], b=$("#xbbox"), at=S.xbMenu&&S.xbMenu.at; S.xbMenu=null; if(!x||!b) return render();
+  let v=b.value, pos=b.selectionStart??v.length;
+  if(at){ const m=v.slice(0,pos).match(/@([^\s@]*)$/); if(m){ v=v.slice(0,pos-m[0].length)+v.slice(pos); pos-=m[0].length; } }
+  if(x.kind==="item"){ const ins=(pos>0&&!/\s/.test(v[pos-1])?" ":"")+`#${x.n} `; v=v.slice(0,pos)+ins+v.slice(pos); pos+=ins.length; }
+  b.value=v; drafts.set("xb-chat",v); render(); const nb=$("#xbbox"); if(nb){ nb.focus(); nb.setSelectionRange(pos,pos); }
+  if(x.kind==="file") $("#xbfile")?.click();
+}
+function xbSwapPref(){ try{ localStorage.setItem("xb.send",xbPref()==="mod"?"enter":"mod"); }catch(e){} putHTML("#xc-ml",xbMenuList()); xbSync(); }
+/* files and pictures: from 「+」, pasted, or dropped on the box; each goes up at once and is sent with the words */
+function xbAddFiles(list){
+  for(const f of Array.from(list||[])){
+    const image=/^image\//.test(f.type), name=image&&/^image\.\w+$/.test(f.name)?`截图-${new Date().toTimeString().slice(0,8).replace(/:/g,"")}.${f.name.split(".").pop()}`:f.name;
+    const entry={name,size:f.size,image,url:image?URL.createObjectURL(f):"",busy:true};
+    S.xbFiles.push(entry);
+    if(!f.size){ Object.assign(entry,{busy:false,err:"文件是空的"}); continue; }
+    if(f.size>XB_MB*1048576){ Object.assign(entry,{busy:false,err:`超过 ${XB_MB} MB`}); continue; }
+    if(!LIVE){ Object.assign(entry,{busy:false,path:"demo/"+name}); continue; }
+    fetch("/api/xiaobo/file",{method:"POST",headers:{"X-Xinxiang-Token":TOKEN,"X-Name":encodeURIComponent(name)},body:f})
+      .then(r=>r.json().then(d=>{ if(!r.ok) throw new Error(d.reply||"没传上去"); entry.path=d.file.path; }))
+      .catch(e=>{ entry.err=e.message||"没传上去"; }).finally(()=>{ entry.busy=false; xbFilesRedraw(); });
+  }
+  xbFilesRedraw();
+}
+function xbFilesRedraw(){ if(!$("#xc-files")) return; render(); xbSync(); }
+function xbDrop(k){ const f=S.xbFiles[k]; if(f&&f.url) URL.revokeObjectURL(f.url); S.xbFiles.splice(k,1); xbFilesRedraw(); $("#xbbox")?.focus(); }
+function xbPaste(e){ const fs=e.clipboardData&&e.clipboardData.files; if(fs&&fs.length){ e.preventDefault(); xbAddFiles(fs); } }
+function xbDrag(e,d){ e.preventDefault(); const c=e.currentTarget; c._n=Math.max(0,(c._n||0)+d); c.classList.toggle("drop",c._n>0); }
+function xbDropFiles(e){ e.preventDefault(); const c=e.currentTarget; c._n=0; c.classList.remove("drop"); if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length) xbAddFiles(e.dataTransfer.files); }
+function xbTry(t){ drafts.set("xb-chat",t); render(); const b=$("#xbbox"); if(b){ b.value=t; b.focus(); xbGrow(b); xbSync(); } }
 function askXiaobo(n){ S.xbN=n; if(!wide()) S.item=null; drafts.set("xb-chat",""); go("xiaobo"); setTimeout(()=>$("#xbbox")?.focus(),50); }
+function xbCopy(id){ const m=(XB_CHAT.messages||[]).find(x=>x.id===id); if(!m) return; navigator.clipboard?.writeText(m.text||"").then(()=>toast("已复制"),()=>toast("没复制上")); }
+function xbPrimary(fromKey){
+  if(S.xbEdit) return xbEditSave();
+  if(XB_CHAT.thinking&&!xbHas()) return fromKey?null:xbStop();
+  return xbSend();
+}
 async function xbSend(){
-  const box=$("#xbbox"), text=(box?.value||"").trim(); if(!text) return box?.focus();
-  const n=S.xbN; box.value=""; drafts.delete("xb-chat"); S.xbN=null;
-  XB_CHAT.messages=[...(XB_CHAT.messages||[]),{from:"me",text,at:new Date().toISOString()}]; XB_CHAT.thinking=true; render();
-  if(!LIVE){ setTimeout(()=>{ XB_CHAT.messages.push({from:"xiaobo",text:"（原型）收到。接上本机服务后，我会照你说的回答或去办。",actions:[]}); XB_CHAT.thinking=false; render(); },600); return; }
-  try{ const r=await api("/api/xiaobo",{op:"say",text,...(n?{n}:{})}); XB_CHAT={...XB_CHAT,messages:r.messages||XB_CHAT.messages,thinking:true}; }
-  catch(e){ XB_CHAT.thinking=false; toast(e.message||"没发出去，连不上本机服务"); }
-  render(); clearTimeout(loadChat.h); loadChat.h=setTimeout(loadChat,1500);
+  const box=$("#xbbox"), text=(box?.value||"").trim(), files=(S.xbFiles||[]).filter(f=>!f.err);
+  if(!text&&!files.length) return box?.focus();
+  if(files.some(f=>f.busy)) return toast("附件还在上传，稍等一下");
+  const n=S.xbN; box.value=""; drafts.delete("xb-chat"); S.xbN=null; S.xbFiles=[]; S.xbMenu=null; XB_HIST.i=-1;
+  const mine={id:"local-"+Date.now(),from:"me",text,at:new Date().toISOString(),files:files.map(f=>({name:f.name,size:f.size,image:f.image,url:f.url,path:f.path}))};
+  if(XB_CHAT.thinking) XB_CHAT.queued=[...(XB_CHAT.queued||[]),mine.id];
+  XB_CHAT.messages=[...(XB_CHAT.messages||[]),mine]; XB_CHAT.thinking=true; XB_CHAT.paused=false; render(); xbToEnd(); box.focus();
+  if(!LIVE){ setTimeout(()=>{ XB_CHAT.messages.push({id:"x"+Date.now(),from:"xiaobo",text:"（原型）收到。接上本机服务后，我会照你说的回答或去办。",actions:[]}); XB_CHAT.thinking=false; XB_CHAT.queued=[]; render(); },600); return; }
+  try{ xbTake(await api("/api/xiaobo",{op:"say",text,...(n?{n}:{}),files:files.map(f=>f.path)})); }
+  catch(e){ XB_CHAT.messages=XB_CHAT.messages.filter(m=>m!==mine); XB_CHAT.thinking=!!XB_CHAT.live; const b=$("#xbbox")||box; b.value=text; drafts.set("xb-chat",text); S.xbFiles=files; S.xbN=n; toast(e.message||"没发出去，连不上本机服务"); }
+  render(); xbToEnd(); clearTimeout(loadChat.h); loadChat.h=setTimeout(loadChat,700);
+}
+async function xbOp(body,fail){
+  if(!LIVE) return;
+  try{ xbTake(await api("/api/xiaobo",body)); }catch(e){ toast(e.message||fail); }
+}
+async function xbStop(){
+  if(!LIVE){ XB_CHAT.thinking=false; XB_CHAT.live=null; return render(); }
+  await xbOp({op:"stop"},"没停下来"); render(); clearTimeout(loadChat.h); loadChat.h=setTimeout(loadChat,500);
+}
+async function xbResume(){ await xbOp({op:"resume"},"没继续上"); render(); clearTimeout(loadChat.h); loadChat.h=setTimeout(loadChat,700); }
+async function xbWithdraw(id){
+  S.xbQ=null; if(!LIVE){ XB_CHAT.messages=XB_CHAT.messages.filter(m=>m.id!==id); return render(); }
+  await xbOp({op:"withdraw",id},"撤不回来"); render();
+}
+function xbEditStart(id){
+  const m=(XB_CHAT.messages||[]).find(x=>x.id===id); if(!m) return;
+  S.xbQ=null; S.xbEdit=id; S.xbEditSaved=drafts.get("xb-chat")||""; drafts.set("xb-chat",m.text||""); render();
+  const b=$("#xbbox"); if(b){ b.value=m.text||""; b.focus(); xbGrow(b); }
+}
+function xbEditCancel(){ S.xbEdit=null; drafts.set("xb-chat",S.xbEditSaved||""); render(); const b=$("#xbbox"); if(b){ b.value=S.xbEditSaved||""; b.focus(); xbGrow(b); xbSync(); } }
+async function xbEditSave(){
+  const id=S.xbEdit, text=($("#xbbox")?.value||"").trim(); if(!text) return;
+  if(!LIVE){ const m=XB_CHAT.messages.find(x=>x.id===id); if(m) m.text=text; }
+  else await xbOp({op:"edit",id,text},"改不了");
+  S.xbEdit=null; drafts.set("xb-chat",S.xbEditSaved||""); render(); const b=$("#xbbox"); if(b){ b.value=S.xbEditSaved||""; xbGrow(b); xbSync(); }
 }
 /* 小波的计划：归到哪、要做成什么、给谁看、做到什么算完、依据和假设。先给你看的，点「照计划做」才开工 */
 const XB = () => `<span class="xb-face" aria-hidden="true"></span><b>小波</b>`;
@@ -3787,6 +4061,7 @@ function render(){
         if(selection&&field.setSelectionRange)field.setSelectionRange(...selection);
       }
     }
+    if(S.view==="xiaobo"&&!S.q) xbAfter();
   }
 }
 // "#item-61" (a notification, the menu or a link) opens that item; "#inbox" opens the inbox.

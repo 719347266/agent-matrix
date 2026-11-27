@@ -123,6 +123,53 @@ def _env(config):
     return env
 
 
+PROXY_KEYS = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
+_PROXY = {}
+
+
+def parse_scutil_proxy(text):
+    """`scutil --proxy` → {"HTTPS_PROXY": …, "HTTP_PROXY": …, "NO_PROXY": …}, or {} when no web proxy is switched on."""
+    def value(key):
+        m = re.search(rf"^\s*{key}\s*:\s*(\S+)", text, re.M)
+        return m.group(1) if m else ""
+    out = {}
+    for kind in ("HTTPS", "HTTP"):
+        if value(f"{kind}Enable") == "1" and value(f"{kind}Proxy") and value(f"{kind}Port"):
+            out[f"{kind}_PROXY"] = f"http://{value(f'{kind}Proxy')}:{value(f'{kind}Port')}"
+    if not out:
+        return {}
+    out.setdefault("HTTPS_PROXY", out.get("HTTP_PROXY"))
+    out.setdefault("HTTP_PROXY", out["HTTPS_PROXY"])
+    skip = re.findall(r"^\s*\d+\s*:\s*(\S+)", text.split("ExceptionsList", 1)[1].split("}", 1)[0], re.M) if "ExceptionsList" in text else []
+    out["NO_PROXY"] = ",".join(dict.fromkeys(["localhost", "127.0.0.1", *(x.lstrip("*") for x in skip if "/" not in x)]))
+    return out
+
+
+def system_proxy():
+    """The Mac's own web proxy (System Settings → Network → Proxies, which Clash and the like switch on), as
+    environment variables, when it is on and answering. Some command-line AIs (Claude Code) only follow these
+    variables, not the system setting, so started from 心响 instead of a terminal they would not get online.
+    Asked again at most once a minute."""
+    if sys.platform != "darwin":
+        return {}
+    if _PROXY.get("at", 0) > time.monotonic() - 60:
+        return dict(_PROXY["env"])
+    import socket
+    from urllib.parse import urlparse
+    try:
+        env = parse_scutil_proxy(subprocess.run(["scutil", "--proxy"], capture_output=True, text=True, timeout=5).stdout)
+    except (OSError, subprocess.SubprocessError):
+        env = {}
+    if env:
+        url = urlparse(env["HTTPS_PROXY"])
+        try:
+            socket.create_connection((url.hostname, url.port), timeout=0.5).close()
+        except (OSError, TypeError, ValueError):
+            env = {}   # switched on but nobody is listening: going through it would only fail
+    _PROXY.update(at=time.monotonic(), env=env)
+    return dict(env)
+
+
 _NODE = {}
 _NODE_EXE = "node.exe" if os.name == "nt" else "node"
 

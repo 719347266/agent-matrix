@@ -760,6 +760,17 @@ class Handler(BaseHTTPRequestHandler):
             if icon.is_file():
                 return self._send(200, icon.read_bytes(), "image/png")
             return self._send(404, {"error": "no icon"})
+        if path == "/api/xiaobo/file":   # a picture the owner added, shown in the conversation (only 小波's own 附件)
+            from urllib.parse import parse_qs
+            from . import xiaobo_chat
+            q = parse_qs(urlparse(self.path).query)
+            if not secrets.compare_digest((q.get("t") or [""])[0], self.server.token):
+                return self._send(403, {"error": "forbidden"})
+            found = xiaobo_chat._files(self.server.root, [(q.get("p") or [""])[0]])
+            if not found:
+                return self._send(404, {"error": "not found"})
+            import mimetypes
+            return self._send(200, Path(found[0]["path"]).read_bytes(), mimetypes.guess_type(found[0]["path"])[0] or "application/octet-stream")
         if path == "/api/state":
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
@@ -775,6 +786,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
+        if urlparse(self.path).path == "/api/xiaobo/file":   # a file or picture added to what the owner says to 小波
+            from urllib.parse import unquote
+            from . import xiaobo_chat
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > xiaobo_chat.FILE_MB * 1024 * 1024:
+                return self._send(413, {"ok": False, "reply": f"文件太大了（超过 {xiaobo_chat.FILE_MB} MB）"})
+            try:
+                saved = xiaobo_chat.save_file(self.server.root, unquote(self.headers.get("X-Name") or ""), self.rfile.read(length))
+            except ValueError as exc:
+                return self._send(400, {"ok": False, "reply": str(exc)})
+            return self._send(200, {"ok": True, "file": saved})
         try:
             length = min(int(self.headers.get("Content-Length") or 0), 100_000)
             body = json.loads(self.rfile.read(length) or b"{}")
@@ -1018,17 +1040,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if path == "/api/xiaobo":   # 小波 may read these folders (only these), and which ones there are to pick from
                 from . import xiaobo
-                if body.get("op") in ("say", "messages"):   # talking with 小波
+                if body.get("op") in ("say", "messages", "stop", "withdraw", "edit", "resume"):   # talking with 小波
                     from . import xiaobo_chat
-                    if body.get("op") == "say":
-                        from .config import load as load_config
+                    from .config import load as load_config
+                    op, mid = body.get("op"), str(body.get("id") or "")
+                    if op == "say":
                         try:
                             xiaobo_chat.ask(root, load_config(root / "config.yaml"), body.get("text"), n=body.get("n"),
-                                            submit=self.server.commands.submit)
+                                            submit=self.server.commands.submit, files=body.get("files") if isinstance(body.get("files"), list) else None)
                         except ValueError as exc:
                             return self._send(400, {"ok": False, "reply": str(exc)})
+                    elif op == "stop":
+                        xiaobo_chat.stop(root)
+                    elif op == "resume":
+                        xiaobo_chat.resume(root, load_config(root / "config.yaml"), submit=self.server.commands.submit)
+                    elif op == "withdraw" and not xiaobo_chat.withdraw(root, mid):
+                        return self._send(409, {"ok": False, "reply": "小波已经在回这句了，撤不回来。"})
+                    elif op == "edit" and not xiaobo_chat.edit(root, mid, body.get("text")):
+                        return self._send(409, {"ok": False, "reply": "小波已经在回这句了，改不了。"})
                     return self._send(200, {"ok": True, "messages": xiaobo_chat.messages(root),
-                                            "thinking": bool(xiaobo_chat.thinking(root))})
+                                            "thinking": bool(xiaobo_chat.thinking(root)), "live": xiaobo_chat.live(root),
+                                            "queued": [m["id"] for m in xiaobo_chat.unanswered(root)],
+                                            "paused": xiaobo_chat.paused(root)})
                 if body.get("op") == "access":   # 新手引导里一次全部允许（或在设置里收回）
                     return self._send(200, {"ok": True, "access": xiaobo.set_access(root, bool(body.get("all")))})
                 if body.get("op") == "set_folders" and isinstance(body.get("folders"), list):

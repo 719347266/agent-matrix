@@ -18,7 +18,8 @@ import time
 from .models import MatrixBusy, MatrixError
 from .state import State, exclusive_lock
 from .timeutil import TZ
-from .workenv import _env, claude_binary, codex_binary, gemini_binary, now, owner_claude_memory, provider_overrides, scratch
+from .workenv import (PROXY_KEYS, _env, claude_binary, codex_binary, gemini_binary, now, owner_claude_memory, provider_overrides,
+                      scratch, system_proxy)
 
 
 class CodexRun:
@@ -26,9 +27,11 @@ class CodexRun:
     THREAD_FILE = ".thread"
     NAME = "本机 GPT"
 
-    def __init__(self, config, workdir, *, thread=None, effort=None, timeout_minutes=None, ephemeral=False, guard=None):
+    def __init__(self, config, workdir, *, thread=None, effort=None, timeout_minutes=None, ephemeral=False, guard=None,
+                 stream=False):
         self.config, self.workdir, self.thread = config, Path(workdir), thread
         self.guard = guard  # 开发模式 {"root", "mode", "record_id"}: only ClaudeRun can wait for the owner
+        self.stream = stream  # a conversation: ask for the words as they come, not only whole messages
         self.effort = effort or config.worker_effort
         self.timeout = 60 * (timeout_minutes or config.worker_timeout_minutes)
         self.ephemeral = ephemeral
@@ -202,6 +205,61 @@ class CodexRun:
         if on_event:
             on_event(event)
 
+    @staticmethod
+    def live(event):
+        """What a person watching would see in this event: [("text", whole message)] / [("step", "运行 …")]."""
+        item = event.get("item") or {}
+        kind, t = event.get("type"), item.get("type")
+        if kind == "item.completed" and t == "agent_message" and item.get("text"):
+            return [("text", item["text"])]
+        if kind != "item.started":
+            return []
+        if t == "command_execution":
+            return [("step", step_label("Bash", {"command": item.get("command")}))]
+        if t == "mcp_tool_call":
+            return [("step", step_label(f"mcp__{item.get('server')}__{item.get('tool')}", {}))]
+        if t == "web_search":
+            return [("step", step_label("WebSearch", {"query": item.get("query")}))]
+        if t == "file_change":
+            files = [Path(str(c.get("path") or "")).name for c in item.get("changes") or []]
+            return [("step", "改 " + "、".join(files[:3]) + (f" 等 {len(files)} 个文件" if len(files) > 3 else ""))]
+        return []
+
+
+_SHELL_WRAP = re.compile(r"^(?:.*?/)?(?:ba|z)?sh\s+-l?c\s+(['\"])(.*)\1$", re.S)
+
+
+def step_label(name, args):
+    """One short line for one tool call, the way a person would say it: 读 plan.md / 搜 #118 / 运行 lark-cli docs …"""
+    args = args if isinstance(args, dict) else {}
+    short = lambda s, n=60: (lambda x: x if len(x) <= n else x[:n - 1] + "…")(" ".join(str(s or "").split()))
+    path = lambda k="file_path": Path(str(args.get(k) or args.get("path") or "")).name or "文件"
+    if name == "Bash":
+        cmd = str(args.get("command") or "").strip()
+        m = _SHELL_WRAP.match(cmd)
+        return "运行 " + short(m.group(2) if m else cmd)
+    if name == "Read":
+        return "读 " + path()
+    if name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        return "改 " + path()
+    if name in ("Grep", "Glob"):
+        return "搜 " + short(args.get("pattern"), 40)
+    if name == "WebSearch":
+        return "搜网页 " + short(args.get("query"), 40)
+    if name == "WebFetch":
+        url = str(args.get("url") or "")
+        return "看网页 " + (url.split("/")[2] if "://" in url else short(url, 40))
+    if name == "Skill":
+        return "用技能 " + short(args.get("skill") or args.get("name"), 30)
+    if name in ("Task", "Agent"):
+        return "派助手 " + short(args.get("description"), 30)
+    if name in ("TodoWrite", "TaskCreate", "TaskUpdate"):
+        return "列待办"
+    if name.startswith("mcp__"):
+        parts = name.split("__")
+        return f"用 {parts[1] if len(parts) > 1 else name} 的 {parts[-1]}"
+    return "用 " + name
+
 
 MCP_CACHE_SECONDS = 6 * 3600
 
@@ -297,7 +355,8 @@ class ClaudeRun(CodexRun):
             permission, allowed = ["--permission-mode", "bypassPermissions"], []
         else:
             permission = ["--permission-mode", "dontAsk"]
-        argv = [binary, "-p", *setup, "--output-format", "stream-json", "--verbose", *permission, *allowed,
+        partial = ["--include-partial-messages"] if self.stream else []
+        argv = [binary, "-p", *setup, "--output-format", "stream-json", "--verbose", *partial, *permission, *allowed,
                 "--settings", json.dumps(settings), "--disallowedTools", " ".join([LARK_DENY, mcp_deny(servers, send)])]
         if self.config.worker_claude_model:
             argv += ["--model", self.config.worker_claude_model]
@@ -311,6 +370,8 @@ class ClaudeRun(CodexRun):
 
     def env(self):
         env = _env(self.config)
+        if self.OWNER_SETUP and not any(env.get(k) for k in PROXY_KEYS):
+            env.update(system_proxy())   # it does not follow the Mac's proxy setting on its own (a terminal's would have these)
         if not self.config.worker_claudeai_mcp:
             # A claude.ai connector and a plugin pointing at the same server (Notion, Atlassian…) collapse into one,
             # and the claude.ai one wins even when only the plugin is signed in: leave the claude.ai ones out.
@@ -407,6 +468,26 @@ class ClaudeRun(CodexRun):
         if on_event:
             on_event(event)
 
+    @staticmethod
+    def live(event):
+        """("text+", piece) as words come (stream=True); ("text", whole) when a message is done; ("step", …) per tool."""
+        kind = event.get("type")
+        if kind == "stream_event":
+            inner = event.get("event") or {}
+            delta = inner.get("delta") or {}
+            if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta" and delta.get("text"):
+                return [("text+", delta["text"])]
+            return []
+        if kind != "assistant" or event.get("parent_tool_use_id"):   # a helper's own steps stay inside the helper
+            return []
+        out = []
+        for part in (event.get("message") or {}).get("content") or []:
+            if part.get("type") == "text" and part.get("text"):
+                out.append(("text", part["text"]))
+            elif part.get("type") == "tool_use":
+                out.append(("step", step_label(str(part.get("name") or ""), part.get("input"))))
+        return out
+
 
 class GeminiRun(CodexRun):
     """One headless `gemini` turn (Google's Gemini CLI), the prompt on stdin, events as stream-json."""
@@ -461,6 +542,18 @@ class GeminiRun(CodexRun):
         if on_event:
             on_event(event)
 
+    @staticmethod
+    def live(event):
+        kind = event.get("type")
+        if kind == "message" and event.get("role") == "assistant" and event.get("content"):
+            return [("text+" if event.get("delta") else "text", str(event["content"]))]
+        if kind == "tool_use":
+            name = {"run_shell_command": "Bash", "read_file": "Read", "write_file": "Write", "replace": "Edit",
+                    "search_file_content": "Grep", "glob": "Glob", "google_web_search": "WebSearch",
+                    "web_fetch": "WebFetch"}.get(event.get("tool_name"), str(event.get("tool_name") or ""))
+            return [("step", step_label(name, event.get("parameters")))]
+        return []
+
 
 # Providers whose API speaks Claude's format: the Claude command line runs on them with the owner's own key.
 API_PROVIDERS = {
@@ -512,6 +605,12 @@ class ApiRun(ClaudeRun):
 
 
 ENGINES = {"codex": "CodexRun", "claude": "ClaudeRun", "gemini": "GeminiRun", "api": "ApiRun"}
+
+
+def engine_name(cls):
+    """"codex" / "claude" / … for a run class (or a stand-in built on one); "" when it is none of them."""
+    names = {v: k for k, v in ENGINES.items()}
+    return next((names[c.__name__] for c in getattr(cls, "__mro__", ()) if c.__name__ in names), "")
 
 
 def run_class(name):
@@ -631,6 +730,25 @@ def login(config, name):
     return {"opened": True}
 
 
+def failure_text(name, lines, timed_out=False, limit=""):
+    """Why a run gave no answer, in words the owner can act on, from what the program printed."""
+    if timed_out:
+        return f"超时了（{limit}没回）" if limit else "超时了"
+    said = [str(l).strip() for l in lines if str(l).strip()]
+    errors = [l for l in said if any(w in l.lower() for w in ("error", "failed", "unauthorized", "401", "403", "not found", "invalid"))]
+    problem = (errors or said or ["没有回复"])[-1][:300]
+    low = problem.lower()
+    if "no longer supported" in problem or "IneligibleTier" in problem or "GEMINI_API_KEY" in problem:
+        return "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到下面的「API Key」里再测。"
+    if name == "api" and any(w in low for w in ("401", "unauthorized", "invalid api key", "authentication")):
+        return "API Key 不对或已失效：到服务商后台重新复制一个填进来。"
+    if name == "api" and any(w in low for w in ("402", "insufficient", "balance", "quota")):
+        return "账户余额或额度不够了：到服务商后台充值后再测。"
+    if "login" in low or "logged in" in low or "unauthorized" in low or "401" in problem:
+        return problem + "（没登录：在终端运行一次这个命令行并登录）"
+    return problem
+
+
 def test_engine(root, config, name):
     """Can this AI be reached right now? One tiny turn in a scratch folder: did it answer, how long, which model.
     The result is kept for the settings page."""
@@ -652,22 +770,9 @@ def test_engine(root, config, name):
     try:
         run = Probe(config, folder, effort="low", timeout_minutes=2, ephemeral=True).run("只回复两个字：连通。不要运行任何命令。")
         reply = (folder / ".last.txt").read_text(encoding="utf-8").strip() if (folder / ".last.txt").is_file() else ""
-        problem = ""
-        if not reply:
-            said = [l for l in run.raw if l.strip()]
-            errors = [l for l in said if any(w in l.lower() for w in ("error", "failed", "unauthorized", "401", "403", "not found", "invalid"))]
-            problem = "超时了（2 分钟没回）" if run.timed_out else (errors or said or ["没有回复"])[-1][:300]
         ok = "连通" in reply
-        if reply and not ok:  # it answered, but not the AI: e.g. "Not logged in · Please run /login"
-            problem = reply[:300]
-        if "no longer supported" in problem or "IneligibleTier" in problem or "GEMINI_API_KEY" in problem:
-            problem = "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到下面的「API Key」里再测。"
-        elif name == "api" and any(w in problem.lower() for w in ("401", "unauthorized", "invalid api key", "authentication")):
-            problem = "API Key 不对或已失效：到服务商后台重新复制一个填进来。"
-        elif name == "api" and any(w in problem.lower() for w in ("402", "insufficient", "balance", "quota")):
-            problem = "账户余额或额度不够了：到服务商后台充值后再测。"
-        elif "login" in problem.lower() or "logged in" in problem.lower() or "unauthorized" in problem.lower() or "401" in problem:
-            problem += "（没登录：在终端运行一次这个命令行并登录）"
+        # it answered, but not the AI: e.g. "Not logged in · Please run /login"
+        problem = "" if ok else failure_text(name, [reply] if reply else run.raw, run.timed_out, "2 分钟")
         result = {"ok": ok, "reply": reply[:60], "error": problem, "seconds": round(time.monotonic() - started, 1)}
     except MatrixError as exc:
         result = {"ok": False, "reply": "", "error": str(exc), "seconds": round(time.monotonic() - started, 1)}

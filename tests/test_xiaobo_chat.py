@@ -2,11 +2,13 @@
 import json
 from pathlib import Path
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
 
 from agent_matrix import xiaobo, xiaobo_chat
+from agent_matrix.engines import ClaudeRun
 from agent_matrix.models import Config
 
 ROWS = [{"record_id": "r118", "编号": 118, "标题": "人生模拟器开脑洞", "状态": "待验收", "执行方": "AI", "截止日": "2026-11-28"},
@@ -14,18 +16,58 @@ ROWS = [{"record_id": "r118", "编号": 118, "标题": "人生模拟器开脑洞
 
 
 class FakeRun:
+    """Stands in for a local AI: says its words the way Claude streams them, and writes what it was asked to do."""
     THREAD_FILE = ".fake-session"
     seen = []
-    reply = {"say": "好。", "actions": []}
+    say = "好。"
+    actions = None
+    old_reply = None   # a conversation begun the old way: 回复.json
+    steps = ()
+    hold = None        # a threading.Event: wait for it mid-turn (to look at the turn, or stop it)
 
     def __init__(self, config, folder, thread=None, timeout_minutes=None, **k):
-        self.folder, self.thread = Path(folder), thread
+        self.folder, self.thread, self.stopped, self.timed_out = Path(folder), thread, False, False
 
-    def run(self, prompt):
+    @staticmethod
+    def live(event):
+        return ClaudeRun.live(event)
+
+    def _event(self, line, on_event):
+        if on_event:
+            on_event(json.loads(line))
+
+    def run(self, prompt, on_event=None, should_stop=None):
         FakeRun.seen.append((self.thread, prompt))
-        (self.folder / "回复.json").write_text(json.dumps(FakeRun.reply, ensure_ascii=False), encoding="utf-8")
         (self.folder / self.THREAD_FILE).write_text("session-1", encoding="utf-8")
+        send = lambda e: self._event(json.dumps(e, ensure_ascii=False), on_event)
+        for name, args in FakeRun.steps:
+            send({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": args}]}})
+        if FakeRun.actions is not None:
+            (self.folder / "动作.json").write_text(json.dumps(FakeRun.actions, ensure_ascii=False), encoding="utf-8")
+        if FakeRun.old_reply is not None:
+            (self.folder / "回复.json").write_text(json.dumps(FakeRun.old_reply, ensure_ascii=False), encoding="utf-8")
+        half = len(FakeRun.say) // 2
+        for piece in (FakeRun.say[:half], FakeRun.say[half:]):
+            send({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": piece}}})
+            if FakeRun.hold is not None:
+                for _ in range(100):
+                    if FakeRun.hold.is_set() or (should_stop and should_stop()):
+                        break
+                    time.sleep(0.02)
+                if should_stop and should_stop():
+                    self.stopped = True
+                    return self
+        send({"type": "assistant", "message": {"content": [{"type": "text", "text": FakeRun.say}]}})
+        (self.folder / ".last.txt").write_text(FakeRun.say, encoding="utf-8")
         return self
+
+
+def wait(cond, rounds=100):
+    for _ in range(rounds):
+        if cond():
+            return True
+        time.sleep(0.03)
+    return False
 
 
 class ChatTests(unittest.TestCase):
@@ -37,7 +79,7 @@ class ChatTests(unittest.TestCase):
                   patch("agent_matrix.workenv.scratch", lambda root, *parts: self._dir(*parts))):
             p.start()
             self.addCleanup(p.stop)
-        FakeRun.seen = []
+        FakeRun.seen, FakeRun.say, FakeRun.actions, FakeRun.old_reply, FakeRun.steps, FakeRun.hold = [], "好。", None, None, (), None
 
     def _dir(self, *parts):
         d = self.root / "scratch" / Path(*parts)
@@ -53,16 +95,35 @@ class ChatTests(unittest.TestCase):
 
     def test_an_answer_does_what_the_owner_asked_and_says_so(self):
         sent = []
-        FakeRun.reply = {"say": "好，#118 只写玩法说明，我按这个重写计划。",
-                         "actions": [{"type": "command", "text": "118 + 不做原型，只写玩法说明"}, {"type": "command", "text": "随便做点什么"}]}
-        msg = xiaobo_chat.answer(self.root, Config(), [{"text": "#118 先别做原型"}], submit=sent.append, run=FakeRun)
+        FakeRun.say = "好，#118 只写玩法说明，我按这个重写计划。"
+        FakeRun.actions = [{"type": "command", "text": "118 + 不做原型，只写玩法说明"}, {"type": "command", "text": "随便做点什么"}]
+        FakeRun.steps = [("Read", {"file_path": "/x/计划/r118.json"})]
+        msg = xiaobo_chat.answer(self.root, Config(), [{"id": "a", "text": "#118 先别做原型"}], submit=sent.append, run=FakeRun)
+        self.assertEqual(msg["text"], FakeRun.say, "what it said last is the reply")
+        self.assertEqual(msg["steps"], ["读 r118.json"], "what it did on the way is kept with the reply")
+        self.assertEqual(msg["answers"], ["a"])
         self.assertEqual(sent, [{"kind": "cmd", "text": "118 + 不做原型，只写玩法说明"}])
         self.assertEqual([a["ok"] for a in msg["actions"]], [True, False], "a command without an item number is not run")
         self.assertIn("小波", FakeRun.seen[0][1], "the first turn carries who 小波 is and how to answer")
         self.assertIsNone(FakeRun.seen[0][0])
+        FakeRun.actions = None
         xiaobo_chat.answer(self.root, Config(), [{"text": "那 52 呢"}], submit=sent.append, run=FakeRun)
         self.assertEqual(FakeRun.seen[1][0], "session-1", "the same day the conversation goes on")
         self.assertIn("本人刚说", FakeRun.seen[1][1])
+        self.assertEqual(len(sent), 1, "an earlier turn's actions are not done again")
+
+    def test_a_conversation_begun_the_old_way_still_answers(self):
+        FakeRun.say, FakeRun.old_reply = "", {"say": "旧的回法。", "actions": [{"type": "command", "text": "52 不做"}]}
+        sent = []
+        msg = xiaobo_chat.answer(self.root, Config(), [{"text": "52 不做了"}], submit=sent.append, run=FakeRun)
+        self.assertEqual(msg["text"], "旧的回法。")
+        self.assertEqual(sent, [{"kind": "cmd", "text": "52 不做"}])
+
+    def test_no_words_back_says_why(self):
+        FakeRun.say = ""
+        msg = xiaobo_chat.answer(self.root, Config(), [{"text": "在吗"}], run=FakeRun)
+        self.assertTrue(msg["failed"])
+        self.assertIn("这次没回上来", msg["text"])
 
     def test_a_plan_can_be_agreed_from_the_conversation(self):
         plan, _ = xiaobo.validate({"project": {"name": "人生模拟器", "kind": "项目", "sure": "高"}, "tier": "先给你看", "goal": "定玩法",
@@ -74,17 +135,125 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(xiaobo.status(self.root, "r118", "v1"), "ok")
 
     def test_asking_runs_in_the_background_and_the_answer_arrives(self):
-        FakeRun.reply = {"say": "今天有 1 件等你：#118 待验收。", "actions": []}
+        FakeRun.say = "今天有 1 件等你：#118 待验收。"
         xiaobo_chat.ask(self.root, Config(), "今天有什么要我处理的？", run=FakeRun)
-        for _ in range(50):
-            if not xiaobo_chat.thinking(self.root) and any(m["from"] == "xiaobo" for m in xiaobo_chat.messages(self.root)):
-                break
-            time.sleep(0.05)
+        self.assertTrue(wait(lambda: not xiaobo_chat.thinking(self.root) and any(m["from"] == "xiaobo" for m in xiaobo_chat.messages(self.root))))
         said = xiaobo_chat.messages(self.root)
         self.assertEqual([m["from"] for m in said], ["me", "xiaobo"])
         self.assertIn("#118 待验收", said[-1]["text"])
+        self.assertEqual(xiaobo_chat.unanswered(self.root), [])
         with self.assertRaises(ValueError):
             xiaobo_chat.ask(self.root, Config(), "   ")
+
+    def test_the_words_come_as_they_are_said_and_later_words_wait_their_turn(self):
+        FakeRun.say, FakeRun.hold = "先说一半，再说完。", threading.Event()
+        FakeRun.steps = [("Bash", {"command": "lark-cli docs +fetch abc"})]
+        first = xiaobo_chat.ask(self.root, Config(), "#118 怎样了", run=FakeRun)
+        self.assertTrue(wait(lambda: (xiaobo_chat.live(self.root) or {}).get("blocks")))
+        turn = xiaobo_chat.live(self.root)
+        self.assertEqual(turn["answers"], [first["id"]])
+        self.assertEqual(turn["blocks"], [{"k": "step", "t": "运行 lark-cli docs +fetch abc"}, {"k": "text", "t": "先说一半"}])
+        second = xiaobo_chat.ask(self.root, Config(), "52 呢", run=FakeRun)
+        third = xiaobo_chat.ask(self.root, Config(), "算了这句不要", run=FakeRun)
+        self.assertFalse(xiaobo_chat.withdraw(self.root, first["id"]), "the words being answered cannot be taken back")
+        self.assertTrue(xiaobo_chat.withdraw(self.root, third["id"]))
+        self.assertEqual([m["id"] for m in xiaobo_chat.unanswered(self.root)], [first["id"], second["id"]])
+        FakeRun.hold.set()
+        self.assertTrue(wait(lambda: not xiaobo_chat.thinking(self.root) and len(xiaobo_chat.messages(self.root)) == 4))
+        said = xiaobo_chat.messages(self.root)
+        self.assertEqual([m["from"] for m in said], ["me", "me", "xiaobo", "xiaobo"])
+        self.assertEqual([m.get("answers") for m in said[2:]], [[first["id"]], [second["id"]]], "each turn answers its own words")
+        self.assertIn("52 呢", FakeRun.seen[1][1])
+        self.assertNotIn("算了这句不要", FakeRun.seen[1][1])
+
+    def test_stopping_keeps_what_was_said_and_does_nothing_it_planned(self):
+        FakeRun.say, FakeRun.hold = "我去把 52 标成不做", threading.Event()
+        FakeRun.actions = [{"type": "command", "text": "52 不做"}]
+        sent = []
+        xiaobo_chat.ask(self.root, Config(), "52 怎么办", run=FakeRun, submit=sent.append)
+        self.assertTrue(wait(lambda: (xiaobo_chat.live(self.root) or {}).get("blocks")))
+        self.assertTrue(xiaobo_chat.stop(self.root))
+        self.assertTrue(wait(lambda: not xiaobo_chat.thinking(self.root) and len(xiaobo_chat.messages(self.root)) == 2))
+        reply = xiaobo_chat.messages(self.root)[-1]
+        self.assertTrue(reply["stopped"])
+        self.assertEqual(reply["text"], "我去把 5", "what it had said when stopped")
+        self.assertEqual(sent, [], "stopped: what it wrote down to do is not done")
+        self.assertFalse(xiaobo_chat.stop(self.root), "nothing left to stop")
+
+    def test_files_the_owner_adds_go_with_the_words(self):
+        pic = xiaobo_chat.save_file(self.root, "../截图 1.png", b"\x89PNG")
+        self.assertTrue(pic["image"])
+        self.assertEqual(Path(pic["path"]).parent.parent, (xiaobo.home(self.root) / "附件").resolve(), "kept under 小波's own 附件, the name made safe")
+        outside = self.root / "secret.txt"
+        outside.write_text("x")
+        with self.assertRaises(ValueError):
+            xiaobo_chat.save_file(self.root, "a.txt", b"")
+        msg = xiaobo_chat.ask(self.root, Config(), "", files=[pic["path"], str(outside)], run=FakeRun)
+        self.assertEqual([f["name"] for f in msg["files"]], ["截图 1.png"], "only files 小波 keeps itself; a picture alone is enough")
+        self.assertTrue(wait(lambda: FakeRun.seen))
+        self.assertIn(f"附图：截图 1.png　`{pic['path']}`", FakeRun.seen[0][1])
+        self.assertTrue(wait(lambda: not xiaobo_chat.thinking(self.root)))
+
+    def test_a_stop_holds_the_waiting_words_until_the_owner_goes_on(self):
+        FakeRun.say, FakeRun.hold = "说到一半", threading.Event()
+        xiaobo_chat.ask(self.root, Config(), "第一句", run=FakeRun)
+        self.assertTrue(wait(lambda: (xiaobo_chat.live(self.root) or {}).get("blocks")))
+        waiting = xiaobo_chat.ask(self.root, Config(), "第二句", run=FakeRun)
+        self.assertTrue(xiaobo_chat.edit(self.root, waiting["id"], "第二句改过"))
+        xiaobo_chat.stop(self.root)
+        self.assertTrue(wait(lambda: not xiaobo_chat.thinking(self.root)))
+        time.sleep(0.1)
+        self.assertTrue(xiaobo_chat.paused(self.root))
+        self.assertEqual(len(FakeRun.seen), 1, "held: not sent on its own")
+        FakeRun.hold = None
+        xiaobo_chat.resume(self.root, Config(), run=FakeRun)
+        self.assertTrue(wait(lambda: len(FakeRun.seen) == 2 and not xiaobo_chat.thinking(self.root)))
+        self.assertIn("第二句改过", FakeRun.seen[1][1])
+        self.assertFalse(xiaobo_chat.paused(self.root))
+
+    def test_a_file_goes_up_and_only_the_page_with_the_key_sees_it(self):
+        import http.client
+        from urllib.parse import quote
+        from agent_matrix import app
+        server = app.make_server(self.root, 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = server.server_address[1]
+
+        def call(method, path, body=b"", headers=None):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request(method, path, body, {"Host": f"127.0.0.1:{port}", **(headers or {})})
+            r = conn.getresponse()
+            return r.status, r.read()
+
+        status, body = call("POST", "/api/xiaobo/file", b"\x89PNG-data",
+                            {"X-Xinxiang-Token": server.token, "X-Name": quote("草图.png")})
+        self.assertEqual(status, 200)
+        saved = json.loads(body)["file"]
+        self.assertEqual((saved["name"], saved["size"], saved["image"]), ("草图.png", 9, True))
+        self.assertEqual(call("POST", "/api/xiaobo/file", b"x", {"X-Name": "a.txt"})[0], 403, "no key, no upload")
+        status, data = call("GET", f"/api/xiaobo/file?p={quote(saved['path'])}&t={quote(server.token)}")
+        self.assertEqual((status, data), (200, b"\x89PNG-data"))
+        self.assertEqual(call("GET", f"/api/xiaobo/file?p={quote(saved['path'])}&t=wrong")[0], 403)
+        secret = self.root / "config.yaml"
+        secret.write_text("key: x")
+        self.assertEqual(call("GET", f"/api/xiaobo/file?p={quote(str(secret))}&t={quote(server.token)}")[0], 404,
+                         "only 小波's own 附件, nothing else on the computer")
+
+    def test_its_own_notes_read_plainly(self):
+        turn = {"blocks": []}
+        xiaobo_chat.feed(turn, "step", "改 动作.json")
+        self.assertEqual(turn["blocks"], [{"k": "step", "t": "记下要办的事"}])
+
+    def test_older_replies_answer_everything_before_them(self):
+        log = self.root / "state" / "xiaobo" / "对话.jsonl"
+        xiaobo.home(self.root)
+        log.write_text("\n".join(json.dumps(m, ensure_ascii=False) for m in [
+            {"id": "1", "from": "me", "text": "a"}, {"id": "2", "from": "xiaobo", "text": "b"},
+            {"id": "3", "from": "me", "text": "c"}, {"id": "4", "from": "me", "text": "d"},
+            {"id": "5", "from": "xiaobo", "text": "e", "answers": ["3"]}]) + "\n", encoding="utf-8")
+        self.assertEqual([m["id"] for m in xiaobo_chat.unanswered(self.root)], ["4"])
 
 
 if __name__ == "__main__":

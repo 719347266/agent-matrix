@@ -662,13 +662,38 @@ function reset(item) {
   assert.match(evaluate("sideHTML()"), /xb-face nav-face[\s\S]*小波/);
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; S.view="xiaobo"');
   let xc = evaluate("xiaoboPage()");
-  for (const label of ["我是小波，你的管家","今天有什么要我处理的？","以后给老板看的文档","问小波，或者让它办事","发送"]) assert.ok(xc.includes(label), label);
+  for (const label of ["我是小波，你的管家","今天有什么要我处理的？","以后给老板看的文档","问小波，或者让它办事",'class="xc-send"','title="更多操作"','id="xbfile"']) assert.ok(xc.includes(label), label);
   evaluate('XB_CHAT={loaded:true,thinking:true,messages:[{from:"me",text:"#118 先别做原型",at:"2026-11-27T15:00"},{from:"xiaobo",text:"好，#118 只写玩法说明。",at:"2026-11-27T15:01",actions:[{ok:true,text:"已照办：118 + 不做原型"},{ok:false,text:"没办成（command）：x"}]}]}');
   xc = evaluate("xiaoboPage()");
   assert.match(xc, /xc-row me[\s\S]*先别做原型/); assert.match(xc, /onclick="openItem\(118\)">#118</, "an item named in the talk opens with one click");
-  assert.match(xc, /✓ 已照办：118 \+ 不做原型/); assert.match(xc, /class="bad">! 没办成/); assert.match(xc, /小波在想…/);
+  assert.match(xc, /✓ 已照办：118 \+ 不做原型/); assert.match(xc, /class="bad">! 没办成/); assert.match(xc, /id="xc-live"[\s\S]*正在工作…/);
+  // the words come as they are said; what it does on the way shows under 「正在工作」; words sent meanwhile wait, and can be edited or taken back
+  evaluate(`XB_CHAT={loaded:true,thinking:true,queued:["a","b"],live:{since:new Date(Date.now()-12000).toISOString(),answers:["a"],blocks:[{k:"text",t:"我先查一下"},{k:"step",t:"读 r118.json"},{k:"text",t:"#118 在等你验收"}]},
+    messages:[{id:"a",from:"me",text:"#118 怎样了"},{id:"b",from:"me",text:"52 呢"}]}`);
+  xc = evaluate("xiaoboPage()");
+  assert.match(xc, /怎样了[\s\S]*id="xc-live"[\s\S]*正在工作…[\s\S]*1[12]s[\s\S]*xc-act note[\s\S]*我先查一下[\s\S]*✓<\/span><span>读 r118.json[\s\S]*xc-text">[\s\S]*在等你验收<span class="xc-caret">[\s\S]*52 呢[\s\S]*排队中 ▾/, "the live turn sits between the words it answers and the ones that wait");
+  assert.match(xc, /class="xc-card busy"/, "busy: an empty box's send button stops it");
+  evaluate('S.xbQ="b"'); xc = evaluate("xiaoboPage()");
+  assert.match(xc, /xbEditStart\('b'\)">编辑<[\s\S]*xbWithdraw\('b'\)">取消发送</); assert.ok(!/xbWithdraw\('a'\)/.test(xc), "the words being answered cannot be taken back");
+  evaluate('S.xbQ=null; S.xbEdit="b"'); xc = evaluate("xiaoboPage()");
+  assert.match(xc, /正在下方输入框编辑…/); assert.match(xc, /xc-card busy editing[\s\S]*title="取消编辑（Esc）"/);
+  evaluate('S.xbEdit=null');
+  evaluate(`XB_CHAT={loaded:true,thinking:false,paused:true,queued:["b"],live:null,messages:[{id:"c",from:"xiaobo",text:"查过了。",steps:["读 a.md","搜 118","运行 rg 118"],seconds:75,stopped:true},{id:"b",from:"me",text:"52 呢"}]}`);
+  xc = evaluate("xiaoboPage()");
+  assert.match(xc, /已工作 1 分 15 秒 · 读取 1 个文件 · 搜索 1 次[\s\S]*查过了。[\s\S]*xbCopy\('c'\)[\s\S]*已停止/);
+  assert.match(xc, /已停下，排着的 1 句先不发[\s\S]*xbResume\(\)">继续发送/, "after a stop the waiting words are held");
+  // files: a picture is a thumbnail, any other file a card with its type and size; the item it is about is a chip too
+  evaluate(`S.xbFiles=[{name:"截图.png",size:2048,image:true,url:"blob:x"},{name:"方案.pdf",size:1300000,image:false,path:"/p"},{name:"大.zip",size:0,err:"文件是空的"}]; S.xbN=118`);
+  xc = evaluate("xiaoboPage()");
+  assert.match(xc, /xc-ref">#118 人生模拟器[\s\S]*xc-img[\s\S]*src="blob:x"[\s\S]*PDF · 1.2 MB[\s\S]*xc-file bad[\s\S]*文件是空的/);
+  evaluate('S.xbFiles=[]; S.xbN=null');
+  // 「+」: add a file, or name an item; 「@」 opens the same list
+  evaluate('S.xbMenu={q:"",sel:0}'); xc = evaluate("xiaoboPage()");
+  assert.match(xc, /placeholder="搜索事项"[\s\S]*添加文件或图片…[\s\S]*事项[\s\S]*#118 人生模拟器/); assert.match(xc, /Enter 发送，Shift\+Enter 换行/);
+  evaluate(`S.xbMenu={q:"#118",sel:0}`); assert.deepEqual(JSON.parse(evaluate("JSON.stringify(xbMenuItems().map(x=>x.n||x.kind))")), [118], "searching by number leaves only that item");
+  evaluate('S.xbMenu=null');
   assert.match(evaluate("itemView(byN(118))"), /askXiaobo\(118\)[^>]*>问小波</);
-  evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /带着 #118/);
+  evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /xc-ref">#118 /, "asked from an item: that item rides along as a chip");
   evaluate('S.xbN=null; S.view="all"');
   // the acceptance card: what 小波's check found, each point of the plan, and which of the owner's earlier words were followed
   evaluate(`byN(118).plan=${PLAN}; byN(118).plan.state="ok"; byN(118).status="待验收"; D.deliverables[118]=[{v:1,summary:"原型三屏",url:"https://x/d"}];
