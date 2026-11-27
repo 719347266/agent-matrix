@@ -166,66 +166,325 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
     }
 }
 
-/// 小波's own notification: a small card at the top right, with a sound; click opens the item.
+/// Native macOS translucent vibrancy view backed by NSVisualEffectView.
+struct VisualEffectBlur: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .popover
+    var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
+    var emphasized: Bool = true
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blendingMode
+        view.state = .active
+        view.isEmphasized = emphasized
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
+        view.blendingMode = blendingMode
+        view.state = .active
+        view.isEmphasized = emphasized
+    }
+}
+
+@MainActor
+final class BannerItemState: ObservableObject {
+    @Published var hovering = false
+    @Published var dragOffsetX: CGFloat = 0
+}
+
+/// Apple-native Sonoma / Sequoia style desktop notification banner.
+/// Uses real NSVisualEffectView vibrancy, continuous 16pt corners, top-left overhanging hover close button,
+/// hover-to-pause auto-dismiss, right-swipe dismissal, and per-display stack management.
 @MainActor
 final class Banner {
     static let shared = Banner()
-    private var panels: [NSPanel] = []
-    private let size = NSSize(width: 360, height: 86)
+
+    private struct Entry {
+        let id: UUID
+        let panel: NSPanel
+        let screen: NSScreen
+        let state: BannerItemState
+        let height: CGFloat
+        var dismissTask: Task<Void, Never>?
+        var dismissing = false
+    }
+
+    private var entries: [Entry] = []
+    private let cardWidth: CGFloat = 344
+    private let insetTop: CGFloat = 14
+    private let insetLeading: CGFloat = 16
+    private let insetTrailing: CGFloat = 18
+    private let insetBottom: CGFloat = 20
+    private let screenMarginRight: CGFloat = 14
+    private let screenMarginTop: CGFloat = 12
+    private let stackGap: CGFloat = 10
+    private let maxVisible = 3
 
     func show(title: String, text: String, item: Int?, root: String) {
-        // the screen the owner is looking at: where the mouse is (with two displays NSScreen.main may be the other one)
+        // Show on the display the owner is looking at (where the pointer is).
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else { return }
-        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.nonactivatingPanel, .borderless],
-                            backing: .buffered, defer: false)
-        panel.level = .statusBar; panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
-        panel.backgroundColor = .clear; panel.isOpaque = false; panel.hasShadow = true
+
+        // Keep at most 3 visible banners on this display by dismissing the oldest.
+        let onScreen = entries.filter { !$0.dismissing && $0.screen == screen }
+        if onScreen.count >= maxVisible, let oldest = onScreen.first {
+            dismiss(id: oldest.id)
+        }
+
+        let id = UUID()
+        let state = BannerItemState()
+        let close: () -> Void = { [weak self] in self?.dismiss(id: id) }
+        let hoverChanged: (Bool) -> Void = { [weak self] hovering in self?.handleHover(id: id, hovering: hovering) }
+
+        let view = BannerView(
+            title: title,
+            text: text,
+            cardWidth: cardWidth,
+            insetTop: insetTop,
+            insetLeading: insetLeading,
+            insetTrailing: insetTrailing,
+            insetBottom: insetBottom,
+            state: state,
+            open: { CenterWindow.shared.show(root, item: item); close() },
+            close: close,
+            onHoverChanged: hoverChanged
+        )
+        let hosting = NSHostingView(rootView: view)
+        let measured = hosting.fittingSize
+        let cardHeight = max(68, min(98, measured.height - insetTop - insetBottom))
+        let panelSize = NSSize(
+            width: cardWidth + insetLeading + insetTrailing,
+            height: cardHeight + insetTop + insetBottom
+        )
+
+        let panel = NSPanel(
+            contentRect: NSRect(origin: .zero, size: panelSize),
+            styleMask: [.nonactivatingPanel, .borderless],
+            backing: .buffered,
+            defer: false
+        )
+        panel.level = .statusBar
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false   // SwiftUI renders crisp native shadow on the card inside the padded panel
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let close: () -> Void = { [weak self, weak panel] in if let self, let panel { self.dismiss(panel) } }
-        panel.contentView = NSHostingView(rootView: BannerView(title: title, text: text, open: {
-            CenterWindow.shared.show(root, item: item); close()
-        }, close: close))
-        panels.append(panel)
-        place(screen)
+        hosting.frame = NSRect(origin: .zero, size: panelSize)
+        panel.contentView = hosting
+
+        var entry = Entry(id: id, panel: panel, screen: screen, state: state, height: cardHeight)
+        entry.dismissTask = scheduleDismiss(id: id, after: 8.5)
+        entries.append(entry)
+
+        let target = targetOrigin(for: id, on: screen)
+        panel.setFrameOrigin(NSPoint(x: target.x + 36, y: target.y))
+        panel.alphaValue = 0
         panel.orderFrontRegardless()
-        NSSound(named: "Glass")?.play()
-        Task { @MainActor in try? await Task.sleep(for: .seconds(12)); close() }
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.28
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            panel.animator().setFrameOrigin(target)
+            panel.animator().alphaValue = 1
+        }
+        reposition(on: screen, excluding: id, animated: true)
+
+        (NSSound(named: "Tink") ?? NSSound(named: "Pop"))?.play()
     }
 
-    private func dismiss(_ panel: NSPanel) {
-        panel.orderOut(nil)
-        panels.removeAll { $0 === panel }
-        if let screen = NSScreen.main { place(screen) }
+    private func scheduleDismiss(id: UUID, after seconds: Double) -> Task<Void, Never> {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let self, let entry = self.entries.first(where: { $0.id == id }), !entry.dismissing else { return }
+            if !entry.state.hovering {
+                self.dismiss(id: id)
+            }
+        }
     }
 
-    private func place(_ screen: NSScreen) {
-        let area = screen.visibleFrame, gap: CGFloat = 10
-        for (k, p) in panels.enumerated() {
-            p.setFrameOrigin(NSPoint(x: area.maxX - size.width - gap, y: area.maxY - (size.height + gap) * CGFloat(k + 1)))
+    private func handleHover(id: UUID, hovering: Bool) {
+        guard let idx = entries.firstIndex(where: { $0.id == id }), !entries[idx].dismissing else { return }
+        entries[idx].dismissTask?.cancel()
+        entries[idx].dismissTask = hovering ? nil : scheduleDismiss(id: id, after: 2.4)
+    }
+
+    private func dismiss(id: UUID) {
+        guard let idx = entries.firstIndex(where: { $0.id == id }), !entries[idx].dismissing else { return }
+        entries[idx].dismissing = true
+        entries[idx].dismissTask?.cancel()
+        let panel = entries[idx].panel
+        let endOrigin = NSPoint(x: panel.frame.origin.x + 32, y: panel.frame.origin.y)
+
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.20
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().setFrameOrigin(endOrigin)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            Task { @MainActor in
+                panel.orderOut(nil)
+                let targetScreen = self?.entries.first(where: { $0.id == id })?.screen
+                self?.entries.removeAll { $0.id == id }
+                if let targetScreen {
+                    self?.reposition(on: targetScreen, excluding: nil, animated: true)
+                }
+            }
+        })
+    }
+
+    private func targetOrigin(for id: UUID, on screen: NSScreen) -> NSPoint {
+        let area = screen.visibleFrame
+        let active = entries.filter { !$0.dismissing && $0.screen == screen }
+        var topCursor = area.maxY - screenMarginTop
+        for entry in active {
+            let panelY = topCursor - entry.height - insetBottom
+            if entry.id == id {
+                let panelX = area.maxX - screenMarginRight - cardWidth - insetLeading
+                return NSPoint(x: panelX, y: panelY)
+            }
+            topCursor -= entry.height + stackGap
+        }
+        return NSPoint(
+            x: area.maxX - screenMarginRight - cardWidth - insetLeading,
+            y: area.maxY - screenMarginTop - 76 - insetBottom
+        )
+    }
+
+    private func reposition(on screen: NSScreen, excluding: UUID?, animated: Bool) {
+        let active = entries.filter { !$0.dismissing && $0.screen == screen }
+        for entry in active where entry.id != excluding {
+            let dest = targetOrigin(for: entry.id, on: screen)
+            if animated {
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.22
+                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                    entry.panel.animator().setFrameOrigin(dest)
+                }
+            } else {
+                entry.panel.setFrameOrigin(dest)
+            }
         }
     }
 }
 
 struct BannerView: View {
-    let title: String; let text: String; let open: () -> Void; let close: () -> Void
+    let title: String
+    let text: String
+    let cardWidth: CGFloat
+    let insetTop: CGFloat
+    let insetLeading: CGFloat
+    let insetTrailing: CGFloat
+    let insetBottom: CGFloat
+    @ObservedObject var state: BannerItemState
+    let open: () -> Void
+    let close: () -> Void
+    let onHoverChanged: (Bool) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 38, height: 38)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(text).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let borderColor = colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.10)
+        let highlightTop = colorScheme == .dark ? Color.white.opacity(0.20) : Color.white.opacity(0.55)
+
+        HStack(alignment: .center, spacing: 11) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 36, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+                .shadow(color: .black.opacity(0.14), radius: 2, x: 0, y: 1)
+
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text("现在")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                if !text.isEmpty {
+                    Text(text)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.primary.opacity(0.84))
+                        .lineLimit(2)
+                        .lineSpacing(1.5)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Spacer(minLength: 0)
-            Button(action: close) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
         }
-        .padding(12)
-        .frame(width: 360, height: 86, alignment: .topLeading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08)))
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
+        .frame(width: cardWidth, alignment: .leading)
+        .background(
+            VisualEffectBlur(material: .popover, blendingMode: .behindWindow, emphasized: true)
+                .clipShape(shape)
+        )
+        .overlay(
+            shape.strokeBorder(
+                LinearGradient(colors: [highlightTop, Color.clear], startPoint: .top, endPoint: .bottom),
+                lineWidth: 0.75
+            )
+        )
+        .overlay(shape.strokeBorder(borderColor, lineWidth: 0.5))
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.18), radius: 14, x: 0, y: 6)
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.20 : 0.07), radius: 2, x: 0, y: 1)
+        .overlay(alignment: .topLeading) {
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .background(
+                        VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow, emphasized: true)
+                            .clipShape(Circle())
+                    )
+                    .overlay(Circle().strokeBorder(borderColor, lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.18), radius: 4, x: 0, y: 1.5)
+            }
+            .buttonStyle(.plain)
+            .offset(x: -7, y: -7)
+            .opacity(state.hovering ? 1 : 0)
+            .scaleEffect(state.hovering ? 1 : 0.82)
+            .allowsHitTesting(state.hovering)
+            .animation(.easeOut(duration: 0.14), value: state.hovering)
+            .help("关闭通知")
+        }
+        .offset(x: state.dragOffsetX)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
+        .gesture(
+            DragGesture(minimumDistance: 12)
+                .onChanged { value in
+                    if value.translation.width > 0 {
+                        state.dragOffsetX = value.translation.width
+                    }
+                }
+                .onEnded { value in
+                    if value.translation.width > 64 || value.predictedEndTranslation.width > 120 {
+                        close()
+                    } else {
+                        withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
+                            state.dragOffsetX = 0
+                        }
+                    }
+                }
+        )
+        .padding(.top, insetTop)
+        .padding(.leading, insetLeading)
+        .padding(.trailing, insetTrailing)
+        .padding(.bottom, insetBottom)
+        .onHover { inside in
+            state.hovering = inside
+            onHoverChanged(inside)
+        }
     }
 }
 
@@ -321,7 +580,7 @@ final class Monitor: ObservableObject {
 
     private func apply(_ data: Data?) {
         guard let data, let s = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            level = "error"; headline = "读不到状态"; summary = "监控命令没有返回结果，点 ⋯ → 重启监听"; return
+            level = "error"; headline = "状态获取失败"; summary = "监控服务未返回结果，请点击 ⋯ → 重启监听"; return
         }
         level = s["level"] as? String ?? "unknown"
         headline = s["headline"] as? String ?? ""
@@ -336,12 +595,12 @@ final class Monitor: ObservableObject {
         let wn = number(w["n"]), wt = w["title"] as? String ?? "", step = w["step"] as? String ?? ""
         switch workerState {
         case "working":
-            workerHead = "正在做 #\(wn) \(wt)"
+            workerHead = "处理中 #\(wn) \(wt)"
             workerStep = "\(step) · 已 \(w["minutes"] as? Int ?? 0) 分钟"
         case "extracting": workerHead = "正在\(step)"; workerStep = wt
-        case "checking": workerHead = "在看有没有要做的"; workerStep = ""
-        case "error": workerHead = "状态读不到"; workerStep = ""
-        default: workerHead = "空闲，有新的事会自动开始"; workerStep = ""
+        case "checking": workerHead = "正在检查待办事项"; workerStep = ""
+        case "error": workerHead = "状态获取失败"; workerStep = ""
+        default: workerHead = "空闲，收到新事项将自动开始"; workerStep = ""
         }
         let q = (w["queue"] as? [[String: Any]] ?? []).map { "#\(number($0["n"])) \($0["title"] as? String ?? "")" }
         workerQueue = q.isEmpty ? "" : "排队：" + q.prefix(4).joined(separator: "、") + (q.count > 4 ? " 等 \(q.count) 件" : "")
@@ -363,7 +622,7 @@ final class Monitor: ObservableObject {
         }
         let f = s["focus"] as? [String: Any] ?? [:]
         focusTotal = f["total"] as? Int ?? need.count
-        focusDetail = [("验收", f["review"]), ("AI 问你", f["ask"]), ("定谁来做", f["decide"]), ("其他", f["other"])]
+        focusDetail = [("待验收", f["review"]), ("待答复", f["ask"]), ("待分配", f["decide"]), ("其他", f["other"])]
             .compactMap { label, v in (v as? Int ?? 0) > 0 ? "\(label) \(v as? Int ?? 0)" : nil }.joined(separator: " · ")
         let ai = s["ai"] as? [String: Any] ?? [:]
         aiLine = ai["line"] as? String ?? ""; aiBusy = ai["busy"] as? Bool ?? false
@@ -372,7 +631,7 @@ final class Monitor: ObservableObject {
                  n: $0["n"] as? Int, time: $0["time"] as? String ?? "", read: $0["read"] as? Bool ?? true)
         }
         let a = s["alerts"] as? [String: Any] ?? [:]
-        quietLine = (a["quiet"] as? Bool ?? false) ? "\(a["why"] as? String ?? "你在开会")，提醒先攒着，散会后一起给你" : ""
+        quietLine = (a["quiet"] as? Bool ?? false) ? "\(a["why"] as? String ?? "会议进行中")，提醒已暂存，散会后统一推送" : ""
         notifyAlerts(a)
     }
 
@@ -387,8 +646,8 @@ final class Monitor: ObservableObject {
         if fresh.count == 1, let x = fresh.first {
             Notifier.shared.post(x["title"] as? String ?? "小波", x["body"] as? String ?? "", item: x["n"] as? Int)
         } else if fresh.count > 1 {
-            let names = ["done": "AI 做完 %d 件，等你验收", "blocked": "AI 卡住 %d 件，要问你", "new": "%d 条新事项提醒", "updated": "%d 条事项背景更新",
-                         "pending": "%d 件等的条件到了", "recall": "%d 个话题又出现了", "system": "%d 条要处理的提醒"]
+            let names = ["done": "%d 项交付待验收", "blocked": "%d 项任务待答复", "new": "%d 项新事项提醒", "updated": "%d 项事项背景更新",
+                         "pending": "%d 项等待条件已达成", "recall": "%d 个历史话题再次出现", "system": "%d 条待处理系统提醒"]
             var counts: [String: Int] = [:]
             for x in fresh { counts[x["kind"] as? String ?? "", default: 0] += 1 }
             let parts = ["blocked", "done", "new", "updated", "pending", "recall", "system"].compactMap { k in
@@ -492,7 +751,7 @@ struct Panel: View {
             Button { CenterWindow.shared.show(m.root) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(m.focusTotal > 0 ? "\(m.focusTotal) 件等你" : "没有要你处理的 ✓").font(.system(size: 20, weight: .bold))
+                        Text(m.focusTotal > 0 ? "\(m.focusTotal) 项待处理" : "当前无待处理事项 ✓").font(.system(size: 20, weight: .bold))
                         Spacer()
                         Text("打开小波 →").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor)
                     }
@@ -579,7 +838,7 @@ enum Background {
         var pid: pid_t = 0
         let rc = posix_spawn(&pid, path, nil, nil, cargs, environ)
         if rc != 0 {
-            fputs("小波后台起不来：\(String(cString: strerror(rc)))\n", stderr)
+            fputs("小波后台服务启动失败：\(String(cString: strerror(rc)))\n", stderr)
             return 1
         }
         child = pid

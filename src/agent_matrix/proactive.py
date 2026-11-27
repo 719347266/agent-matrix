@@ -19,8 +19,8 @@ import sqlite3
 from . import db as database
 from .timeutil import TZ
 
-HEADLINE = {"done": "AI 做完了，等你验收", "blocked": "AI 卡住了，要问你一句", "new": "收到新事项", "updated": "事项背景有更新",
-            "pending": "等的条件到了，这件事该定了", "recall": "这个话题又出现了，上次讨论到这里"}
+HEADLINE = {"done": "交付已完成，待验收", "blocked": "任务待答复", "new": "收到新事项", "updated": "事项背景已更新",
+            "pending": "等待条件已达成，待确认", "recall": "相关历史话题再次出现"}
 
 
 def important(message):
@@ -91,7 +91,7 @@ def quiet(root, now=None):
     for e in _agenda(root):
         start, end = _when(e.get("start_time")), _when(e.get("end_time"))
         if start and end and start <= now < end:
-            return True, f"你在开会：{str(e.get('summary') or '会议')[:20]}", end.isoformat(timespec="minutes")
+            return True, f"会议进行中：{str(e.get('summary') or '会议')[:20]}", end.isoformat(timespec="minutes")
     return False, "", None
 
 
@@ -142,9 +142,9 @@ def ai_line(root):
     except Exception:
         jobs = []
     if not jobs:
-        return {"busy": False, "line": "AI 空闲，有新的事会自动开始"}
+        return {"busy": False, "line": "AI 空闲，收到新事项将自动处理"}
     items = [j for j in jobs if j["kind"] == "item"]
     first = (items or jobs)[0]
     what = f"#{first['n']} {str(first.get('title') or '')[:16]}" if first.get("n") else str(first.get("title") or "")[:20]
     more = f" 等 {len(jobs)} 件" if len(jobs) > 1 else ""
-    return {"busy": True, "line": f"{first.get('driver') or 'AI'} 正在做 {what}{more}", "count": len(jobs)}
+    return {"busy": True, "line": f"{first.get('driver') or 'AI'} 正在处理 {what}{more}", "count": len(jobs)}

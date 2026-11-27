@@ -62,44 +62,44 @@ function reset(item) {
   assert.match(evaluate("statusOf(byN(45))[0]"),/已完成/);
   const pane = tab => evaluate(`S.setTab="${tab}"; sysPage()`).split('class="set-pane"')[1];
   const settings = ["tool","mode","ai","talk","store","notify","look","guide","adv"].map(pane).join("");
-  for (const label of ["Slack","Notion","只存本机","本机 AI","整理","打开引导","跟随系统","接着做"]) assert.ok(settings.includes(label), label);
+  for (const label of ["Slack","Notion","仅本地存储","本机 AI","整理","打开引导","跟随系统","默认接管应用"]) assert.ok(settings.includes(label), label);
   assert.ok(!pane("ai").includes("setupAsk('slack')") && !pane("ai").includes("Notion"), "one settings page at a time");
   // the menu says what is chosen now, and a page only shows what follows from the choices made
   evaluate('D.settings={engine:"cindy",engine_sort:"codex",intake_mode:"manual"}; D.system={record:{feishu_ready:false,mode:"device"},store:{local:true}}');
   const menu = evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0];
-  for (const label of ["驱动小波的 AI","接入","运行时间","AI 做事","数据与通知","问题反馈","版本与更新","更多","都没接","Cindy","只存本机","平衡"]) assert.ok(menu.includes(label), label);
+  for (const label of ["AI 引擎","数据接入","运行时间","AI 执行","数据与通知","问题反馈","版本与更新","更多","未接入","Cindy","仅本地存储","平衡"]) assert.ok(menu.includes(label), label);
   assert.equal((menu.match(/class="cell /g)||[]).length, 8, "eight places in the settings, no more");
   // 运行时间: the owner chooses; until then it says so. The way first, the days and hours only once 「上班时间」 is chosen
   evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 还没设上班时间"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');
-  assert.match(runPg,/还没设/); assert.match(runPg,/跟着上班时间[\s\S]*推荐[\s\S]*下班后只盯急事[\s\S]*一直运行/);
-  assert.doesNotMatch(runPg,/上班的日子/, "the days come once a way with hours is chosen"); assert.doesNotMatch(runPg,/run-card on/, "nothing chosen for the owner");
+  assert.match(runPg,/未配置/); assert.match(runPg,/跟随工作时间[\s\S]*推荐[\s\S]*非工作时间仅处理紧急消息[\s\S]*全天候运行/);
+  assert.doesNotMatch(runPg,/工作日/, "the days come once a way with hours is chosen"); assert.doesNotMatch(runPg,/run-card on/, "nothing chosen for the owner");
   evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,text:"已停 · 明天 08:30 开始"}}`);
   runPg = evaluate('S.setTab="run"; sysPage()');
-  assert.match(runPg,/class="run-card on" onclick="saveRun\(\{run_mode:'work'\}\)"/); assert.match(runPg,/上班的日子[\s\S]*周一[\s\S]*上下班[\s\S]*type="time"[\s\S]*提前开始[\s\S]*30 分钟/);
-  assert.match(runPg,/现在：已停 · 明天 08:30 开始/); assert.match(runPg.split('class="set-pane"')[0],/周一至周五 09:00–18:30/);
+  assert.match(runPg,/class="run-card on" onclick="saveRun\(\{run_mode:'work'\}\)"/); assert.match(runPg,/工作日[\s\S]*周一[\s\S]*工作时段[\s\S]*type="time"[\s\S]*提前开始[\s\S]*30 分钟/);
+  assert.match(runPg,/当前状态：已停 · 明天 08:30 开始/); assert.match(runPg.split('class="set-pane"')[0],/周一至周五 09:00–18:30/);
   // the top of every page says whether 小波 is running now
   evaluate('D.system.listener="运行中"'); assert.match(evaluate("runChip()"),/class="runchip off"[\s\S]*已停 · 明天 08:30 开始/);
   evaluate(`D.settings.run.state={on:true,text:"运行中 · 18:30 下班后停"}`); assert.match(evaluate("runChip()"),/class="runchip on"[\s\S]*18:30 下班后停/);
-  evaluate('D.system.listener="没在运行"'); assert.match(evaluate("runChip()"),/后台程序没在运行/);
+  evaluate('D.system.listener="没在运行"'); assert.match(evaluate("runChip()"),/后台服务未运行/);
   assert.ok(plain('OB.map(o=>o.key)').includes("run"), "the guide asks it too");
   evaluate('delete D.settings.run; D.system.listener=undefined');
   // 聊天判断: every line read says what became of it, and why it was not taken
   evaluate('S.chatlog=[{who:"Carl",chat:"Slack · Carl",p2p:true,at:"2026-11-23 18:40",text:"好的",verdict:"drop",why:"只是客套话或表情"},{who:"Carl",chat:"Slack · Carl",p2p:true,at:"2026-11-23 14:24",text:"部署后通知我",verdict:"item",why:31}]');
   const log = evaluate('S.setTab="chatlog"; S.clQ="carl"; sysPage()');
-  for (const label of ["没交给 AI","只是客套话或表情","建了事项","#31","‹ 接入"]) assert.ok(log.includes(label), label);
+  for (const label of ["已过滤","只是客套话或表情","已建事项","#31","‹ 数据接入"]) assert.ok(log.includes(label), label);
   evaluate('S.chatlog=null; S.clQ=""');
   assert.doesNotMatch(pane("store"),/飞书多维表格/, "no Feishu sheet without Feishu");
   // 记忆增强: off by default; on → the owner's own endpoint and key, a few suggested providers, a test button
   evaluate('D.settings.memory_boost={enabled:false,installed:true,presets:{siliconflow:{name:"硅基流动",base_url:"https://api.siliconflow.cn/v1",llm:"deepseek-ai/DeepSeek-V3",embed:"BAAI/bge-m3",dims:1024,key_url:"https://cloud.siliconflow.cn/account/ak"},deepseek:{name:"DeepSeek（向量另配）",base_url:"https://api.deepseek.com",llm:"deepseek-chat",embed:"",dims:1024}},status:{}}');
   let boost = pane("data");
-  for (const label of ["检索增强","Hy Memory","按意思","不交给它","关着","boostSave({enabled:true})","小波自己的记忆照常工作"]) assert.ok(boost.includes(label), label);
+  for (const label of ["检索增强","Hy Memory","按语义","不会外传","已关闭","boostSave({enabled:true})","内置记忆照常运行"]) assert.ok(boost.includes(label), label);
   assert.doesNotMatch(boost,/bz-key/, "off: no form");
   evaluate('D.settings.memory_boost.enabled=true; D.settings.memory_boost.has_key=true; S.boost=null');
   boost = pane("data");
-  for (const label of ["还没填全","硅基流动","DeepSeek（向量另配）","其他","bz-base","bz-key","已填好（要换就贴新的）","bz-embed","向量用另一家","boostTest()"]) assert.ok(boost.includes(label), label);
+  for (const label of ["配置不完整","硅基流动","DeepSeek（向量另配）","其他","bz-base","bz-key","已配置（如需更换请粘贴新 Key）","bz-embed","独立配置向量模型","boostTest()"]) assert.ok(boost.includes(label), label);
   evaluate('D.settings.memory_boost={...D.settings.memory_boost,ready:true,status:{written:12,waiting:3,stuck:1,error:"401 key 不对"}}');
-  for (const label of ["在用","已写入 12 条，排队 3 条，1 条写不进去","最近出错：401 key 不对"]) assert.ok(pane("data").includes(label), label);
+  for (const label of ["运行中","已写入 12 条，排队 3 条，1 条写入失败","最近错误：401 key 不对"]) assert.ok(pane("data").includes(label), label);
   evaluate('delete D.settings.memory_boost');
   assert.doesNotMatch(pane("tool"),/自动开工|AI 先判断|细调|开发模式/, "接入 is only about what comes in: how the AI works is in AI 做事");
   assert.match(pane("ai"),/codex 命令行/); assert.doesNotMatch(pane("ai"),/claude 命令行/, "only the engines in use");
@@ -108,15 +108,15 @@ function reset(item) {
   evaluate('D.settings.engine_sort="cindy"');
   let one = pane("ai");
   assert.doesNotMatch(one,/分给了两个|setAll/, "no box urging one AI for all");
-  assert.match(one,/叫不醒时谁来顶上/); assert.match(one,/codex 命令行/, "GPT stands in when Cindy cannot be woken: its row shows");
-  assert.match(one,/有活时马上叫醒 Cindy/);
+  assert.match(one,/离线备用引擎/); assert.match(one,/codex 命令行/, "GPT stands in when Cindy cannot be woken: its row shows");
+  assert.match(one,/即时唤醒 Cindy/);
   evaluate('D.settings.engine_fallback=""');
   assert.doesNotMatch(pane("ai"),/codex 命令行/, "no GPT row once nothing uses it");
   evaluate('D.settings.engine_fallback="api"; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   one = pane("ai");
-  assert.match(one,/<b>API Key<\/b>/); assert.match(one,/没有订阅也能用/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
+  assert.match(one,/<b>API Key<\/b>/); assert.match(one,/无需订阅即可使用/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
   evaluate('S.apiOpen=true'); one = pane("ai");
-  assert.match(one,/去 DeepSeek 后台申请/); assert.match(one,/保存并拉取模型/); assert.match(one,/Anthropic 格式/);
+  assert.match(one,/前往 DeepSeek 控制台获取/); assert.match(one,/保存并获取模型/); assert.match(one,/Anthropic 格式/);
   assert.equal((one.match(/id="apikey"/g)||[]).length, 1, "one place to fill the key in, not again under DIY");
   // 自定义: the owner picks the format; OpenAI's is said to need the Responses API. The provider's list is offered as chips.
   evaluate('D.settings.api={...D.settings.api,provider:"custom",key:true,format:"openai",formats:{anthropic:"a",openai:"o"},target:["自定义","https://relay.example/v1","m-2"],list:{models:[{value:"m-1",label:"m-1"},{value:"m-2",label:"m-2"}]}}');
@@ -126,16 +126,16 @@ function reset(item) {
   // an API Key that answers drives 小波 like a subscription: the guide's 「AI 接手」 is ticked
   evaluate('D.settings.engine="api"; D.settings.engine_tests={api:{ok:true,seconds:2,at:"11-27 20:00"}}');
   assert.deepEqual(plain('setupSteps().find(x=>x.k==="driver")').state, "ok");
-  assert.match(pane("ai"),/✓ 正在用/);
+  assert.match(pane("ai"),/✓ 使用中/);
   evaluate('D.settings.engine_tests={api:{ok:false,at:"11-27 20:00",error:"x"}}');
-  assert.equal(plain('setupSteps().find(x=>x.k==="driver")').text, "API Key 还没测通");
+  assert.equal(plain('setupSteps().find(x=>x.k==="driver")').text, "API Key 尚未测试通过");
   // Gemini's own key is filled in on the Gemini card, where its trouble is said, and only there
   evaluate('S.subs=[{name:"gemini",label:"Gemini",installed:true,state:"用不了",detail:"到 aistudio.google.com 申请"}]; D.settings.engine="gemini"');
   assert.equal((pane("ai").match(/id="gemkey"/g)||[]).length, 1);
   evaluate('S.subs=null');
   evaluate('delete D.settings.engine_tests; D.settings.engine="codex"; S.apiOpen=undefined; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   evaluate('D.settings.wake={cindy:{name:"Cindy",hook:false,standin:{since:"2026-11-23T15:20:00+08:00",why:"Cindy 没开着",engine:"api"}}}');
-  assert.match(pane("ai"),/现在由 DeepSeek API 顶上（15:20 起）：Cindy 没开着/);
+  assert.match(pane("ai"),/当前由 DeepSeek API 接管（15:20 起）：Cindy 没开着/);
   evaluate('delete D.settings.engine_fallback; delete D.settings.api; delete D.settings.wake');
   assert.match(one,/class="chip on" onclick="setSetting\('engine','cindy'\)"/); assert.match(one,/class="chip on" onclick="setSetting\('engine_sort','cindy'\)"/);
   evaluate('D.settings.engine_sort="codex"');
@@ -144,12 +144,12 @@ function reset(item) {
   // AI 做事: 普通模式 / 开发模式 on top, with the difference said; 开发模式 shows what the AI stops for, the writing choices fold away
   evaluate('D.settings={...D.settings,dev_mode:"off",auto_assign:true,prework_enabled:true,work_style:{start:"auto",outline:"new",review:"new"}}');
   let workPg = evaluate('S.setTab="work"; sysPage()');
-  for (const label of ["普通模式","开发模式","写文档、备材料、回消息","改代码、发版","AI 自己跑命令、改文件，不停下来问你","往外发之前停下","搭好的三种","我来分配","AI 不判断新进来的事","暂停 AI 做事"]) assert.ok(workPg.includes(label), label);
+  for (const label of ["普通模式","开发模式","文档撰写、材料整理与消息草拟","代码修改、版本发布","AI 自动执行命令与文件读写，无需逐步确认","对外操作前自动暂停","预设方案","手动分配","AI 不自动评估新事项","暂停 AI 执行"]) assert.ok(workPg.includes(label), label);
   assert.match(workPg, /class="ws-card on" aria-pressed="true" onclick="setDevMode\('off'\)"/);
   assert.doesNotMatch(pane("ai"), /setSetting\('dev_mode'/, "开发模式 is set in one place");
   await evaluate("setDevMode('risky')"); workPg = evaluate('S.setTab="work"; sysPage()');
-  for (const label of ["停下等你批准","只拦往外发的","每一步都问","git push","写文档时（提纲、自审）"]) assert.ok(workPg.includes(label), label);
-  assert.doesNotMatch(workPg, /搭好的三种/, "开发模式 page is about what the AI stops for");
+  for (const label of ["操作审批","仅拦截对外操作","每步操作均需确认","git push","文档撰写策略（提纲、复核）"]) assert.ok(workPg.includes(label), label);
+  assert.doesNotMatch(workPg, /sec-h">预设方案/, "开发模式 page is about what the AI stops for");
   assert.match(evaluate('S.view="all"; allPage()'), /ws-dev[^>]*>开发模式</, "事项 says the mode is on");
   await evaluate("setDevMode('off')"); evaluate('S.view="sys"');
   await evaluate("setStyle('start','none')"); assert.equal(evaluate("wsNow().preset"), "custom"); await evaluate("setGlobalMode('auto')");
@@ -157,32 +157,32 @@ function reset(item) {
   evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"",aliases:[]},engine_tests:{}}; D.system={listener:"没在运行",engines:{codex:false,claude:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac",root:"/x/小波",python:"/x/py",lark_cli:true}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["listener","engine","me"]);
   let check = evaluate("checkList()");
-  for (const label of ["还差 3 步才能用","去填","去看看"]) assert.ok(check.includes(label), label);
+  for (const label of ["还需完成 3 项配置","前往填写","前往处理"]) assert.ok(check.includes(label), label);
   assert.doesNotMatch(check,/复制给 AI 的话|copySetupPrompt|不用自己动手/, "nothing here an AI can do: no prompt to copy");
   assert.doesNotMatch(check,/npm install|install-listen|class="cmd"/, "the owner is not handed commands: the AI gets them");
-  assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/驱动小波的 AI<\/span><span class="val">[^<]* · 还差 2 步/, "the menu counts each page's own: 称呼 is not the AI's");
-  assert.match(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/还差 3 步才能用/);
-  evaluate('D.system.here.client=true'); assert.match(evaluate("checkList()"),/从开始菜单重新打开/); evaluate('D.system.here.client=false');
+  assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">[^<]* · 待配置 2 项/, "the menu counts each page's own: 称呼 is not the AI's");
+  assert.match(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/还需完成 3 项配置/);
+  evaluate('D.system.here.client=true'); assert.match(evaluate("checkList()"),/从开始菜单重新启动/); evaluate('D.system.here.client=false');
   // what an AI can fix has one button: 小波's own AI (a subscription) does it; with no AI yet, a prompt to copy
   evaluate('D.settings.engine="claude"; S.subs=null; D.system.problems={scopes:["vc:note:read"]}');
   let tool = pane("tool");
-  assert.match(tool,/飞书权限/); assert.match(tool,/onclick="setupAsk\('feishu'\)" title="由 [^"]+ 来做">让小波来修/); assert.doesNotMatch(tool,/复制给 AI 的话/);
+  assert.match(tool,/飞书权限/); assert.match(tool,/onclick="setupAsk\('feishu'\)" title="由 [^"]+ 执行">由小波修复/); assert.doesNotMatch(tool,/复制给 AI 的话/);
   assert.doesNotMatch(pane("ai"),/飞书权限/, "a Feishu problem is on 接入, not on 驱动小波");
   evaluate('D.settings.engine="driver:Cursor"; D.settings.drivers=[{name:"Cursor",online:false}]');
-  assert.match(pane("tool"),/setupAsk\('feishu'\)">复制给 AI 的话/);
+  assert.match(pane("tool"),/setupAsk\('feishu'\)">复制引导词给 AI/);
   // WeChat's system permission: only the owner can allow it: one button, steps folded, nothing about AIs; not on 驱动小波
   evaluate('D.settings.engine="claude"; D.settings.drivers=[]; D.system.problems={}; D.system.wechat={enabled:true,installed:true,status:{ok:false,fda:"/Users/a/Applications/小波.app"}}');
   tool = pane("tool");
-  assert.match(tool,/fdaGo\(\)">去打开权限/); assert.match(tool,/<details class="wx-how"\s+ontoggle="S.fdaHow=this.open"><summary>具体怎么点/); assert.doesNotMatch(tool,/复制给 AI|让小波来/);
-  assert.equal((tool.match(/fdaGo\(\)">去打开权限/g)||[]).length, 1, "one button, on 接入");
+  assert.match(tool,/fdaGo\(\)">打开权限设置/); assert.match(tool,/<details class="wx-how"\s+ontoggle="S.fdaHow=this.open"><summary>查看操作步骤/); assert.doesNotMatch(tool,/复制引导词|由小波/);
+  assert.equal((tool.match(/fdaGo\(\)">打开权限设置/g)||[]).length, 1, "one button, on 接入");
   assert.doesNotMatch(pane("ai"),/系统权限|打开系统设置/);
   evaluate('D.system.wechat={}; D.settings.engine="codex"');
   evaluate('D.settings.me={name:"王小明",aliases:[]}; D.settings.engine_tests={codex:{ok:true,seconds:3,at:"11-20 10:00"}}; D.system.engines.codex=true; D.system.listener="运行中"');
-  assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/都配好了，可以用/); assert.doesNotMatch(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/才能用/);
+  assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/配置完成，可正常使用/); assert.doesNotMatch(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/还需完成/);
   evaluate('D.settings.engine_tests={}'); assert.match(evaluate("checkList()"),/testEngine\('codex'\)">测试连接/);
   evaluate('D.settings.intake_mode="manual"; D.settings.me={name:""}; D.settings.engine_tests={codex:{ok:true,seconds:3,at:"x"}}; D.system.record.feishu_ready=false');
   assert.deepEqual(plain("setupProblems()"),[], "nothing connected and manual: the name is not needed");
-  for (const label of ["没接，可以不接","去接"]) assert.ok(evaluate("checkList()").includes(label), label);
+  for (const label of ["尚未接入任何工具","前往接入"]) assert.ok(evaluate("checkList()").includes(label), label);
   for (const label of ["setupAsk('feishu')","setupAsk('slack')","setupAsk('wechat')"]) assert.ok(pane("tool").includes(label), label);
   assert.doesNotMatch(pane("tool"),/want_feishu|want_slack|want_wechat/, "connecting is one click that goes to the AI, not a wish switch");
   // the guide's step for office tools: three plain choices when nothing is connected, no technical rows
@@ -190,39 +190,39 @@ function reset(item) {
   for (const label of ["setSetting('want_feishu',true)","setSetting('want_slack',true)","setSetting('want_wechat',true)",">飞书<",">Slack<",">微信<"]) assert.ok(step.includes(label), label);
   assert.doesNotMatch(step,/Token|后台程序|实时/, "nothing a newcomer cannot read");
   evaluate('D.settings.want_slack=true');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/你想接Slack/);
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 Slack/);
   evaluate('D.settings.want_slack=false; D.system.record.feishu_ready=true; D.settings.sources={meetings:true,chats:true,tasks:false}');
   step = evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)');
   for (const label of ["飞书 · 已接入","setSetting('want_slack',true)"]) assert.ok(step.includes(label), label);
   assert.doesNotMatch(step,/后台程序|实时|want_feishu/);
   evaluate('D.system.record.feishu_ready=false; D.settings.sources={}');
   // WeChat: wanted is a step for the AI; installed and on shows whether it can be read
-  evaluate('D.settings.want_wechat=true'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/你想接微信/);
+  evaluate('D.settings.want_wechat=true'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 微信/);
   assert.match(pane("tool"),/setupAsk\('wechat'\)/);
   evaluate('D.settings.want_wechat=false; D.settings.me={name:"王小明"}; D.system.wechat={installed:true,enabled:true,status:{ok:true,at:"11-20 14:00",behind:true}}');
   let wx = pane("tool");
-  for (const label of ["读微信","setSetting('wechat_enabled',false)","上次读取 11-20 14:00","只看得到每个聊天的最后一条","wechatCheck()"]) assert.ok(wx.includes(label), label);
-  assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/已接入微信/);
-  assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/接入<\/span><span class="val">微信/);
+  for (const label of ["读微信","setSetting('wechat_enabled',false)","上次读取 11-20 14:00","仅可获取每个会话的最新一条","wechatCheck()"]) assert.ok(wx.includes(label), label);
+  assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/已接入 微信/);
+  assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/数据接入<\/span><span class="val">微信/);
   evaluate('D.system.wechat.status={ok:false,error:"微信没有打开",at:"11-20 14:02"}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["tools"]); assert.match(pane("tool"),/微信没有打开/);
   evaluate('D.system.wechat=null; D.settings.me={name:""}');
   evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/你想接飞书/);
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 飞书/);
   evaluate('D.settings.want_feishu=false');
   assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","run","ai"], "who you are, where work comes from, what the AI may look at, your role, when 小波 runs, then the AI");
   // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小波 says so
   evaluate(`D.settings.positioning={text:"产品",by:"AI"}; S.ob={step:OB.findIndex(x=>x.key==="role")}`);
   let rolePg = evaluate("obView()");
-  for (const label of ["你主要做什么","比如：做产品，负责会员和增长",'value="产品"',"小波从你写过的东西里猜的"]) assert.ok(rolePg.includes(label), label);
+  for (const label of ["你的核心职责","例如：产品经理，负责会员体系与用户增长",'value="产品"',"由小波根据历史文档推测"]) assert.ok(rolePg.includes(label), label);
   assert.doesNotMatch(rolePg, /chip|角色的做法|按这个做|运营/, "no list of built-in roles, no walk through a role's workflow");
   await evaluate("obRole('  做产品，负责 会员和增长 ')"); assert.deepEqual(plain("D.settings.positioning"), {text:"做产品，负责 会员和增长",by:"本人"});
-  assert.match(evaluate('S.memTab="about"; memPage()'), /你主要做什么[\s\S]*value="做产品，负责 会员和增长"/, "and it can be changed later, in 关于你");
+  assert.match(evaluate('S.memTab="about"; memPage()'), /核心职责[\s\S]*value="做产品，负责 会员和增长"/, "and it can be changed later, in 关于你");
   evaluate("S.ob=null");
   // a newer version: one button, and a mark in the sidebar; a copy under development says why it does not update itself
   evaluate('D.system.update={current:"0.4.0",latest:"0.4.1",newer:true,can:true,kind:"client",checked:"11-20 12:00"}');
   let up = pane("update");
-  for (const label of ["现在的版本　0.4.0","updateNow()","更新到 0.4.1","检查更新","数据不动"]) assert.ok(up.includes(label), label);
+  for (const label of ["当前版本　0.4.0","updateNow()","更新到 0.4.1","检查更新","本地数据不受影响"]) assert.ok(up.includes(label), label);
   assert.match(evaluate('S.setTab="update"; sysPage()').split('class="set-pane"')[0],/版本与更新<\/span><span class="val">有新版 0.4.1/);
   assert.match(evaluate("sideHTML()"),/title="有新版本 0.4.1">更新</);
   evaluate('D.system.update={current:"0.4.1",latest:"0.4.1",newer:false,can:false,kind:"git",why:"这份是开发中的版本"}');
@@ -234,13 +234,13 @@ function reset(item) {
   const keepD = evaluate("JSON.stringify([D.items,D.deliverables,D.threads])");
   evaluate('D.items=[{n:9,title:"写方案",status:"待验收",who:"AI",url:"https://x/docx/AI"}]; D.deliverables={9:[{v:1,at:"11-20 10:00",summary:"AI 写的",url:"https://x/docx/AI"}]}; D.threads={9:[]}; S.dvEdit=null');
   evaluate('D.judgments={9:{decision:"prep",reason:"要在后台改",reach:{can:"tool",does:"写好配置和步骤",left:"你在后台改"}}}');
-  assert.match(evaluate("nextCard(byN(9))"), /缺权限或工具，你来做，小波看进度[\s\S]*AI 做：写好配置和步骤[\s\S]*还差：你在后台改/, "how far the AI can take it, said before it starts");
+  assert.match(evaluate("nextCard(byN(9))"), /缺少权限或工具，需你操作，小波跟进[\s\S]*AI 负责：写好配置和步骤[\s\S]*待补齐：你在后台改/, "how far the AI can take it, said before it starts");
   evaluate('byN(9).status="进行中"; byN(9).work={kind:"方案",lessons:["没写成本","太长了"]}');
-  assert.match(evaluate("nextCard(byN(9))"), /上次同类被退回[\s\S]*没写成本[\s\S]*AI 这次会注意/, "what was sent back before, said before the AI starts");
+  assert.match(evaluate("nextCard(byN(9))"), /同类事项历史退回记录[\s\S]*没写成本[\s\S]*本次执行将重点规避/, "what was sent back before, said before the AI starts");
   evaluate('byN(9).status="待验收"; delete byN(9).work');
   evaluate("D.judgments={}");
   let dv = evaluate("nextCard(byN(9))");
-  for (const label of ["v1","AI 写的","打开文档 ↗","全部版本（1）","dvOpen(9,1)","编辑","删掉","＋ 自己加一版","验收通过"]) assert.ok(dv.includes(label), label);
+  for (const label of ["v1","AI 写的","打开文档 ↗","全部版本（1）","dvOpen(9,1)","编辑","删除","＋ 手动添加版本","验收通过"]) assert.ok(dv.includes(label), label);
   assert.doesNotMatch(dv, /<details class="nc-vers" open/, "the versions are folded away");
   evaluate('S.dvEdit={n:9,v:1}'); assert.match(evaluate("nextCard(byN(9))"),/<details class="nc-vers" open[\s\S]*id="dv-url"[^>]*value="https:\/\/x\/docx\/AI"/);
   await evaluate('dvSend(9,{op:"edit",v:1,url:"https://x/docx/MINE",summary:"我自己建的"},"改好了")');
@@ -249,10 +249,10 @@ function reset(item) {
   assert.deepEqual(plain("[D.deliverables[9].map(v=>v.v),byN(9).url]"),[[1,2],"https://x/docx/V2"]);
   await evaluate('dvSend(9,{op:"remove",v:2},"删掉了")'); await evaluate('dvSend(9,{op:"remove",v:1},"删掉了")');
   assert.deepEqual(plain("[D.deliverables[9],byN(9).url]"),[[],null]); assert.doesNotMatch(evaluate("nextCard(byN(9))"),/nc-vers|nc-dv/);
-  evaluate("S.more=9"); assert.match(evaluate("itemView(byN(9))"),/dvOpen\(9,0\);return false">填交付链接/); evaluate("S.more=null");
+  evaluate("S.more=9"); assert.match(evaluate("itemView(byN(9))"),/dvOpen\(9,0\);return false">添加交付链接/); evaluate("S.more=null");
   // another app for one item: offered there, and the usual one in settings is not what changes
   evaluate('D.settings={pickup_app:"cindy",apps:{cindy:true,claude:true,"terminal-codex":true,"terminal-claude":false}}; S.pickApp=null');
-  assert.match(evaluate("sessionsTab(byN(9))"),/S\.pickApp=9;render\(\)">换一个 App/); assert.doesNotMatch(evaluate("sessionsTab(byN(9))"),/go\('sys'\)/);
+  assert.match(evaluate("sessionsTab(byN(9))"),/S\.pickApp=9;render\(\)">切换应用/); assert.doesNotMatch(evaluate("sessionsTab(byN(9))"),/go\('sys'\)/);
   const finishedChat = {driver:"Cindy", job:"finished-job", status:"done", can_open:true};
   const finishedItem = {...evaluate("byN(9)"),status:"完成",sessions:[finishedChat]};
   const reopen = evaluate("itemView("+JSON.stringify(finishedItem)+")");
@@ -263,7 +263,7 @@ function reset(item) {
   assert.ok(chooser.indexOf("继续原对话") < chooser.indexOf("pickUp("));
   assert.match(chooser,/data-job="older-job"/);
   evaluate('S.pickApp=9'); let apps = evaluate("sessionsTab(byN(9))");
-  for (const label of ["只这件事换，默认不变","pickUp(9,'claude')","pickUp(9,'terminal-codex')"]) assert.ok(apps.includes(label), label);
+  for (const label of ["仅本次生效，不影响默认应用","pickUp(9,'claude')","pickUp(9,'terminal-codex')"]) assert.ok(apps.includes(label), label);
   assert.doesNotMatch(apps,/pickUp\(9,'cindy'\)|terminal-claude/); assert.equal(evaluate("D.settings.pickup_app"),"cindy");
   evaluate(`[D.items,D.deliverables,D.threads]=${keepD}; D.settings={}; S.pickApp=null`);
   // a problem can be written down from anywhere, and they are handed in together
@@ -284,16 +284,16 @@ function reset(item) {
   // Feishu connected on paper but unreadable: it is a step, with the reason, wherever "connected" was shown
   evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"王小明"},engine_tests:{codex:{ok:true,at:"x"}}}; D.system={listener:"运行中",engines:{codex:true},record:{feishu_ready:true,mode:"feishu",feishu_broken:{why:"飞书登录过期了，要重新登录一次",since:"11-20 14:36"}},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["feishu"]);
-  for (const label of ["还差 1 步才能用","飞书登录过期了","11-20 14:36","都收不进来"]) assert.ok(evaluate("checkList()").includes(label), label);
-  assert.match(pane("tool"),/现在读不到/); assert.match(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/还差 1 步才能用/);
-  assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/飞书（读不到）/);
-  evaluate('D.system.record.feishu_broken=null'); assert.deepEqual(plain("setupProblems()"),[]); assert.doesNotMatch(pane("tool"),/现在读不到/);
+  for (const label of ["还需完成 1 项配置","飞书登录过期了","11-20 14:36","暂无法同步"]) assert.ok(evaluate("checkList()").includes(label), label);
+  assert.match(pane("tool"),/飞书读取异常/); assert.match(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/还需完成 1 项配置/);
+  assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/飞书（无法读取）/);
+  evaluate('D.system.record.feishu_broken=null'); assert.deepEqual(plain("setupProblems()"),[]); assert.doesNotMatch(pane("tool"),/飞书读取异常/);
   // any AI the message was sent to: it says who it is, shows up by name, and is missed when it stops asking
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);
   let any = pane("ai");
-  for (const label of ["接入订阅（推荐）","做事","小波","自己搭（DIY）","copySetupPrompt()","Antigravity","gemini-3","在这儿","Claude Code（不在）","setSetting('engine','driver:Claude Code')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
-  assert.ok(any.indexOf("接入订阅") < any.indexOf("谁来做") && any.indexOf("谁来做") < any.indexOf("自己搭（DIY）"), "subscriptions first, then who does what, then build your own");
+  for (const label of ["已登录订阅（推荐）","执行","小波","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","Claude Code（离线）","setSetting('engine','driver:Claude Code')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
+  assert.ok(any.indexOf("已登录订阅") < any.indexOf("任务分工") && any.indexOf("任务分工") < any.indexOf("自定义配置"), "subscriptions first, then who does what, then build your own");
   // several accounts of one AI: the one in use is ticked, another can be picked, added (official login) or removed
   evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",accounts:[
     {id:"",label:"默认（终端里用的那个）",chosen:false,state:"订阅"},{id:"a2",label:"b@example.com",chosen:true,state:"订阅"},{id:"a3",label:"账号 3",chosen:false,state:"没登录"}]},
@@ -301,29 +301,29 @@ function reset(item) {
   const subs = evaluate("subsSection()");
   assert.match(subs, /acct on"><button class="lnk" disabled[^>]*>✓ b@example.com/);
   assert.match(subs, /subAccount\('choose_account','claude',''\)[^>]*>默认（终端里用的那个）/);
-  assert.match(subs, /账号 3<\/button><i class="bad">没登录<\/i><button class="lnk" onclick="subLogin\('claude','a3'\)">登录/);
-  assert.match(subs, /subAccount\('add_account','claude',''\)">＋ 再加一个账号/);
+  assert.match(subs, /账号 3<\/button><i class="bad">未登录<\/i><button class="lnk" onclick="subLogin\('claude','a3'\)">登录/);
+  assert.match(subs, /subAccount\('add_account','claude',''\)">＋ 添加账号/);
   assert.match(subs, /subLogin\('claude','a2'\)">重新登录/, "signing in again is for the account in use");
   assert.ok(!/subAccount\('remove_account','claude',''\)/.test(subs), "the usual one cannot be removed");
   evaluate("S.subs=null");
   let guide = evaluate('S.ob={step:OB.findIndex(x=>x.key==="ai"),started:true}; obView()');
-  for (const label of ["AI 接手","Antigravity 在这儿","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
-  assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/驱动小波的 AI<\/span><span class="val">Antigravity</);
-  assert.match(evaluate("checkList()"),/做事的 AI：Antigravity/); assert.match(evaluate("checkList()"),/按定时任务来领活（gemini-3）/);
+  for (const label of ["AI 接管","Antigravity 在线","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
+  assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">Antigravity</);
+  assert.match(evaluate("checkList()"),/执行引擎：Antigravity/); assert.match(evaluate("checkList()"),/按定时任务自动领取任务（gemini-3）/);
   evaluate('D.settings.drivers[0].online=false');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/现在不在（上次来是 11-20 16:40）/);
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/当前离线（上次在线：11-20 16:40）/);
   evaluate('D.settings={engine:"codex",intake_mode:"manual",me:{name:""},engine_tests:{},drivers:[]}');
-  assert.match(evaluate("checkList()"),/在上面换一个装好了的，或者填 API Key/);
+  assert.match(evaluate("checkList()"),/请在上方切换已安装的引擎，或配置 API Key/);
   // WeChat blocked by macOS: one button; every click spelled out underneath, folded; it checks by itself
   let wxGuide = evaluate('wxFdaRow("/Users/me/Applications/小波.app")');
-  for (const label of ["fdaGo()\">去打开权限","具体怎么点","隐私与安全性","完全磁盘访问权限","＋","开机密码","⌘","Shift","~/Applications/小波.app","拖进权限列表","<b>蓝色</b>","自己变成「能读到」","重启监听"]) assert.ok(wxGuide.includes(label), label);
+  for (const label of ["fdaGo()\">打开权限设置","查看操作步骤","隐私与安全性","完全磁盘访问权限","＋","开机密码","⌘","Shift","~/Applications/小波.app","拖入权限列表","<b>蓝色</b>","自动更新为「读取正常」","重启监听"]) assert.ok(wxGuide.includes(label), label);
   // three local AIs and Cindy, for doing items and for sorting
   evaluate('D.settings={engine:"gemini",engine_sort:"cindy",engine_fallback:"gemini",intake_mode:"all",me:{name:"王小明"},engine_tests:{},cindy:{installed:true,ready:true,same_project:true,projects:[],schedule:{status:"active",hooked:true}}}; D.system={listener:"运行中",engines:{codex:true,claude:true,gemini:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac"}}');
   let ai = pane("ai");
-  for (const label of ["本机 Gemini","gemini 命令行","API Key","setSetting('engine_sort','cindy')","Cindy 定时来领活"]) assert.ok(ai.includes(label), label);
+  for (const label of ["本机 Gemini","gemini 命令行","API Key","setSetting('engine_sort','cindy')","Cindy 定时任务"]) assert.ok(ai.includes(label), label);
   assert.doesNotMatch(ai,/codex 命令行/, "only the engines in use (Gemini also stands in for Cindy)");
   assert.deepEqual(plain("setupChecks().filter(x=>['engine','sort'].includes(x.key)).map(x=>[x.key,x.state])"),[["engine","todo"],["sort","ok"]]);
-  evaluate('D.system.engines.gemini=false'); assert.match(evaluate("checkList()"),/还没有装 本机 Gemini/);
+  evaluate('D.system.engines.gemini=false'); assert.match(evaluate("checkList()"),/尚未安装 本机 Gemini/);
   // 经验库: a topic per memory, its index line and its text; the owner edits it, the AI only drafts
   evaluate('D.memory={library:[{name:"做事通用规矩",description:"每件事动手前都读",sections:["先给结论"],raw:"name：做事通用规矩\\ndescription：每件事动手前都读\\n\\n## 先给结论\\n第一屏给结论"}],waiting:[{id:7,text:"年卡要不要打折",wait_for:"付费数据",source:"周会",at:"11-19"}],recent:[]}; S.memTab="rules"');
   evaluate('S.memTab=null'); let mem = evaluate("memPage()"); const memLib = evaluate('S.memTab="lib"; memPage()'); evaluate('S.memTab=null');
@@ -332,64 +332,64 @@ function reset(item) {
   assert.match(mem2,/岗位：产品经理/); assert.doesNotMatch(mem2,/<textarea id="prof"/); assert.match(mem2,/S\.profEdit=true/);
   // 让 AI 认识我: tick the places, agree, the AI looks; its draft waits for the owner
   evaluate('D.memory.profile={text:""}; S.found=null; S.scanPick=SCAN.filter(x=>scanReady(x[0])).map(x=>x[0])'); let pick = evaluate("memPage()");
-  assert.match(pick,/正在看这台电脑上有哪些 AI 和项目/, "while looking around the computer");
+  assert.match(pick,/正在扫描本机已安装的 AI 工具与项目目录/, "while looking around the computer");
   // what was found on the computer: every AI tool (readable ones can be ticked) and the projects
   evaluate(`S.found={tools:[{key:"ai:claude",name:"Claude Code",note:"3 份说明和记忆",readable:true},{key:"ai:codex",name:"Codex",note:"近 30 天 5 次对话",readable:true},{key:"ai:chatgpt",name:"ChatGPT",cloud:true,readable:false}],
     projects:${JSON.stringify(Array.from({length:8},(_,i)=>({key:"project:/p/app"+i,name:"app"+i,code:true,via:i?[]:["Codex"],ts:Date.now()/1000,age:"今天"})))}}`);
   evaluate('S.scanPick=[...new Set(foundDefaults(S.scanPick))]'); pick = evaluate("memPage()");
-  for (const label of ["让 AI 看哪些地方","飞书近 30 天","桌面和文稿","你用的 AI","找到 3 个","Claude Code","3 份说明和记忆","Codex","ChatGPT（在云端，读不到）","你的项目","找到 8 个","app0","Codex 里用过","再看 2 个","同意，开始看","不保存聊天原文"]) assert.ok(pick.includes(label), label);
+  for (const label of ["选择扫描范围","飞书近 30 天","桌面与文稿","已安装的 AI 工具","共发现 3 个","Claude Code","3 份说明和记忆","Codex","ChatGPT（云端数据无法读取）","本地项目","共发现 8 个","app0","Codex 中使用","展开其余 2 个","授权并开始扫描","不保存聊天与文档原文"]) assert.ok(pick.includes(label), label);
   assert.deepEqual(plain("S.scanPick.filter(k=>k.includes(':'))"), ["ai:claude","ai:codex","project:/p/app0"], "readable AI and projects worked on with AI start ticked");
   evaluate("scanToggle('@projects',1)"); assert.equal(plain("S.scanPick.filter(k=>k.startsWith('project:')).length"), 8, "全选");
   evaluate("scanToggle('ai:codex')"); assert.ok(!plain("S.scanPick").includes("ai:codex"));
   evaluate('S.found=null');
-  evaluate('S.scanPick=null; D.memory.profile={text:"",scanning:{by:"Antigravity",step:"2/4 看飞书文档"}}'); assert.match(evaluate("memPage()"),/Antigravity 正在认识你<\/b>：2\/4 看飞书文档/);
+  evaluate('S.scanPick=null; D.memory.profile={text:"",scanning:{by:"Antigravity",step:"2/4 看飞书文档"}}'); assert.match(evaluate("memPage()"),/Antigravity 正在生成画像<\/b>：2\/4 看飞书文档/);
   evaluate('D.memory.profile={text:"",draft:{text:"## 岗位和职责\\n产品经理",by:"Antigravity",at:"11-21 10:00"}}'); let dr = evaluate("memPage()");
-  for (const label of ["Antigravity 写好了一份「关于你」草稿","产品经理","useDraft(true)","editDraft()","useDraft(false)"]) assert.ok(dr.includes(label), label);
+  for (const label of ["Antigravity 已生成「关于你」画像草稿","产品经理","useDraft(true)","editDraft()","useDraft(false)"]) assert.ok(dr.includes(label), label);
   evaluate('D.memory.profile.text="已经确认的正式版"');
   const archived=evaluate("memPage()");
-  assert.match(archived,/查看旧版草稿/); assert.match(archived,/核对新变化/);
+  assert.match(archived,/查看历史草稿/); assert.match(archived,/检查更新/);
   assert.doesNotMatch(archived,/useDraft\(true\)/);
   evaluate('D.memory.profile=null');
   // 项目与版本 and scoped rules
-  evaluate('S.memTab="proj"'); assert.match(evaluate("memPage()"),/让 AI 整理项目和版本/, "nothing sorted yet: one button");
+  evaluate('S.memTab="proj"'); assert.match(evaluate("memPage()"),/整理项目与版本/, "nothing sorted yet: one button");
   evaluate("globalThis.keptLib=D.memory.library");
   evaluate(`D.memory.versions=[{id:1,project_id:1,project:"示例 App",name:"2.3",status:"current",status_label:"当前",period:"11 月",note:"会员改版",items:[{n:45,title:"定积分规则",status:"完成",by:"AI"}],expected:[{id:7,title:"上线前验收",why:"每个版本都要",status:"open",due:"2026-11-28"}]},{id:2,project_id:1,project:"示例 App",name:"2.2",status:"done",status_label:"已完成",items:[],expected:[]}]; D.memory.verdicts={"通过":3,"退回":1,"要改":0}`);
   let ver = evaluate('S.memTab="proj"; memPage()')+evaluate('S.memTab="lib"; memPage()');
-  for (const label of ["项目与版本","示例 App","2.3","当前","会员改版","#45","AI 归的","1/1 件做完","预计会遇到","上线前验收",">11-28<","organize({expected:7,status:'done'})","<details class=\"ver\">","重新整理","近 30 天评审：通过 3 · 退回 1 · 要改 0"]) assert.ok(ver.includes(label), label);
+  for (const label of ["项目与版本","示例 App","2.3","当前","会员改版","#45","AI 归类","1/1 项已完成","预期事项","上线前验收",">11-28<","organize({expected:7,status:'done'})","<details class=\"ver\">","重新整理","近 30 天评审：通过 3 · 退回 1 · 要改 0"]) assert.ok(ver.includes(label), label);
   evaluate('D.memory.versions=[]; D.memory.verdicts={}; D.memory.library=globalThis.keptLib');
   // 效果: below the rules; nothing reviewed yet → one plain line, no chart
   evaluate('S.memTab="lib"'); let eff0 = evaluate("memPage()");
-  assert.match(eff0,/经验库[\s\S]*效果[\s\S]*验收过几次交付后，这里会显示 AI 的表现/); assert.doesNotMatch(eff0,/一次通过率|<svg/);
+  assert.match(eff0,/经验库[\s\S]*效果[\s\S]*完成几次交付验收后，此处将展示 AI 交付表现/); assert.doesNotMatch(eff0,/一次通过率|<svg/);
   evaluate(`D.memory.effect={has:true,recent:{total:5,first:4,rate:80},before:{total:4,first:2,rate:50},rounds:0.6,blocked:2,failed:1,
     weeks:[{start:"09-28",total:0,first:0,rate:null},{start:"10-05",total:1,first:0,rate:0},{start:"10-12",total:2,first:1,rate:50},{start:"10-19",total:1,first:1,rate:100},
            {start:"10-26",total:1,first:1,rate:100},{start:"11-02",total:2,first:1,rate:50},{start:"11-09",total:1,first:1,rate:100},{start:"11-16",total:1,first:1,rate:100}],
     by_type:[{name:"方案",total:4,first:3,rate:75,few:false},{name:"报告<b>",total:1,first:1,rate:100,few:true}],by_ai:[{name:"Claude",total:5,first:4,rate:80,few:false}],by_project:[],
     reasons:[{kind:"太长/格式",count:3,example:"写得太长"},{kind:"方向不对",count:2,example:""},{kind:"缺数据/背景",count:1,example:"没数据"},{kind:"其他",count:1,example:""}]}`);
   let eff = evaluate("memPage()");
-  for (const label of ["最近 4 周一次通过率 80%","（前 4 周 50%）","<svg","11-16","按交付类型","方案","75%","样本太少","按 AI","Claude","通过前平均要改 0.6 轮","等你回答 2 次","失败 1 次","太长/格式","比如「写得太长」","缺数据/背景"]) assert.ok(eff.includes(label), label);
+  for (const label of ["最近 4 周一次通过率 80%","（前 4 周 50%）","<svg","11-16","按交付类型","方案","75%","样本不足","按 AI","Claude","通过前平均修改 0.6 轮","待答复 2 次","失败 1 次","太长/格式","例如「写得太长」","缺数据/背景"]) assert.ok(eff.includes(label), label);
   assert.ok(!eff.includes("报告<b>") && eff.includes("报告&lt;b&gt;"), "names are escaped");
   assert.doesNotMatch(eff,/其他 <span/, "only the top three reasons");
   assert.equal((eff.match(/<rect /g)||[]).length, 8, "one mark per week");
   evaluate('D.memory.effect={has:true,recent:{total:2,first:1,rate:50},before:{total:0,first:0,rate:null},weeks:[],by_type:[],by_ai:[],reasons:[],blocked:0,failed:0}');
-  assert.match(evaluate("memPage()"),/最近 4 周一次通过率 50%.*（前 4 周 没有验收）/);
+  assert.match(evaluate("memPage()"),/最近 4 周一次通过率 50%.*（前 4 周 无验收记录）/);
   evaluate('delete D.memory.effect');
   // 待你确认: only what rewrites or removes what is written waits on top, above the tabs; nothing when there is none
-  evaluate('S.memTab=null'); assert.doesNotMatch(evaluate("memPage()"),/待你确认/);
+  evaluate('S.memTab=null'); assert.doesNotMatch(evaluate("memPage()"),/待确认更新/);
   evaluate(`D.memory.updates=[{id:4,type:"memory",label:"经验库",content:"「做事通用规矩」加上：对外文案先给两版",why:"说的是一件事",detail:"加上：\\n## 对外文案先给两版"},{id:5,type:"profile",label:"关于你",content:"## 在做的事\\n年卡",why:"最近都在谈",old:"## 在做的事\\n会员"}]`);
   let upd = evaluate("memPage()");
-  for (const label of ["待你确认","经验库","加上：对外文案先给两版","看要改的原文","## 对外文案先给两版","说的是一件事","memUpdate({use:4})","memUpdate({drop:4})","原来：## 在做的事"]) assert.ok(upd.includes(label), label);
-  assert.ok(upd.indexOf("待你确认") < upd.indexOf(">关于你<"), "above the tabs");
+  for (const label of ["待确认更新","经验库","加上：对外文案先给两版","查看变更详情","## 对外文案先给两版","说的是一件事","memUpdate({use:4})","memUpdate({drop:4})","原内容：## 在做的事"]) assert.ok(upd.includes(label), label);
+  assert.ok(upd.indexOf("待确认更新") < upd.indexOf(">关于你<"), "above the tabs");
   assert.match(evaluate("sideHTML()"),/记忆<span class="c need">2</);
-  await evaluate("memUpdate({drop:4})"); assert.match(evaluate("memPage()"),/待你确认<span class="n">1</);
-  await evaluate("memUpdate({use:5})"); assert.doesNotMatch(evaluate("memPage()"),/待你确认/);
-  for (const label of ["经验库","做事通用规矩","每件事动手前都读","1 节","第一屏给结论","S.libEdit=0","libDelete(0)","新建一份"]) assert.ok(memLib.includes(label), label);
+  await evaluate("memUpdate({drop:4})"); assert.match(evaluate("memPage()"),/待确认更新<span class="n">1</);
+  await evaluate("memUpdate({use:5})"); assert.doesNotMatch(evaluate("memPage()"),/待确认更新/);
+  for (const label of ["经验库","做事通用规矩","每件事动手前都读","1 节","第一屏给结论","S.libEdit=0","libDelete(0)","新建经验"]) assert.ok(memLib.includes(label), label);
   evaluate('S.memTab="lib"; S.libEdit=-1'); assert.match(evaluate("memPage()"),/<textarea id="libtext"[\s\S]*description：要……/); evaluate("S.libEdit=undefined; S.memTab=null");
   // 最近 AI 记下的: already in effect, three shown, each can be undone
   evaluate(`D.memory.changed=[{id:21,type:"stale_moment",label:"经历过时",content:"「暂定下周二讨论」已经不算数",why:"11-25 已定",status:"used",at:"11-26 11:36"},
     {id:22,type:"profile",label:"关于你",content:"在做的事加上：记忆框架",why:"",status:"used",at:"11-26 11:36"},{id:23,type:"memory",label:"经验库",content:"加上：会上定的照写",why:"",status:"used",at:"11-26 11:53"},
     {id:24,type:"memory",label:"经验库",content:"第四条",why:"",status:"undone",at:"11-26 12:00"}]`);
   let chg = evaluate("memPage()");
-  for (const label of ["最近 AI 记下的","已经生效，不对就撤销","暂定下周二讨论","memUndo(21)","看全部 4 条"]) assert.ok(chg.includes(label), label);
+  for (const label of ["近期自动记录","已自动生效，如有误可撤销","暂定下周二讨论","memUndo(21)","查看全部 4 条"]) assert.ok(chg.includes(label), label);
   assert.doesNotMatch(chg, /第四条/, "three at first");
   await evaluate("memUndo(21)"); evaluate("S.changedOpen=true"); chg = evaluate("memPage()");
   assert.doesNotMatch(chg, /memUndo\(21\)/); assert.match(chg, /第四条[\s\S]*已撤销/); evaluate("S.changedOpen=false; D.memory.changed=[]");
@@ -403,9 +403,9 @@ function reset(item) {
   assert.doesNotMatch(mem,/年卡要不要打折|在等的|会上的结论/);
   evaluate('D.memory.recent=[{label:"还没定",text:"投流方案怎么定",source:"周会",at:"11-19"},{label:"定了",text:"先做周视图",source:"周会",at:"11-19"}]; S.all="全部"; S.dim="type"; S.laterOpen=true');
   let later = evaluate("allPage()");
-  for (const label of ["年卡要不要打折","ruleOp({waiting_done:7})","投流方案怎么定","以后要确认的<span class=\"n\">2<"]) assert.ok(later.includes(label), label);
+  for (const label of ["年卡要不要打折","ruleOp({waiting_done:7})","投流方案怎么定","待后续确认<span class=\"n\">2<"]) assert.ok(later.includes(label), label);
   assert.doesNotMatch(later,/先做周视图/, "what is decided is not something to confirm later");
-  assert.doesNotMatch(evaluate('S.all="今天"; allPage()'),/以后要确认的/, "a folded block at the bottom of 全部, not a filter of its own"); evaluate('S.all="全部"; S.laterOpen=false');
+  assert.doesNotMatch(evaluate('S.all="今天"; allPage()'),/待后续确认/, "a folded block at the bottom of 全部, not a filter of its own"); evaluate('S.all="全部"; S.laterOpen=false');
   assert.doesNotMatch(evaluate("allPage()"),/会上的结论/);
   evaluate('D.memory=null; D.settings={}; D.system={}; S.memTab=null');
   // projects: the owner's own sorting; a guess is marked, and moving is one call
@@ -414,14 +414,14 @@ function reset(item) {
   evaluate('D.projects=[{id:1,name:"数据看板",color:"#5856d6"},{id:2,name:"招人",color:"#ff9500"}]; D.items=[{n:1,title:"写标签文档",status:"进行中",who:"AI",project:1,project_by:"本人"},{n:2,title:"标签更新",status:"待验收",who:"AI",project:1,project_by:"猜"},{n:3,title:"发招聘",status:"进行中",who:"我"}]; S.all="进行中"; S.proj="all"');
   let all = evaluate("allPage()");
   for (const label of ["全部项目","数据看板","招人","未归类","新建项目","多选"]) assert.ok(all.includes(label), label);
-  assert.match(all,/数据看板<\/span><span class="val need">1 件等你/);
-  evaluate("S.more=2"); assert.match(evaluate("itemView(byN(2))"),/系统猜的/); evaluate("S.more=1"); assert.doesNotMatch(evaluate("itemView(byN(1))"),/系统猜的/); evaluate("S.more=null");
+  assert.match(all,/数据看板<\/span><span class="val need">1 项待处理/);
+  evaluate("S.more=2"); assert.match(evaluate("itemView(byN(2))"),/AI 推测/); evaluate("S.more=1"); assert.doesNotMatch(evaluate("itemView(byN(1))"),/AI 推测/); evaluate("S.more=null");
   evaluate("S.more=3"); assert.match(evaluate("itemView(byN(3))"),/未归类/); evaluate("S.more=null");
   await evaluate("moveItems([2,3],2)");
   assert.deepEqual(plain("D.items.map(i=>[i.project,i.project_by])"),[[1,"本人"],[2,"本人"],[2,"本人"]]);
   evaluate('S.proj=2'); assert.doesNotMatch(evaluate("allPage()").split('class="proj-head"')[1],/写标签文档/);
   evaluate('S.picking=true; togglePick(1); S.moving=[...S.pick]');
-  assert.match(evaluate("moveView()"),/移到哪个项目/); assert.match(evaluate("moveView()"),/moveItems\(\[1\],0\)/);
+  assert.match(evaluate("moveView()"),/移动至项目/); assert.match(evaluate("moveView()"),/moveItems\(\[1\],0\)/);
   await evaluate("moveItems([1],0)");
   assert.deepEqual(plain("[byN(1).project,S.picking,S.moving,S.pick.size]"),[null,false,null,0]);
   await evaluate("removeProject(2)");
@@ -462,7 +462,7 @@ function reset(item) {
   const groups = plain("freshGroupsOf(D.items.filter(i=>i.status==='待确认')).map(g=>[g.label,g.tag,g.items.map(i=>i.n)])");
   assert.deepEqual(groups,[["王客户","客户",[14]],["陈娈娇","聊天",[13]],["观己日常运营沟通","会议",[11,12]]]);
   const t2 = evaluate("allPage()");
-  for (const label of ["待分配","全部我负责","全部交给 AI","全部不做","观己日常运营沟通","2 件"]) assert.ok(t2.includes(label), label);
+  for (const label of ["待分配","全部我负责","全部交给 AI","全部取消","观己日常运营沟通","2 项"]) assert.ok(t2.includes(label), label);
   const heads = [...t2.matchAll(/class="sec-h"[^>]*>([^<]+)</g)].map(m=>m[1]);
   assert.deepEqual(heads,["待我处理","待分配","疑似已完成"], "the sections in order; an item sits in the first one it fits");
   assert.ok(t2.includes("告诉实习生安排") && t2.includes("AI 已备好材料，待验收"), "the 备材料 shows inside its item");
@@ -471,36 +471,36 @@ function reset(item) {
   assert.ok(t2.includes("返回按钮加上了") && t2.includes("未完成"), "done, with the words that show it");
   assert.doesNotMatch(t2,/269 分钟/, "no system notice in the list");
   // the status dot: the system's own trouble, handled in the background
-  assert.match(evaluate("healthDot()"),/需你处理 \d+ 项/, "what only the owner can do comes first");
-  assert.match(evaluate("healthDot(0)"),/出错 1 处/); assert.doesNotMatch(evaluate("healthDot(0)"),/自动修复/);
+  assert.match(evaluate("healthDot()"),/待处理 \d+ 项/, "what only the owner can do comes first");
+  assert.match(evaluate("healthDot(0)"),/异常 1 项/); assert.doesNotMatch(evaluate("healthDot(0)"),/自动修复/);
   assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查/); assert.doesNotMatch(evaluate("healthPanel()"),/无需处理|自动重试|自动修复/, "no promise nobody keeps"); evaluate("S.health=false");
   // a failure from the log says which step, why, how often, when last
   evaluate(`D.system.errors=[{what:"提取聊天待办",why:"本机 Claude 的额度用完了，21:30 恢复（没有提取出结果）",count:3,last:new Date(Date.now()-600000).toISOString()}]`);
   let hp = evaluate("S.health=true; healthPanel()");
-  assert.match(hp,/提取聊天待办：没做成/); assert.match(hp,/原因：本机 Claude 的额度用完了，21:30 恢复/); assert.match(hp,/一小时内 3 次/); evaluate("S.health=false");
+  assert.match(hp,/提取聊天待办：执行失败/); assert.match(hp,/原因：本机 Claude 的额度用完了，21:30 恢复/); assert.match(hp,/近 1 小时发生 3 次/); evaluate("S.health=false");
   // the AI in use cannot be used: said first, by name and reason, with what to do; not 「出错」
   evaluate(`D.settings.engine="claude"; D.settings.engine_sort="claude"; D.system.ai_down={claude:{kind:"quota",text:"本机 Claude 的额度用完了，21:30 恢复",until:"2026-11-27T21:30+08:00"}}`);
-  assert.match(evaluate("healthDot(0)"),/class="health red"[\s\S]*本机 Claude 额度用完/);
+  assert.match(evaluate("healthDot(0)"),/class="health red"[\s\S]*本机 Claude 额度已耗尽/);
   // one card, at the top of every page: which AI, when back, what stops, what to switch to (one click)
   evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"第三方中转"}];
     D.items.push({n:300,title:"调研运营活动玩法",who:"AI",status:"进行中"}); D.system.ai_waiting="整理聊天"`);
   let card = evaluate("outageCard()");
-  assert.match(card,/<b>本机 Claude 额度用完<\/b><span>21:30 恢复<\/span>/); assert.match(card,/这些现在停着/);
-  assert.match(card,/#300 调研运营活动玩法/); assert.match(card,/整理聊天：有新内容等着处理/);
-  assert.match(card,/useMainAi\(&quot;codex&quot;\)">换成 Codex（ChatGPT）/); assert.doesNotMatch(card,/换成 Claude Code/, "not the one that is out");
-  assert.match(card,/先等着，21:30 自动接着做/);
+  assert.match(card,/<b>本机 Claude 额度已耗尽<\/b><span>21:30 恢复<\/span>/); assert.match(card,/已暂停/);
+  assert.match(card,/#300 调研运营活动玩法/); assert.match(card,/整理聊天：有新内容待处理/);
+  assert.match(card,/useMainAi\(&quot;codex&quot;\)">切换为 Codex（ChatGPT）/); assert.doesNotMatch(card,/切换为 Claude Code/, "not the one that is out");
+  assert.match(card,/暂不切换（21:30 自动恢复）/);
   hp = evaluate("S.health=true; healthPanel()"); assert.doesNotMatch(hp,/class="outage"/, "on the page already: not twice"); evaluate("S.health=false");
-  assert.doesNotMatch(evaluate("todayTop()"),/还差/, "nothing competes with it");
+  assert.doesNotMatch(evaluate("todayTop()"),/还需完成/, "nothing competes with it");
   evaluate(`S.outageWait=D.system.ai_down.claude.until`); assert.equal(evaluate("outageCard()"),"", "先等着: off the page");
   assert.match(evaluate("S.health=true; healthPanel()"),/class="outage"/, "still there from the dot"); evaluate("S.health=false; S.outageWait=null; S.subs=null; D.items.pop(); D.system.ai_waiting=''");
   assert.doesNotMatch(plain("setupProblems().map(x=>x.key)").join(),/engine/, "set up fine, just out for now: not a setup step, said once");
-  assert.doesNotMatch(hp,/需你处理：做事的 AI/);
-  evaluate(`D.system.ai_down={codex:{kind:"quota",text:"x"}}`); assert.doesNotMatch(evaluate("healthDot(0)"),/额度用完/, "an AI not in use is not the owner's trouble");
+  assert.doesNotMatch(hp,/待处理：执行引擎/);
+  evaluate(`D.system.ai_down={codex:{kind:"quota",text:"x"}}`); assert.doesNotMatch(evaluate("healthDot(0)"),/额度已耗尽/, "an AI not in use is not the owner's trouble");
   // the chat's model picker: every AI's group, an AI that is out still listed with its models and saying so
   evaluate(`XB_CHAT.using={engine:"claude",name:"Claude Code",model:"sonnet",label:"Sonnet 5.5",effort:"high",efforts:["low","medium","high","xhigh","max"]}; XB_CHAT.conv={}; S.xbModel=true;
     XB_CHAT.choices={claude:{name:"Claude Code",models:[["opus","Opus 5.5"],["sonnet","Sonnet 5.5"]],down:{kind:"quota",text:"本机 Claude 的额度用完了",until:"2026-11-27T21:30+08:00"}},codex:{name:"Codex",models:[["gpt-5.5","GPT-5.5"]]}}`);
   const picker = evaluate("xbModelBtn()");
-  assert.match(picker,/<span>Claude Code<\/span><span class="xc-mn bad">额度用完 · 21:30 恢复<\/span>/); assert.match(picker,/xbSetModel\('claude','sonnet'\)"><span>Sonnet 5.5<\/span><i>✓/);
+  assert.match(picker,/<span>Claude Code<\/span><span class="xc-mn bad">额度已耗尽 · 21:30 恢复<\/span>/); assert.match(picker,/xbSetModel\('claude','sonnet'\)"><span>Sonnet 5.5<\/span><i>✓/);
   assert.match(picker,/<span>Codex<\/span>/); assert.equal((picker.match(/<i>✓<\/i>/g)||[]).length, 1, "one tick");
   assert.match(picker,/<b>Sonnet 5.5<em>高<\/em><\/b>/, "the button says the model by name and how hard it thinks");
   assert.match(picker,/推理强度[\s\S]*更快 ⟷ 更智能[\s\S]*>低<[\s\S]*>中<[\s\S]*class="on"[^>]*>高<[\s\S]*>超高<[\s\S]*>最高</);
@@ -512,7 +512,7 @@ function reset(item) {
   evaluate(`D.inbox.push({id:88,at:TODAY+"T08:00:00",kind:"other",title:"会议妙记看不了】观己需求对齐会",text:"妙记属于别人，你的飞书账号没有查看权限",
     blocks:[{type:"text",text:"在飞书里申请查看。\\n[打开会议](https://applink.feishu.cn/x?meetingId=1)"}],read:false})`);
   const youPanel = evaluate("S.health=true; healthPanel()");
-  assert.match(youPanel, /需你处理：[\s\S]*href="https:\/\/applink.feishu.cn\/x\?meetingId=1"[^>]*>打开会议 ↗<[\s\S]*dismissNotice\(88\)/);
+  assert.match(youPanel, /待处理：[\s\S]*href="https:\/\/applink.feishu.cn\/x\?meetingId=1"[^>]*>打开会议 ↗<[\s\S]*dismissNotice\(88\)/);
   await evaluate("dismissNotice(88)"); assert.doesNotMatch(evaluate("healthPanel()"), /观己需求对齐会/); evaluate("S.health=false");
   evaluate("D.inbox=[]"); assert.equal(evaluate("healthDot(0)"),"", "all well: no dot at all");
   // 事项: the left column switches how to look (按来源 / 按联系人 / 按分工 / 按项目), no switch at the top right.
@@ -521,24 +521,24 @@ function reset(item) {
     text:"## 是谁\\n- 测试，负责走查（11-24 例会）",note:"",understood:"2026-11-26T14:52:00",enough:true}];
     D.meetings=[{id:"m1",topic:"AI项目例会",at:"2026-11-24 09:15",url:"https://x.test/m",people:["许佳婷","陈娈娇"]}]`);
   const recent = evaluate("allPage()");
-  for (const label of [">按来源<",">按联系人<",">按分工<",">按项目<","王客户","陈娈娇","找人、会议、群"]) assert.ok(recent.includes(label), label);
+  for (const label of [">按来源<",">按联系人<",">按分工<",">按项目<","王客户","陈娈娇","搜索联系人、会议或群聊"]) assert.ok(recent.includes(label), label);
   assert.doesNotMatch(recent, /怎么分组|按类型/, "the way to look is switched on the left");
   evaluate('S.ent="p:王客户"'); assert.match(evaluate("allPage()"),/class="on" onclick="markPerson\(&quot;王客户&quot;,'客户'\)">客户</, "who they are: 客户 / 同事 / 好友, the one now chosen");
   evaluate('setDim("people")'); const book = evaluate("allPage()");
-  for (const label of ["找人","许佳婷","陈娈娇","王客户"]) assert.ok(book.includes(label), label);
+  for (const label of ["搜索联系人","许佳婷","陈娈娇","王客户"]) assert.ok(book.includes(label), label);
   assert.ok(book.indexOf(">客户<") < book.indexOf(">同事<"), "clients first");
   evaluate('S.who="陈娈娇"'); const chen = evaluate("allPage()");
-  assert.match(chen,/markPerson\(&quot;陈娈娇&quot;,'好友'\)">好友</); assert.match(chen,/AI 空闲时会写一份/, "nobody written about yet says so");
+  assert.match(chen,/markPerson\(&quot;陈娈娇&quot;,'好友'\)">好友</); assert.match(chen,/AI 空闲时将自动生成画像/, "nobody written about yet says so");
   // someone from WeChat is a 好友 unless the owner says otherwise; the 好友 group comes after 同事
   assert.equal(evaluate('whoKind("微信里的人",false,true)'), "好友"); assert.equal(evaluate('whoKind("飞书外部",true,false)'), "客户");
   evaluate('S.who="许佳婷"'); const folded = evaluate("allPage()");
   assert.ok(folded.includes("测试，负责走查") && folded.includes(">展开<"), "one line on who they are");
-  assert.doesNotMatch(folded, /你写的|小波对TA的理解/, "the rest is folded away");
+  assert.doesNotMatch(folded, /个人备注|AI 人物画像/, "the rest is folded away");
   evaluate('S.pcOpen="许佳婷"'); const xu = evaluate("allPage()");
-  for (const label of ["小波对TA的理解","重新理解","你写的","以这里为准","一起开过的会","AI项目例会","聊天 7 条",">收起<"]) assert.ok(xu.includes(label), label);
+  for (const label of ["AI 人物画像","重新生成","个人备注","优先参考此备注","共同参会记录","AI项目例会","聊天 7 条",">收起<"]) assert.ok(xu.includes(label), label);
   evaluate('openMeeting("m1")'); assert.equal(plain("[S.dim,S.ent]").join(), "recent,m:m1");
   const meet = evaluate("allPage()");
-  for (const label of ["AI项目例会","参会","许佳婷","陈娈娇","会议记录 ↗","这场会收进来的事"]) assert.ok(meet.includes(label), label);
+  for (const label of ["AI项目例会","参会人","许佳婷","陈娈娇","会议记录 ↗","会议产出事项"]) assert.ok(meet.includes(label), label);
   evaluate('openPerson("陈娈娇")'); assert.equal(plain("[S.dim,S.who]").join(), "people,陈娈娇", "an attendee opens their page");
   evaluate('setDim("type")'); assert.match(evaluate("allPage()"),/scrollIntoView/, "分类: the sections on the left");
   evaluate("D.people=[]; D.meetings=[]; S.pcOpen=null");
@@ -552,11 +552,11 @@ function reset(item) {
   // the guide's last step and 今天 show each step the AI is on, how many are left and about how long
   evaluate('D.settings={...D.settings,engine:"driver:Antigravity",drivers:[{name:"Antigravity",online:true,model:"gemini-3"}],want_feishu:true,setup:{driver:{name:"Antigravity",online:true},asks:{feishu:{at:"x"}},doing:{feishu:{by:"Antigravity",step:"2/4 登录飞书",said:"请在浏览器里点授权"}},gave_up:{}}}; D.system={...D.system,listener:"运行中",record:{feishu_ready:false}}; D.memory={...D.memory,profile:{text:"",asked:{sources:["folders"]}}}');
   let board = evaluate("progressBoard(setupSteps())");
-  for (const label of ["第 3 步，共 4 步","大约还要 10 分钟","接入飞书","2/4 登录飞书","要你做：请在浏览器里点授权","认识你","排着队"]) assert.ok(board.includes(label), label);
+  for (const label of ["第 3 步，共 4 步","预计剩余约 10 分钟","接入飞书","2/4 登录飞书","需你操作：请在浏览器里点授权","生成画像","排队中"]) assert.ok(board.includes(label), label);
   evaluate('D.memory.organize={asked:{at:"x"}}'); board = evaluate("progressBoard(setupSteps())");
-  for (const label of ["共 5 步","整理项目和版本","大约还要 14 分钟"]) assert.ok(board.includes(label), label);
+  for (const label of ["共 5 步","整理项目与版本","预计剩余约 14 分钟"]) assert.ok(board.includes(label), label);
   evaluate('D.memory.organize={}; D.memory.versions=[{id:1}]'); board = evaluate("progressBoard(setupSteps())");
-  assert.match(board,/go\('mem'\)[^>]*>理出 1 个版本，去「记忆」里看/, "finished: one click to see it");
+  assert.match(board,/go\('mem'\)[^>]*>已整理 1 个版本，前往「记忆」查看/, "finished: one click to see it");
   evaluate('D.memory.versions=[]; S.organizedNow=false');
   assert.match(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/pg-card/, "today shows the progress while the AI works");
   evaluate('D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}; D.settings.want_feishu=false; D.memory.profile={text:"x"}');
@@ -566,10 +566,10 @@ function reset(item) {
     const g = plain(`guideFor(${JSON.stringify(st)}, ${known?'{text:"岗位"}':'{text:""}'})`);
     assert.deepEqual([g.ob, g.news], [ob, news], JSON.stringify(st)+known);
   }
-  assert.match(evaluate("newsView()"),/重新走一遍/); evaluate("S.ob=null; S.news=false");
+  assert.match(evaluate("newsView()"),/重新引导/); evaluate("S.ob=null; S.news=false");
   // no subscription that works here: the guide offers the subscriptions it found, and the paste-a-prompt way for any other AI
   const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.length-1,copied:true}; obView()`);
-  for (const label of ["接上你的 AI","等你把那段话发给 AI","配好后才能开始","copySetupPrompt()","大约还要","subLogin('codex','')","怎么装","把一段话交给你常用的 AI"]) assert.ok(last.includes(label), label);
+  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","subLogin('codex','')","安装指南","可复制引导词接入常用 AI"]) assert.ok(last.includes(label), label);
   assert.match(last,/<button class="btn pri" disabled onclick="obDone\(\)">/, "the first time, 小波 opens only once the AI has set it up");
   assert.doesNotMatch(last,/先进去用|跳过|>关闭</);
   assert.match(evaluate('D.settings.onboarded=true; obView()'),/>关闭</, "an owner who already uses 小波 can leave the guide");
@@ -577,13 +577,13 @@ function reset(item) {
   let sub = evaluate(`D.settings.onboarded=false; D.settings.want_wechat=true; D.settings.models={claude:""}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}; D.system.listener="运行中";
     S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",who:"me@x.com",models:[{value:"",label:"账号默认（Opus 5.5）"},{value:"sonnet",label:"Sonnet 5.5"}],models_at:"11-27 19:00"}];
     D.settings.engine="claude"; D.settings.engine_sort="claude"; obView()`);
-  assert.match(sub, /✓ 正在用[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
+  assert.match(sub, /✓ 使用中[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
   assert.match(sub, /接入 微信|接入微信/); assert.match(sub, /setupAsk\('wechat'\)">接入/); assert.match(sub, />开始使用</, "a tool not yet connected does not hold the owner back");
-  assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /都用 本机 Claude/, "split: one click puts it back on one AI");
+  assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /统一使用 本机 Claude/, "split: one click puts it back on one AI");
   // getting to know the owner goes on in the background: it does not hold up 开始使用; WeChat switched on but unreadable is not 「接好了」
   sub = evaluate(`D.memory.profile={scanning:{step:"读 Claude 的对话"}}; S.ob.started=true; D.system.wechat={enabled:true,installed:true,status:{ok:false,fda:"/Users/me/Applications/小波.app"}}; obView()`);
-  assert.match(sub, />开始使用</); assert.match(sub, /后台接着认识你/);
-  assert.match(sub, /还差一个系统权限/); assert.doesNotMatch(sub, /接入微信<\/b><span>接好了/);
+  assert.match(sub, />开始使用</); assert.match(sub, /后台继续完善你的画像/);
+  assert.match(sub, /缺少系统权限/); assert.doesNotMatch(sub, /接入微信<\/b><span>已接入/);
   evaluate('D.memory.profile={text:"x"}; D.system.wechat={}');
   evaluate('D.settings.engine_sort="claude"; delete D.settings.want_wechat; S.subs=null');
   evaluate('D.settings.onboarded=false; D.settings.drivers=[{name:"Codex",online:true}]; D.settings.engine="driver:Codex"; D.system.listener="运行中"; D.memory.profile={text:"x"}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}');
@@ -658,8 +658,8 @@ function reset(item) {
     {n:3,title:"标签上线排期",status:"未开始",who:"我",created:"2026-11-14",before:[],after:[],related:[2]}]; S.item=2; S.linking=null;`);
   assert.match(evaluate("itemView(byN(2))"),/关联 1 件/, "the line it is on is one tap away");
   evaluate("S.more=2"); let view=evaluate("itemView(byN(2))");
-  assert.match(view,/前面的事[\s\S]*#1 标签调研/); assert.match(view,/可能相关[\s\S]*#3 标签上线排期[\s\S]*串起来/); assert.match(view,/换交付链接/);
-  evaluate("S.more=3"); assert.match(evaluate("itemView(byN(3))"),/填交付链接/); evaluate("S.more=null");
+  assert.match(view,/前置事项[\s\S]*#1 标签调研/); assert.match(view,/可能相关[\s\S]*#3 标签上线排期[\s\S]*关联/); assert.match(view,/更换交付链接/);
+  evaluate("S.more=3"); assert.match(evaluate("itemView(byN(3))"),/添加交付链接/); evaluate("S.more=null");
   await evaluate("linkByAge(2,3)");
   assert.deepEqual(plain("[byN(2).after,byN(3).before]"),[[3],[2]],"the item created first is the earlier step");
   await evaluate("setLink(1,2,false)");
@@ -668,25 +668,25 @@ function reset(item) {
   // Every path is the owner's choice: what is taken in, which tools are read, where briefs go; and items can be added by hand.
   evaluate('D.settings={intake_mode:"accepted",sources:{meetings:true,chats:false,tasks:true},brief_channel:"feishu"}; D.system={record:{feishu_ready:true}}; S.setTab="tool"');
   let src=evaluate("sysPage()");
-  for (const label of ["读会议","读聊天","读飞书任务","Slack","「AI 做事」"]) assert.ok(src.includes(label), label);
+  for (const label of ["读会议","读聊天","读飞书任务","Slack","「AI 执行」"]) assert.ok(src.includes(label), label);
   // 接哪些事: chosen per source in AI 做事 (an old link to 「mode」 lands there); assigned tasks can be taken while chats wait
   evaluate('D.settings.intake={tasks:"all",chats:"accepted",meetings:"accepted"}');
   let take=pane("mode");
-  for (const label of ["接哪些事","分给你的任务","分给我就接","找我的都接","点到我的都接","答应了才接","暂停自动接","开工"]) assert.ok(take.includes(label), label);
+  for (const label of ["自动接入规则","指派给我的任务","自动接入","确认后接入","暂停自动接入","开工"]) assert.ok(take.includes(label), label);
   assert.match(take,/ws-opt on" aria-pressed="true"\s*onclick="setIntake\('tasks','all'\)"/);
   assert.match(take,/ws-opt on" aria-pressed="true"\s*onclick="setIntake\('chats','accepted'\)"/);
-  assert.match(take,/聊天<\/b><span>[^<]*现在没在读/, "a source that is not read says where to switch it on");
+  assert.match(take,/聊天消息<\/b><span>[^<]*当前未开启读取/, "a source that is not read says where to switch it on");
   await evaluate('setIntake("meetings","all")'); assert.equal(evaluate("D.settings.intake.meetings"),"all");
   evaluate('D.settings.intake_mode="manual"'); take=pane("work");
-  assert.match(take,/已暂停：只有你自己新建的事/); assert.doesNotMatch(take,/ws-opt on"[^>]*setIntake/, "paused: no source shows as taken");
+  assert.match(take,/已暂停：仅保留你手动新建的事项/); assert.doesNotMatch(take,/ws-opt on"[^>]*setIntake/, "paused: no source shows as taken");
   evaluate('D.settings.intake_mode="accepted"');
-  assert.match(pane("notify"),/早晚简报也发到飞书/);
+  assert.match(pane("notify"),/同步早晚简报至飞书/);
   evaluate('D.system={record:{feishu_ready:false}}');   // nothing connected: no Feishu switches, notifications stay in the app
   assert.match(pane("tool"),/setupAsk\('feishu'\)/); assert.doesNotMatch(pane("tool"),/读会议/);
-  assert.match(pane("notify"),/所有通知都只在小波里/);
+  assert.match(pane("notify"),/所有提醒均仅在小波内显示/);
   await evaluate('setSetting("intake_mode","all")');
   assert.deepEqual(plain("[D.settings.intake_mode,D.settings.auto_assign,D.settings.prework_enabled]"),["all",true,true]);
-  evaluate("addOpen()"); assert.match(evaluate("addView()"),/要做什么[\s\S]*谁来做[\s\S]*创建/); evaluate("S.adding=null");
+  evaluate("addOpen()"); assert.match(evaluate("addView()"),/事项标题[\s\S]*执行方[\s\S]*创建/); evaluate("S.adding=null");
   // The inbox sorts by what the owner has to do, and says it in plain words.
   evaluate(`TODAY="2026-11-17"; D.items=[{n:65,title:"标签更新",status:"待验收",who:"AI"},{n:66,title:"付费归因",status:"完成",who:"AI"},{n:74,title:"加到总表",status:"未开始",who:"AI"}];
     D.inbox=[{id:1,at:"2026-11-17T09:00:00",kind:"done",title:"AI 做完了，请你验收",refs:[65],read:true,blocks:[]},
@@ -697,17 +697,17 @@ function reset(item) {
   assert.deepEqual(plain("D.inbox.map(inboxBucket)"), ["need","today","today","old","today"]);
   assert.equal(evaluate('inboxBucket({kind:"blocked",at:"2026-11-15T09:00:00",title:"AI 卡住，需要你补材料",refs:[],read:true})'),"old","an old question about an item that is gone asks nothing of the owner");
   page=evaluate("S.inboxOld=false; inboxPage()");
-  assert.match(page,/要你处理[\s\S]*#65 标签更新[\s\S]*今天[\s\S]*#74 加到总表/);
-  assert.match(page,/来自聊天/); assert.match(page,/查看更早的 1 条/);
+  assert.match(page,/待我处理[\s\S]*#65 标签更新[\s\S]*今天[\s\S]*#74 加到总表/);
+  assert.match(page,/来自聊天/); assert.match(page,/展开更早消息（1 条）/);
   assert.doesNotMatch(page,/和录音对不上/, "the system's own notices are not in the owner's messages");
-  assert.match(evaluate('S.inboxTab="system"; inboxPage()'),/和录音对不上，没有采用/); evaluate('S.inboxTab=""');
+  assert.match(evaluate('S.inboxTab="system"; inboxPage()'),/与录音不符，未采纳/); evaluate('S.inboxTab=""');
   assert.doesNotMatch(page,/校验拦掉|展开 74 看原话|13:00 复盘会/);
   assert.match(evaluate('S.inboxTab=""; S.inboxOld=true; inboxPage()'),/更早[\s\S]*13:00 复盘会/);
   // 交给 AI 的说明: the item detail shows the words the AI got, as they were
   evaluate('D.items=[{n:61,rid:"rec61",title:"写需求",status:"待验收",who:"AI"}]; PROMPTS.rec61={text:"## 共同规矩\\n读者没参加那场会",at:"11-26 15:00"}; S.tab="prompt"');
   const sent = evaluate("itemView(byN(61))");
   assert.match(sent, /AI 收到的说明/); assert.match(sent, /class="prompt-text">## 共同规矩/); assert.match(sent, /11-26 15:00 交给 AI 的完整说明/);
-  evaluate('PROMPTS.rec61={text:"",at:""}'); assert.match(evaluate("itemView(byN(61))"), /还没交给过 AI/);
+  evaluate('PROMPTS.rec61={text:"",at:""}'); assert.match(evaluate("itemView(byN(61))"), /尚未交由 AI 执行/);
   evaluate('S.tab="talk"');
   // 做事方式: one switch on 事项 for everything, one in the item for that item; the outline and the delivery are shown plainly
   evaluate(`D.settings={...(D.settings||{}),work_mode:"auto",specs:[{kind:"需求文档",state:"trial",label:"试用中",uses:3,passed:2,recent:3,reviewed:"",why:"",text:"## 结构\\n1. 背景",proposal:"## 结构\\n1. 背景\\n2. 验收"},{kind:"周报",state:"none",label:"还没有",uses:0,passed:0,recent:0,reviewed:"",why:"",text:"",proposal:""}]};
@@ -715,37 +715,37 @@ function reset(item) {
              {n:72,rid:"rec72",title:"写周报",status:"待验收",who:"AI",work:{kind:"周报",spec:"草稿",mode:"careful",own_mode:"careful",outline:"",waiting_outline:false,review:["✓ 有结果","改了：补了风险"],fixed:1}}];
     D.deliverables={72:[{v:1,at:"11-26 18:00",summary:"本周周报",url:"https://x.feishu.cn/docx/a",confirm:"下周计划要不要加评审"}]}; D.inbox=[]; S.view="all"; S.all="全部"; S.dim="type"`);
   const bar = evaluate("allPage()");
-  for (const label of ["AI 做事","快速","平衡","仔细","setGlobalMode","直接开工 · 新类型先给提纲 · 新类型多审一轮"]) assert.ok(bar.includes(label), label);
+  for (const label of ["AI 执行","快速","平衡","仔细","setGlobalMode","自动开工 · 新类型先出提纲 · 新类型加审一轮"]) assert.ok(bar.includes(label), label);
   assert.doesNotMatch(bar, /<select aria-label="做事方式"/, "no dropdown: the choices are on the page, with what the current one means");
   assert.match(bar, /class="on" role="radio" aria-checked="true"[^>]*>平衡</);
   // a mix of the three choices that is none of the ready-made ones is 自定义, and says what it is
   evaluate('D.settings.work_style={start:"ask",outline:"new",review:"list"}');
   const mixed = evaluate("allPage()");
-  assert.match(mixed, /aria-checked="true"[^>]*>自定义</); assert.match(mixed, /先问我 · 新类型先给提纲 · 对照清单自查/);
+  assert.match(mixed, /aria-checked="true"[^>]*>自定义</); assert.match(mixed, /确认后开工 · 新类型先出提纲 · 按清单自查/);
   const work = evaluate('S.setTab="work"; sysPage()');
-  for (const label of ["搭好的三种","逐项选","开工","写之前","写完后","直接开工","先问我","不给提纲","每件先给提纲","对照清单自查","每件多审一轮","自定义","setStyle('start','auto')","会议里提的事"]) assert.ok(work.includes(label), label);
+  for (const label of ["预设方案","自定义配置","开工","撰写前","完成后","自动开工","确认后开工","不生成提纲","每项均先出提纲","按清单自查","每项加审一轮","自定义","setStyle('start','auto')","会议中提及的事项"]) assert.ok(work.includes(label), label);
   assert.match(work, /class="ws-opt on" aria-pressed="true" onclick="setStyle\('start','ask'\)"/);
   await evaluate("setStyle('outline','never')"); assert.equal(evaluate("wsNow().preset"), "custom");
   await evaluate("setGlobalMode('careful')"); assert.deepEqual(plain("[wsNow().preset,wsNow().start,wsNow().outline,wsNow().review]"), ["careful","ask","always","always"]);
   await evaluate("setGlobalMode('auto')");
   evaluate("S.more=71"); const outline = evaluate("itemView(byN(71))");
-  for (const label of ["提纲：等你看过再写","按提纲写","修改提纲…","要解决什么问题","类型：需求文档 · 规格：试用中"]) assert.ok(outline.includes(label), label);
+  for (const label of ["提纲（待确认）","确认提纲","修改提纲…","要解决什么问题","类型：需求文档 · 规格：试用中"]) assert.ok(outline.includes(label), label);
   assert.doesNotMatch(outline, /按现有资料继续/, "an outline waits for 按提纲写, not a generic continue");
-  assert.deepEqual(plain("rowButtons(byN(71)).map(b=>b[0])"), ["按提纲写"]);
+  assert.deepEqual(plain("rowButtons(byN(71)).map(b=>b[0])"), ["确认提纲"]);
   evaluate("S.more=72"); const done = evaluate("itemView(byN(72))");
-  for (const label of ["周报","规格：草稿","做事方式：仔细","v1","本周周报","待你确认","下周计划要不要加评审","自审 2 项，改了 1 处","打开文档 ↗","验收通过","让 AI 修改"]) assert.ok(done.includes(label), label);
+  for (const label of ["周报","规格：草稿","策略：仔细","v1","本周周报","待你确认","下周计划要不要加评审","自审 2 项，已修正 1 处","打开文档 ↗","验收通过","让 AI 修改"]) assert.ok(done.includes(label), label);
   const cardAt = done.indexOf(">验收通过<", done.indexOf("打开文档 ↗"));
   assert.ok(done.indexOf("打开文档 ↗") > 0 && cardAt > 0 && cardAt < done.indexOf('class="tabs"'), "the delivery and what to do with it are one card, above the conversation");
   assert.match(done, /class="d-quick acts"><a class="btn" href="[^"]+"[^>]*>打开 v1 ↗<\/a>[^]*>验收通过</, "the latest document and the same buttons wait in the sticky head for when the card scrolls away");
   evaluate("S.more=null"); const plainView = evaluate("itemView(byN(72))");
-  assert.doesNotMatch(plainView, /做事方式<\/span>|跟着你的|哪个 AI/, "the rarely used settings stay in 更多");
+  assert.doesNotMatch(plainView, /执行策略<\/span>|跟随全局|执行引擎/, "the rarely used settings stay in 更多");
   assert.match(plainView, />更多</);
   const shown = h => h.replace(/<div class="d-quick acts">[^]*?<\/div>/, "");   // the head copy shows only once the card has scrolled away
   assert.equal((shown(done).match(/>验收通过</g)||[]).length, 1, "deciding on it is in one place");
   assert.match(done, /aria-checked="true" onclick="event.stopPropagation\(\);setWorkMode\('careful'/, "this item's own mode is shown as chosen");
-  assert.match(done, /先问我 · 每件先给提纲 · 每件多审一轮/, "and what it means");
-  evaluate("S.more=71"); assert.match(evaluate("itemView(byN(71))"), /跟着你的/); evaluate("S.more=null");
-  assert.equal((shown(outline).match(/按提纲写/g)||[]).length, 1, "one place for each button");
+  assert.match(done, /确认后开工 · 每项均先出提纲 · 每项加审一轮/, "and what it means");
+  evaluate("S.more=71"); assert.match(evaluate("itemView(byN(71))"), /跟随全局/); evaluate("S.more=null");
+  assert.equal((shown(outline).match(/确认提纲/g)||[]).length, 1, "one place for each button");
   assert.match(evaluate('row({n:99,title:"交付",status:"待验收",who:"AI",url:"https://x.test/d"})'), /class="doc-link" href="https:\/\/x.test\/d"[^>]*>文档 ↗</, "the deliverable opens straight from the row");
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
   // 小波's plan: one to look at first waits for the owner, shows what it will make, for whom, and when it is done
@@ -754,28 +754,28 @@ function reset(item) {
     +'steps:["读项目 README","写玩法说明"],skills:["frontend-design"],folders:["/x/人生模拟器"],question:""}';
   evaluate(`D.items.push({n:118,rid:"rec118",title:"人生模拟器开脑洞",status:"未开始",who:"AI",plan:${PLAN}})`);
   assert.ok(evaluate("needsYou(byN(118))"), "a plan waiting for the owner is something to do");
-  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["照计划做","不做"]);
-  assert.match(evaluate("row(byN(118))"), /小波写好了计划，等你看一眼/);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["按计划执行","取消"]);
+  assert.match(evaluate("row(byN(118))"), /计划已生成，待确认/);
   let pv = evaluate("itemView(byN(118))");
-  for (const label of ["plan-card wait","小波","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","做到这些才算完","出 3 屏原型","#118 退回意见","小波的假设","照计划做","改计划…","frontend-design"])
+  for (const label of ["plan-card wait","小波","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","按计划执行","调整计划…","frontend-design"])
     assert.ok(pv.includes(label), label);
   assert.ok(pv.indexOf('class="op"') < pv.indexOf("plan-card"), "where it stands and what to do come first, then the plan");
-  assert.equal(pv.split(">照计划做<").length - 1, 2, "照计划做 once in the panel (and once in the sticky head), not again in the plan");
+  assert.equal(pv.split(">按计划执行<").length - 1, 2, "照计划做 once in the panel (and once in the sticky head), not again in the plan");
   await evaluate("approvePlan(118)"); pv = evaluate("itemView(byN(118))");
-  assert.ok(!evaluate("needsYou(byN(118))")); assert.match(pv, /看计划/); assert.doesNotMatch(pv, /做到这些才算完/, "an agreed plan stays folded");
-  evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("itemView(byN(118))"), /这次没写出计划/);
+  assert.ok(!evaluate("needsYou(byN(118))")); assert.match(pv, /查看计划/); assert.doesNotMatch(pv, /验收标准/, "an agreed plan stays folded");
+  evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("itemView(byN(118))"), /本次未生成前置计划/);
   assert.deepEqual(plain('inboxText({kind:"plan",title:"小波 · #118 的计划写好了，等你看一眼\\n定下",refs:[118]},byN(118)).slice(0,2)'), ["小波的计划","amber"]);
   // no 小波 block in AI 做事: what it may read is allowed once, all of it, in the guide (and can be taken back in 更多)
   evaluate('D.settings.xiaobo={access:false}');
   assert.doesNotMatch(evaluate('S.setTab="work"; sysPage()'), /能看的项目文件夹/);
   evaluate('S.found={tools:[{name:"Claude Code",readable:true}],projects:[{key:"project:/x/a",path:"/x/a",via:["Claude"],ts:9e12},{key:"project:/x/b",path:"/x/b",via:[],ts:0}]}; S.ob={step:OB.findIndex(x=>x.key==="know")}');
   let know = evaluate("obView()");
-  for (const label of ["让小波认识你","全部允许小波读这些（只读）","Claude Code 里和你的对话","本机 2 个项目文件夹","全部允许后继续"]) assert.ok(know.includes(label), label);
+  for (const label of ["授权小波了解你的工作","授予小波只读访问权限","Claude Code 中的对话记录","本机 2 个项目目录","全部授权后继续"]) assert.ok(know.includes(label), label);
   assert.doesNotMatch(know, /type="checkbox"[^>]*obScan/, "nothing to tick one by one");
   await evaluate("xbAllow(true)"); know = evaluate("obView()");
-  assert.ok(evaluate("xbAllowed()")); assert.match(know, /已经全部允许/); assert.match(know, /onclick="obGo\(1\)">下一步/);
-  evaluate("S.ob=null"); assert.match(evaluate('S.setTab="more"; sysPage()'), /小波能读的范围[\s\S]*全部（只读）[\s\S]*收回/);
-  evaluate('D.settings.xiaobo={access:false}'); assert.match(evaluate("newsView()"), /让小波认识你[\s\S]*全部允许/, "those who went through an older guide are asked once too");
+  assert.ok(evaluate("xbAllowed()")); assert.match(know, /已全部授权/); assert.match(know, /onclick="obGo\(1\)">下一步/);
+  evaluate("S.ob=null"); assert.match(evaluate('S.setTab="more"; sysPage()'), /小波访问权限[\s\S]*全部只读[\s\S]*收回权限/);
+  evaluate('D.settings.xiaobo={access:false}'); assert.match(evaluate("newsView()"), /授权小波了解你的工作[\s\S]*全部授权/, "those who went through an older guide are asked once too");
   // talking with 小波: a page of its own, from the sidebar and from an item
   let xbSide = evaluate("sideHTML()");
   assert.match(xbSide, /class="brand-hit[^"]*"[^>]*onclick="xbReact\('excited'\);go\('xiaobo'\)"[\s\S]*class="xb-live brand-xb" data-mood="[a-z]+" src="\/xiaobo\/[a-z]+\.svg"[\s\S]*brand-name">小波/, "the face top-left opens the chat");
@@ -801,7 +801,7 @@ function reset(item) {
   assert.doesNotMatch(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /xc-acts/, "the project shows on top, not as a done line");
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}');
   let xc = evaluate("xiaoboPage()");
-  for (const label of ["我是小波，你的管家","今天有什么要我处理的？","以后给老板看的文档","问小波，或者让它办事",'class="xc-send"','title="更多操作"','id="xbfile"']) assert.ok(xc.includes(label), label);
+  for (const label of ["你好，我是小波","今天有哪些待处理事项？","以后给管理层看的文档","向小波提问或下达指令",'class="xc-send"','title="更多操作"','id="xbfile"']) assert.ok(xc.includes(label), label);
   evaluate('XB_CHAT={loaded:true,thinking:true,messages:[{from:"me",text:"#118 先别做原型",at:"2026-11-27T15:00"},{from:"xiaobo",text:"好，#118 只写玩法说明。",at:"2026-11-27T15:01",actions:[{ok:true,text:"已照办：118 + 不做原型"},{ok:false,text:"没办成（command）：x"}]}]}');
   xc = evaluate("xiaoboPage()");
   assert.match(xc, /xc-row me[\s\S]*先别做原型/); assert.match(xc, /onclick="openItem\(118\)">#118</, "an item named in the talk opens with one click");
@@ -820,7 +820,7 @@ function reset(item) {
   evaluate(`XB_CHAT={loaded:true,thinking:false,paused:true,queued:["b"],live:null,messages:[{id:"c",from:"xiaobo",text:"查过了。",steps:["读 a.md","搜 118","运行 rg 118"],seconds:75,stopped:true},{id:"b",from:"me",text:"52 呢"}]}`);
   xc = evaluate("xiaoboPage()");
   assert.match(xc, /已工作 1 分 15 秒 · 读取 1 个文件 · 搜索 1 次[\s\S]*查过了。[\s\S]*xbCopy\('c'\)[\s\S]*已停止/);
-  assert.match(xc, /已停下，排着的 1 句先不发[\s\S]*xbResume\(\)">继续发送/, "after a stop the waiting words are held");
+  assert.match(xc, /已暂停，队列中剩余 1 条消息暂不发送[\s\S]*xbResume\(\)">继续发送/, "after a stop the waiting words are held");
   // files: a picture is a thumbnail, any other file a card with its type and size; the item it is about is a chip too
   evaluate(`S.xbFiles=[{name:"截图.png",size:2048,image:true,url:"blob:x"},{name:"方案.pdf",size:1300000,image:false,path:"/p"},{name:"大.zip",size:0,err:"文件是空的"}]; S.xbN=118`);
   xc = evaluate("xiaoboPage()");
@@ -850,11 +850,11 @@ function reset(item) {
   evaluate(`byN(118).plan={state:"ok",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"高"},goal:"想一个能讨论的玩法",reader:"本人",done_when:["讲清三件事"],steps:["读会议记录"],
     brief:{background:"11-26 例会上田沐说第三阶段太难，[会议记录](https://x/minutes?t=1)",deliver:"本周带一个能讲清的想法去讨论",status:"本人在写草稿",material:{url:"https://x/mine",title:"我的草稿",who:"本人"},gaps:["没写用户带走什么"]}}; byN(118).status="进行中"`);
   let pc = evaluate("planCard(byN(118))");
-  assert.match(pc, /背景[\s\S]*href="https:\/\/x\/minutes\?t=1"[\s\S]*要交什么[\s\S]*本周带一个[\s\S]*现在到哪了[\s\S]*我的草稿 ↗[\s\S]*还缺[\s\S]*没写用户带走什么/);
-  assert.ok(!pc.includes("做到这些才算完"), "the plan for the AI stays folded under the brief");
+  assert.match(pc, /背景[\s\S]*href="https:\/\/x\/minutes\?t=1"[\s\S]*交付目标[\s\S]*本周带一个[\s\S]*当前进展[\s\S]*我的草稿 ↗[\s\S]*待补齐[\s\S]*没写用户带走什么/);
+  assert.ok(!pc.includes("验收标准"), "the plan for the AI stays folded under the brief");
   evaluate(`byN(118).plan={state:"ok",owner:true,at:"11-27 18:00",project:{name:"人生模拟器",kind:"项目"},brief:byN(118).plan.brief}`);
   pc = evaluate("planCard(byN(118))");
-  assert.match(pc, /看过进度[\s\S]*现在到哪了/); assert.ok(!pc.includes("看计划"), "the owner's own item: just the brief");
+  assert.match(pc, /已跟进进度[\s\S]*当前进展/); assert.ok(!pc.includes("查看计划"), "the owner's own item: just the brief");
   evaluate("byN(118).plan=null");
   // the acceptance card: what 小波's check found, each point of the plan, and which of the owner's earlier words were followed
   evaluate(`byN(118).plan=${PLAN}; byN(118).plan.state="ok"; byN(118).status="待验收"; D.deliverables[118]=[{v:1,summary:"原型三屏",url:"https://x/d"}];
@@ -862,33 +862,33 @@ function reset(item) {
     byN(118).plan.check={state:"passed",round:1,summary:"三屏都能点，写清了为什么做",problems:[]};
     byN(118).plan.evidence=[{item:"写清第三阶段为什么做",status:"做到",where:"## 为什么做"},{item:"出 3 屏原型",status:"没法验证",why:"设计稿没权限"}]`);
   pv = evaluate("itemView(byN(118))");
-  for (const label of ["核对过了：三屏都能点","✓</b>写清第三阶段为什么做","## 为什么做","?</b>出 3 屏原型","设计稿没权限","这次照你以前的要求做了","给老板看的先讲用途","能直接用","让 AI 修改","我去别处做了"])
+  for (const label of ["核对通过：三屏都能点","✓</b>写清第三阶段为什么做","## 为什么做","?</b>出 3 屏原型","设计稿没权限","本次已遵循以下历史要求","给老板看的先讲用途","直接采用","让 AI 修改","已自行处理"])
     assert.ok(pv.includes(label), label);
-  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["能直接用","不做"]);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["直接采用","取消"]);
   evaluate('byN(118).plan.check={state:"failed",round:2,summary:"还差",problems:["读者：开头先讲用途"]}');
-  assert.match(evaluate("itemView(byN(118))"), /核对两轮还有问题，请重点看[\s\S]*开头先讲用途/);
+  assert.match(evaluate("itemView(byN(118))"), /经两轮核对仍有以下问题，请重点检查[\s\S]*开头先讲用途/);
   await evaluate("apply(118,'usable',null)"); assert.equal(evaluate("byN(118).status"), "完成");
   evaluate("D.items=D.items.filter(i=>i.n!==118); S.setTab=null");
   // 不做 from the list itself: a small thing done on the side is dropped without opening it
-  assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), ["不做"]);
-  assert.deepEqual(plain("listButtons(byN(71)).map(b=>b[0])"), ["按提纲写","不做"]);
+  assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), ["取消"]);
+  assert.deepEqual(plain("listButtons(byN(71)).map(b=>b[0])"), ["确认提纲","取消"]);
   assert.deepEqual(plain('listButtons({n:97,title:"完",status:"完成",who:"我"})'), []);
-  assert.match(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /has-acts[\s\S]*act\(98,'cancel'[^>]*>不做</);
+  assert.match(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /has-acts[\s\S]*act\(98,'cancel'[^>]*>取消</);
   assert.doesNotMatch(outline, /## 提纲/, "the outline reads as headings, not as # marks");
   // no built-in workflows any more: no 「建议按…来做」 card on an item, no 工作流 tab in the memory
   assert.doesNotMatch(evaluate("itemView(byN(71))"), /flow-card|建议按|这类事以前没做过/);
   assert.doesNotMatch(evaluate('S.memTab=null; memPage()'), /工作流/); evaluate("S.memTab=null");
   const specCards = evaluate("specsView()");
-  for (const label of ["需求文档","试用中","最近 3 次里一次通过 2 次","还没做过：","周报","过去 3 个月写的东西","现在就去看"]) assert.ok(specCards.includes(label), label);
+  for (const label of ["需求文档","试用中","近 3 次一次通过 2 次","尚未沉淀规范：","周报","近 3 个月的历史文档","立即整理"]) assert.ok(specCards.includes(label), label);
   // 我的交付物: the owner's own kinds, found in what they wrote, with the examples and where they live
   evaluate(`D.settings.specs=[{kind:"渠道复盘表",state:"draft",label:"草稿",uses:0,passed:0,recent:0,by:"history",like:"数据汇总",where:"飞书运营盘点",audience:"老板",
     examples:[{title:"11 月第 3 周渠道复盘",url:"https://x.feishu.cn/sheets/a"}],text:"## 结构\\n1. 结论"},...D.settings.specs]; D.settings.catalog={at:"2026-11-26T18:00:00"}`);
   const own = evaluate("specsView()");
-  for (const label of ["渠道复盘表","从你写过的东西里整理","11 月第 3 周渠道复盘 ↗","放在 飞书运营盘点","给 老板 看","11-26 从你过去写的东西里整理过","现在再看一次"]) assert.ok(own.includes(label), label);
-  evaluate("S.catalogAsked=true"); assert.match(evaluate("specsView()"), /已排上，AI 空闲时去看/); evaluate("S.catalogAsked=false");
+  for (const label of ["渠道复盘表","整理自历史文档","11 月第 3 周渠道复盘 ↗","存放于 飞书运营盘点","受众：老板","上次整理于 11-26","重新整理"]) assert.ok(own.includes(label), label);
+  evaluate("S.catalogAsked=true"); assert.match(evaluate("specsView()"), /已加入队列，AI 空闲时将自动分析历史文档/); evaluate("S.catalogAsked=false");
   assert.doesNotMatch(specCards, /<b>周报<\/b>/, "a kind not done yet is a name in one line, not a card");
   // 术语：状态、分区、按钮只用 TERM 里的说法；这些口语和旧叫法在页面上一处都不许出现
-  const BANNED = /卡住|要你来|看起来|都不要|都我来|我自己来|办完|AI 问你|等你定|你来做|别人在做|AI 排队|AI 正在做|等你验收|关掉|没办完|恢复（标错了）|先做这件|要你看|等你看|等你确认接不接|AI 问：/;
+  const BANNED = /卡住|要你来|看起来|都不要|都我来|我自己来|办完|AI 问你|等你定|你来做|别人在做|AI 排队|AI 正在做|等你验收|关掉|没办完|恢复（标错了）|先做这件|要你看|等你看|等你确认接不接|AI 问：|等你回答|先放着，在等|不等了，接着做|我去别处做了|小波看进度|全部不做/;
   evaluate(`D.items=[{n:1,title:"甲",status:"待确认",who:"我"},{n:2,title:"乙",status:"未开始",who:"我",due:TODAY},{n:3,title:"丙",status:"进行中",who:"AI"},
     {n:4,title:"丁",status:"卡住",who:"AI",blocker:"口径"},{n:5,title:"戊",status:"卡住",who:"我",blocker:"等合同"},{n:6,title:"己",status:"待验收",who:"AI"},
     {n:7,title:"庚",status:"完成",who:"我"},{n:8,title:"辛",status:"取消",who:"别人"},{n:9,title:"壬",status:"进行中",who:"别人"},
@@ -898,13 +898,25 @@ function reset(item) {
     assert.ok(!hit, `事项·${all} 里出现了「${hit&&hit[0]}」`);
   }
   for (let n = 1; n <= 10; n++) { const view = evaluate(`itemView(byN(${n}))`); const hit = view.match(BANNED); assert.ok(!hit, `#${n} 的详情里出现了「${hit&&hit[0]}」`); }
-  assert.deepEqual(plain("D.items.map(i=>statusOf(i)[0])"), ["待分配","未开始","进行中","等你回答","在等","待验收","已完成","已取消","进行中","未开始"]);
+  assert.deepEqual(plain("D.items.map(i=>statusOf(i)[0])"), ["待分配","未开始","进行中","待答复","已挂起","待验收","已完成","已取消","进行中","未开始"]);
   evaluate('D.items.push({n:49,title:"挂起",status:"卡住",who:"AI",progress:"本人挂起",blocker:"等客服回复"})');
   assert.deepEqual(plain("detailButtons(byN(49)).map(b=>b[1])"), ["cont","date","done","cancel"], "parked by hand: 不等了，接着做, not the AI-question buttons");
-  assert.match(evaluate("sub(byN(49))"), /在等：.*等客服回复/);
+  assert.match(evaluate("sub(byN(49))"), /已挂起：.*等客服回复/);
   evaluate("D.items.pop()");
   const labels = plain("D.items.flatMap(i=>[...rowButtons(i),...detailButtons(i)].map(b=>b[0]))"), acts = plain("Object.values(TERM.act)");
   for (const l of labels) assert.ok(acts.includes(l), `按钮「${l}」不在 TERM.act 里：新按钮先在术语表里起名`);
   for (const html of [evaluate("healthDot(1)"), evaluate("healthDot(0)"), evaluate("sideHTML()")]) assert.doesNotMatch(html, BANNED);
+  // Phase 2 UI polish: unified AppDialog & Toast Stack (zero native browser confirm/prompt)
+  assert.ok(!/\b(?:confirm|prompt)\(/.test(html), "no raw browser confirm()/prompt() calls in xinxiang.html");
+  assert.equal(evaluate('toastTone("已保存")'), "ok");
+  assert.equal(evaluate('toastTone("保存失败，无法连接本地服务")'), "err");
+  assert.equal(evaluate('toastTone("已复制引导词")'), "ok");
+  assert.equal(evaluate('toastTone("正在处理中")'), "info");
+  const c1 = await evaluate('(() => { const p = openConfirm({title:"删除",danger:true}); const mid = midEdit(); dialogCancel(); return p.then(v => ({v, mid, after: midEdit()})); })()');
+  assert.deepEqual({ v: c1.v, mid: c1.mid, after: c1.after }, { v: false, mid: true, after: false }, "openConfirm cancel resolves false and tracks midEdit()");
+  const c2 = evaluate('(() => { const p = openConfirm({title:"确认"}); dialogSubmit(); return p; })()');
+  assert.equal(await c2, true, "openConfirm submit resolves true");
+  const p1 = evaluate('(() => { const p = openPrompt({title:"原因"}); dialogCancel(); return p; })()');
+  assert.equal(await p1, null, "openPrompt cancel resolves null");
   console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");
 })().catch(e => { console.error(e); process.exitCode=1; });
