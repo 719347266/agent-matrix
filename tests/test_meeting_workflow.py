@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock
 
 from agent_matrix.meeting_watch import MeetingQueue, check, prepare, month_ranges, defer, notify_missing, TZ
-from agent_matrix.meeting_review import Review, Action, validate_review, task_fields, publish
+from agent_matrix.meeting_review import Grounded, Review, Action, repair_review, validate_review, task_fields, publish
 from agent_matrix.agents.pre_worker import assess
 from agent_matrix.models import Config, MatrixError
 from agent_matrix.state import State
@@ -116,6 +116,26 @@ class MeetingWorkflowTests(unittest.TestCase):
             altered.actions[0]=altered.actions[0].model_copy(update=changes)
             with self.assertRaises(MatrixError): validate_review(altered,text,self.meta)
 
+    def test_context_can_come_later_and_unverifiable_details_are_dropped(self):
+        transcript, review = self.make_review()
+        line = "00:45 同事：下周三交最终版本，私聊截图要遮住头像。"
+        transcript += "\n" + line
+        review.transcript_sha256 = sha256(transcript.encode()).hexdigest()
+        detail = Grounded(text="私聊截图要遮住头像，下周三交最终版本", timestamp="00:45",
+                          quote="下周三交最终版本，私聊截图要遮住头像", reference=line)
+        review.actions[0].context = [detail, detail.model_copy(update={"quote":"公开发给客户"})]
+        review.actions[0].due_phrase, review.actions[0].due_date = "下周三", "2026-11-25"
+        with self.assertRaises(MatrixError):
+            validate_review(review, transcript, self.meta)
+        fixed, notes = repair_review(review, transcript, self.meta)
+        validate_review(fixed, transcript, self.meta)
+        fields = task_fields(fixed.actions[0], self.config, self.meta)
+        self.assertIn("私聊截图要遮住头像", fields["补充材料"])
+        self.assertIn("原话 [00:45]", fields["补充材料"])
+        self.assertNotIn("公开发给客户", fields["补充材料"])
+        self.assertEqual(fields["截止日"], "2026-11-25")
+        self.assertTrue(notes)
+
     def test_unknown_owner_or_date_is_pending_not_guessed(self):
         _,review=self.make_review()
         action=review.actions[0]
@@ -183,6 +203,37 @@ class MeetingWorkflowTests(unittest.TestCase):
         self.assertEqual(self.queue.get(MID)["status"],"prepared")
         self.assertEqual(prepare(self.config,client,self.queue,MID)["transcript_sha256"],prepared["transcript_sha256"])
         self.assertEqual(client._exec.call_count,2)
+
+    def test_two_actions_update_one_existing_task_and_only_notify_once(self):
+        from agent_matrix import itemstore, inbox
+        from agent_matrix.feishu import Feishu
+        self.config.item_store = "device"
+        self.config.notify_channel = "local"
+        self.config.transcripts_to_llm_allowed = True
+        self.config.llm_backend = "cindy_current"
+        client = Feishu(self.config, self.root)
+        client.verify_owner(client.auth())
+        itemstore.create(self.root, {"标题":"提交评审材料", "状态":["待确认"], "补充材料":"原先手写的要求"})
+        text, review = self.make_review()
+        entry = review.actions[0]
+        entry.same_as = 1
+        entry.context = [Grounded(text="验收范围待确认", quote="需要确认验收范围", timestamp="00:30",
+                                  reference=text.splitlines()[1])]
+        review.actions.append(entry.model_copy(update={"title":"补充评审材料", "text":"补充评审材料说明"}))
+        self.queue.put(self.meta,self.now)
+        (self.root/"state/transcript.md").write_text(text)
+        self.queue.update(MID,status="prepared",transcript_path="state/transcript.md",transcript_sha256=review.transcript_sha256)
+        publish(self.config,client,self.state,review)
+        publish(self.config,client,self.state,review)
+        records = itemstore.rows(self.root)
+        self.assertEqual(len(records),1)
+        facts = records[0]["补充材料"]
+        self.assertTrue(facts.startswith("原先手写的要求"))
+        self.assertEqual(facts.count("原话 [00:30]"),2)
+        self.assertIn("补充评审材料说明",facts)
+        self.assertEqual(records[0]["状态"],["待确认"])
+        notices = inbox.messages(self.root)
+        self.assertEqual([(m["kind"],m["refs"]) for m in notices],[("updated",[1])])
 
     def test_publish_retry_does_not_duplicate_tasks_or_notifications(self):
         text,review=self.make_review()

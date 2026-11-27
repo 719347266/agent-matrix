@@ -387,11 +387,11 @@ final class Monitor: ObservableObject {
         if fresh.count == 1, let x = fresh.first {
             Notifier.shared.post(x["title"] as? String ?? "心响", x["body"] as? String ?? "", item: x["n"] as? Int)
         } else if fresh.count > 1 {
-            let names = ["done": "AI 做完 %d 件，等你验收", "blocked": "AI 卡住 %d 件，要问你", "new": "新进来 %d 件",
+            let names = ["done": "AI 做完 %d 件，等你验收", "blocked": "AI 卡住 %d 件，要问你", "new": "%d 条新事项提醒", "updated": "%d 条事项背景更新",
                          "pending": "%d 件等的条件到了", "recall": "%d 个话题又出现了", "system": "%d 条要处理的提醒"]
             var counts: [String: Int] = [:]
             for x in fresh { counts[x["kind"] as? String ?? "", default: 0] += 1 }
-            let parts = ["blocked", "done", "new", "pending", "recall", "system"].compactMap { k in
+            let parts = ["blocked", "done", "new", "updated", "pending", "recall", "system"].compactMap { k in
                 counts[k].map { String(format: names[k] ?? "%d 条", $0) } }
             Notifier.shared.post("心响 · \(fresh.count) 条新动态", parts.joined(separator: "；"), item: 0)
         }

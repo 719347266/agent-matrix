@@ -422,8 +422,11 @@ class Applier:
         target = self.find(into)
         if not target or single(target.get("状态")) in {"完成", "取消"}:
             return f"#{into} 找不到或已经结束了，没合并。"
-        detail = str(row.get("下一步动作") or row.get("原话引用") or "")[:120]
-        merge_into(self.gateway, target, title=str(row.get("标题")), source=f"#{n} 手动合并", detail=detail,
+        facts = [f"{label}：{row[key]}" for key, label in (("下一步动作", "要做什么"), ("完成标准", "完成标准"),
+                ("原话引用", "来源原话")) if row.get(key)]
+        if row.get("补充材料"):
+            facts.append(row["补充材料"])
+        merge_into(self.gateway, target, title=str(row.get("标题")), source=f"#{n} 手动合并", background="\n".join(facts),
                    task_link=row.get("关联任务链接"), deliverable=_draft_url(row.get("交付物链接")),
                    key=f"merge:{row['record_id']}:{target['record_id']}", now=self.now)
         self.write(row, {"状态": ["取消"], "进度": f"并入#{into}", "卡点": None, "排除本人提醒": True}, op, n)

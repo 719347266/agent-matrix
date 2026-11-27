@@ -149,9 +149,6 @@ def _later_words(row, messages):
     for m in messages:
         if m.get("from") == "me" and m.get("kind") not in {"closed"} and str(m.get("text") or "").strip():
             out.append(f"- {m['at']}：{' '.join(str(m['text']).split())[:600]}")
-    extra = _one(row.get("补充材料")).strip()
-    if extra and not out:
-        out += [f"- {line.strip()}" for line in extra.splitlines() if line.strip()][-10:]
     rejected = _one(row.get("退回意见")).strip()
     if rejected:
         out.append(f"- 退回意见（必须逐条改到）：{' '.join(rejected.split())[:1500]}")
@@ -222,6 +219,9 @@ def build(root, record_id, rows=None):
     source = _one(src.get("来源")) or "手动添加"
     lines += ["", "## 来龙去脉", f"- 来源：{source}" + (f"（{_meeting_title(root, meeting_id)}）" if meeting_id and _meeting_title(root, meeting_id) else "")
               + (f"　{_url(link)}" if _url(link) else "")]
+    extra = _one(row.get("补充材料")).strip()
+    if extra:
+        lines += ["", "## 事项背景与补充材料", extra]
     created = _one(row.get("创建时间"))[:16].replace("T", " ")
     if created:
         lines.append(f"- 收进心响：{created}")

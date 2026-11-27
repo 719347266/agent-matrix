@@ -29,8 +29,20 @@ class ProactiveTests(unittest.TestCase):
         inbox.add(self.root, "e", "⚠ 会议提取没做成\n原因：……", kind="system")
         items = proactive.alerts(self.root)["items"]
         self.assertEqual([(i["title"], i["n"]) for i in items],
-                         [("AI 做完了，等你验收", 61), ("新进来的事，等你定谁来做", 59), ("⚠ 会议提取没做成", None)])
+                         [("AI 做完了，等你验收", 61), ("收到新事项", 59), ("⚠ 会议提取没做成", None)])
         self.assertEqual(proactive.recent(self.root, 2)[0]["title"], "⚠ 会议提取没做成")
+
+    def test_synced_tasks_and_merged_context_alert_once_and_link_to_the_items(self):
+        from agent_matrix import inbox, proactive
+        key = "feishu-tasks-new-abc"
+        inbox.add(self.root, key, "飞书任务 · 新增 1 件：#127 需求文档")
+        inbox.add(self.root, key, "飞书任务 · 新增 1 件：#127 需求文档")
+        inbox.add(self.root, "review-abc", "测试会议 · 补充了 2 件事项的背景\n#127 需求文档\n#128 活动玩法")
+        result = proactive.alerts(self.root)["items"]
+        self.assertEqual([(a["kind"], a["n"]) for a in result], [("new",127), ("updated",0)])
+        self.assertIn("#128", result[1]["body"])
+        inbox.mark_read(self.root, [result[0]["id"]])
+        self.assertEqual(len(proactive.alerts(self.root)["items"]), 1)
 
     def test_alerts_wait_while_the_owner_is_in_a_meeting(self):
         from agent_matrix import proactive

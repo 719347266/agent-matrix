@@ -19,17 +19,18 @@ import sqlite3
 from . import db as database
 from .timeutil import TZ
 
-HEADLINE = {"done": "AI 做完了，等你验收", "blocked": "AI 卡住了，要问你一句", "new": "新进来的事，等你定谁来做",
+HEADLINE = {"done": "AI 做完了，等你验收", "blocked": "AI 卡住了，要问你一句", "new": "收到新事项", "updated": "事项背景有更新",
             "pending": "等的条件到了，这件事该定了", "recall": "这个话题又出现了，上次讨论到这里"}
 
 
 def important(message):
     """Is this inbox message worth interrupting the owner for?"""
     kind, title = message.get("kind"), message.get("title") or ""
-    if kind in {"done", "blocked", "pending", "recall"}:
+    if kind in {"done", "blocked", "pending", "recall", "updated"}:
         return True
     if kind == "new":
-        return "你 #" in title or "你#" in title  # new items that are the owner's, not other people's
+        return bool(title.startswith("飞书任务 · ") or re.search(r"(?:你|AI)\s*#\d+", title)
+                    or "件事项的背景" in (message.get("summary") or ""))
     if kind == "system":
         return title.startswith("⚠")
     return False
@@ -47,12 +48,17 @@ def alert_of(message):
     refs = message.get("refs") or []
     title = HEADLINE.get(message.get("kind")) or message.get("title") or "心响"
     body = _body(message) if message.get("kind") in HEADLINE else (message.get("summary") or "")
+    if message.get("kind") == "updated":
+        body = str(message.get("title") or "") + "　" + _body(message).replace("\n", "、")
     if message.get("kind") == "new":
         body = message.get("title") or body
-        mine = re.search(r"你\s*((?:#\d+\s*)+)", body)
+        mine = re.search(r"你\s*((?:#\d+\s*)+)", body) or re.search(r"AI\s*((?:#\d+\s*)+)", body)
         if mine:  # jump to the owner's item, not someone else's listed first
             refs = [int(x) for x in re.findall(r"#(\d+)", mine.group(1))] or refs
-    return {"id": message["id"], "title": title, "body": str(body)[:140], "n": refs[0] if refs else None,
+    target = refs[0] if refs else None
+    if message.get("kind") in {"new", "updated"} and len(refs) > 1:
+        target = 0  # open the inbox so every referenced item can be reached
+    return {"id": message["id"], "title": title, "body": str(body)[:140], "n": target,
             "time": message.get("time"), "kind": message.get("kind")}
 
 

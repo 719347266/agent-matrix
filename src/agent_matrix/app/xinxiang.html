@@ -684,6 +684,7 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .d-sec{padding:14px 26px 0}
 .d-sec h3{font-size:12px;font-weight:600;color:var(--ink2);margin:0 0 8px;display:flex;align-items:center;gap:8px}
 .d-body{padding:18px 26px 20px;flex:1;background:var(--sheet)}
+.item-background ul{padding-left:1.4em;margin:6px 0}.item-background li{margin:4px 0;overflow-wrap:anywhere}.item-background .bg-source,.item-background details{color:var(--ink2);font-size:12px}.item-background summary{cursor:pointer}
 .d-body .d-sec{padding-left:0;padding-right:0}
 .src{font-size:13.5px;color:var(--ink2);line-height:1.7}
 .src .k{color:var(--ink3);margin-right:8px;font-size:12px}
@@ -1042,7 +1043,7 @@ async function api(path, body, ms=12000){
     return data;
   } finally { clearTimeout(timer); }
 }
-let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=0;
+let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=null;
 /* never reload under the owner's hands: something typed and not yet sent, or the first-run guide is open */
 function midEdit(){ return !!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
 async function load(){
@@ -1059,11 +1060,19 @@ async function load(){
 /* while the window is open, new things say so instead of waiting to be found */
 function announce(){
   const top=Math.max(0,...D.inbox.map(m=>m.id));
-  if(newestSeen && top>newestSeen){
+  if(newestSeen!==null && top>newestSeen){
     const fresh=D.inbox.filter(m=>m.id>newestSeen&&!m.read);
-    if(fresh.length) toast(fresh.length===1?`新动态：${eventTitle(fresh[0])}`:`${fresh.length} 条新动态`,"查看",()=>{ S.view="inbox"; S.q=""; $("#q").value=""; if(!wide()) S.item=null; render(); });
+    if(fresh.length){
+      const m=fresh[0], single=fresh.length===1, item=single&&itemOf(m);
+      const label=m.kind==="new"?"新事项":m.kind==="updated"?"事项背景更新":"新动态";
+      toast(single?`${label}：${eventTitle(m)}`:`${fresh.length} 条新动态`,item?"打开事项":"查看",()=>{
+        if(item) return openItem(item.n);
+        S.item=null; S.inboxTab=single&&isNotice(m)?"system":""; go("inbox");
+        if(single) openMsg(m.id);
+      });
+    }
   }
-  newestSeen=top;
+  newestSeen=Math.max(newestSeen||0,top);
   const n=unreadCount(); document.title=n?`(${n}) 心响`:"心响";
 }
 const S = {view:null, item:null, inline:null, q:"", tab:"talk", mode:"ai", all:"今天", proj:"all", pick:new Set(), picking:false, moving:null, doneTab:"已完成", inboxTab:null, openMsg:null, working:false, step:0, blocked:null};
@@ -1203,7 +1212,7 @@ function markItemRead(n){
   if(LIVE) api("/api/read",{ids}).catch(()=>{});
   announce();
 }
-const KIND={done:["交付","amber"],blocked:[TERM.status.reply,"red"],new:["新事项","violet"],pending:["到期提醒","amber"],recall:["相关讨论","blue"],
+const KIND={done:["交付","amber"],blocked:[TERM.status.reply,"red"],new:["新事项","violet"],updated:["背景更新","blue"],pending:["到期提醒","amber"],recall:["相关讨论","blue"],
   brief:["简报",""],prep:["会前准备",""],weekly:["周报",""],system:["系统",""]};
 function kindOf(m){ return KIND[m.kind]||["消息",""]; }
 function eventTitle(m){ const i=(m.refs||[]).length===1&&byN(m.refs[0]); return i?`#${i.n} ${i.title}`:String(m.title||""); }
@@ -1418,6 +1427,7 @@ function inboxText(m,one){
   if(m.kind==="done") return ["AI 交付","amber",name,one?(one.status==="待验收"?"AI 已交付，待验收":`已交付，当前状态：${statusOf(one)[0]}`):"AI 已交付，待验收"];
   if(m.kind==="blocked") return [TERM.status.reply,"red",name,one&&one.blocker?one.blocker:lead];
   if(m.kind==="new") return ["新事项","violet",one?name:t.split("：")[0],one?(src?`来自${src}`:""):(m.refs||[]).map(n=>"#"+n).join(" ")];
+  if(m.kind==="updated") return ["背景更新","blue",one?name:t,one?src:(m.refs||[]).map(n=>"#"+n).join("、")];
   if(m.kind==="prep") return ["会议","",t,meetingSoon(m)?"快开始了":"会前提醒"];
   if(/校验拦掉|和录音对不上/.test(t)) return ["提示","",t.replace(/^⚠\s*/,"").replace(/有内容被校验拦掉了.*/,"有几条内容和录音对不上，没有采用"),"点开看是哪几条"];
   if(/已并入/.test(t)) return ["会议","",t.replace(" · 另有 ","：").replace("是已有的事，已并入","并进了已有的"),"没有新增事项"];
@@ -1425,7 +1435,7 @@ function inboxText(m,one){
 }
 /* the system's own notices: how its processing went, not something the owner acts on. youNotice: only the owner can fix it */
 const NOTICE=/已并入|看不了|没有查看权限|仍未取得可用逐字稿|没做成|校验拦掉|和录音对不上/;
-const isNotice = m => m.kind==="system"||NOTICE.test(String(m.title||""));
+const isNotice = m => m.kind==="system"||(!["updated","new"].includes(m.kind)&&NOTICE.test(String(m.title||"")));
 const youNotice = m => /看不了|没有查看权限/.test(String(m.title||"")+String(m.text||""));
 const meetingSoon = m => Date.now()-new Date(m.at).getTime() < 45*60000;          // sent ~30 minutes before the meeting
 /* need: the owner has to do something now.  today / earlier: just so you know. */
@@ -1482,7 +1492,8 @@ const firstText = m => (m.blocks||[]).find(b=>b.type==="text");
 const leadOf = m => String(firstText(m)?.text??m.text??"").split("\n")[0];   // the line the inbox row shows
 const shown = (m,b) => b.type==="section" || (b.type==="hint" ? !!cleanHint(b.text)
   : !!String(b.text||"").trim() && !(b===firstText(m)&&!String(b.text).includes("\n")));  // the row already shows it
-const hasBody = m => (m.blocks||[]).some(b=>shown(m,b)) || (!(m.blocks||[]).length&&String(m.text||"").includes("\n"));
+const relatedNotice = m => ["new","updated"].includes(m.kind)&&(m.refs||[]).length>1;
+const hasBody = m => relatedNotice(m) || (m.blocks||[]).some(b=>shown(m,b)) || (!(m.blocks||[]).length&&String(m.text||"").includes("\n"));
 // Older cards told you what to reply in Feishu; those words are dropped here, where every line has its buttons.
 const cleanHint = t => /^\s*回复/.test(t||"") ? "" : String(t||"").split(" · ").filter(p=>!/^回复/.test(p.trim()))
   .map(p=>p.replace(/[，,]?\s*(?:没问题|补材料|不做)?回「.*$/,"").trim()).filter(Boolean).join(" · ");
@@ -1528,6 +1539,10 @@ function textLines(text,mid){  // a text message (older briefs were text): "#12 
   return out.join("");
 }
 function msgBody(m){
+  if(relatedNotice(m)){
+    const rows=m.refs.map(byN).filter(Boolean).map(i=>briefLine(`#${i.n} ${i.title}`,"",null,m.id));
+    if(rows.length) return `<div class="msg-open" data-msg="${m.id}"><div class="list">${rows.join("")}</div></div>`;
+  }
   const parts=[];
   (m.blocks||[]).forEach(b=>{
     if(!shown(m,b)) return;
@@ -3178,6 +3193,20 @@ function reachLine(i){
   const r=((D.judgments||{})[i.n]||{}).reach; if(!r||["完成","取消"].includes(i.status)) return "";
   return `<div class="reach ${r.can}"><b>${REACH[r.can]||""}</b>${r.does?`<span>AI 做：${esc(r.does)}</span>`:""}${r.left?`<span>还差：${esc(r.left)}</span>`:""}</div>`;
 }
+function itemBackground(i){
+  const text=String(i.extra||"").trim();
+  if(!text) return "";
+  const sections=text.split(/\n(?=\d{2}-\d{2} 并入（)/).map(block=>{
+    const points=[],quotes=[];
+    for(const line of block.split("\n").map(x=>x.trim()).filter(Boolean)){
+      if(/^原话 \[/.test(line)) quotes.push(line.slice(3));
+      else points.push(line);
+    }
+    const source=points.length&&/^\d{2}-\d{2} 并入（/.test(points[0])?points.shift():"";
+    return `${source?`<div class="bg-source">${esc(source)}</div>`:""}<ul>${points.map(line=>`<li>${linkify(line.replace(/^•\s*/,""))}</li>`).join("")}</ul>${quotes.length?`<details><summary>查看会议原话（${quotes.length}）</summary>${quotes.map(q=>`<p>${esc(q)}</p>`).join("")}</details>`:""}`;
+  });
+  return `<section class="d-sec item-background"><h3>事项背景与要求</h3>${sections.join("")}</section>`;
+}
 function nextCard(i){
   const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
   const dv=last?`<div class="nc-dv"><span class="ver">v${last.v}</span><span class="dv-sum">${linkify(last.summary||"交付")}</span>${last.url?`<a class="btn pri" href="${esc(last.url)}" target="_blank" rel="noopener">打开文档 ↗</a>`:""}</div>
@@ -3202,7 +3231,7 @@ function itemView(i){
       ${originalChat(i)}
       <button class="btn ghost" onclick="S.more=S.more===${i.n}?null:${i.n};render()" aria-expanded="${S.more===i.n}">${S.more===i.n?"收起":"更多"}</button></div>
     <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div></div>
-    ${moreView(i)}${aiPickView(i)}${flowCard(i)}${outlineCard(i)}${nextCard(i)}${replyView(i)}${noticeView(i)}
+    ${moreView(i)}${aiPickView(i)}${flowCard(i)}${outlineCard(i)}${nextCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
     <div class="d-body">${cur==="sessions"?sessionsTab(i):cur==="source"?sourceTab(i):cur==="prompt"?promptTab(i):thread(i)+replyState(i)}</div><div class="spacer"></div>
     ${cur==="talk"?composer(i):""}`;

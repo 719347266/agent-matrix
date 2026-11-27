@@ -132,6 +132,14 @@ def add(root, key, content, *, kind=None):
         title, blocks, refs = from_text(content)
         flat = str(content)
     summary = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text")[:120]
+    if not kind and key.removeprefix("feishu:").startswith("review-") and isinstance(content, str):
+        headline = content.partition("\n")[0]
+        if re.search(r" · 补充了 \d+ 件事项的背景$", headline):
+            kind = "updated"
+        elif re.search(r" · 新增 \d+ 件", headline):
+            kind = "new"
+    if not kind and key.removeprefix("feishu:").startswith("feishu-tasks-new-"):
+        kind = "new"
     kind = kind or kind_of(title, flat)
     db = _db(root)
     try:

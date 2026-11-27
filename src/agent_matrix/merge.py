@@ -90,15 +90,18 @@ def duplicate_pairs(rows, distinct=()):
     return out
 
 
-def merge_into(gateway, target, *, title, source, detail="", task_link=None, deliverable=None, key, now):
+def merge_into(gateway, target, *, title, source, detail="", background="", task_link=None, deliverable=None, key, now):
     """Fold new information into an existing item instead of creating a second one."""
     line = f"{now:%m-%d} 并入（{source}）：{title}" + (f" — {detail[:120]}" if detail else "")
+    if background:
+        line += "\n" + background
     patch = {"补充材料": ((target.get("补充材料") or "").rstrip() + "\n" + line).strip()}
     if task_link and not target.get("关联任务链接"):
         patch["关联任务链接"] = task_link
     if deliverable and not target.get("交付物链接"):
         patch["交付物链接"] = deliverable
     receipt = gateway.update(target, patch, key, "merge:" + source)
+    target.update(receipt["readback"] if receipt and receipt.get("readback") else patch)
     try:
         from .prework import add_note
         add_note(gateway.client.root, target["record_id"], line)

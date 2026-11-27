@@ -303,7 +303,7 @@ def publish(config, client, state, review):
         target, _, _ = find_same(rows, a.title)
         if target is not None:
             merge_into(gateway, target, title=a.title, source="聊天「" + m["chat_name"][:10] + "」",
-                       detail=f"{m['sender_name']}：{m['text'][:120]}", key=key + ":merge", now=datetime.now(TZ))
+                       background=f"{m['sender_name']}：{m['text']}", key=key + ":merge", now=datetime.now(TZ))
             merged.append(target.get("编号"))
             outcome[a.message_id] = "merged:" + target["record_id"]
             continue

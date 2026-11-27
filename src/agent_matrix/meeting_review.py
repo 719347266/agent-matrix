@@ -27,6 +27,7 @@ class Grounded(BaseModel):
 
 class Action(Grounded):
     title: str = Field(min_length=1,max_length=60)
+    context: list[Grounded] = Field(default_factory=list, max_length=12)
     owner_name: str | None = None
     due_date: str | None = None
     due_phrase: str | None = None
@@ -128,7 +129,8 @@ def validate_review(review, transcript, meta, owner_aliases=()):
     if review.meeting_id!=meta["meeting_id"] or sha256(transcript.encode()).hexdigest()!=review.transcript_sha256:
         raise MatrixError("提取结果的会议或逐字稿指纹不一致。")
     seen=set()
-    for entry in [*review.decisions,*review.actions,*review.requirements,*review.open_questions,*review.waiting]:
+    details = [part for action in review.actions for part in action.context]
+    for entry in [*review.decisions,*review.actions,*review.requirements,*review.open_questions,*review.waiting,*details]:
         if entry.reference not in transcript or entry.quote not in entry.reference or entry.timestamp not in entry.reference:
             raise MatrixError("原话或时间戳未在对应原文片段中找到，拒绝写入。")
     for action in review.actions:
@@ -137,7 +139,7 @@ def validate_review(review, transcript, meta, owner_aliases=()):
         if action.owner_name and not owner_is_grounded(action,transcript,owner_aliases if action.owner_name==meta.get("owner_name") else ()):
             raise MatrixError(f"「{action.title}」的负责人{action.owner_name}既不是说这句话的人，原话里也没点名；负责人改为 null。")
         if action.due_date:
-            if not action.due_phrase or action.due_phrase not in action.reference:
+            if not action.due_phrase or not any(action.due_phrase in e.reference for e in [action, *action.context]):
                 raise MatrixError("截止日缺少对应原话，不能猜填。")
             expected=resolve_due(action.due_phrase,parse_time(meta["start_time"]).date())
             if action.due_date!=expected:
@@ -231,12 +233,16 @@ def repair_review(review, transcript, meta, owner_aliases=()):
             notes.append(f"去掉「{a.title}」：原话对不上"); continue
         if a.commitment_phrase not in a.reference:
             notes.append(f"去掉「{a.title}」：没有承接字眼"); continue
+        details = [snap(part, transcript) for part in a.context]
+        a = a.model_copy(update={"context": [part for part in details if grounded(part)]})
+        if len(details) != len(a.context):
+            notes.append(f"「{a.title}」已略过无法在原文核对的补充说明")
         if a.owner_name and not owner_is_grounded(a, transcript, owner_aliases if a.owner_name == meta.get("owner_name") else ()):
             # Not provably the owner's: it is someone else's business, kept hidden, never handed to the owner or the AI.
             notes.append(f"「{a.title}」负责人对不上（{a.owner_name}），当作别人的事，不列给你")
             a = a.model_copy(update={"owner_name": None, "direction": "others", "executor": "别人"})
         if a.due_date:
-            ok = bool(a.due_phrase and a.due_phrase in a.reference)
+            ok = bool(a.due_phrase and any(a.due_phrase in e.reference for e in [a, *a.context]))
             if ok:
                 try:
                     ok = a.due_date == resolve_due(a.due_phrase, parse_time(meta["start_time"]).date())
@@ -252,6 +258,20 @@ def repair_review(review, transcript, meta, owner_aliases=()):
         actions.append(a)
     review.actions = actions
     return review, notes
+
+
+def action_background(action):
+    """Human-readable requirements and the evidence for this action alone."""
+    lines = ["要做什么：" + action.text]
+    for part in action.context:
+        lines.append("• " + part.text)
+    if action.done_when:
+        lines.append("完成标准：" + action.done_when)
+    if action.due_date:
+        lines.append("会上约定的日期：" + action.due_date)
+    for stamp, quote in dict.fromkeys((e.timestamp, e.quote) for e in [action, *action.context]):
+        lines.append(f"原话 [{stamp}] " + " ".join(quote.split()))
+    return "\n".join(lines)
 
 
 def task_fields(action, config, meta):
@@ -274,6 +294,8 @@ def task_fields(action, config, meta):
             "下一步动作":action.text,"来源":["会议"],"来源链接":meta.get("source_url") or None,
             "原话引用":f"[{action.timestamp}] {action.reference}",
             "去重键":"meeting:"+meta["meeting_id"]+":"+sha1(re.sub(r"\s+","",action.title).casefold().encode()).hexdigest()[:10]}
+    if action.context:
+        fields["补充材料"] = action_background(action)
     if hidden:
         fields["排除本人提醒"]=True
     if action.done_when:
@@ -342,7 +364,11 @@ def publish(config, client, state, review):
     validate_review(review,transcript,{**row["metadata"],"owner_name":config.owner_name},config.owner_aliases)
     prefix="meeting-review:"+review.meeting_id
     # Freeze the validated extraction before any writes. Changes require a new review.
-    canonical=js(review.model_dump())
+    payload = review.model_dump()
+    for action in payload["actions"]:
+        if not action["context"]:
+            action.pop("context")  # preserve the frozen representation of earlier reviews
+    canonical=js(payload)
     old=state.get(prefix+":validated")
     if old is not None and old!=canonical:
         raise MatrixError("该会议已有确定的提取版本，不自动替换后重复建事项。")
@@ -355,19 +381,43 @@ def publish(config, client, state, review):
         names={f.get("name",f.get("field_name")) for f in fields}
         if not set(required)<=names:
             raise MatrixError("复盘需要的字段已变化，停止写入："+table)
-    task_ids=[]; merged=[]
+    task_ids=[]
+    changes = {}
     gateway,rows=_open_rows(client,state)
     for action in kept_actions(review):
         fields=task_fields(action,config,row["metadata"])
-        target=_same_target(rows,action) if rows is not None else None
+        create_key = prefix + ":" + fields["去重键"]
+        merge_key = prefix + ":merge:" + fields["去重键"]
+        created = state.operation(create_key)
+        if created and created["status"] == "done":
+            ids = (created["receipt"] or {}).get("record_id_list", [])
+            if len(ids) != 1:
+                raise MatrixError("已创建事项缺少唯一的记录编号。")
+            task_ids.extend(ids)
+            continue
+        if created:
+            raise MatrixError("上次事项创建仍待核对，暂停合并。")
+        prior = state.operation(merge_key)
+        if prior or action.same_as is not None:
+            if rows is None:
+                raise MatrixError("无法读取原事项，暂停合并。")
+        if prior:
+            intent = state.get(merge_key + ":intent") or {}
+            target = next((r for r in rows if r["record_id"] == intent.get("record_id")), None)
+            if target is None:
+                raise MatrixError("之前合并的原事项已找不到，暂停处理。")
+        else:
+            target = _same_target(rows,action) if rows is not None else None
         if target is not None:
-            # One thing, one item: the meeting's new words go into the existing item.
             from .merge import merge_into
             from datetime import datetime
             from .timeutil import TZ
-            merge_into(gateway,target,title=action.title,source="会议「"+str(row["metadata"].get("topic") or "")[:12]+"」",
-                       detail=f"[{action.timestamp}] {action.quote}",key=prefix+":merge:"+fields["去重键"],now=datetime.now(TZ))
-            merged.append(target.get("编号"))
+            if not prior or prior["status"] != "done":
+                merge_into(gateway,target,title=action.title,source="会议「"+str(row["metadata"].get("topic") or "")+"」",
+                           background=action_background(action),key=merge_key,now=datetime.now(TZ))
+            n = target.get("编号")
+            if n and not target.get("排除本人提醒") and not fields.get("排除本人提醒"):
+                changes[n] = target.get("标题") or action.title
             continue
         handed=(getattr(config,"intake_mode","all")=="accepted" and fields["执行方"][0]!="别人"
                 and speaker_of(transcript,action.quote) not in (None,config.owner_name))
@@ -397,9 +447,10 @@ def publish(config, client, state, review):
         line=numbered_line(client,state,review,config,meta,task_ids)
     except (MatrixError,AttributeError):
         line=summary_line(review,config,meta)  # numbers unreadable right now: counts only
-    if merged:
-        joined="、".join(f"#{n}" for n in merged)
-        line=(line+"\n" if line else f"{meta.get('topic') or '会议'} · ")+f"另有 {len(merged)} 件是已有的事，已并入 {joined}"
+    if changes:
+        heading = f"补充了 {len(changes)} 件事项的背景"
+        line = (line + "\n" if line else f"{meta.get('topic') or '会议'} · ") + heading
+        line += "\n" + "\n".join(f"#{n} {title}" for n, title in changes.items())
     if line:
         key="review-"+sha256(review.meeting_id.encode()).hexdigest()[:32]
         receipt=state.once(prefix+":notify",lambda:client.send_self(line,key))

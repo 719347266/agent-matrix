@@ -26,6 +26,11 @@ function reset(item) {
   reset({n:45,title:"测试事项",status:"待确认",who:"AI"});
   assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["me","ai","date","done","cancel"]);
   assert.match(evaluate("itemView(byN(45))"), /标为完成/);
+  const background=evaluate('itemBackground({extra:"11-27 并入（会议）：评审\\n• 私聊截图打码\\n原话 [00:32] <匿名>"})');
+  assert.match(background,/私聊截图打码/);
+  assert.match(background,/<details><summary>查看会议原话（1）/);
+  assert.match(background,/&lt;匿名&gt;/);
+  assert.equal(evaluate('hasBody({kind:"updated",refs:[45,46]})'),true);
   evaluate('byN(45).status="进行中"; S.working=true');
   assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["cancel","done"]);
   await evaluate('apply(45,"cancel",null)');

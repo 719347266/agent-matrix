@@ -254,6 +254,7 @@ class SameThingTests(unittest.TestCase):
         store = {}
         gw = SimpleNamespace(rows=lambda: list(data.values()), client=SimpleNamespace(root=tempfile.mkdtemp()),
                              update=lambda before, patch, key, source: data[before["record_id"]].update(patch))
+        data["rec36"]["补充材料"] = "已有约束。" * 50 + "公开评价可以直接收录。"
         a = Applier.__new__(Applier)
         a.config, a.gateway, a.client = CONFIG, gw, None
         a.state = SimpleNamespace(get=lambda k, d=None: store.get(k, d), set=lambda k, v: store.__setitem__(k, v))
@@ -262,6 +263,7 @@ class SameThingTests(unittest.TestCase):
         self.assertIn("已并入 #35", out[0])
         self.assertEqual((data["rec36"]["状态"], data["rec36"]["排除本人提醒"]), (["取消"], True))
         self.assertIn("角色默认动作需要调整为不一致", data["rec35"]["补充材料"])
+        self.assertIn(data["rec36"]["补充材料"], data["rec35"]["补充材料"])
         out = [line for op in parse("31 不重复", date(2026, 11, 17))[0] for line in a.apply(op)]
         self.assertIn("不是重复", out[0])
         self.assertIn("3-31", store["merge:distinct"])

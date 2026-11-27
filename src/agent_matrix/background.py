@@ -100,7 +100,7 @@ def task_sheet(row, rows=()):
         lines.append("- **做到什么程度算完**：没写。按标题和背景自己定一个合理的标准，写进交付的「我做的假设」。")
     extra = _one(row.get("补充材料")).strip()
     if extra:
-        lines += ["", "## 本人补充（以这里为准，比标题新）", extra[-3000:]]
+        lines += ["", "## 事项背景与补充材料（本人补充的明确要求优先）", extra[-3000:]]
     rejected = _one(row.get("退回意见")).strip()
     if rejected:
         lines += ["", "## 本人退回意见（必须逐条改到）", rejected[-2000:]]

@@ -55,6 +55,9 @@ def fields_for(task, config, tz):
     fields = {"标题": title, "执行方": ["我"], "状态": ["未开始"], "进度": "0/1 未开始",
               "负责人": [{"id": config.owner_open_id}], "来源": ["飞书任务"], "类型": ["临时"],
               "关联任务链接": task.get("url")}
+    description = task.get("description")
+    if isinstance(description, str) and description.strip():
+        fields["补充材料"] = "飞书任务说明：" + description.strip()
     due = _due(task, tz)
     if due:
         fields["截止日"] = due
@@ -91,12 +94,12 @@ def sync(config, client, state, now, *, notify=True):
         if key in rows or task["guid"] in linked:
             continue
         target, _, _ = find_same(all_rows, task.get("summary"), task_link=task.get("url"))
+        fields = fields_for(task, config, now.tzinfo)
         if target is not None:
             merge_into(gateway, target, title=task.get("summary"), source="飞书任务", task_link=task.get("url"),
-                       key="feishu-task-merge:" + task["guid"], now=now)
+                       background=fields.get("补充材料", ""), key="feishu-task-merge:" + task["guid"], now=now)
             merged.append(target.get("编号"))
             continue
-        fields = fields_for(task, config, now.tzinfo)
         waits = getattr(config, "intake_mode", "all") == "accepted"
         if waits:  # 全自动: a task someone assigned waits for the owner's yes before it counts
             fields.update({"状态": ["待确认"], "进度": "0/1 待确认"})
