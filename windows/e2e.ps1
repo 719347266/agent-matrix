@@ -1,4 +1,4 @@
-﻿﻿# 按用户的方式把小波走一遍：装好 → 从开始菜单打开 → 用一用 → 后台被关掉能自己回来 → 卸载。每一步截屏。
+﻿# 按用户的方式把小波走一遍：装好 → 从开始菜单打开 → 用一用 → 后台被关掉能自己回来 → 卸载。每一步截屏。
 #   powershell -ExecutionPolicy Bypass -File windows\e2e.ps1 -Setup dist\Xinxiang-Setup-x.y.z.exe -Shots shots
 param([Parameter(Mandatory = $true)][string]$Setup, [string]$Shots = "shots")
 $ErrorActionPreference = "Stop"

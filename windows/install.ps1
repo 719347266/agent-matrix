@@ -1,4 +1,4 @@
-﻿﻿# agent-matrix 的 Windows 安装脚本：Python 环境、依赖、开机启动（监听 + 托盘）和三个定时任务。
+﻿# agent-matrix 的 Windows 安装脚本：Python 环境、依赖、开机启动（监听 + 托盘）和三个定时任务。
 # 用法（在项目根目录）：powershell -ExecutionPolicy Bypass -File windows\install.ps1
 # 卸载：powershell -ExecutionPolicy Bypass -File windows\uninstall.ps1
 $ErrorActionPreference = "Stop"

@@ -1,4 +1,4 @@
-﻿﻿# 按用户真实的样子在一台干净的 Windows 上把小波走一遍，查「打开是空的、连不上本机的小波」：
+﻿# 按用户真实的样子在一台干净的 Windows 上把小波走一遍，查「打开是空的、连不上本机的小波」：
 #   装旧版 → 从开始菜单打开、用一用 → 不关它，直接双击新安装包覆盖安装 → 再从开始菜单打开
 #   → 接下来 3 分钟每 10 秒看一次：后台还是不是同一个进程、页面数据读不读得出来、读不出是什么错 → 截屏、留日志
 #   powershell -ExecutionPolicy Bypass -File windows\diagnose.ps1 -From v0.4.26 -Setup dist\Xinxiang-Setup-x.y.z.exe -Out diag

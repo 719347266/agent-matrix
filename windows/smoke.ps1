@@ -1,4 +1,4 @@
-﻿﻿# 试运行构建好的客户端：全新的数据目录，不开窗口，看它能不能自己建配置、启动、新建一件事。
+﻿# 试运行构建好的客户端：全新的数据目录，不开窗口，看它能不能自己建配置、启动、新建一件事。
 #   powershell -ExecutionPolicy Bypass -File windows\smoke.ps1 [-App dist\Xinxiang]
 param([string]$App = "dist\Xinxiang")
 $ErrorActionPreference = "Stop"

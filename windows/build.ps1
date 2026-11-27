@@ -1,4 +1,4 @@
-﻿﻿# 构建小波的 Windows 客户端：自带 Python，不需要用户装任何东西。
+﻿# 构建小波的 Windows 客户端：自带 Python，不需要用户装任何东西。
 #   powershell -ExecutionPolicy Bypass -File windows\build.ps1 [-Version 0.3.0]
 # 产物：dist\Xinxiang\（可直接运行的文件夹）、dist\Xinxiang-Setup-<版本>.exe（装了 Inno Setup 时）
 param([string]$Version = "", [string]$PythonVersion = "3.12.8")
