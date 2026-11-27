@@ -98,7 +98,7 @@ def _num(value):
 
 
 def build_state(root):
-    from . import inbox, thread
+    from . import inbox, thread, task_calendar
     from .snapshot import _snapshot
     from .workenv import is_running, read_status
     root = Path(root)
@@ -172,6 +172,7 @@ def build_state(root):
                 "related": suggest(r["record_id"], r.get("标题") or "") if linked is not None else [],
                 "draft_reply": part("回复草稿", lambda: _draft_reply(root, r), None),
                 "draft_notice": part("群通知草稿", lambda: _draft_notice(root, r), None)}
+        item["dates"] = task_calendar.item_dates(item)
         items.append(item)
         h = history.get(r["record_id"], {})
         msgs = [{"at": _hm(r.get("创建时间")), "from": "system", "kind": "say", "text": f"从{item['source'] or '手动'}进表"}] \
@@ -313,6 +314,7 @@ def build_state(root):
             "guide": part("接入说明", lambda: drive.guide_text(str(drive.shim_path())), ""),
             **part("记忆", lambda: memory_view(root, items), {}),
             **part("通讯录", lambda: _contacts_view(root, items), {"people": [], "meetings": []}),
+            "appointments": part("日程", lambda: task_calendar.appointments(root), []) if settings.get("sources", {}).get("meetings") else [],
             "snapshot_at": str(snap.get("at") or "")[11:16], "items": items, "projects": project_list, "threads": threads, "deliverables": deliverables,
             "worker": worker, "approvals": waiting, "inbox": box, "running": running_sessions, "local_sessions": external,
             "system": {**part("系统状态", lambda: system_info(root), {}), "store": part("存储", lambda: store_info(root), {}),

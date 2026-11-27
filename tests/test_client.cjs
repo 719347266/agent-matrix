@@ -24,6 +24,17 @@ function reset(item) {
 }
 (async () => {
   reset({n:45,title:"测试事项",status:"待确认",who:"AI"});
+  assert.match(evaluate("sideHTML()"),/go\('calendar'\)/);
+  assert.match(evaluate('rowDate({created:"2026-11-27T09:00"})'),/11月27日收录 · 截止未定/);
+  assert.match(evaluate('rowDate({due:"2026-12-02"})'),/12月2日<\/time> 截止/);
+  evaluate('S.calDay="2028-01-31"; moveCalendarMonth(1)');
+  assert.equal(evaluate("S.calDay"),"2028-02-29");
+  evaluate('D.appointments=[{title:"已约评审",start:"2028-02-28",last:"2028-02-29",end_day:"2028-02-29",from:"23:00",to:"01:00"}];byN(45).dates=[{day:"2028-02-29",kind:"建议时间",text:"建议三人碰头"}]');
+  const cal=evaluate("calendarPage()");
+  assert.match(cal,/建议三人碰头/); assert.match(cal,/至 01:00/); assert.match(cal,/openItem\(45\)/);
+  evaluate('delete byN(45).dates; D.appointments=[]; S.calUndated=true');
+  assert.match(evaluate("calendarPage()"),/截止未定/);
+  evaluate('S.calUndated=false;S.calDay=null');
   assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["me","ai","date","done","cancel"]);
   assert.match(evaluate("itemView(byN(45))"), /标为完成/);
   const background=evaluate('itemBackground({extra:"11-27 并入（会议）：评审\\n• 私聊截图打码\\n原话 [00:32] <匿名>"})');

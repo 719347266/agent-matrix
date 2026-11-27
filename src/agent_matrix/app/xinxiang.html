@@ -975,6 +975,27 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
   .content{padding:6px 16px 80px}
 }
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+.row-subline{display:flex;gap:10px;align-items:baseline;min-width:0;flex-wrap:wrap}
+.row-date{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row-date.overdue{color:var(--amber)}
+.cal-head,.cal-tools,.cal-agenda-head{display:flex;gap:8px;align-items:center}
+.cal-head{margin:12px 0 18px}.cal-head h2{margin:0 12px 0 0;font-size:21px}.cal-undated{margin-left:auto}.cal-undated[aria-pressed=true]{background:var(--brand-soft);color:var(--brand)}
+.cal-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,27%);align-items:start;gap:20px}
+.cal-month{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--sheet)}
+.cal-week,.cal-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-week{background:var(--subtle);color:var(--ink2);text-align:center;font-size:12px;padding:9px 0}
+.cal-day{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0;min-height:78px;padding:5px 4px;text-align:left;background:transparent;border:0;border-top:1px solid var(--line2);border-left:1px solid var(--line2);border-radius:0}
+.cal-day:nth-child(7n+1){border-left:0}.cal-day.outside{color:var(--ink3);background:var(--subtle)}
+.cal-day:hover{background:var(--hover)}.cal-day.selected,.cal-day:focus-visible{box-shadow:inset 0 0 0 2px var(--brand);background:var(--brand-soft)}
+.cal-num{align-self:flex-start;min-width:21px;text-align:center;font-variant-numeric:tabular-nums}
+.cal-day.today .cal-num{border-radius:20px;background:var(--brand);color:white}
+.cal-mini{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:1.5;border-left:2px solid var(--brand);padding-left:4px}
+.cal-mini[data-kind=日历]{border-color:var(--green)}.cal-mini[data-kind=建议时间]{border-left:2px dashed var(--amber)}.cal-day small,.cal-entry small,.cal-empty{color:var(--ink3)}
+.cal-agenda-head{justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--line)}.cal-agenda h3{margin:0;font-size:15px}
+.cal-entry{display:grid;gap:4px;width:100%;padding:12px 2px;border:0;border-bottom:1px solid var(--line2);text-align:left;background:transparent}
+button.cal-entry:hover{background:var(--hover)}.cal-entry strong{font-size:14px;font-weight:600}.cal-type{color:var(--brand);font-size:11.5px;font-weight:600}
+.cal-type[data-kind=日历]{color:var(--green)}.cal-type[data-kind=建议时间]{color:var(--amber)}.cal-context{font-size:12px;color:var(--ink2)}.cal-empty{padding-top:18px}
+@media(max-width:1100px){.cal-layout{grid-template-columns:1fr}.cal-day{min-height:66px}}
 </style>
 </head>
 <body>
@@ -1179,6 +1200,79 @@ function ago(s){
 const live = i => !i.hidden && i.status !== "取消";
 const active = i => live(i) && !["完成","待验收","待确认"].includes(i.status);
 const late = i => i.due && i.due < TODAY && !["完成","取消","待验收"].includes(i.status);
+function itemDates(i){
+  if(Array.isArray(i.dates)) return i.dates;
+  return i.due?[{day:i.due,kind:"截止",text:i.next||"",source:""}]:[];
+}
+function dateLabel(day){
+  const [year,month,date]=day.split("-").map(Number);
+  return (year!==Number(TODAY.slice(0,4))?year+"年":"")+month+"月"+date+"日";
+}
+function rowDate(i){
+  const dates=itemDates(i);
+  const fixed=dates.find(p=>p.kind==="截止"||p.kind==="会议约定");
+  const point=fixed||dates.find(p=>p.day>=TODAY)||dates.at(-1);
+  if(point){
+    const kind=point.kind==="建议时间"?"建议":point.kind;
+    const today=point.day===TODAY?"今天 · ":"";
+    return `<span class="row-date ${fixed&&late(i)?"overdue":""}"><time datetime="${esc(point.day)}">${today}${esc(dateLabel(point.day))}</time> ${esc(kind)}</span>`;
+  }
+  const day=String(i.created||"").slice(0,10);
+  return `<span class="row-date">${/^\d{4}-\d{2}-\d{2}$/.test(day)?esc(dateLabel(day))+"收录 · ":""}截止未定</span>`;
+}
+const calWeek=["周一","周二","周三","周四","周五","周六","周日"];
+const calDay = date => date.toISOString().slice(0,10);
+function moveCalendarMonth(delta){
+  const date=new Date((S.calDay||TODAY)+"T00:00:00Z"), day=date.getUTCDate();
+  date.setUTCDate(1); date.setUTCMonth(date.getUTCMonth()+delta);
+  const end=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0));
+  date.setUTCDate(Math.min(day,end.getUTCDate()));
+  selectCalendarDay(calDay(date));
+}
+function selectCalendarDay(day){ S.calDay=day; S.calUndated=false; S.item=null; render(); }
+function calendarPage(){
+  const day=S.calDay||TODAY, first=new Date(day.slice(0,7)+"-01T00:00:00Z");
+  const month=first.getUTCMonth(), year=first.getUTCFullYear();
+  const offset=(first.getUTCDay()+6)%7;
+  const count=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+  const items=D.items.filter(i=>live(i)&&i.status!=="完成"), byDay=new Map(), undated=[];
+  for(const i of items){
+    const points=itemDates(i);
+    if(!points.length) undated.push(i);
+    for(const p of points){
+      if(!byDay.has(p.day)) byDay.set(p.day,[]);
+      byDay.get(p.day).push({...p,i});
+    }
+  }
+  const appointments=D.appointments||[];
+  function entries(key){
+    const tasks=byDay.get(key)||[];
+    const meetings=appointments.filter(e=>e.start<=key&&key<=e.last).map(e=>{
+      const from=e.start===key?e.from:"", to=e.end_day===key?e.to:"";
+      const time=from&&to?from+"–"+to:from?from+" 起":to?"至 "+to:e.from?"跨日":"全天";
+      return {kind:"日历",text:e.title,time};
+    });
+    return [...meetings,...tasks];
+  }
+  const cells=[];
+  for(let index=0;index<Math.ceil((offset+count)/7)*7;index++){
+    const date=new Date(Date.UTC(year,month,index-offset+1)), key=calDay(date), list=entries(key);
+    const short=e=>e.i?e.i.title:e.text;
+    cells.push(`<button type="button" class="cal-day ${date.getUTCMonth()!==month?"outside":""} ${key===TODAY?"today":""} ${key===day&&!S.calUndated?"selected":""}" data-day="${key}" onclick="selectCalendarDay(this.dataset.day)" aria-label="${key}，${list.length} 条安排" aria-pressed="${key===day&&!S.calUndated}"><span class="cal-num">${date.getUTCDate()}</span>${list.slice(0,2).map(e=>`<span class="cal-mini" data-kind="${esc(e.kind)}">${esc(short(e))}</span>`).join("")}${list.length>2?`<small>＋${list.length-2}</small>`:""}</button>`);
+  }
+  const selected=entries(day);
+  const detail=S.calUndated?undated.map(i=>({i,kind:"截止未定",text:i.next||i.criterion||""})):selected;
+  const agenda=detail.map(e=>{
+    if(!e.i) return `<div class="cal-entry"><span class="cal-type" data-kind="日历">${esc(e.time)}</span><strong>${esc(e.text)}</strong></div>`;
+    const i=e.i, context=e.text&&e.text!==i.title?e.text:"";
+    const origin=e.source||i.origin?.label||i.source||"";
+    return `<button class="cal-entry" onclick="openItem(${i.n})"><span class="cal-type" data-kind="${esc(e.kind)}">${esc(e.kind)}</span><strong>${esc(i.title)}</strong>${context?`<span class="cal-context">${esc(context)}</span>`:""}<small>${esc([origin,TERM.owner[i.who]].filter(Boolean).join(" · "))}</small></button>`;
+  }).join("");
+  return `<div class="cal-head"><h2>${year} 年 ${month+1} 月</h2><div class="cal-tools"><button class="btn" aria-label="上个月" onclick="moveCalendarMonth(-1)">‹</button><button class="btn" onclick="selectCalendarDay(TODAY)">今天</button><button class="btn" aria-label="下个月" onclick="moveCalendarMonth(1)">›</button></div><button class="btn cal-undated" aria-pressed="${!!S.calUndated}" onclick="S.calUndated=!S.calUndated;S.item=null;render()">未定日期 ${undated.length}</button></div>
+    <div class="cal-layout"><section class="cal-month" aria-label="月历"><div class="cal-week">${calWeek.map(w=>`<span>${w}</span>`).join("")}</div><div class="cal-days">${cells.join("")}</div></section>
+    <section class="cal-agenda"><div class="cal-agenda-head"><h3>${S.calUndated?"未定日期":dateLabel(day)+" · "+calWeek[(new Date(day+"T00:00:00Z").getUTCDay()+6)%7]}</h3>${S.calUndated?"":`<button class="btn" onclick="addOpen(S.calDay||TODAY)" aria-label="在选中日期新建事项">＋ 事项</button>`}</div>${agenda||`<div class="cal-empty">${S.calUndated?"所有事项都已有日期":"这一天没有已知安排"}</div>`}</section></div>`;
+}
+
 function due(i){ if(!i.due||["完成","待验收","取消"].includes(i.status)) return ""; const d=Math.round((new Date(i.due)-new Date(TODAY))/864e5);
   return d<0?`逾期 ${-d} 天`:d===0?"今天到期":d===1?"明天到期":`${i.due.slice(5).replace("-","/")} 到期`; }
 /* ---------- 术语：全软件只用这一套。状态是名词（待 / 已开头），按钮是动词开头，一个动作一个名字。
@@ -1404,14 +1498,14 @@ function kidLine(i){
 /* the deliverable, one tap from any list: next to the title, never hidden on a narrow screen */
 const docLink = url => `<a class="doc-link" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="打开交付文档">文档 ↗</a>`;
 function row(i, opts={}){
-  const unread=unreadOf(i.n).length>0, d=due(i);
+  const unread=unreadOf(i.n).length>0;
   const open = i.url && !opts.pick ? docLink(i.url) : "";
   const picked=opts.pick&&S.pick.has(i.n);
   const shut=["完成","取消"].includes(i.status);
   const acts=opts.noButtons||opts.pick?"":rowButtons(i).map(b=>btn(i,b)).join("");
   return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${i.n}')"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:statusGlyph(i)}
-    <div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span>${open}</div>${sub(i)}</div>
-    <div class="meta">${pill(i)}<span class="due opt ${late(i)?"late":""}">${esc(d)}</span><span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
+    <div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span>${open}</div><div class="row-subline">${rowDate(i)}${sub(i)}</div></div>
+    <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
     <div class="acts">${acts}</div></div>${inlineForm(i)}`;
 }
 const section=(title,items,extra="")=>(items=items.filter(topLevel)).length?`<div class="sec-h">${title}<span class="n">${items.length}</span>${extra}</div><div class="list">${items.map(i=>row(i)).join("")}</div>`:"";
@@ -1564,7 +1658,7 @@ const kidNeeds = i => kidsOf(i).some(needsYou);
 const waitsOnYou = i => live(i)&&topLevel(i)&&(needsYou(i)||kidNeeds(i)||hinted(i));
 const isOpen = i => !["完成","取消"].includes(i.status);
 // 今天: what waits on you now, your own work due today or late, what the AI is doing, and what came in today
-const isToday = i => isOpen(i)&&(needsYou(i)||kidNeeds(i)||hinted(i)||(i.who==="我"&&i.due&&i.due<=TODAY)||isWorking(i)||String(i.created||"").slice(0,10)===TODAY);
+const isToday = i => isOpen(i)&&(needsYou(i)||kidNeeds(i)||hinted(i)||itemDates(i).some(p=>p.day===TODAY&&p.kind!=="建议时间")||(i.who==="我"&&i.due&&i.due<=TODAY)||isWorking(i)||String(i.created||"").slice(0,10)===TODAY);
 const needCount = () => D.items.filter(waitsOnYou).length;
 function doneRow(i){
   return `<div class="row has-acts" onclick="openItem(${i.n})">${statusGlyph(i)}<div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span></div>${sub(i)}</div>
@@ -2240,7 +2334,7 @@ function laterList(){
 }
 async function ruleOp(body){ try{ await api("/api/rules",body); toast("已保存"); }catch(e){ toast("没保存成功"); } load(); }
 /* ---------- 手动新建一件事 ---------- */
-function addOpen(){ S.adding={who:"我"}; render(); setTimeout(()=>$("#add-title")?.focus(),30); }
+function addOpen(day=""){ S.adding={who:"我",day}; render(); setTimeout(()=>$("#add-title")?.focus(),30); }
 function addClose(){ ["add-title","add-note","add-due"].forEach(k=>drafts.delete(k)); S.adding=null; render(); }
 function addView(){
   const a=S.adding;
@@ -2249,14 +2343,14 @@ function addView(){
     <label class="ob-field"><span>要做什么</span><input id="add-title" data-draft="add-title" maxlength="60" placeholder="一句话写清楚这件事" onkeydown="if(event.key==='Enter')addSubmit();if(event.key==='Escape')addClose()"></label>
     <label class="ob-field"><span>补充说明（可不填）</span><textarea id="add-note" data-draft="add-note" rows="3" style="width:100%" placeholder="背景、要求、做到什么程度算完"></textarea></label>
     <div class="ob-field"><span>谁来做</span><div class="chips" style="margin:0">${[["我","我自己做"],["AI","交给 AI"]].map(([k,l])=>`<button class="chip ${a.who===k?"on":""}" onclick="S.adding.who='${k}';render()">${l}</button>`).join("")}</div></div>
-    <label class="ob-field"><span>什么时候要（可不填）</span><input id="add-due" data-draft="add-due" placeholder="明天、周五、11-25" onkeydown="if(event.key==='Enter')addSubmit()"></label>
+    <label class="ob-field"><span>什么时候要（可不填）</span><input id="add-due" data-draft="add-due" value="${esc(a.day||"")}" placeholder="明天、周五、11-25" onkeydown="if(event.key==='Enter')addSubmit()"></label>
     <div class="ob-foot"><span style="flex:1"></span><button class="btn" onclick="addClose()">取消</button><button class="btn pri" ${a.busy?"disabled":""} onclick="addSubmit()">${a.busy?"正在创建…":"创建"}</button></div></div></div>`;
 }
 async function addSubmit(){
   const a=S.adding; if(!a||a.busy) return;
   const title=$("#add-title").value.trim(), note=$("#add-note").value.trim(), due=$("#add-due").value.trim();
   if(!title) return $("#add-title").focus();
-  if(!LIVE){ const n=Math.max(0,...D.items.map(i=>i.n))+1; D.items.unshift({n,title,who:a.who,status:"未开始",next:note||title,created:TODAY,before:[],after:[],related:[]}); addClose(); toast(`已创建 #${n}。原型`); return openItem(n); }
+  if(!LIVE){ const n=Math.max(0,...D.items.map(i=>i.n))+1; D.items.unshift({n,title,who:a.who,status:"未开始",next:note||title,due:due||null,created:TODAY,before:[],after:[],related:[]}); addClose(); toast(`已创建 #${n}。原型`); return openItem(n); }
   a.busy=true; render();
   try{ const r=await api("/api/item/new",{title,note,due,who:a.who},40000); addClose(); toast(`已创建 #${r.n}${a.who==="AI"?"，AI 马上开始":""}`); await load(); if(byN(r.n)) openItem(r.n); }
   catch(e){ a.busy=false; render(); toast(e.confirmed?e.message:"没创建成功，连不上本机服务"); }
@@ -3404,7 +3498,7 @@ function sendNote(complete){
 
 /* ---------- frame ---------- */
 const wide = () => window.innerWidth >= 1020;
-const ICON={
+const ICON={calendar:'<rect x="2" y="3.5" width="12" height="10.5" rx="2"/><path d="M5 2v3m6-3v3M2 7h12"/>',
   today:'<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.4"/>',
   new:'<path d="M8 2.5v7M5 6.5l3 3 3-3"/><path d="M2.5 10v2.5a1 1 0 001 1h9a1 1 0 001-1V10"/>',
   inbox:'<path d="M2.5 9.5l1.6-5.2A1.5 1.5 0 015.5 3.2h5a1.5 1.5 0 011.4 1.1l1.6 5.2v3a1 1 0 01-1 1h-9a1 1 0 01-1-1z"/><path d="M2.5 9.5h3l1 1.5h3l1-1.5h3"/>',
@@ -3429,7 +3523,7 @@ function sessCard(s){
 }
 function sideHTML(){
   const v=D.items.filter(live), todo=v.filter(needsYou).length, doing=v.filter(i=>(active(i)&&!blockedAI(i))||isWorking(i)).length, unread=unreadCount();
-  const nav=[["all","事项",needCount(),"hot"],["inbox","消息",0,""],null,["mem","记忆",((D.memory||{}).updates||[]).length+(D.memory?.profile?.draft&&!D.memory.profile.text?1:0),"need"],["sys","设置",0,""]];
+  const nav=[["all","事项",needCount(),"hot"],["calendar","日程",0,""],["inbox","消息",0,""],null,["mem","记忆",((D.memory||{}).updates||[]).length+(D.memory?.profile?.draft&&!D.memory.profile.text?1:0),"need"],["sys","设置",0,""]];
   const w=D.worker||{}, run=LIVE?[...(Array.isArray(D.running)?D.running:[]),...(D.local_sessions||[])]:doingList().map(d=>({...d,engine:"gpt",driver:"本机 GPT",job:"demo",can_open:false,status:"open"}));
   const now=run.filter(replyingNow), replying=now.length;  // finished conversations leave the list; they stay on their item
   const idle=w.last&&w.last.n?`<button class="l" onclick="openItem(${w.last.n})">上一件 #${w.last.n} ${esc(w.last.outcome||"")}</button>`:`<div class="l">有新的事会自动开始</div>`;
@@ -3523,7 +3617,7 @@ function drawTranscript(scroll){
 }
 function go(view){ S.view=view; S.q=""; $("#q").value=""; $("#search-box")?.classList?.remove("has-q"); S.inline=null; S.openMsg=null; if(!wide()) S.item=null; render(); document.querySelector(".main").scrollTop=0; }
 const NAV_OF={};   // pages that are reached from another one
-const TITLES={inbox:"消息",all:"事项",mem:"记忆",sys:"设置"};
+const TITLES={calendar:"日程",inbox:"消息",all:"事项",mem:"记忆",sys:"设置"};
 function searchKey(e){ if(e.key==="Escape"){ e.target.value=""; S.q=""; $("#search-box")?.classList?.remove("has-q"); e.target.blur(); render(); } }
 /* 开发模式: steps the AI is waiting on you for, shown above every page */
 function approvalView(){
@@ -3582,8 +3676,8 @@ function render(){
   const title=solo?`#${item.n}`:S.q?`搜索：${S.q}`:TITLES[S.view];
   const dateTag=!S.q&&!solo&&S.view==="all"&&/^\d{4}-\d{2}-\d{2}$/.test(TODAY)?`<span class="today-date">${Number(TODAY.slice(5,7))}月${Number(TODAY.slice(8,10))}日</span>`:"";
   putHTML("#ttl",esc(title)+dateTag);
-  if(!["all","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
-  const page=S.q?searchPage:{inbox:inboxPage,all:allPage,mem:memPage,sys:sysPage}[S.view];
+  if(!["all","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
+  const page=S.q?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,mem:memPage,sys:sysPage}[S.view];
   putHTML("#health",healthDot());
   let changed=putHTML("#main",healthPanel()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
   changed=putHTML("#detail",split?itemView(item):"")||changed;
@@ -3604,6 +3698,7 @@ function render(){
 // "#item-61" (a notification, the menu or a link) opens that item; "#inbox" opens the inbox.
 function openFromHash(){
   const h=location.hash;
+  if(h==="#calendar"&&D){ history.replaceState(null,"",location.pathname+location.search); go("calendar"); return true; }
   if(h==="#inbox"&&D){ history.replaceState(null,"",location.pathname+location.search); S.view="inbox"; S.inboxTab=""; S.q=""; render(); return true; }
   const m=h.match(/^#item-(\d+)$/);
   if(!m||!D||!byN(+m[1])) return false;

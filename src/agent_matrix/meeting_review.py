@@ -25,8 +25,15 @@ class Grounded(BaseModel):
     reference: str = Field(min_length=1,max_length=6000)
 
 
+class SchedulePoint(Grounded):
+    kind: Literal["阶段交付", "会前准备", "建议时间"]
+    date_phrase: str = Field(min_length=1, max_length=30)
+    day: date
+
+
 class Action(Grounded):
     title: str = Field(min_length=1,max_length=60)
+    schedule: list[SchedulePoint] = Field(default_factory=list, max_length=8)
     context: list[Grounded] = Field(default_factory=list, max_length=12)
     owner_name: str | None = None
     due_date: str | None = None
@@ -125,6 +132,18 @@ def owner_is_grounded(action, transcript, extra_aliases=()):
     return any(a in spoken for a in aliases(action.owner_name,extra_aliases))
 
 
+def schedule_grounded(point, transcript, meta):
+    if point.reference not in transcript or point.quote not in point.reference or point.timestamp not in point.reference:
+        return False
+    if point.date_phrase not in point.quote:
+        return False
+    try:
+        day = resolve_due(point.date_phrase, parse_time(meta["start_time"]).date())
+    except (ValueError, MatrixError):
+        return False
+    return day == point.day.isoformat()
+
+
 def validate_review(review, transcript, meta, owner_aliases=()):
     if review.meeting_id!=meta["meeting_id"] or sha256(transcript.encode()).hexdigest()!=review.transcript_sha256:
         raise MatrixError("提取结果的会议或逐字稿指纹不一致。")
@@ -134,6 +153,8 @@ def validate_review(review, transcript, meta, owner_aliases=()):
         if entry.reference not in transcript or entry.quote not in entry.reference or entry.timestamp not in entry.reference:
             raise MatrixError("原话或时间戳未在对应原文片段中找到，拒绝写入。")
     for action in review.actions:
+        if any(not schedule_grounded(p, transcript, meta) for p in action.schedule):
+            raise MatrixError("日程需要能核对的原话、时间戳和日期。")
         if action.commitment_phrase not in action.reference:
             raise MatrixError("待办缺少原话里的承接或指派字眼（例如\u201c我来\u201d\u201c你负责\u201d），不算待办。")
         if action.owner_name and not owner_is_grounded(action,transcript,owner_aliases if action.owner_name==meta.get("owner_name") else ()):
@@ -233,6 +254,11 @@ def repair_review(review, transcript, meta, owner_aliases=()):
             notes.append(f"去掉「{a.title}」：原话对不上"); continue
         if a.commitment_phrase not in a.reference:
             notes.append(f"去掉「{a.title}」：没有承接字眼"); continue
+        points = [snap(p, transcript) for p in a.schedule]
+        verified = [p for p in points if schedule_grounded(p, transcript, meta)]
+        if len(verified) != len(points):
+            notes.append(f"「{a.title}」略过无法核对日期的安排")
+        a = a.model_copy(update={"schedule": verified})
         details = [snap(part, transcript) for part in a.context]
         a = a.model_copy(update={"context": [part for part in details if grounded(part)]})
         if len(details) != len(a.context):
@@ -265,11 +291,13 @@ def action_background(action):
     lines = ["要做什么：" + action.text]
     for part in action.context:
         lines.append("• " + part.text)
+    for point in action.schedule:
+        lines.append(f"{point.kind}（{point.day.isoformat()}）：{point.text}")
     if action.done_when:
         lines.append("完成标准：" + action.done_when)
     if action.due_date:
         lines.append("会上约定的日期：" + action.due_date)
-    for stamp, quote in dict.fromkeys((e.timestamp, e.quote) for e in [action, *action.context]):
+    for stamp, quote in dict.fromkeys((e.timestamp, e.quote) for e in [action, *action.context, *action.schedule]):
         lines.append(f"原话 [{stamp}] " + " ".join(quote.split()))
     return "\n".join(lines)
 
@@ -294,7 +322,7 @@ def task_fields(action, config, meta):
             "下一步动作":action.text,"来源":["会议"],"来源链接":meta.get("source_url") or None,
             "原话引用":f"[{action.timestamp}] {action.reference}",
             "去重键":"meeting:"+meta["meeting_id"]+":"+sha1(re.sub(r"\s+","",action.title).casefold().encode()).hexdigest()[:10]}
-    if action.context:
+    if action.context or action.schedule:
         fields["补充材料"] = action_background(action)
     if hidden:
         fields["排除本人提醒"]=True
@@ -364,8 +392,10 @@ def publish(config, client, state, review):
     validate_review(review,transcript,{**row["metadata"],"owner_name":config.owner_name},config.owner_aliases)
     prefix="meeting-review:"+review.meeting_id
     # Freeze the validated extraction before any writes. Changes require a new review.
-    payload = review.model_dump()
+    payload = review.model_dump(mode="json")
     for action in payload["actions"]:
+        if not action["schedule"]:
+            action.pop("schedule")
         if not action["context"]:
             action.pop("context")  # preserve the frozen representation of earlier reviews
     canonical=js(payload)
