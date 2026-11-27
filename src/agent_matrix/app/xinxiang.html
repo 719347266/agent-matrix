@@ -3174,7 +3174,7 @@ function geminiKeyRow(st){
 async function saveGeminiKey(clear){
   const el=$("#gemkey"), v=clear?"":String(el&&el.value||"").trim(); if(!clear&&!v) return el&&el.focus();
   try{ await api("/api/settings",{worker_gemini_api_key:v}); D.settings.gemini_key=!!v; if(el) el.value=""; toast(v?"已保存，正在用这个 Key 重新试 Gemini":"已清掉"); }catch(e){ return toast(e.message||"没保存成功"); }
-  if(v&&LIVE) await checkModels("gemini"); S.subs=null; render();
+  if(v&&LIVE) await checkModels("gemini"); refreshSubs();
 }
 function aiPage(st,s){
   const found=s.engines||{}, cindy=st.cindy||{}, cindyOk=cindy.installed===false?false:true;
@@ -3217,7 +3217,7 @@ function mainAiCards(){
   const card=x=>{ const on=main===x.name, ok=SUB_OK(x);
     const act=!x.installed?`<a class="btn" href="${SUB_HOW[x.name]||"#"}" target="_blank" rel="noopener">怎么装</a>`
       :x.state==="没登录"?`<button class="btn pri" onclick="subLogin('${x.name}','')">登录</button>`
-      :x.state==="用不了"?`<button class="btn" onclick="checkModels('${x.name}').then(()=>{S.subs=null;render()})">重新试</button>`
+      :x.state==="用不了"?`<button class="btn" onclick="checkModels('${x.name}').then(refreshSubs)">重新试</button>`
       :on?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn ${ok?"pri":""}" onclick="useMainAi('${x.name}')">用它</button>`;
     const dn=((D.system||{}).ai_down||{})[x.name];
     return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(x.label)}</b>${dn?`<span class="eng-state bad">${esc(TERM.health.down[dn.kind]||"用不了")}${dn.until?` · ${esc(String(dn.until).slice(11,16))} 恢复`:""}</span>`:`<span class="eng-state ${ok?"ok":x.installed?"bad":""}">${esc(x.state)}</span>`}${x.who?`<span class="hint" style="margin:0">${esc(x.who)}</span>`:""}<span style="flex:1"></span>${act}</div>
@@ -3228,14 +3228,18 @@ function mainAiCards(){
   const other=`<details class="sub-other" ${S.otherAiOpen?"open":""} ontoggle="S.otherAiOpen=this.open"><summary>${any?"用别的 AI 驱动（Cursor、Antigravity、Cindy…）":"这台电脑上还没有可用的订阅？把一段话交给你常用的 AI"}</summary>
       <div class="ob-copy"><button class="btn ${any?"":"pri"}" onclick="copySetupPrompt()">复制给 AI 的话</button><span>能运行命令的 AI 都行：它报到后就出现在这里</span></div>${drivers}${cindy}</details>`;
   const split=sort!==main?`<div class="sc-split">现在做事用 ${esc(engName(main))}，整理和聊天用 ${esc(engName(sort))}。<button class="btn" onclick="useMainAi(${esc(JSON.stringify(main))})">都用 ${esc(engName(main))}</button></div>`:"";
-  return split+(X?`<div class="sub-cards">${subs.map(card).join("")}${apiCard()}</div>`:`<div class="hint" style="margin:4px 2px">正在看这台电脑上有哪些 AI、登录没有…</div><div class="sub-cards">${apiCard()}</div>`)+other+`<div class="set-row" style="border:0;padding:6px 2px"><div class="d"><a href="#" onclick="S.subs=null;render();return false">刚登录好？重新看一遍</a></div></div>`;
+  return split+(X?`<div class="sub-cards">${subs.map(card).join("")}${apiCard()}</div>`:`<div class="hint" style="margin:4px 2px">正在看这台电脑上有哪些 AI、登录没有…</div><div class="sub-cards">${apiCard()}</div>`)+other+`<div class="set-row" style="border:0;padding:6px 2px"><div class="d"><a href="#" onclick="refreshSubs();return false">刚登录好？重新看一遍</a></div></div>`;
 }
 async function useMainAi(v){
   const st=D.settings||{};
   if(!LIVE){ D.settings={...st,engine:v,engine_sort:v}; return render(); }
-  try{ await api("/api/settings",{main_ai:v}); D.settings={...st,engine:v,engine_sort:v}; toast(`好，接下来所有事都交给 ${engName(v)}`); S.subs=null; }
+  try{ await api("/api/settings",{main_ai:v}); D.settings={...st,engine:v,engine_sort:v}; toast(`好，接下来所有事都交给 ${engName(v)}`); refreshSubs(); }
   catch(e){ toast(e.message||"没换成"); }
   render(); load();
+}
+function refreshSubs(){   // read the AIs again; the cards stay as they are meanwhile (the page does not shrink and jump)
+  if(S.subsLoading) return;
+  S.subsLoading=true; render(); loadSubs();
 }
 async function loadSubs(){
   if(!LIVE){ S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录你的 Claude 账号，用订阅额度"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"},{name:"gemini",label:"Gemini",installed:false,state:"没装",detail:"这台电脑上没装"}]; return render(); }
@@ -3253,7 +3257,7 @@ function subsSection(){
     `<span class="eng-state ${ok(x)?"ok":x.installed?"bad":""}">${esc(x.state)}</span>${tested(((D.settings||{}).engine_tests||{})[x.name])}`
     +(x.installed?`<button class="btn" onclick="subLogin('${x.name}','${esc(((x.accounts||[]).find(a=>a.chosen)||{}).id||"")}')">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn ghost" ${(S.testing||{})[x.name]?"disabled":""} onclick="testEngine('${x.name}')">${(S.testing||{})[x.name]?"测试中…":"测试"}</button>`:""));
   return setSec("subs","接入订阅（推荐）","直接用你已经登录的 Claude Code、Codex 订阅，不另外花钱买接口。有几个账号可以都登上，在这里换着用。小波只问它们的官方命令行，不读你的密码和登录凭证。",
-    X.map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="S.subs=null;render();return false">重新看一遍</a></div></div></div>`);
+    X.map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="refreshSubs();return false">重新看一遍</a></div></div></div>`);
 }
 async function subLogin(name,account){
   if(!LIVE) return toast("原型里不能登录");
@@ -3265,7 +3269,7 @@ async function subAccount(op,name,account){
   if(op==="remove_account"&&!confirm("删掉这个账号？只是小波不再用它，你的账号本身不受影响。")) return;
   try{
     const r=await api("/api/subs",{op,name,account},60000);
-    if(op==="add_account"){ toast("已打开终端，登录新账号；登好了回来点「重新看一遍」"); S.subs=null; }
+    if(op==="add_account"){ toast("已打开终端，登录新账号；登好了回来点「重新看一遍」"); refreshSubs(); }
     else { S.subs=r.subs||S.subs; toast(op==="choose_account"?"换好了，接下来的事用这个账号做":"删掉了"); }
   }catch(e){ toast(e.message||"没办成"); }
   render();
