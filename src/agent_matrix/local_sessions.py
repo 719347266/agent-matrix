@@ -797,3 +797,35 @@ def open_session(root, config, job_id, original=False):
         sessions.open_terminal(sessions.command(root, config, job_id))
         return {"opened": "terminal", "engine": engine}
     return {"transcript": True, "engine": engine}
+
+
+# ---- 用订阅驱动小波时：接入就在终端里打开本人的 Claude Code / Codex，带着这段话开工；要他做的那一两步，他在旁边看着做 ----
+
+def terminal_prompt(root, what):
+    """What the owner's own Claude Code / Codex is told, in a terminal opened for them, to connect one tool."""
+    from .setupasks import WHAT
+    from .setupshim import _cmd
+    cmd = _cmd(root)
+    name = WHAT.get(what, what)
+    only = "" if what == "fix" else f" --only {what}"
+    guide = f"\n- 接微信前先运行 `{cmd} guide wechat`，读完整说明再动手（微信是用开源的 wechat-cli 只在本机读，不要自己写读取微信的办法）。" if what == "wechat" else ""
+    return f"""请你帮我把电脑上的「小波」{'剩下没配好的部分' if what == 'fix' else '接上' + name}。小波是本机的待办工具：把要做的事收进来，交给 AI 做，做完我来验收。
+
+- 先运行 `{cmd} doctor{only}`，照它列的步骤一步步做。{guide}
+- 开始前用一句话告诉我要做什么、大概几分钟、中间要我做哪一两件事。
+- 要我做的（登录、扫码、输开机密码、点允许）说清楚在哪做、做什么，等我说好了再继续。密码和验证码只输在终端或网页里，不要发给你。
+- 做完再运行一次 `{cmd} doctor{only}`，显示已就绪再告诉我「{'都配好了' if what == 'fix' else name + '接好了'}」；没接成就说清卡在哪。
+- 只做接入相关的事；飞书、微信里的内容只读，不发任何消息。"""
+
+
+def setup_in_terminal(root, config, engine, what):
+    """Open the owner's own command-line AI (the subscription that drives 小波) in a terminal to connect one tool."""
+    import shlex
+    from . import sessions, workenv
+    from pathlib import Path
+    from .models import MatrixError
+    binary = {"claude": workenv.claude_binary, "codex": workenv.codex_binary, "gemini": workenv.gemini_binary}.get(engine, lambda c: "")(config)
+    if not binary:
+        raise MatrixError("这台电脑上找不到驱动小波的那个 AI 的命令行。")
+    sessions.open_terminal(f"cd {shlex.quote(str(Path.home()))} && {shlex.join([binary, terminal_prompt(root, what)])}")
+    return {"opened": "terminal"}

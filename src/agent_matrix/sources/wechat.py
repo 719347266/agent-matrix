@@ -31,17 +31,33 @@ def binary(config):
     return getattr(config, "wechat_binary", "") or shutil.which("wechat-cli")
 
 
-def _run(cli, *args, timeout=150):
-    """One `wechat-cli` call, its JSON answer. The command's own words are the error (never message text)."""
-    try:
-        done = subprocess.run([cli, *args, "--format", "json"], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout, creationflags=NO_WINDOW)
-    except subprocess.TimeoutExpired:
-        raise MatrixError("微信命令行太久没有返回。") from None
-    except OSError as exc:
-        raise MatrixError(f"微信命令行启动不了（{type(exc).__name__}）。") from None
-    if done.returncode != 0 or not done.stdout.strip():
-        raise MatrixError((done.stderr or "微信命令行没有返回内容").strip().splitlines()[-1][:120])
+def _why(stderr):
+    """The line that says what went wrong: the exception itself, not the packager's 「Failed to execute script」."""
+    lines = [ln.strip() for ln in str(stderr or "").splitlines() if ln.strip()]
+    if not lines:
+        return "微信命令行没有返回内容"
+    named = [ln for ln in lines if re.search(r"(Error|Exception|错误|失败|不存在|无法)", ln) and "Failed to execute script" not in ln]
+    return (named or lines)[-1][:160]
+
+
+def _run(cli, *args, timeout=150, tries=2):
+    """One `wechat-cli` call, its JSON answer. The command's own words are the error (never message text).
+    It sometimes crashes once while WeChat is writing its files: tried again a moment later before giving up."""
+    for attempt in range(tries):
+        try:
+            done = subprocess.run([cli, *args, "--format", "json"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=timeout, creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            raise MatrixError("微信命令行太久没有返回。") from None
+        except OSError as exc:
+            raise MatrixError(f"微信命令行启动不了（{type(exc).__name__}）。") from None
+        if done.returncode == 0 and done.stdout.strip():
+            break
+        if attempt + 1 < tries and "Failed to execute script" in (done.stderr or ""):
+            import time
+            time.sleep(3)
+            continue
+        raise MatrixError(_why(done.stderr))
     try:
         return json.loads(done.stdout)
     except ValueError:

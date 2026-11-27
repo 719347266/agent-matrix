@@ -35,6 +35,28 @@ POLL_CHOICES = (1, 5, 10, 15, 30, 60)  # 多久读一次聊天, minutes
 PAGE = Path(__file__).with_name("app") / "xinxiang.html"
 
 
+def _subs_with_models(root, config, subs):
+    """Each subscription with the models it really answers with. Signed in (or the account changed) and not tried yet
+    for this sign-in: tried now in the background; the page shows 「正在拉取可用的模型」 meanwhile."""
+    from . import accounts, modelcheck
+    out = []
+    for x in subs:
+        x = dict(x)
+        name = x.get("name")
+        if name in modelcheck.FIELD and x.get("installed") and x.get("state") not in ("没装", "没登录"):
+            chosen = next((a.get("id") for a in x.get("accounts") or [] if a.get("chosen")), "")
+            sig = f"{x.get('state')}|{x.get('who') or ''}|{chosen}"
+            known = modelcheck.known(root, name) or {}
+            if known.get("sig") != sig:
+                modelcheck.check_later(root, config, name, sig=sig)
+                known = {}
+            x["models"] = [{"value": m["value"], "label": m["label"]} for m in known.get("models") or []]
+            x["models_at"] = known.get("at", "")
+            x["checking"] = modelcheck.busy(name)
+        out.append(x)
+    return out
+
+
 def token(root):
     """The one token the page and the service share. Made once; two copies starting at the same moment get the same
     one (only one of them can create the file), so a page from one is never refused by the other."""
@@ -984,6 +1006,16 @@ class Handler(BaseHTTPRequestHandler):
                 if what != "fix":
                     thread.set_setting(root, "want_" + what, True)
                 thread.set_setting(root, "setup:gave_up:" + what, None)
+                main = thread.setting(root, "engine", "codex")
+                if main in ("claude", "codex", "gemini") and body.get("here", True):   # a subscription drives 小波: it connects it in a terminal
+                    from .config import load as load_config
+                    from .models import MatrixError
+                    from .local_sessions import setup_in_terminal
+                    try:
+                        setup_in_terminal(root, load_config(root / "config.yaml"), main, what)
+                    except MatrixError as exc:
+                        return self._send(400, {"ok": False, "reply": str(exc)})
+                    return self._send(200, {"ok": True, "terminal": True, "name": {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini"}[main]})
                 setupasks.ask(root, what)
                 return self._send(200, {"ok": True, **setup_view(root)["driver"]})
             if path == "/api/item/ai":  # hand this one item to another AI (or back to the one chosen in settings)
@@ -1033,7 +1065,7 @@ class Handler(BaseHTTPRequestHandler):
                         accounts.choose(name, acc)
                     elif op == "remove_account":
                         accounts.remove(name, acc)
-                    return self._send(200, {"ok": True, "subs": engines.subscriptions(config)})
+                    return self._send(200, {"ok": True, "subs": _subs_with_models(root, config, engines.subscriptions(config))})
                 except (MatrixError, ValueError) as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/plan":   # 小波's plan: the owner says 「照计划做」
@@ -1266,6 +1298,9 @@ class Handler(BaseHTTPRequestHandler):
                     thread.set_setting(root, "cindy_project", str(body["cindy_project"] or "")[:500])
                 if body.get("engine_sort") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:
                     thread.set_setting(root, "engine_sort", body["engine_sort"])
+                if body.get("main_ai") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:   # one AI drives everything
+                    thread.set_setting(root, "engine", body["main_ai"])
+                    thread.set_setting(root, "engine_sort", body["main_ai"])
                 if body.get("engine_fallback") in {"codex", "claude", "gemini", "api", ""}:
                     thread.set_setting(root, "engine_fallback", body["engine_fallback"])
                 if "cindy_wake_url" in body:   # the address of Cindy's webhook trigger, pasted by the owner: tried at once

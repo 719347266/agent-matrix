@@ -102,7 +102,7 @@ def probe(root, config, name, model):
     return {"ok": ok, "real": real, "error": error[:300], "seconds": round(time.monotonic() - started, 1)}
 
 
-def check(root, config, name, models=None):
+def check(root, config, name, models=None, sig=None):
     """Try the candidates (or the given names) in parallel; keep the ones that answer. Saved for the menus."""
     from . import thread as conversation
     names = models or candidates(config, name)
@@ -115,11 +115,13 @@ def check(root, config, name, models=None):
         key = (r["real"] or model) if model else "\0default"
         if key not in found:   # "opus" and "claude-opus-5-5" are the same model: show it once, by the short name
             found[key] = {"value": model, "label": label(name, model, r["real"]), "id": r["real"] or model}
-    out = {"at": datetime.now(TZ).strftime("%m-%d %H:%M"), "models": list(found.values()),
+    out = {"at": datetime.now(TZ).strftime("%m-%d %H:%M"), "models": list(found.values()), **({"sig": sig} if sig else {}),
            "failed": {m: r["error"] for m, r in results if not r["ok"]}}
     old = known(root, name) or {}
     if models:   # one name checked on its own (the owner typed it): add to what was found before
         keep = [m for m in old.get("models") or [] if m["value"] not in names]
+        if old.get("sig"):
+            out["sig"] = old["sig"]
         out["models"] = keep + out["models"]
         out["failed"] = {**{k: v for k, v in (old.get("failed") or {}).items() if k not in names}, **out["failed"]}
     conversation.set_setting(Path(root), f"models:{name}", out)
@@ -131,7 +133,7 @@ def known(root, name):
     return conversation.setting(Path(root), f"models:{name}", None)
 
 
-def check_later(root, config, name):
+def check_later(root, config, name, sig=None):
     """Check in the background, once at a time per AI (the menus show what is known meanwhile)."""
     with _LOCK:
         if name in _BUSY:
@@ -140,7 +142,7 @@ def check_later(root, config, name):
 
     def go():
         try:
-            check(root, config, name)
+            check(root, config, name, sig=sig)
         except Exception as exc:
             from . import activity
             activity.swallowed(root, "modelcheck.check", exc)

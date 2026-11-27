@@ -479,11 +479,20 @@ function reset(item) {
     assert.deepEqual([g.ob, g.news], [ob, news], JSON.stringify(st)+known);
   }
   assert.match(evaluate("newsView()"),/重新走一遍/); evaluate("S.ob=null; S.news=false");
-  const last = evaluate('D.settings.drivers=[]; D.settings.engine="codex"; S.ob={step:OB.length-1}; obView()');
-  for (const label of ["等你把那段话发给 AI","配好后才能开始","copySetupPrompt()","大约还要","先复制这段话","pulse"]) assert.ok(last.includes(label), label);
+  // no subscription that works here: the guide offers the subscriptions it found, and the paste-a-prompt way for any other AI
+  const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.length-1,copied:true}; obView()`);
+  for (const label of ["接上你的 AI","等你把那段话发给 AI","配好后才能开始","copySetupPrompt()","大约还要","subLogin('codex','')","怎么装","把一段话交给你常用的 AI"]) assert.ok(last.includes(label), label);
   assert.match(last,/<button class="btn pri" disabled onclick="obDone\(\)">/, "the first time, 小波 opens only once the AI has set it up");
   assert.doesNotMatch(last,/先进去用|跳过|>关闭</);
   assert.match(evaluate('D.settings.onboarded=true; obView()'),/>关闭</, "an owner who already uses 小波 can leave the guide");
+  // a signed-in subscription: pick it and 小波 can start; the models it answers with are there to pick; tools are connected in a terminal by it
+  let sub = evaluate(`D.settings.onboarded=false; D.settings.want_wechat=true; D.settings.models={claude:""}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}; D.system.listener="运行中";
+    S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",who:"me@x.com",models:[{value:"",label:"账号默认（Opus 5.5）"},{value:"sonnet",label:"Sonnet 5.5"}],models_at:"11-27 19:00"}];
+    D.settings.engine="claude"; D.settings.engine_sort="claude"; obView()`);
+  assert.match(sub, /✓ 正在用[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
+  assert.match(sub, /接入 微信|接入微信/); assert.match(sub, /setupAsk\('wechat'\)">接入/); assert.match(sub, />开始使用</, "a tool not yet connected does not hold the owner back");
+  assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /都用 本机 Claude/, "split: one click puts it back on one AI");
+  evaluate('D.settings.engine_sort="claude"; delete D.settings.want_wechat; S.subs=null');
   evaluate('D.settings.onboarded=false; D.settings.drivers=[{name:"Codex",online:true}]; D.settings.engine="driver:Codex"; D.system.listener="运行中"; D.memory.profile={text:"x"}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}');
   assert.match(evaluate("obView()"),/>开始使用</, "all set up: start");
   assert.doesNotMatch(last,/本机 GPT|本机 Claude|测试连接/, "the newcomer does not choose an engine");

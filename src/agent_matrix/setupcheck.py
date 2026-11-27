@@ -210,6 +210,13 @@ def report(root):
 GUIDES = {"wechat": "setup_wechat.md"}
 
 
+def guide(root, name):
+    """The full how-to for one tool, with 小波's own setup command written out the way it runs on this computer
+    (`xinxiang-setup` itself is usually not on PATH)."""
+    from .promptfile import read
+    return read(root, GUIDES[name]).replace("`xinxiang-setup ", f"`{_cmd(root)} ")
+
+
 def only(rep, what):
     """The report for one tool: that tool, plus what it cannot work without (the program running, the owner's name).
     Asked for, it counts as needed even when the owner had not said so before."""
@@ -289,8 +296,7 @@ def main(argv=None):
         if name not in GUIDES:
             print(f"用法：guide {'|'.join(GUIDES)}")
             return 1
-        from .promptfile import read
-        print(read(root, GUIDES[name]))
+        print(guide(root, name))
         return 0
     if a.command in ("doctor", "status"):
         rep = only(report(root), a.only)

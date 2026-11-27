@@ -1,6 +1,7 @@
 """WeChat as a chat source: read through the wechat-cli command, filtered like every other chat."""
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime
 from pathlib import Path
 
@@ -119,3 +120,26 @@ class WeChatTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WechatErrorTests(unittest.TestCase):
+    def test_the_real_reason_is_kept_and_a_one_off_crash_is_tried_again(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from agent_matrix.sources import wechat
+        crash = "Traceback (most recent call last):\n  File \"entry.py\"\nsqlite3.DatabaseError: file is not a database\n[PYI-1:ERROR] Failed to execute script 'entry' due to unhandled exception!"
+        self.assertEqual(wechat._why(crash), "sqlite3.DatabaseError: file is not a database")
+        calls = []
+        answers = [SimpleNamespace(returncode=1, stdout="", stderr=crash), SimpleNamespace(returncode=0, stdout='{"ok": 1}', stderr="")]
+        with patch("agent_matrix.sources.wechat.subprocess.run", lambda *a, **k: calls.append(a) or answers[len(calls) - 1]), \
+                patch("time.sleep", lambda s: None):
+            self.assertEqual(wechat._run("wechat-cli", "sessions"), {"ok": 1})
+        self.assertEqual(len(calls), 2)
+
+    def test_the_guide_names_the_setup_command_where_it_really_is(self):
+        from pathlib import Path
+        from agent_matrix import setupcheck
+        with unittest.mock.patch("agent_matrix.setupcheck._cmd", lambda root: "/home/me/.agent-matrix/bin/xinxiang-setup"):
+            text = setupcheck.guide(Path("."), "wechat")
+        self.assertIn("`/home/me/.agent-matrix/bin/xinxiang-setup set wechat_enabled=true`", text)
+        self.assertNotIn("`xinxiang-setup set", text)

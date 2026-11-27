@@ -47,7 +47,8 @@ npm install -g @canghe_ai/wechat-cli
 
 - `wechat-cli sessions --limit 3` 能列出最近的聊天，就算成功。
 - 0.2.4 版结尾可能写「提取到 0 个数据库密钥」，这句不准，以 `sessions` 能列出来为准。
-- 然后打开小波里的微信：`xinxiang-setup set wechat_enabled=true`，再运行 `xinxiang-setup doctor --only wechat`。
+- 然后打开小波里的微信：`xinxiang-setup set wechat_enabled=true`，再运行 `xinxiang-setup doctor --only wechat`（命令就照这里写的完整路径运行；只打 `xinxiang-setup` 通常找不到）。
+- 小波每隔几分钟读一次新消息。打开后等一轮，`doctor --only wechat` 显示「已接入」才算完；显示读不出来，照它给的原因处理。
 - 告诉本人：「微信接好了，以后私聊和群里找你的事会自动收进来。只在这台电脑上读。」
 
 ## 出错怎么办

@@ -949,6 +949,14 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .set-row .ctl{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .set-row .below{grid-column:1/-1}.set-row .ctl .chips{margin:0}
 .set-row input.model{width:180px;height:28px;padding:3px 8px;font-size:12.5px;background:var(--sheet)}
+.sub-cards{display:flex;flex-direction:column;gap:8px;margin:4px 0}
+.sub-card{padding:12px 14px;border-radius:var(--r-lg);border:1px solid var(--line2);background:var(--sheet)}.sub-card.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
+.sub-card .sc-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sub-card .d{font-size:12.5px;color:var(--ink3);margin-top:4px}
+.sc-m{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}.sc-m .k{font-size:12px;color:var(--ink3)}.sc-m.bad{color:var(--red);font-size:12.5px}
+.sub-other{margin:10px 0 0}.sub-other>summary{cursor:pointer;font-size:13px;color:var(--ink2);padding:6px 2px}.sub-other .sub-card{margin-top:8px}
+.sc-split{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 8px;border-radius:var(--r-md,10px);background:var(--brand-soft);font-size:13px}
+.ob-tools-list{margin-top:14px}.ob-tools-list>.k{font-size:12.5px;color:var(--ink3);margin-bottom:6px}
+.ob-tool{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid var(--line2);font-size:13px}.ob-tool span{flex:1;color:var(--ink3)}
 .mdl{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.mdl-in{display:flex;gap:6px;align-items:center}.mdl-note{display:flex;gap:8px;align-items:center;font-size:12px}
 .set-row details summary{cursor:pointer;color:var(--brand);font-size:12.5px}
 .set-sum{cursor:pointer;padding:12px 16px;font-size:13px;font-weight:500;color:var(--ink2)}details[open]>.set-sum{border-bottom:1px solid var(--line2)}
@@ -2571,9 +2579,11 @@ function setupSteps(){
   const st=D.settings||{}, s=D.system||{}, r=s.record||{}, v=st.setup||{}, P=(D.memory||{}).profile||{}, d=obDriver(st), out=[];
   const tool=(k,name,done)=>{ const doing=(v.doing||{})[k], ask=(v.asks||{})[k], gave=(v.gave_up||{})[k];
     if(!done&&!doing&&!ask&&!gave&&!st["want_"+k]) return;
-    out.push({k,name:`接入${k==="slack"?" ":""}${name}`,state:done?"ok":doing?"doing":gave?"bad":"wait",
-      text:done?"接好了":doing?(doing.step||"正在接")+(doing.said?`　要你做：${doing.said}`:""):gave?`没接成${gave.why?"："+gave.why:""}`:"排着队"}); };
-  out.push({k:"driver",name:"AI 接手",state:d?"ok":"wait",text:d?`${d.name} 在这儿`:"等你把那段话发给 AI"});
+    const later=!done&&!doing&&!gave&&LOCAL_MAIN(st.engine||"");   // a subscription drives 小波: connected when the owner clicks 接入
+    out.push({k,name:`接入${k==="slack"?" ":""}${name}`,state:done?"ok":doing?"doing":gave?"bad":later?"later":"wait",
+      text:done?"接好了":doing?(doing.step||"正在接")+(doing.said?`　要你做：${doing.said}`:""):gave?`没接成${gave.why?"："+gave.why:""}`:later?"还没接":"排着队"}); };
+  const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&(S.subs?SUB_OK(sub):true);
+  out.push({k:"driver",name:"AI 接手",state:d||local?"ok":"wait",text:d?`${d.name} 在这儿`:local?`用你的 ${(sub||{}).label||engName(main)}`:"等你把那段话发给 AI"});
   out.push({k:"listener",name:"后台程序",state:s.listener==="运行中"?"ok":"wait",text:s.listener==="运行中"?"在运行":"等 AI 启动"});
   tool("feishu","飞书",!!r.feishu_ready); tool("slack","Slack",!!s.slack); tool("wechat","微信",wxOn(s));
   const known=!P.asked&&!P.scanning&&!!(P.text||P.draft);
@@ -2588,7 +2598,7 @@ function setupSteps(){
 function progressBoard(list){
   const open=x=>x.state==="wait"||x.state==="doing";   // one the AI gave up on is finished too: it says why, and can be asked again
   const done=list.filter(x=>!open(x)).length, left=list.filter(open).reduce((n,x)=>n+(EST[x.k]||3),0), now=list.findIndex(open), bad=list.filter(x=>x.state==="bad").length;
-  const MARK={ok:"✓",doing:"",wait:"",bad:"!"};
+  const MARK={ok:"✓",doing:"",wait:"",bad:"!",later:"·"};
   return `<div class="pg"><div class="pg-top"><b>${done===list.length?(bad?`做完了，${bad} 项没接成`:"全部弄好了"):`第 ${now+1} 步，共 ${list.length} 步`}</b><span>${done===list.length?"":`大约还要 ${left} 分钟`}</span></div>
     <div class="pg-bar"><i style="width:${Math.round(done/list.length*100)}%"></i></div>
     ${list.map(x=>`<div class="pg-row ${x.state}"><span class="mark">${x.state==="doing"?'<i class="live"></i>':MARK[x.state]}</span><b>${esc(x.name)}</b><span>${x.go?`<a href="#" onclick="event.stopPropagation();S.ob=null;go('${x.go}');return false">${esc(x.text)}</a>`:esc(x.text)}${x.state==="bad"&&x.k!=="know"?`　<a href="#" onclick="event.stopPropagation();setupAsk('${x.k}');return false">再试一次</a>`:""}</span></div>`).join("")}</div>`;
@@ -2616,12 +2626,14 @@ const OB=[
     const P=st.positioning||{}, v=S.ob.role??(P.text||"");
     return `<label class="ob-field"><span>一句话</span><input id="ob-role" maxlength="60" value="${esc(v)}" placeholder="比如：做产品，负责会员和增长" oninput="S.ob.role=this.value" onchange="obRole(this.value)"></label>
       <p class="hint" style="margin:8px 2px 0">${P.by==="AI"&&!S.ob.role?"这句是小波从你写过的东西里猜的，不对就直接改。":"随便写，不用选固定的角色；以后可以在设置里改。"}</p>`; }},
-  {key:"ai",title:"交给你常用的 AI",sub:"复制这段话，发给你平时用的 AI。它会按你刚才选的一件件做好，每一步这里都看得到。",body:st=>{ const d=obDriver(st);
-    const list=setupSteps(), done=obReady(list);
-    const tip=done?"都配好了，可以开始用了。":!d?(S.ob.copied?"粘贴到你的 AI 里发出去，它接手后「AI 接手」会打勾。":"先复制这段话，发给你常用的 AI。它把这些配好，小波才能开始用。"):"AI 正在一项项配，配好就能开始用。";
-    return `<div class="ob-copy"><button class="btn ${d?"":"pri"} ${d||S.ob.copied?"":"pulse"}" onclick="copySetupPrompt()">${S.ob.copied&&!d?"再复制一次":"复制给 AI 的话"}</button><span>Claude Code、Codex、Cursor、Antigravity、Gemini、Cindy… 能运行命令的都行</span></div>
-      <details class="ob-peek"><summary>看看这段话</summary><pre>${esc(st.setup_prompt||"")}</pre></details>${progressBoard(list)}
-      <p class="ob-tip ${done?"ok":""}">${tip}</p>`; }},
+  {key:"ai",title:"接上你的 AI",sub:"小波用你已经在用的 AI 订阅干活，不另外花钱。选一个，以后所有事都交给它。",body:st=>{
+    const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&SUB_OK(sub);
+    const list=setupSteps(), done=obReady(list), tools=list.filter(x=>["feishu","slack","wechat"].includes(x.k));
+    const toolRows=local&&tools.length?`<div class="ob-tools-list"><div class="k">把你选的工具接上</div>${tools.map(x=>`<div class="ob-tool ${x.state}"><b>${esc(x.name)}</b><span>${esc(x.text)}</span>${x.state==="ok"?`<span class="eng-state ok">✓</span>`:`<button class="btn ${x.state==="later"?"pri":""}" onclick="setupAsk('${x.k}')">${x.state==="bad"?"再试一次":"接入"}</button>`}</div>`).join("")}
+      <p class="hint" style="margin:6px 2px 0">点「接入」会在终端里打开你的 ${esc(sub.label)}，照它说的做；接好这里自动打勾。也可以先用，回头在设置里接。</p></div>`:"";
+    const viaPrompt=!local&&obDriver(st);
+    return mainAiCards()+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list):"")
+      +`<p class="ob-tip ${done?"ok":""}">${done?"都好了，可以开始用了。":local?"选好了。":S.ob.copied?"粘贴到你的 AI 里发出去，它接手后这里会打勾。":"选一个已经登录的订阅；都没有，就展开下面复制一段话给你常用的 AI。"}</p>`; }},
 ];
 async function obRole(text){
   text=String(text||"").replace(/\s+/g," ").trim().slice(0,60); if(!text) return;
@@ -2638,7 +2650,7 @@ async function xbAllow(on){
   load();
 }
 function obScan(k,all){ S.ob.scan=pickToggle(S.ob.scan,k,all); render(); }
-const obReady=list=>list.every(x=>x.state==="ok"||x.state==="bad");   // everything set up (or the AI said why it could not)
+const obReady=list=>list.every(x=>x.state==="ok"||x.state==="bad"||x.state==="later");   // 「later」: a tool the owner connects when they like   // everything set up (or the AI said why it could not)
 function obView(){
   const i=S.ob.step, step=OB[i], last=i===OB.length-1, st=D.settings||{}, ready=last&&obReady(setupSteps()), free=S.ob.again||!!st.onboarded;   // the first time, 小波 opens only once the AI has set it up
   return `<div class="ob-mask"><div class="ob" role="dialog" aria-modal="true" aria-label="开始使用小波">
@@ -2694,6 +2706,7 @@ async function setupAsk(what,cancel){
   if(!LIVE) return toast("原型里不能接");
   try{ const r=await api("/api/setup",cancel?{what,cancel:true}:{what},20000);
     if(cancel) toast("好，不接了");
+    else if(r.terminal) toast(`已在终端里打开 ${r.name}，照它说的做；接好这里会自动打勾`);
     else if(r.name&&r.online) toast(`已交给 ${r.name}，它会来接，要你做的事会显示在这里`);
     else { copySetupPrompt(); toast(r.name?`${r.name} 现在不在：已复制那段话，再发给它一次`:"还没有 AI 在驱动小波：已复制一段话，发给你常用的 AI，它报到后就会来接"); }
     await load(); }
@@ -2974,15 +2987,52 @@ function aiPage(st,s){
       (useCindy?cindyRows(cindy,st):"")+(standby!==""||outside(work)||outside(sort)?fallbackRow(st,found):"")+used.map(e=>engineRow(e,st,found[e])).join("")
       +setRow("接入别的 AI","Claude Code、Cursor、Antigravity 这类能运行命令的 AI：把这段话发给它，它来报到后就出现在「谁来做」的选项里。",
         `<button class="btn" onclick="copyPart('sort')">给小波的话</button><button class="btn" onclick="copyPart('work')">给做事的话</button>`))+`</details>`;
-  return fix+subsSection()+whoDoes+diy
+  const adv=`<details class="more-set" ${S.aiAdvOpen?"open":""} ontoggle="S.aiAdvOpen=this.open"><summary>高级：几个账号换着用、整理和做事分开用两个 AI、自己搭</summary>${subsSection()}${whoDoes}${diy}</details>`;
+  return fix+setSec("main","驱动小波的 AI","一个 AI 管小波的所有事：判断新进来的事、写计划、做事、和你聊天。先用你已经登录的订阅，不另外花钱；选好后会自动拉出它能用的模型。",mainAiCards())+adv
    +setSec("all","","",`<details><summary class="set-sum">每一项现在的状态</summary><div style="padding:12px 14px">${checkList()}</div></details>`)
    +`<p class="hint" style="margin:10px 2px 0">开发模式（AI 往外发之前停下等你批准）在<a href="#" onclick="openWorkSettings();return false">「AI 做事」</a>里。</p>`;
 }
-/* 接入订阅：像 Cindy 一样，直接用你已经登录的 Claude Code、Codex 订阅；小波只问官方命令行，不读你的登录凭证 */
+/* 驱动小波：一个 AI 管所有事（判断新事、写计划、做事、和你聊天）。先用你已经登录的订阅；接好就拉出它能用的模型让你挑。
+   都没有订阅，或者想用别的 AI，再把一段话交给它。整理和做事分开用两个 AI，放在「高级」里 */
+const SUB_OK=x=>!!x&&x.installed&&["订阅","API Key","第三方中转","不清楚"].includes(x.state);
+const SUB_HOW={claude:"https://code.claude.com/docs/en/quickstart",codex:"https://github.com/openai/codex",gemini:"https://github.com/google-gemini/gemini-cli"};
+const LOCAL_MAIN=v=>["claude","codex","gemini"].includes(v);
+function mainModels(x){
+  const field=ENG[x.name][2], cur=((D.settings||{}).models||{})[x.name]||"";
+  if(x.checking||(!(x.models||[]).length&&!x.models_at)) return `<div class="sc-m"><span class="xc-spin"></span><span class="hint" style="margin:0">正在拉取它能用的模型…</span></div>`;
+  if(!(x.models||[]).length) return `<div class="sc-m bad">一个模型都没试通：点「重新登录」，或者换一个。</div>`;
+  return `<div class="sc-m"><span class="k">模型</span><div class="chips" style="margin:0">${x.models.map(m=>`<button class="chip ${m.value===cur?"on":""}" onclick="saveModel('${field}',${esc(JSON.stringify(m.value))})">${esc(m.label)}</button>`).join("")}</div></div>`;
+}
+function mainAiCards(){
+  const st=D.settings||{}, X=S.subs, main=st.engine||"codex", sort=st.engine_sort||main;
+  if(!X&&!S.subsLoading){ S.subsLoading=true; setTimeout(loadSubs,0); }
+  const subs=(X||[]).filter(x=>x.installed||x.name!=="gemini"), any=subs.some(SUB_OK);
+  const card=x=>{ const on=main===x.name, ok=SUB_OK(x);
+    const act=!x.installed?`<a class="btn" href="${SUB_HOW[x.name]||"#"}" target="_blank" rel="noopener">怎么装</a>`
+      :x.state==="没登录"?`<button class="btn pri" onclick="subLogin('${x.name}','')">登录</button>`
+      :on?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn ${ok?"pri":""}" onclick="useMainAi('${x.name}')">用它</button>`;
+    return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(x.label)}</b><span class="eng-state ${ok?"ok":x.installed?"bad":""}">${esc(x.state)}</span>${x.who?`<span class="hint" style="margin:0">${esc(x.who)}</span>`:""}<span style="flex:1"></span>${act}</div>
+      <div class="d">${esc(x.detail||"")}</div>${on&&ok?mainModels(x):""}</div>`; };
+  const drivers=(st.drivers||[]).map(d=>{ const v="driver:"+d.name, on=main===v;
+    return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(d.name)}</b><span class="eng-state ${d.online?"ok":""}">${d.online?"在这儿":`上次来 ${esc(d.seen||"")}`}</span><span style="flex:1"></span>${on?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(v))})">用它</button>`}</div></div>`; }).join("");
+  const cindy=(st.cindy||{}).installed===false?"":`<div class="sub-card ${main==="cindy"?"on":""}"><div class="sc-h"><b>Cindy</b><span style="flex:1"></span>${main==="cindy"?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn" onclick="useMainAi('cindy')">用它</button>`}</div><div class="d">Cindy 的定时任务每 5 分钟来领一次活。</div></div>`;
+  const other=`<details class="sub-other" ${S.otherAiOpen||!any?"open":""} ontoggle="S.otherAiOpen=this.open"><summary>${any?"用别的 AI 驱动（Cursor、Antigravity、Cindy…）":"这台电脑上还没有可用的订阅？把一段话交给你常用的 AI"}</summary>
+      <div class="ob-copy"><button class="btn ${any?"":"pri"}" onclick="copySetupPrompt()">复制给 AI 的话</button><span>能运行命令的 AI 都行：它报到后就出现在这里</span></div>${drivers}${cindy}</details>`;
+  const split=sort!==main?`<div class="sc-split">现在做事用 ${esc(engName(main))}，整理和聊天用 ${esc(engName(sort))}。<button class="btn" onclick="useMainAi(${esc(JSON.stringify(main))})">都用 ${esc(engName(main))}</button></div>`:"";
+  return split+(X?`<div class="sub-cards">${subs.map(card).join("")}</div>`:`<div class="hint" style="margin:4px 2px">正在看这台电脑上有哪些 AI、登录没有…</div>`)+other+`<div class="set-row" style="border:0;padding:6px 2px"><div class="d"><a href="#" onclick="S.subs=null;render();return false">刚登录好？重新看一遍</a></div></div>`;
+}
+async function useMainAi(v){
+  const st=D.settings||{};
+  if(!LIVE){ D.settings={...st,engine:v,engine_sort:v}; return render(); }
+  try{ await api("/api/settings",{main_ai:v}); D.settings={...st,engine:v,engine_sort:v}; toast(`好，接下来所有事都交给 ${engName(v)}`); S.subs=null; }
+  catch(e){ toast(e.message||"没换成"); }
+  render(); load();
+}
 async function loadSubs(){
   if(!LIVE){ S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录你的 Claude 账号，用订阅额度"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"},{name:"gemini",label:"Gemini",installed:false,state:"没装",detail:"这台电脑上没装"}]; return render(); }
   try{ const r=await api("/api/subs",{op:"status"},60000); S.subs=r.subs||[]; }catch(e){ S.subs=[]; toast(e.message||"没问到"); }
   S.subsLoading=false; render();
+  clearTimeout(loadSubs.h); if((S.subs||[]).some(x=>x.checking)) loadSubs.h=setTimeout(()=>{ if(S.subs) loadSubs(); },4000);   // models still being pulled
 }
 function subsSection(){
   const X=S.subs;
