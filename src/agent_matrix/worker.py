@@ -167,13 +167,26 @@ def run_item_job(root, config, job):
     thread = thread_file.read_text().strip() if thread_file.is_file() else None
     prompt, seen, result = (job["builtin_prompt"] if thread else job["instructions"]), {}, {}
     stop = lambda: drive.get(root, job["id"])["status"] != "open"
+    from .sessions import bind, ENGINES
+    session_engine = ENGINES.get(Run.NAME)
+    def remember(event):
+        kind = event.get("type")
+        if kind == "thread.started":
+            sid = event.get("thread_id")
+        elif kind == "init" or (kind == "system" and event.get("subtype") == "init"):
+            sid = event.get("session_id")
+        else:
+            return
+        if sid and session_engine:
+            bind(root, job["id"], sid, engine=session_engine)
+
     for _ in range(ITEM_FIX_ROUNDS + 1):
-        run = Run(config, item.workdir, thread=thread, guard=guard).run(prompt, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
+        run = Run(config, item.workdir, thread=thread, guard=guard).run(prompt, on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
         if not run.stopped and not stop() and thread and not run.messages and not run.timed_out and run.returncode:
             # the old conversation cannot be resumed: start a new one, the history comes with the instructions
             thread_file.unlink(missing_ok=True)
             thread = None
-            run = Run(config, item.workdir, guard=guard).run(job["instructions"], on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
+            run = Run(config, item.workdir, guard=guard).run(job["instructions"], on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
         if run.stopped or stop():
             item.release()
             from .prework import add_note
@@ -181,8 +194,7 @@ def run_item_job(root, config, job):
             return {"status": "cancelled"}
         thread = run.thread or thread
         if thread:
-            from .sessions import bind
-            bind(root, job["id"], thread)
+            bind(root, job["id"], thread, engine=session_engine)
         item.mirror_reply()
         if run.timed_out or not thread:
             if run.timed_out:

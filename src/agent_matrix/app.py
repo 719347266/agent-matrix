@@ -123,7 +123,8 @@ def build_state(root):
     closures = part("完成记录", lambda: thread.closures(root), {})
     try:
         from . import sessions as ai_sessions
-        sessions_of, running_sessions = ai_sessions.by_item(root), ai_sessions.running(root)
+        from .local_sessions import recover_cindy
+        sessions_of, running_sessions = ai_sessions.by_item(root, recover=recover_cindy), ai_sessions.running(root)
     except Exception:
         sessions_of, running_sessions = {}, []
     items, threads, deliverables = [], {}, {}
@@ -195,6 +196,7 @@ def build_state(root):
     from . import local_sessions
     external = part("本机 AI 会话", lambda: local_sessions.view(root, sessions_of, running_sessions, items), [])
     from . import cindy_pickup
+    part("Cindy 已送达的原对话", lambda: cindy_pickup.delivered_sessions(root, sessions_of), None)
     pickups = part("Cindy 接手", lambda: cindy_pickup.latest(root), {})
     from . import aidrivers
     handed = part("单件交给的 AI", lambda: aidrivers.assignments(root), {})
@@ -1372,7 +1374,7 @@ class Handler(BaseHTTPRequestHandler):
                 from .models import MatrixError
                 from . import local_sessions
                 try:
-                    return self._send(200, {"ok": True, **local_sessions.open_session(root, load(root / "config.yaml"), str(body.get("job") or ""))})
+                    return self._send(200, {"ok": True, **local_sessions.open_session(root, load(root / "config.yaml"), str(body.get("job") or ""), original=body.get("original") is True)})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/inbox/dismiss":   # 不用管了 on a notice

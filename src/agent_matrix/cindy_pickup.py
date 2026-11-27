@@ -63,6 +63,28 @@ def latest(root):
                 for rid, receipt, error in db.execute("SELECT rid,receipt,error FROM pickup ORDER BY seq")}
 
 
+def delivered_sessions(root, by_item):
+    if not (Path(root) / "state/cindy-pickup.sqlite").is_file():
+        return
+    with closing(db_for(root)) as db:
+        rows = db.execute("""SELECT rid, session, max(seq) FROM pickup
+            WHERE receipt IS NOT NULL AND receipt<>'' GROUP BY rid,session ORDER BY max(seq) DESC""")
+        for rid, sid, seq in rows:
+            history = by_item.setdefault(rid, [])
+            if any(h.get("session") == sid or h.get("link") == "cindy://session/" + sid for h in history):
+                continue
+            history.append({"job": f"pickup:{seq}", "driver": "Cindy", "engine": "cindy", "session": sid,
+                            "status": "recorded", "can_open": True, "doing": "已送达这段对话"})
+
+
+def delivered_session(root, seq):
+    with closing(db_for(root)) as db:
+        row = db.execute("SELECT session FROM pickup WHERE seq=? AND receipt IS NOT NULL AND receipt<>''", (seq,)).fetchone()
+    if not row:
+        raise MatrixError("找不到这次交接的送达记录。")
+    return row[0]
+
+
 LISTEN_SECONDS = 240   # one round, well inside the schedule's 330 s limit; the next round starts at the next 5 minutes
 WAIT_STEP = 15
 
