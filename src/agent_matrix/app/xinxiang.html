@@ -2365,7 +2365,7 @@ function aboutView(){
 function positionRow(){
   const P=(D.settings||{}).positioning||{};
   return `<div class="list" style="margin-bottom:12px">${setRow("你主要做什么",P.by==="AI"?"小波从你写过的东西里猜的，不对就改。":"小波推荐技能、安排做法都从这句开始。",
-    `<input id="pos-line" maxlength="60" style="width:260px" value="${esc(P.text||"")}" placeholder="比如：做产品，负责会员和增长" onchange="savePosition(this.value)">`)}</div>`;
+    `<input id="pos-line" data-draft="pos:${esc(P.text||"")}" maxlength="60" style="width:260px" value="${esc(P.text||"")}" placeholder="比如：做产品，负责会员和增长" onchange="savePosition(this.value)">`)}</div>`;
 }
 async function savePosition(text){ await obRole(text); toast("已保存"); render(); }
 /* 身边的人：AI 对每个人的理解，在通讯录里能看全、能补充 */
@@ -2385,7 +2385,7 @@ function specsView(){
     const stat=s.state==="none"?"第一次做这一类事时，AI 会调研后形成一份草稿":`最近 ${s.recent} 次里一次通过 ${s.passed} 次 · 用过 ${s.uses} 次${s.reviewed?` · ${esc(String(s.reviewed).slice(5,10))} 复核`:""}${s.why?` · ${esc(s.why)}`:""}`;
     const prop=s.proposal?`<div class="dv-confirm" style="margin-top:8px"><b>有一份修订等你确认</b><details><summary>看修订后的全文</summary><div class="prof-text">${esc(s.proposal)}</div></details>
         <div class="acts" style="margin-top:6px"><button class="btn pri" onclick="specProposal('${s.kind}','accept')">用</button><button class="btn ghost" onclick="specProposal('${s.kind}','drop')">不要</button></div></div>`:"";
-    const body=ed===s.kind?`<textarea id="spectext" rows="14" style="width:100%">${esc(s.text||"## 结构\n\n## 写法\n\n## 要求\n\n## 检查清单\n\n## 范例\n")}</textarea><div class="acts" style="margin-top:6px;justify-content:flex-end"><button class="btn" onclick="S.specEdit=null;render()">取消</button><button class="btn pri" onclick="specSave('${s.kind}')">保存</button></div>`
+    const body=ed===s.kind?`<textarea id="spectext" data-draft="spec:${esc(s.kind)}:${(s.text||"").length}" rows="14" style="width:100%">${esc(s.text||"## 结构\n\n## 写法\n\n## 要求\n\n## 检查清单\n\n## 范例\n")}</textarea><div class="acts" style="margin-top:6px;justify-content:flex-end"><button class="btn" onclick="S.specEdit=null;render()">取消</button><button class="btn pri" onclick="specSave('${s.kind}')">保存</button></div>`
       :s.text?`<details><summary>看规格</summary><div class="md" style="margin-top:6px">${mdLite(s.text)}</div></details>`:"";
     const from={history:"从你写过的东西里整理",AI:"做事时形成","本人":"你写的"}[s.by]||"";
     const ex=(s.examples||[]).length?`<div class="spec-ex">${s.examples.map(x=>x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)} ↗</a>`:`<span>${esc(x.title)}</span>`).join("")}</div>`:"";
@@ -2420,7 +2420,7 @@ async function specProposal(kind,what){
 const LIB_NEW="name：\ndescription：要……、……时打开。里面是……\n\n## 主题（一句能照做的话）\n做法……\n**Why:** 从哪件事、你哪句话来的\n**How to apply:** 什么情况下用、怎么用\n";
 function libView(){
   const L=(D.memory||{}).library||[], bad=(D.memory||{}).library_problems||[], ed=S.libEdit;
-  const editor=(i,text)=>`<div style="padding:12px 14px"><textarea id="libtext" rows="18" style="width:100%;font-family:var(--mono,monospace)">${esc(text)}</textarea>
+  const editor=(i,text)=>`<div style="padding:12px 14px"><textarea id="libtext" data-draft="lib:${i}:${String(text||"").length}" rows="18" style="width:100%;font-family:var(--mono,monospace)">${esc(text)}</textarea>
       <div class="acts" style="margin-top:8px;justify-content:flex-end"><button class="btn" onclick="S.libEdit=undefined;render()">取消</button><button class="btn pri" onclick="libSave(${i})">保存</button></div></div>`;
   return `<div class="sec-h">经验库<span class="n">${L.length}</span>${verdictLine()}</div>
     <p class="hint">AI 每件事只拿到目录（名字 — 什么时候打开），做到哪个动作就读哪份。AI 学到的只能提草稿，等你点「用」才写进来；你在这里直接改的不用审。</p>
@@ -2519,7 +2519,7 @@ function boostSection(st){
   if(!on) return setSec("boost","","",head);
   const v=f||{base_url:b.base_url||"",llm:b.llm||"",embed:b.embed||"",embed_base_url:b.embed_base_url||"",dims:b.dims||1024};
   const chips=Object.entries(P).map(([k,p])=>`<button class="chip ${v.preset===k?"on":""}" onclick="boostPreset('${k}')">${esc(p.name)}</button>`).join("")+`<button class="chip ${v.preset==="custom"?"on":""}" onclick="boostPreset('custom')">其他</button>`;
-  const pk=v.preset&&P[v.preset], inp=(id,val,ph,type="text")=>`<input id="${id}" type="${type}" value="${esc(val||"")}" placeholder="${esc(ph)}" autocomplete="off" style="width:100%;height:30px;padding:3px 8px;margin-top:4px">`;
+  const pk=v.preset&&P[v.preset], inp=(id,val,ph,type="text")=>`<input id="${id}" data-draft="boost-${id}:${esc(val||"")}" type="${type}" value="${esc(val||"")}" placeholder="${esc(ph)}" autocomplete="off" style="width:100%;height:30px;padding:3px 8px;margin-top:4px">`;
   const form=`<div class="boost-form">
       <div class="d">选一家（或其他任何兼容 OpenAI 接口的服务），到它的网站拿一个 API Key 贴在下面。推荐硅基流动或阿里云百炼：一个 Key 同时管大模型和向量，便宜，中文好。${pk&&pk.key_url?` <a href="${esc(pk.key_url)}" target="_blank" rel="noopener">去 ${esc(pk.name)} 拿 Key ↗</a>`:""}</div>
       <div class="chips" style="margin:8px 0">${chips}</div>
@@ -2714,7 +2714,7 @@ const OB=[
       +`<p class="hint" style="margin:10px 2px 0">只整理成摘要存在这台电脑上，不保存聊天原文和文档内容；你随时能改、能撤销。</p>`; }},
   {key:"role",title:"你主要做什么",sub:"用你自己的话写一句。小波按这句和你平时做的事，给你推荐合适的技能、安排怎么做。",body:st=>{
     const P=st.positioning||{}, v=S.ob.role??(P.text||"");
-    return `<label class="ob-field"><span>一句话</span><input id="ob-role" maxlength="60" value="${esc(v)}" placeholder="比如：做产品，负责会员和增长" oninput="S.ob.role=this.value" onchange="obRole(this.value)"></label>
+    return `<label class="ob-field"><span>一句话</span><input id="ob-role" data-draft="ob-role" maxlength="60" value="${esc(v)}" placeholder="比如：做产品，负责会员和增长" oninput="S.ob.role=this.value" onchange="obRole(this.value)"></label>
       <p class="hint" style="margin:8px 2px 0">${P.by==="AI"&&!S.ob.role?"这句是小波从你写过的东西里猜的，不对就直接改。":"随便写，不用选固定的角色；以后可以在设置里改。"}</p>`; }},
   {key:"ai",title:"接上你的 AI",sub:"小波用你已经在用的 AI 订阅干活，不另外花钱。选一个，以后所有事都交给它。",body:st=>{
     const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&SUB_OK(sub)||apiReady(st);
@@ -2978,7 +2978,7 @@ function chatlogPage(){
       <div style="margin:4px 0 2px;white-space:pre-wrap;word-break:break-word">${esc(String(x.text||"").slice(0,300))}</div>
       <div class="hint" style="margin:0">${why(x)}</div></div>`; };
   return `<div class="chips" style="align-items:center"><button class="btn ghost" onclick="S.setTab='tool';render()">‹ 接入</button>${chips}<button class="btn ghost" style="margin-left:auto" onclick="S.chatlog=null;render()">刷新</button></div>
-    <input style="width:100%;margin:8px 0" placeholder="按人、会话或内容找，比如 Carl" value="${esc(S.clQ||"")}" oninput="S.clQ=this.value;clearTimeout(S.clT);S.clT=setTimeout(()=>{render();const i=document.querySelector('.set-pane input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},250)">
+    <input data-draft="clq" style="width:100%;margin:8px 0" placeholder="按人、会话或内容找，比如 Carl" value="${esc(S.clQ||"")}" oninput="S.clQ=this.value;clearTimeout(S.clT);S.clT=setTimeout(()=>{render();const i=document.querySelector('.set-pane input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},250)">
     <p class="hint">聊天每 ${(D.system?.record||{}).poll_every||30} 分钟读一次（在「接入 → 过滤和节奏」里改），刚发的消息要等下一轮才出现在这里。</p>
     <div class="list">${rows.slice(0,300).map(line).join("")||'<div class="empty">没有符合的消息。</div>'}</div>`;
 }
@@ -3107,13 +3107,13 @@ function apiCard(){
   const models=pulling?`<span class="xc-spin"></span><span class="hint" style="margin:0">正在向 ${esc(pname)} 拉取模型…</span>`
     :ms.length?`<div class="chips" style="margin:0">${ms.slice(0,S.apiAll?400:24).map(m=>`<button class="chip ${m.value===model?"on":""}" onclick="pickApiModel(${esc(JSON.stringify(m.value))})">${esc(m.label)}</button>`).join("")}${ms.length>24&&!S.apiAll?`<button class="chip" onclick="S.apiAll=true;render()">全部 ${ms.length} 个…</button>`:""}</div>`
     :`<span class="hint" style="margin:0">${L.error?`没拉到：${esc(L.error)}`:a.key?"点「保存并拉取模型」":"填好 Key 后自动拉取"}</span>`;
-  const typed=`<input id="apimodel" class="model" value="${esc(ms.some(m=>m.value===model)?"":(a.model||""))}" placeholder="${esc(cur.model||"列表里没有，就手动填模型名")}" onkeydown="if(event.key==='Enter')pickApiModel(this.value)"><button class="btn" onclick="pickApiModel($('#apimodel').value)">用这个</button>`;
+  const typed=`<input id="apimodel" data-draft="apimodel:${esc(a.provider)}:${esc(a.model||"")}" class="model" value="${esc(ms.some(m=>m.value===model)?"":(a.model||""))}" placeholder="${esc(cur.model||"列表里没有，就手动填模型名")}" onkeydown="if(event.key==='Enter')pickApiModel(this.value)"><button class="btn" onclick="pickApiModel($('#apimodel').value)">用这个</button>`;
   const err=t&&!t.ok&&!testing&&t.error?`<div class="d" style="color:var(--red)">${esc(t.error)}</div>`:"";
   return `<div class="sub-card ${on?"on":""}">${head}<div class="api-form">
     <div class="api-r"><span class="k">服务商</span><div class="chips" style="margin:0">${provs.map(x=>`<button class="chip ${x.id===a.provider?"on":""}" onclick="saveApi({worker_api_provider:'${x.id}'})">${esc(x.name)}</button>`).join("")}</div></div>
     <div class="api-r"><span class="k">接口格式</span><div>${fmtLine}<div class="hint" style="margin:4px 0 0">${fmtNote}</div></div></div>
-    <div class="api-r"><span class="k">地址</span><input id="apibase" autocomplete="off" value="${esc(a.base||"")}" placeholder="${esc(cur.base||(fmt==="openai"?"https://…/v1":"https://…/anthropic"))}" onkeydown="if(event.key==='Enter')saveApi()">${cur.base?`<span class="hint" style="margin:0">留空就用 ${esc(cur.name)} 的默认地址</span>`:""}</div>
-    <div class="api-r"><span class="k">API Key</span><input id="apikey" type="password" autocomplete="off" placeholder="${a.key?"已填，粘贴新的可替换":"在服务商后台复制"}" onkeydown="if(event.key==='Enter')saveApi()">${cur.keys?`<a href="${esc(cur.keys)}" target="_blank" rel="noopener">去 ${esc(cur.name)} 后台申请</a>`:""}</div>
+    <div class="api-r"><span class="k">地址</span><input id="apibase" data-draft="apibase:${esc(a.provider)}:${esc(a.base||"")}" autocomplete="off" value="${esc(a.base||"")}" placeholder="${esc(cur.base||(fmt==="openai"?"https://…/v1":"https://…/anthropic"))}" onkeydown="if(event.key==='Enter')saveApi()">${cur.base?`<span class="hint" style="margin:0">留空就用 ${esc(cur.name)} 的默认地址</span>`:""}</div>
+    <div class="api-r"><span class="k">API Key</span><input id="apikey" data-draft="apikey:${esc(a.provider)}" type="password" autocomplete="off" placeholder="${a.key?"已填，粘贴新的可替换":"在服务商后台复制"}" onkeydown="if(event.key==='Enter')saveApi()">${cur.keys?`<a href="${esc(cur.keys)}" target="_blank" rel="noopener">去 ${esc(cur.name)} 后台申请</a>`:""}</div>
     <div class="api-r"><span class="k"></span><button class="btn pri" onclick="saveApi()">保存并拉取模型</button></div>
     <div class="api-r"><span class="k">模型</span><div style="flex:1;min-width:0">${models}<div class="mdl-in" style="margin-top:8px">${typed}</div></div></div>
     <div class="api-r"><span class="k"></span><span class="eng-state ${t&&!testing?(t.ok?"ok":"bad"):""}">${testing?"正在测试…":t?(t.ok?`已连通，${t.seconds} 秒（${esc(t.at)}）`:`连不上（${esc(t.at)}）`):"还没测试"}</span><button class="btn" ${testing||!a.key||!model?"disabled":""} onclick="testEngine('api')">测试连接</button></div>
@@ -3123,7 +3123,7 @@ const API_FMT={anthropic:"Anthropic 格式",openai:"OpenAI 格式"};
 async function saveApi(extra){
   const v=id=>{ const el=$("#"+id); return el?String(el.value||"").trim():undefined; };
   const body={...(extra||{})}, key=v("apikey"), base=v("apibase");
-  if(key) body.worker_api_key=key;
+  if(key){ body.worker_api_key=key; const el=$("#apikey"); if(el) el.value=""; }
   if(extra&&extra.worker_api_provider) Object.assign(body,{worker_api_model:"",worker_api_base_url:"",worker_api_format:""});
   else if(base!==undefined) body.worker_api_base_url=base;
   if(!LIVE){ toast("原型里不能保存"); return; }
@@ -3168,7 +3168,7 @@ async function saveWakeUrl(){
   catch(e){ toast(e.message||"没保存成功"); }
 }
 function geminiKeyRow(st){
-  return `<div class="d" style="margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">API Key：<input id="gemkey" type="password" autocomplete="off" placeholder="${st.gemini_key?"已填，粘贴新的可替换":"可不填；个人账号登录不了时填"}" style="width:230px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveGeminiKey()"><button class="btn" onclick="saveGeminiKey()">保存</button>${st.gemini_key?`<button class="btn ghost" onclick="saveGeminiKey(true)">清掉</button>`:""}
+  return `<div class="d" style="margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">API Key：<input id="gemkey" data-draft="gemkey" type="password" autocomplete="off" placeholder="${st.gemini_key?"已填，粘贴新的可替换":"可不填；个人账号登录不了时填"}" style="width:230px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveGeminiKey()"><button class="btn" onclick="saveGeminiKey()">保存</button>${st.gemini_key?`<button class="btn ghost" onclick="saveGeminiKey(true)">清掉</button>`:""}
     <span>在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a> 申请；只存在这台电脑上。</span></div>`;
 }
 async function saveGeminiKey(clear){
@@ -3302,7 +3302,7 @@ function cindyRows(c,st={}){
   const w=(st.wake||{}).cindy||{}, hook=w.hook;
   const wake=setRow("有活时马上叫醒 Cindy",(hook?"已接好：小波有活就叫 Cindy 马上开一轮，不用等 5 分钟。":"还没接：有活要等 Cindy 下一个 5 分钟。「复制给 Cindy 的话」里有开 Webhook 的步骤；Cindy 开不了就把它的接收地址粘到这里。")+wakeLine(st,"cindy"),
     hook?`<span class="eng-state ok">已接好</span>`:"",
-    `<div class="d" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">叫醒地址：<input id="wakeurl" autocomplete="off" placeholder="${hook?"已填，粘贴新的可替换":"https://… Cindy 定时任务的接收地址"}" style="width:320px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveWakeUrl()"><button class="btn" onclick="saveWakeUrl()">保存</button></div>`);
+    `<div class="d" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">叫醒地址：<input id="wakeurl" data-draft="wakeurl" autocomplete="off" placeholder="${hook?"已填，粘贴新的可替换":"https://… Cindy 定时任务的接收地址"}" style="width:320px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveWakeUrl()"><button class="btn" onclick="saveWakeUrl()">保存</button></div>`);
   return proj+setRow("Cindy 定时来领活",why,`${state}<button class="btn" onclick="checkCindy()">检查</button><button class="btn ${c.ready&&c.same_project?"":"pri"}" onclick="copyCindySetup()">复制给 Cindy 的话</button>`)+wake;
 }
 function talkSection(st){
@@ -3349,7 +3349,7 @@ function slackApprovalRow(me){
   const on=me.approvals;
   if(on) return setRow("手机批准",`开发模式待批准、新事项待分配、交付待验收时，Slack 机器人 @${esc(on.bot||"")} 私信你，点按钮就行；也可以直接在私信里打字回复，和在小波里回复一样。`,
     `<button class="btn ghost" onclick="slackApprovalsOff()">关闭</button>`,"");
-  const ctl=`<input id="slackbot" type="password" autocomplete="off" placeholder="xoxb-…" style="width:130px;height:28px;padding:3px 8px"><input id="slackapp" type="password" autocomplete="off" placeholder="xapp-…" style="width:130px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')slackApprovalsOn()"><button class="btn pri" onclick="slackApprovalsOn()">开启</button>`;
+  const ctl=`<input id="slackbot" data-draft="slackbot" type="password" autocomplete="off" placeholder="xoxb-…" style="width:130px;height:28px;padding:3px 8px"><input id="slackapp" data-draft="slackapp" type="password" autocomplete="off" placeholder="xapp-…" style="width:130px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')slackApprovalsOn()"><button class="btn pri" onclick="slackApprovalsOn()">开启</button>`;
   const help=`<details><summary>怎么拿到这两个 Token</summary><div class="d" style="margin-top:6px">在 <a href="https://api.slack.com/apps" target="_blank" rel="noopener">api.slack.com/apps</a> 打开同一个 App（或按仓库里 slack-app-manifest.yaml 新建）：Socket Mode 打开；Interactivity &amp; Shortcuts 打开；OAuth &amp; Permissions → Bot Token Scopes 加 <code>chat:write im:write im:history</code>；Event Subscriptions 打开，Subscribe to bot events 加 <code>message.im</code>；App Home 里勾上「Allow users to send messages」→ 重新 Install → 复制 Bot User OAuth Token（xoxb-）；Basic Information → App-Level Tokens 新建一个，权限选 <code>connections:write</code>（xapp-）。</div></details>`;
   return setRow("手机批准",`不在电脑前时，开发模式要你批准的步骤由 Slack 机器人私信你，带「批准」「拒绝」按钮。两个 Token 请你自己粘贴，不要发到对话里。`,ctl,help);
 }
@@ -3373,9 +3373,9 @@ function jiraRow(s){
       +(others.length?`<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">${others.map(o=>`<span class="chip on">${esc(o.name)}<button class="btn ghost" style="padding:0 4px;margin-left:4px" title="不跟了" data-id="${esc(o.id)}" onclick="jiraOther({remove:this.dataset.id})">×</button></span>`).join("")}</div>`:""),
       `<input id="jiraother" data-draft="jiraother" placeholder="名字或邮箱" style="width:150px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')jiraOther()"><button class="btn" onclick="jiraOther()">添加</button>`)
     +setRow("没人领的单子",`这些项目里还没人领、状态还在待办的单子也收进来，标成「待确认」等你决定接不接；在 Jira 里有人领了就跟着改或关掉。「谁领了」默认看经办人，有的项目经办人填的是提单的人、处理的人在别的字段（比如 Issue Owner），就把那个字段名填上。${(me.unassigned||[]).length?`现在看：${esc(me.unassigned.join("、"))}，按「${esc(me.owner_field||"经办人")}」算谁领了。`:""}`,
-      `<input id="jiraproj" placeholder="项目 key，如 LGS, LPB" value="${esc((me.unassigned||[]).join(", "))}" style="width:150px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')jiraProjects()"><input id="jirafield" placeholder="谁领了：经办人" value="${esc(me.owner_field||"")}" style="width:120px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')jiraProjects()"><button class="btn" onclick="jiraProjects()">保存</button>`)
+      `<input id="jiraproj" data-draft="jiraproj:${esc((me.unassigned||[]).join(", "))}" placeholder="项目 key，如 LGS, LPB" value="${esc((me.unassigned||[]).join(", "))}" style="width:150px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')jiraProjects()"><input id="jirafield" data-draft="jirafield:${esc(me.owner_field||"")}" placeholder="谁领了：经办人" value="${esc(me.owner_field||"")}" style="width:120px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')jiraProjects()"><button class="btn" onclick="jiraProjects()">保存</button>`)
     +setRow("标题上带的字段",`把这些字段的值放到事项标题前面，比如填 App Plan，标题就是「[Pro] LGS-83 …」。空的、N/A、TBD 不带。多个用逗号隔开。`,
-      `<input id="jiratitle" placeholder="比如 App Plan" value="${esc((me.title_fields||[]).join(", "))}" style="width:150px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')jiraTitle()"><button class="btn" onclick="jiraTitle()">保存</button>`); }
+      `<input id="jiratitle" data-draft="jiratitle:${esc((me.title_fields||[]).join(", "))}" placeholder="比如 App Plan" value="${esc((me.title_fields||[]).join(", "))}" style="width:150px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')jiraTitle()"><button class="btn" onclick="jiraTitle()">保存</button>`); }
   const field=(id,ph,w,extra="")=>`<input id="${id}" data-draft="${id}" placeholder="${ph}" style="width:${w}px;height:28px;padding:3px 8px" ${extra}>`;
   return setRow("连接 Jira","指派给你、没完成的 Jira 单子自动收进来。只读，不会改 Jira。",
     field("jirasite","xxx.atlassian.net",150)+field("jiraemail","登录邮箱",150)
@@ -3452,7 +3452,7 @@ function filterRow(r){
 function dataSection(s){
   const r=s.record||{}, mode=r.mode||"feishu";
   const say={feishu:"事项存在本机，点了立刻生效；飞书多维表格在后台备份，手机上也能看。",notion:"事项存在本机；Notion 的「小波事项」数据库在后台同步。在 Notion 里改的会被下一次同步覆盖。",device:"事项只存在这台电脑上，不同步到别处。"}[mode];
-  const form=(S.pickNotion||(mode==="notion"&&!r.notion))?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><input id="notiontok" type="password" autocomplete="off" placeholder="Integration Secret（ntn_…）" style="height:28px;padding:3px 8px"><input id="notionpage" autocomplete="off" placeholder="共享给它的页面链接" style="height:28px;padding:3px 8px;flex:1;min-width:200px" onkeydown="if(event.key==='Enter')notionOn()"><button class="btn pri" onclick="notionOn()">连接 Notion</button></div>
+  const form=(S.pickNotion||(mode==="notion"&&!r.notion))?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><input id="notiontok" data-draft="notiontok" type="password" autocomplete="off" placeholder="Integration Secret（ntn_…）" style="height:28px;padding:3px 8px"><input id="notionpage" data-draft="notionpage" autocomplete="off" placeholder="共享给它的页面链接" style="height:28px;padding:3px 8px;flex:1;min-width:200px" onkeydown="if(event.key==='Enter')notionOn()"><button class="btn pri" onclick="notionOn()">连接 Notion</button></div>
     <div class="hint" style="margin:6px 0 0">在 <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noopener">notion.so/profile/integrations</a> 新建 Internal integration，复制 Secret；再打开一个页面，··· → Connections 加上它，Share → Copy link 粘过来。</div>`:"";
   const stores=Object.entries(STORE_NAME).filter(([k])=>k!=="feishu"||r.feishu_ready!==false||mode==="feishu");
   return setSec("data","","",
@@ -4540,11 +4540,14 @@ function render(){
   if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
   const page=S.q?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];
   putHTML("#health",healthDot());
+  const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
   let changed=putHTML("#main",healthPanel()+outageCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
   changed=putHTML("#detail",split?itemView(item):"")||changed;
   const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
   changed=putHTML("#adder",S.adding?addView():S.moving?moveView():S.bugging?bugView():"")||changed;
+  if(changed&&scroller&&S._where===where&&scroller.scrollTop!==keepTop) scroller.scrollTop=keepTop;   // a refresh does not move the page
+  S._where=where;
   if(changed) alignRows();
   syncQuick(); if(typeof requestAnimationFrame==="function") requestAnimationFrame(syncQuick);   // again once laid out
   if(changed){
