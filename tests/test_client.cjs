@@ -320,9 +320,9 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/当前离线（上次在线：11-20 16:40）/);
   evaluate('D.settings={engine:"codex",intake_mode:"manual",me:{name:""},engine_tests:{},drivers:[]}');
   assert.match(evaluate("checkList()"),/请在上方切换已安装的引擎，或配置 API Key/);
-  // WeChat blocked by macOS: one button; every click spelled out underneath, folded; it checks by itself
+  // WeChat blocked by macOS: two buttons that stay; every click spelled out underneath, folded; 「已开启，检测」 restarts the background so the permission takes
   let wxGuide = evaluate('wxFdaRow("/Users/me/Applications/小清.app")');
-  for (const label of ["fdaGo()\">打开权限设置","查看操作步骤","隐私与安全性","完全磁盘访问权限","＋","开机密码","⌘","Shift","~/Applications/小清.app","拖入权限列表","<b>蓝色</b>","自动更新为「读取正常」","重启监听"]) assert.ok(wxGuide.includes(label), label);
+  for (const label of ["fdaGo()\">打开权限设置","查看操作步骤","隐私与安全性","完全磁盘访问权限","＋","开机密码","⌘","Shift","~/Applications/小清.app","拖入权限列表","<b>蓝色</b>","已开启，检测","重启后台使权限生效","移除"]) assert.ok(wxGuide.includes(label), label);
   // three local AIs and Cindy, for doing items and for sorting
   evaluate('D.settings={engine:"gemini",engine_sort:"cindy",engine_fallback:"gemini",intake_mode:"all",me:{name:"王小明"},engine_tests:{},cindy:{installed:true,ready:true,same_project:true,projects:[],schedule:{status:"active",hooked:true}}}; D.system={listener:"运行中",engines:{codex:true,claude:true,gemini:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac"}}');
   let ai = pane("ai");
@@ -966,5 +966,13 @@ function reset(item) {
   assert.equal(await c2, true, "openConfirm submit resolves true");
   const p1 = evaluate('(() => { const p = openPrompt({title:"原因"}); dialogCancel(); return p; })()');
   assert.equal(await p1, null, "openPrompt cancel resolves null");
+  // 微信授权：两个按钮一直在，检测中、检测失败都不消失；材料状态固定靠右
+  for (const c of ['null','{busy:true,text:"正在检测"}','{error:"仍未获得权限"}']) {
+    const fda = evaluate(`S.fdaCheck=${c}; S.fdaOpened=true; wxFdaRow("/Users/x/Applications/超级清单.app")`);
+    assert.match(fda, /打开权限设置/); assert.match(fda, /fdaCheck\(\)/);
+  }
+  assert.match(evaluate('S.fdaCheck={error:"仍未获得权限"}; wxFdaRow("/x.app")'), /仍未获得权限/);
+  evaluate('S.fdaCheck=null; S.fdaOpened=false');
+  assert.ok(html.includes(".row-subline .s.kid{flex:none;margin-left:auto"), "AI 备材料的状态固定靠右");
   console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");
 })().catch(e => { console.error(e); process.exitCode=1; });

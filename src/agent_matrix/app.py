@@ -1103,7 +1103,18 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/wechat/check":  # can WeChat be read right now (takes about 20 seconds)
                 from .config import load
                 from .sources import wechat
-                return self._send(200, wechat.check(load(root / "config.yaml")))
+                from .workenv import State
+                got = wechat.check(load(root / "config.yaml"))
+                st = State(root / "state/state.db")
+                try:   # what the page shows follows at once, not after the next round
+                    now = datetime.now(TZ).strftime("%m-%d %H:%M")
+                    if got.get("ok"):
+                        st.set("wechat:status", {**(st.get("wechat:status") or {}), "ok": True, "at": now, "error": "", "fda": ""})
+                    elif got.get("fda"):
+                        st.set("wechat:status", {"ok": False, "at": now, "error": got.get("error", "")[:160], "fda": got["fda"]})
+                finally:
+                    st.close()
+                return self._send(200, got)
             if path == "/api/bugs":  # write a problem down, take one away, or get them all as one text to hand in
                 from . import bugs
                 if body.get("add"):
@@ -1713,7 +1724,16 @@ class Handler(BaseHTTPRequestHandler):
                     app_path = (st.get("wechat:status") or {}).get("fda") or ""
                 finally:
                     st.close()
-                if sys.platform != "darwin" or not app_path:
+                if sys.platform != "darwin":
+                    return self._send(400, {"ok": False, "reply": "现在不需要这一步。"})
+                if body.get("restart"):   # just allowed: macOS gives the permission only to a program started after that
+                    if not os.environ.get("XIAOBO_APP"):
+                        return self._send(400, {"ok": False, "reply": "后台不是由超级清单启动的：请点击菜单栏超级清单图标 →「重启监听」后再检测。"})
+                    subprocess.Popen(["/bin/sh", "-c", f"sleep 1; launchctl kickstart -k gui/{os.getuid()}/com.agent-matrix.listen"],
+                                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    return self._send(200, {"ok": True, "restarting": True})
+                app_path = app_path or os.environ.get("XIAOBO_APP") or ""
+                if not app_path:
                     return self._send(400, {"ok": False, "reply": "现在不需要这一步。"})
                 subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"], timeout=20)
                 subprocess.run(["open", "-R", app_path], timeout=20)

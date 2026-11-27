@@ -1221,6 +1221,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .row-subline:has(.wrap){flex-wrap:wrap}
 .row-subline .s,.row-subline .judge{margin-top:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-subline .s.wrap{white-space:normal}
+.row-subline .s.kid{flex:none;margin-left:auto;text-align:right}   /* AI 备的材料：固定靠右，不跟左边字数走 */
 .row-date{font-size:13.5px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
 .row-date.overdue{color:var(--amber)}
 .cal-head,.cal-tools,.cal-agenda-head{display:flex;gap:8px;align-items:center}
@@ -3009,7 +3010,7 @@ const OB=[
       :WORK[x.k]?(x.state==="doing"?`<span class="eng-state busy">接入中</span>`:`<button class="btn pri" onclick="workConnect('${x.k}')">${x.state==="bad"?"重试":"扫码连接"}</button>`)
       :`<button class="btn ${x.state==="later"?"pri":""}" onclick="setupAsk('${x.k}')">${x.state==="bad"?"重试":"接入"}</button>`;
     const mailForm=S.mailForm&&tools.some(x=>x.k==="mail")?`<div class="list" style="margin-top:8px">${mailRows(D.system||{})}</div>`:"";
-    const toolRows=local&&tools.length?`<div class="ob-tools-list"><div class="k">接入已选工具</div>${tools.map(x=>`<div class="ob-tool ${x.state}"><b>${esc(x.name)}</b><span>${esc(x.text)}</span>${x.state==="ok"?`<span class="eng-state ok">✓</span>`:x.fda?fdaBtn():toolBtn(x)}</div>`).join("")}${mailForm}
+    const toolRows=local&&tools.length?`<div class="ob-tools-list"><div class="k">接入已选工具</div>${tools.map(x=>`<div class="ob-tool ${x.state}"><b>${esc(x.name)}</b><span>${esc(x.text)}</span>${x.state==="ok"?`<span class="eng-state ok">✓</span>`:x.fda?fdaBtn()+fdaNote():toolBtn(x)}</div>`).join("")}${mailForm}
       <p class="hint" style="margin:6px 2px 0">点击「接入」将在终端启动 ${esc((sub||{}).label||engName(main))}，按提示操作即可，完成后此处自动打勾。也可稍后在设置中接入。</p></div>`:"";
     const viaPrompt=!local&&obDriver(st);
     return mainAiCards()+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list)
@@ -3164,7 +3165,7 @@ function setupChecks(){
   if(r.feishu_ready&&r.feishu_broken) out.push({key:"feishu",tab:"tool",ai:"feishu",need:true,title:"飞书",state:"bad",
     text:`已接入，但自 ${esc(r.feishu_broken.since||"刚才")} 起无法读取：${esc(r.feishu_broken.why||"原因未知")}。会议、聊天与飞书任务暂无法同步，重新授权登录即可恢复。`});
   const fda=wxBad&&(s.wechat.status||{}).fda;   // macOS keeps WeChat's files from 小清: only the owner can allow it
-  if(fda) out.push({key:"wechat",tab:"tool",need:true,title:"微信：缺少系统权限",state:"bad",text:"macOS 尚未授予小清读取微信聊天文件的权限，需在系统设置中手动开启。",ctl:fdaBtn()});
+  if(fda) out.push({key:"wechat",tab:"tool",need:true,title:"微信：缺少系统权限",state:"bad",text:"macOS 尚未授予超级清单读取微信聊天文件的权限，需在系统设置中手动开启，开启后点击「已开启，检测」。"+fdaNote(),ctl:fdaBtn()});
   const missing=[st.want_feishu&&!r.feishu_ready&&"飞书",st.want_slack&&!s.slack&&"Slack",(st.want_wechat&&!wxOn(s)||wxBad&&!fda)&&"微信"].filter(Boolean), have=[r.feishu_ready&&"飞书",s.slack&&"Slack",wxOn(s)&&!wxBad&&"微信"].filter(Boolean);
   const manage=`<button class="btn ghost" onclick="S.setTab='tool';render()">${have.length||missing.length?"管理":"前往接入"}</button>`;
   out.push({key:"tools",tab:"tool",need:missing.length>0,title:"办公工具",...(missing.length?{state:"todo",text:`已勾选 ${missing.join("、")}，尚未完成接入。${have.length?`已接入 ${have.join("、")}。`:""}`,ctl:manage}
@@ -3200,28 +3201,46 @@ function wxFdaSteps(app){
   const steps=[
     `点击「打开权限设置」：系统将打开「系统设置 → 隐私与安全性 → 完全磁盘访问权限」，并同步在访达中定位 <b>${esc(name)}</b>。`,
     `将访达中选中的「${esc(name)}」拖入权限列表；或点击列表下方 <b>＋</b>，按 <span class="kbd">⌘</span> <span class="kbd">Shift</span> <span class="kbd">G</span> 粘贴 <code>${esc(where)}</code> 后点击「打开」（需验证开机密码或触控 ID）。`,
-    `确认「${esc(name)}」右侧开关呈<b>蓝色</b>开启状态。`,
-    `开启后状态将自动更新为「读取正常」；若长时间未更新，请点击菜单栏超级清单图标 →「重启监听」。`];
+    `确认「${esc(name)}」右侧开关呈<b>蓝色</b>开启状态。如果列表里原来就有「${esc(name)}」（软件更新后旧授权会失效），先选中它点 <b>－</b> 移除，再重新添加。`,
+    `回到超级清单点击「已开启，检测」：软件会重启后台使权限生效，并显示检测结果。`];
   return `<ol class="wx-steps">${steps.map(x=>`<li>${x}</li>`).join("")}</ol>`;
 }
-function fdaBtn(){
-  return S.fdaWatch&&Date.now()<S.fdaWatch?`<span class="eng-state busy">等待开启权限，开启后将自动检测…</span>`:`<button class="btn pri" onclick="fdaGo()">打开权限设置</button>`;
+function fdaBtn(){   // both buttons stay: the owner can open the settings again, or say it is done, at any time
+  const c=S.fdaCheck||{};
+  return `<button class="btn ${S.fdaOpened?"":"pri"}" onclick="fdaGo()">打开权限设置</button><button class="btn ${S.fdaOpened?"pri":""}" ${c.busy?"disabled":""} onclick="fdaCheck()">${c.busy?"检测中…":"已开启，检测"}</button>`;
+}
+function fdaNote(){
+  const c=S.fdaCheck||{};
+  return c.busy?`<div class="d">${esc(c.text||"正在检测…")}</div>`:c.error?`<div class="d" style="color:var(--red)">${esc(c.error)}</div>`:"";
 }
 function wxFdaRow(app){
-  return setRow("缺少系统权限","macOS 默认限制读取微信本地文件，需手动授予「小清」完全磁盘访问权限。数据仅在本地读取，不上传。",fdaBtn(),
-    `<details class="wx-how" ${S.fdaHow?"open":""} ontoggle="S.fdaHow=this.open"><summary>查看操作步骤</summary>${wxFdaSteps(app)}</details>`);
+  return setRow("缺少系统权限","macOS 默认限制读取微信本地文件，需手动授予「超级清单」完全磁盘访问权限。开启后点击「已开启，检测」，软件将重启后台使权限生效。数据仅在本地读取，不上传。",fdaBtn(),
+    fdaNote()+`<details class="wx-how" ${S.fdaHow?"open":""} ontoggle="S.fdaHow=this.open"><summary>查看操作步骤</summary>${wxFdaSteps(app)}</details>`);
 }
 async function fdaGo(){
   if(!LIVE) return toast("演示模式下无法打开系统设置");
   try{ await api("/api/wechat/fda",{}); }catch(e){ return toast(e.message||"打开失败"); }
-  S.fdaWatch=Date.now()+5*60000; render(); fdaWatch();
+  S.fdaOpened=true; S.fdaCheck=null; S.fdaHow=true; render();
 }
-async function fdaWatch(){   // read again every 10 seconds until it can, for 5 minutes
-  if(!S.fdaWatch) return;
-  if(Date.now()>S.fdaWatch){ S.fdaWatch=0; return render(); }
-  try{ await api("/api/wechat/retry",{}); }catch(e){}
-  setTimeout(async()=>{ await load(); const t=((D.system||{}).wechat||{}).status||{};
-    if(t.ok){ S.fdaWatch=0; toast("微信读取正常"); render(); } else fdaWatch(); },10000);
+// back from System Settings: check once by itself, so the owner does not have to come back and click
+window.addEventListener("focus",()=>{ if(S.fdaOpened&&!(S.fdaCheck||{}).busy&&!(S.fdaCheck||{}).error) fdaCheck(); });
+async function fdaBack(ms){   // the background restarts: wait until the service answers again
+  const end=Date.now()+ms; await new Promise(r=>setTimeout(r,2500));
+  while(Date.now()<end){ try{ await api("/api/state",null,8000); return true; }catch(e){} await new Promise(r=>setTimeout(r,1500)); }
+  return false;
+}
+async function fdaCheck(){
+  if(!LIVE) return toast("演示模式下暂不支持检测");
+  if((S.fdaCheck||{}).busy) return;
+  S.fdaCheck={busy:true,text:"正在重启后台，使新权限生效…"}; render();
+  try{ await api("/api/wechat/fda",{restart:true}); }
+  catch(e){ S.fdaCheck={error:e.message||"无法重启后台"}; return render(); }
+  if(!(await fdaBack(60000))){ S.fdaCheck={error:"后台未能重新启动：请点击菜单栏超级清单图标 →「重启监听」，再点「已开启，检测」。"}; return render(); }
+  S.fdaCheck={busy:true,text:"正在检测微信读取，约 30 秒…"}; render();
+  let r; try{ r=await api("/api/wechat/check",{},120000); }catch(e){ r={ok:false,error:"检测未完成，无法连接本地服务"}; }
+  if(r.ok){ S.fdaCheck=null; S.fdaOpened=false; toast("已获得权限，微信读取正常"); try{ await api("/api/wechat/retry",{}); }catch(e){} return load(); }
+  S.fdaCheck={error:r.fda?"仍未获得权限：请确认列表中「超级清单」的开关已打开（蓝色）。如果列表里原来就有「超级清单」，先选中它点「－」移除，再重新添加。":(r.error||"读取失败")};
+  await load();
 }
 async function wxRetry(){
   if(!LIVE) return toast("演示模式下暂不支持此操作");

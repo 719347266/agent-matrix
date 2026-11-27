@@ -207,7 +207,8 @@ def check(config, *, run=_run):
         sessions = run(cli, "sessions", "--limit", "5", timeout=90)
         return {"ok": True, "installed": True, "chats": len(sessions)}
     except MatrixError as exc:
-        return {"ok": False, "installed": True, "error": str(exc)}
+        blocked = blocked_app(exc)   # still no 完全磁盘访问权限: the page keeps asking for it
+        return {"ok": False, "installed": True, "error": str(exc), **({"fda": blocked} if blocked else {})}
 
 
 def dry_run(config, *, hours=24, run=_run, max_chats=MAX_CHATS_PER_ROUND):
