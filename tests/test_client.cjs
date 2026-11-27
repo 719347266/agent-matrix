@@ -675,7 +675,13 @@ function reset(item) {
   evaluate('D.settings.xiaobo={access:false}'); assert.match(evaluate("newsView()"), /让小波认识你[\s\S]*全部允许/, "those who went through an older guide are asked once too");
   // talking with 小波: a page of its own, from the sidebar and from an item
   let xbSide = evaluate("sideHTML()");
-  assert.match(xbSide, /class="brand-hit[^"]*" onclick="go\('xiaobo'\)"[\s\S]*src="\/xiaobo\/idle\.svg"[\s\S]*brand-name">小波/, "the face top-left opens the chat");
+  assert.match(xbSide, /class="brand-hit[^"]*"[^>]*onclick="xbReact\('excited'\);go\('xiaobo'\)"[\s\S]*class="xb-live brand-xb" data-mood="[a-z]+" src="\/xiaobo\/[a-z]+\.svg"[\s\S]*brand-name">小波/, "the face top-left opens the chat");
+  // 小波 is alive: resting poses, little moves, reacting; what it shows follows what is going on
+  evaluate('XB_LIFE.act="";XB_LIFE.asleep=false;XB_LIFE.rest="zen"'); assert.equal(evaluate("xbMood()"), "zen");
+  evaluate('xbAct("wink")'); assert.equal(evaluate("xbMood()"), "wink", "a little move shows");
+  evaluate('XB_LIFE.act="";XB_LIFE.asleep=true'); assert.equal(evaluate("xbMood()"), "sleepy", "nobody around: it dozes");
+  evaluate('xbReact("surprised")'); assert.equal(evaluate("xbMood()"), "hello", "woken up by something: it says hello first");
+  evaluate('XB_CHAT.thinking=true'); assert.equal(evaluate("xbMood()"), "thinking"); evaluate('XB_CHAT.thinking=false;XB_LIFE.act="";XB_LIFE.rest="idle"');
   assert.doesNotMatch(xbSide, /class="nav[^"]*" onclick="go\('xiaobo'\)"/, "no separate 小波 row");
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; S.view="xiaobo"');
   // several conversations: the title opens the list, a new one starts clean; the AI and model sit bottom right
@@ -734,7 +740,7 @@ function reset(item) {
   evaluate(`XB_CHAT.messages.push({id:"r2",from:"xiaobo",text:"没回上来",failed:true})`);
   assert.match(evaluate("xiaoboPage()"), /\/xiaobo\/oops.svg[\s\S]*没回上来/);
   evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[]}`);
-  assert.match(evaluate("xiaoboPage()"), /xb-av big" src="\/xiaobo\/hello.svg"/);
+  assert.match(evaluate("xiaoboPage()"), /class="xb-live xb-av big" data-mood="[a-z]+" src="\/xiaobo\/[a-z]+\.svg"/, "the greeting is the live 小波");
   assert.match(evaluate("itemView(byN(118))"), /askXiaobo\(118\)[^>]*>问小波</);
   evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /xc-ref">#118 /, "asked from an item: that item rides along as a chip");
   evaluate('S.xbN=null; S.view="all"');

@@ -154,7 +154,7 @@ def switch(root, cid):
     return meta(root, cid)
 
 
-def set_model(root, cid, engine_name_, model=""):
+def set_model(root, cid, engine_name_, model="", config=None):
     """Which AI (and model) this conversation talks with; "" = the one chosen in settings."""
     from .engines import ENGINES
     cid = _cid(root, cid)
@@ -162,6 +162,10 @@ def set_model(root, cid, engine_name_, model=""):
     if engine_name_ and engine_name_ not in ENGINES:
         raise ValueError("不认识这个 AI。")
     model = re.sub(r"[^\w.\-:/\[\]]", "", str(model or ""))[:60]
+    if engine_name_ and config is not None:   # only a model that answered when it was tried
+        offered = [v for v, _ in (available(config, root).get(engine_name_) or {}).get("models", [])]
+        if model not in offered:
+            raise ValueError("这个型号在这台电脑上没测通，换一个。")
     return _set_meta(root, cid, engine=engine_name_, model=model)
 
 
@@ -170,7 +174,7 @@ def _run_for(root, config, cid, run=None):
     from .engines import ENGINES, engine, run_class
     m = meta(root, cid)
     chosen = m.get("engine") or ""
-    Base = run or (run_class(chosen) if chosen in ENGINES and chosen in available(config) else engine(root, "sort"))
+    Base = run or (run_class(chosen) if chosen in ENGINES and chosen in available(config, root) else engine(root, "sort"))
     model = m.get("model") or ""
     if model and run is None:
         from .engines import engine_name
@@ -180,25 +184,43 @@ def _run_for(root, config, cid, run=None):
     return Base, config
 
 
-def available(config):
-    """The AIs on this computer 小波 can talk with: {engine: {"name", "models": [[value, label]], "default"}}."""
+NAMES = {"claude": "Claude", "codex": "GPT（Codex）", "gemini": "Gemini", "api": "模型接口"}
+
+
+def available(config, root=None):
+    """The AIs on this computer 小波 can talk with, and the models each one really answers with (modelcheck: tried
+    one by one, real names): {engine: {"name", "models": [[value, label]], "default", "checked", "checking"}}.
+    Not checked yet: what settings say for now, and a check starts. Checked and nothing answered: left out."""
     from .workenv import claude_binary, codex_binary, gemini_binary
+    from . import modelcheck
     from .engines import api_target
     out = {}
     try:
-        if claude_binary(config):
-            out["claude"] = {"name": "Claude", "default": config.worker_claude_model or "",
-                             "models": [["", "账号默认"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]]}
-        if codex_binary(config):
-            out["codex"] = {"name": "GPT（Codex）", "default": config.worker_model, "models": [[config.worker_model, config.worker_model]]}
-        if gemini_binary(config):
-            out["gemini"] = {"name": "Gemini", "default": config.worker_gemini_model or "",
-                             "models": [["", "默认"], *([[config.worker_gemini_model, config.worker_gemini_model]] if config.worker_gemini_model else [])]}
-        if getattr(config, "worker_api_key", "") or getattr(config, "worker_api_model", ""):
-            name, _, model = api_target(config)
-            out["api"] = {"name": name or "API", "default": model, "models": [[model, model]] if model else [["", "默认"]]}
+        here = {"claude": bool(claude_binary(config)), "codex": bool(codex_binary(config)), "gemini": bool(gemini_binary(config)),
+                "api": bool(getattr(config, "worker_api_key", ""))}
     except Exception:
-        pass
+        return out
+    for name, there in here.items():
+        if not there:
+            continue
+        known = modelcheck.known(root, name) if root is not None else None
+        own = getattr(config, modelcheck.FIELD[name], "") or ""
+        if name == "api":
+            out_name = api_target(config)[0] or NAMES[name]
+        else:
+            out_name = NAMES[name]
+        if known:
+            models = [[m["value"], m["label"]] for m in known.get("models") or []]
+            if not models:
+                continue   # checked: nothing answered (not signed in, key wrong …)
+        else:
+            models = [["", "账号默认"]] if name != "codex" else []
+            if own:
+                models.append([own, own])
+            if root is not None:
+                modelcheck.check_later(root, config, name)
+        out[name] = {"name": out_name, "default": own, "models": models, "checked": (known or {}).get("at", ""),
+                     "checking": modelcheck.busy(name)}
     return out
 
 
@@ -207,7 +229,7 @@ def model_label(root, config, cid=None):
     from .engines import engine_name
     Base, cfg = _run_for(root, config, cid)
     name = engine_name(Base)
-    info = available(config).get(name) or {}
+    info = available(config, root).get(name) or {}
     model = {"claude": cfg.worker_claude_model, "codex": cfg.worker_model, "gemini": cfg.worker_gemini_model}.get(name, "")
     if name == "api":
         from .engines import api_target

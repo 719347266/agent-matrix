@@ -109,8 +109,10 @@ class ChatTests(unittest.TestCase):
     def test_each_conversation_picks_its_ai_and_model(self):
         from agent_matrix.engines import ClaudeRun as Claude
         cid = xiaobo_chat.new(self.root)["id"]
-        with patch("agent_matrix.xiaobo_chat.available", lambda config: {"claude": {"name": "Claude", "default": "", "models": [["", "账号默认"], ["opus", "Opus"]]}}):
-            xiaobo_chat.set_model(self.root, cid, "claude", "opus")
+        with patch("agent_matrix.xiaobo_chat.available", lambda config, root=None: {"claude": {"name": "Claude", "default": "", "models": [["", "账号默认"], ["opus", "Opus"]]}}):
+            with self.assertRaises(ValueError):
+                xiaobo_chat.set_model(self.root, cid, "claude", "claude-made-up-9", config=Config())   # never answered here
+            xiaobo_chat.set_model(self.root, cid, "claude", "opus", config=Config())
             Base, cfg = xiaobo_chat._run_for(self.root, Config(), cid)
             self.assertIs(Base, Claude)
             self.assertEqual(cfg.worker_claude_model, "opus")
@@ -310,3 +312,45 @@ class ChatTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelCheckTests(unittest.TestCase):
+    """Only models that answered on this computer are offered, under their real names."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def test_only_what_answers_is_kept_and_named_for_people(self):
+        from agent_matrix import modelcheck
+        answers = {"": "claude-opus-5-5", "opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": None}
+        fake = lambda root, config, name, model: ({"ok": True, "real": answers[model], "error": "", "seconds": 1} if answers.get(model)
+                                                  else {"ok": False, "real": "", "error": "model not found", "seconds": 1})
+        with patch("agent_matrix.modelcheck.probe", fake), patch("agent_matrix.modelcheck.candidates", lambda c, n: list(answers)):
+            out = modelcheck.check(self.root, Config(), "claude")
+        self.assertEqual([(m["value"], m["label"]) for m in out["models"]],
+                         [("", "账号默认（Opus 5.5）"), ("opus", "Opus 5.5"), ("sonnet", "Sonnet 5.5")])
+        self.assertEqual(out["failed"], {"haiku": "model not found"})
+        with patch("agent_matrix.workenv.claude_binary", lambda c: "/x/claude"), patch("agent_matrix.workenv.codex_binary", lambda c: ""), \
+                patch("agent_matrix.workenv.gemini_binary", lambda c: ""):
+            menu = xiaobo_chat.available(Config(), self.root)
+        self.assertEqual(menu["claude"]["models"], [["", "账号默认（Opus 5.5）"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"]])
+
+    def test_codex_tries_what_the_owners_own_codex_uses(self):
+        from agent_matrix import modelcheck
+        home = self.root / "codex"
+        home.mkdir()
+        (home / "config.toml").write_text('model = "gpt-own"\n', encoding="utf-8")
+        with patch("agent_matrix.workenv.owner_codex_home", lambda: home):
+            names = modelcheck.candidates(Config(worker_model="gpt-set"), "codex")
+        self.assertEqual(names[:2], ["gpt-set", "gpt-own"])
+        self.assertNotIn("", names, "GPT needs a model name")
+
+    def test_an_ai_where_nothing_answered_is_not_offered(self):
+        from agent_matrix import modelcheck, thread
+        thread.set_setting(self.root, "models:gemini", {"at": "11-27 18:00", "models": [], "failed": {"": "not signed in"}})
+        with patch("agent_matrix.workenv.claude_binary", lambda c: ""), patch("agent_matrix.workenv.codex_binary", lambda c: ""), \
+                patch("agent_matrix.workenv.gemini_binary", lambda c: "/x/gemini"):
+            self.assertEqual(xiaobo_chat.available(Config(), self.root), {})
+        self.assertEqual(modelcheck.label("codex", "gpt-5.5"), "gpt-5.5")

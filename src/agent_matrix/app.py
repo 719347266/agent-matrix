@@ -289,6 +289,8 @@ def build_state(root):
         found = local_sessions.apps(load_config(root / "config.yaml"))
         cfg = load_config(root / "config.yaml")
         settings["models"] = {"codex": cfg.worker_model, "claude": cfg.worker_claude_model, "gemini": cfg.worker_gemini_model}
+        from . import modelcheck
+        settings["model_lists"] = {n: {**(modelcheck.known(root, n) or {}), "checking": modelcheck.busy(n)} for n in ("codex", "claude", "gemini")}
         settings["want_feishu"] = bool(thread.setting(root, "want_feishu", False))
         settings["want_slack"] = bool(thread.setting(root, "want_slack", False))
         settings["want_wechat"] = bool(thread.setting(root, "want_wechat", False))
@@ -1067,7 +1069,7 @@ class Handler(BaseHTTPRequestHandler):
                             xiaobo_chat.switch(root, body.get("cid") or "")
                         cid = xiaobo_chat._cid(root, body.get("cid") if op not in ("new", "switch") and body.get("cid") is not None else None)
                         if op == "model":
-                            xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"))
+                            xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"), config=config)
                         elif op == "say":
                             xiaobo_chat.ask(root, config, body.get("text"), n=body.get("n"), submit=self.server.commands.submit,
                                             files=body.get("files") if isinstance(body.get("files"), list) else None, cid=cid)
@@ -1086,7 +1088,7 @@ class Handler(BaseHTTPRequestHandler):
                                             "queued": [m["id"] for m in xiaobo_chat.unanswered(root, cid)],
                                             "paused": xiaobo_chat.paused(root, cid), "convs": xiaobo_chat.conversations(root),
                                             "conv": xiaobo_chat.meta(root, cid), "using": xiaobo_chat.model_label(root, config, cid),
-                                            "choices": xiaobo_chat.available(config)})
+                                            "choices": xiaobo_chat.available(config, root)})
                 if body.get("op") == "access":   # 新手引导里一次全部允许（或在设置里收回）
                     return self._send(200, {"ok": True, "access": xiaobo.set_access(root, bool(body.get("all")))})
                 if body.get("op") == "set_folders" and isinstance(body.get("folders"), list):
@@ -1292,11 +1294,19 @@ class Handler(BaseHTTPRequestHandler):
                 if any(k in body for k in ("worker_model", "worker_claude_model", "worker_gemini_model")):  # model names live in config.yaml
                     from .config import load as load_config, save as save_config
                     config = load_config(root / "config.yaml")
+                    from . import modelcheck
                     for key in ("worker_model", "worker_claude_model", "worker_gemini_model"):
                         if key in body:
                             value = " ".join(str(body[key] or "").split())[:80]
                             if key == "worker_model" and not value:
                                 continue  # GPT needs a model name; Claude may use the account default
+                            name = next(n for n, f in modelcheck.FIELD.items() if f == key)
+                            known = {m["value"] for m in (modelcheck.known(root, name) or {}).get("models") or []}
+                            if value not in known:   # not tried yet on this computer: try it before anything uses it
+                                tried = modelcheck.check(root, config, name, models=[value])
+                                if not any(m["value"] == value for m in tried["models"]):
+                                    why = (tried.get("failed") or {}).get(value) or "没有回复"
+                                    return self._send(400, {"ok": False, "reply": f"「{value or '账号默认'}」在这台电脑上用不了，没换：{why[:160]}"})
                             setattr(config, key, value)
                     save_config(root / "config.yaml", config)
                 from .local_sessions import GPT_OPEN, PICKUP
@@ -1452,7 +1462,19 @@ class Handler(BaseHTTPRequestHandler):
                 name = body.get("engine")
                 if name not in {"codex", "claude", "gemini", "api"}:
                     return self._send(400, {"ok": False, "reply": "不认识这个 AI。"})
-                return self._send(200, {"ok": True, **test_engine(root, load(root / "config.yaml"), name)})
+                cfg = load(root / "config.yaml")
+                result = test_engine(root, cfg, name)
+                if name != "api":   # connected or not, which models answer may have changed with it
+                    from . import modelcheck
+                    modelcheck.check_later(root, cfg, name)
+                return self._send(200, {"ok": True, **result})
+            if path == "/api/models/check":   # try every model this AI might use; keep those that answer
+                from .config import load
+                from . import modelcheck
+                name = body.get("engine")
+                if name not in {"codex", "claude", "gemini"}:
+                    return self._send(400, {"ok": False, "reply": "不认识这个 AI。"})
+                return self._send(200, {"ok": True, **modelcheck.check(root, load(root / "config.yaml"), name)})
             if path == "/api/session/unbind":
                 from . import local_sessions
                 return self._send(200, local_sessions.unbind(root, str(body.get("key") or "")))
