@@ -986,7 +986,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .sc-m{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}.sc-m .k{font-size:13px;color:var(--ink3)}.sc-m.bad{color:var(--red);font-size:13.5px}
 .api-form{margin-top:12px;padding-top:12px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:10px}
 .api-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.api-r>.k{width:64px;flex:none;font-size:13.5px;color:var(--ink3);align-self:flex-start;padding-top:5px}
-.api-r input{height:32px;padding:4px 10px;width:300px;max-width:100%}.api-r a{font-size:13.5px}
+.api-r>div{flex:1;min-width:0}.api-r input{height:32px;padding:4px 10px;width:300px;max-width:100%}.api-r a{font-size:13.5px}
 .sub-other{margin:10px 0 0}.sub-other>summary{cursor:pointer;font-size:14px;color:var(--ink2);padding:6px 2px}.sub-other .sub-card{margin-top:8px}
 .sc-split{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 8px;border-radius:var(--r-md,10px);background:var(--brand-soft);font-size:14px}
 .ob-tools-list{margin-top:14px}.ob-tools-list>.k{font-size:13.5px;color:var(--ink3);margin-bottom:6px}
@@ -2960,7 +2960,7 @@ function engineRow(name,st,found){
   const err=t&&!t.ok&&!busy&&t.error?`<div class="d" style="color:var(--red);margin-top:6px">${esc(t.error)}</div>`:"";
   return setRow(`${label}<span class="hint" style="margin:0 0 0 8px;font-weight:400">${cli}${used?`　正在用于：${used}`:""}</span>`,
     modelPick(name,key,label,model,st),
-    `${state}<button class="btn" ${busy||found===false?"disabled":""} onclick="testEngine('${name}')">测试连接</button>`, err+(name==="gemini"?geminiKeyRow(st):""));
+    `${state}<button class="btn" ${busy||found===false?"disabled":""} onclick="testEngine('${name}')">测试连接</button>`, err);
 }
 /* 型号：只列在这台电脑上真问过、答上来的，用它们的真名；要用别的，填上会先试一次，试不通不换 */
 function modelPick(name,key,label,model,st){
@@ -3075,8 +3075,8 @@ function geminiKeyRow(st){
 }
 async function saveGeminiKey(clear){
   const el=$("#gemkey"), v=clear?"":String(el&&el.value||"").trim(); if(!clear&&!v) return el&&el.focus();
-  try{ await api("/api/settings",{worker_gemini_api_key:v}); D.settings.gemini_key=!!v; if(el) el.value=""; toast(v?"已保存，点「测试连接」试一下":"已清掉"); }catch(e){ toast(e.message||"没保存成功"); }
-  render();
+  try{ await api("/api/settings",{worker_gemini_api_key:v}); D.settings.gemini_key=!!v; if(el) el.value=""; toast(v?"已保存，正在用这个 Key 重新试 Gemini":"已清掉"); }catch(e){ return toast(e.message||"没保存成功"); }
+  if(v&&LIVE) await checkModels("gemini"); S.subs=null; render();
 }
 function aiPage(st,s){
   const found=s.engines||{}, cindy=st.cindy||{}, cindyOk=cindy.installed===false?false:true;
@@ -3126,7 +3126,7 @@ function mainAiCards(){
       :x.state==="用不了"?`<button class="btn" onclick="checkModels('${x.name}').then(()=>{S.subs=null;render()})">重新试</button>`
       :on?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn ${ok?"pri":""}" onclick="useMainAi('${x.name}')">用它</button>`;
     return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(x.label)}</b><span class="eng-state ${ok?"ok":x.installed?"bad":""}">${esc(x.state)}</span>${x.who?`<span class="hint" style="margin:0">${esc(x.who)}</span>`:""}<span style="flex:1"></span>${act}</div>
-      <div class="d">${esc(x.detail||"")}</div>${on&&ok?mainModels(x):""}</div>`; };
+      <div class="d">${esc(x.detail||"")}</div>${on&&ok?mainModels(x):""}${x.name==="gemini"&&x.installed&&(!ok||st.gemini_key)?geminiKeyRow(st):""}</div>`; };
   const drivers=(st.drivers||[]).map(d=>{ const v="driver:"+d.name, on=main===v;
     return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(d.name)}</b><span class="eng-state ${d.online?"ok":""}">${d.online?"在这儿":`上次来 ${esc(d.seen||"")}`}</span><span style="flex:1"></span>${on?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(v))})">用它</button>`}</div></div>`; }).join("");
   const cindy=(st.cindy||{}).installed===false?"":`<div class="sub-card ${main==="cindy"?"on":""}"><div class="sc-h"><b>Cindy</b><span style="flex:1"></span>${main==="cindy"?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn" onclick="useMainAi('cindy')">用它</button>`}</div><div class="d">Cindy 的定时任务每 5 分钟来领一次活。</div></div>`;

@@ -114,6 +114,10 @@ function reset(item) {
   assert.match(pane("ai"),/✓ 正在用/);
   evaluate('D.settings.engine_tests={api:{ok:false,at:"11-27 20:00",error:"x"}}');
   assert.equal(plain('setupSteps().find(x=>x.k==="driver")').text, "API Key 还没测通");
+  // Gemini's own key is filled in on the Gemini card, where its trouble is said, and only there
+  evaluate('S.subs=[{name:"gemini",label:"Gemini",installed:true,state:"用不了",detail:"到 aistudio.google.com 申请"}]; D.settings.engine="gemini"');
+  assert.equal((pane("ai").match(/id="gemkey"/g)||[]).length, 1);
+  evaluate('S.subs=null');
   evaluate('delete D.settings.engine_tests; D.settings.engine="codex"; S.apiOpen=undefined; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   evaluate('D.settings.wake={cindy:{name:"Cindy",hook:false,standin:{since:"2026-11-23T15:20:00+08:00",why:"Cindy 没开着",engine:"api"}}}');
   assert.match(pane("ai"),/现在由 DeepSeek API 顶上（15:20 起）：Cindy 没开着/);

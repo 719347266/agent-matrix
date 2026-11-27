@@ -886,7 +886,7 @@ def failure_text(name, lines, timed_out=False, limit=""):
     problem = (errors or said or ["没有回复"])[-1][:300]
     low = problem.lower()
     if "no longer supported" in problem or "IneligibleTier" in problem or "GEMINI_API_KEY" in problem:
-        return "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到下面的「API Key」里再测。"
+        return "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到 Gemini 那一栏的「API Key」里再测。"
     if name == "api" and any(w in low for w in ("401", "unauthorized", "invalid api key", "authentication")):
         return "API Key 不对或已失效：到服务商后台重新复制一个填进来。"
     if name == "api" and any(w in low for w in ("402", "insufficient", "balance", "quota")):
