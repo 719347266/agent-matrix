@@ -3165,7 +3165,7 @@ function setupChecks(){
   if(r.feishu_ready&&r.feishu_broken) out.push({key:"feishu",tab:"tool",ai:"feishu",need:true,title:"飞书",state:"bad",
     text:`已接入，但自 ${esc(r.feishu_broken.since||"刚才")} 起无法读取：${esc(r.feishu_broken.why||"原因未知")}。会议、聊天与飞书任务暂无法同步，重新授权登录即可恢复。`});
   const fda=wxBad&&(s.wechat.status||{}).fda;   // macOS keeps WeChat's files from 小清: only the owner can allow it
-  if(fda) out.push({key:"wechat",tab:"tool",need:true,title:"微信：缺少系统权限",state:"bad",text:"macOS 尚未授予超级清单读取微信聊天文件的权限，需在系统设置中手动开启，开启后点击「已开启，检测」。"+fdaNote(),ctl:fdaBtn()});
+  if(fda) out.push({key:"wechat",tab:"tool",need:true,title:"微信：缺少系统权限",state:"bad",text:"macOS 尚未授予超级清单后台读取微信聊天文件的权限，需在系统设置中手动开启，开启后点击「已开启，检测」。"+fdaNote(),ctl:fdaBtn()});
   const missing=[st.want_feishu&&!r.feishu_ready&&"飞书",st.want_slack&&!s.slack&&"Slack",(st.want_wechat&&!wxOn(s)||wxBad&&!fda)&&"微信"].filter(Boolean), have=[r.feishu_ready&&"飞书",s.slack&&"Slack",wxOn(s)&&!wxBad&&"微信"].filter(Boolean);
   const manage=`<button class="btn ghost" onclick="S.setTab='tool';render()">${have.length||missing.length?"管理":"前往接入"}</button>`;
   out.push({key:"tools",tab:"tool",need:missing.length>0,title:"办公工具",...(missing.length?{state:"todo",text:`已勾选 ${missing.join("、")}，尚未完成接入。${have.length?`已接入 ${have.join("、")}。`:""}`,ctl:manage}
@@ -3201,7 +3201,7 @@ function wxFdaSteps(app){
   const steps=[
     `点击「打开权限设置」：系统将打开「系统设置 → 隐私与安全性 → 完全磁盘访问权限」，并同步在访达中定位 <b>${esc(name)}</b>。`,
     `将访达中选中的「${esc(name)}」拖入权限列表；或点击列表下方 <b>＋</b>，按 <span class="kbd">⌘</span> <span class="kbd">Shift</span> <span class="kbd">G</span> 粘贴 <code>${esc(where)}</code> 后点击「打开」（需验证开机密码或触控 ID）。`,
-    `确认「${esc(name)}」右侧开关呈<b>蓝色</b>开启状态。如果列表里原来就有「${esc(name)}」（软件更新后旧授权会失效），先选中它点 <b>－</b> 移除，再重新添加。`,
+    `确认「${esc(name)}」右侧开关呈<b>蓝色</b>开启状态。如果列表里原来就有「${esc(name)}」但读取仍失败，先选中它点 <b>－</b> 移除，再重新添加。`,
     `回到超级清单点击「已开启，检测」：软件会重启后台使权限生效，并显示检测结果。`];
   return `<ol class="wx-steps">${steps.map(x=>`<li>${x}</li>`).join("")}</ol>`;
 }
@@ -3214,7 +3214,8 @@ function fdaNote(){
   return c.busy?`<div class="d">${esc(c.text||"正在检测…")}</div>`:c.error?`<div class="d" style="color:var(--red)">${esc(c.error)}</div>`:"";
 }
 function wxFdaRow(app){
-  return setRow("缺少系统权限","macOS 默认限制读取微信本地文件，需手动授予「超级清单」完全磁盘访问权限。开启后点击「已开启，检测」，软件将重启后台使权限生效。数据仅在本地读取，不上传。",fdaBtn(),
+  const name=String(app||"").split("/").pop().replace(/\.app$/,"")||"超级清单后台";
+  return setRow("缺少系统权限",`macOS 默认限制读取微信本地文件，需授予「${esc(name)}」完全磁盘访问权限（只需一次，软件更新后仍然有效）。开启后点击「已开启，检测」，软件将重启后台使权限生效。数据仅在本地读取，不上传。`,fdaBtn(),
     fdaNote()+`<details class="wx-how" ${S.fdaHow?"open":""} ontoggle="S.fdaHow=this.open"><summary>查看操作步骤</summary>${wxFdaSteps(app)}</details>`);
 }
 async function fdaGo(){
@@ -3239,7 +3240,7 @@ async function fdaCheck(){
   S.fdaCheck={busy:true,text:"正在检测微信读取，约 30 秒…"}; render();
   let r; try{ r=await api("/api/wechat/check",{},120000); }catch(e){ r={ok:false,error:"检测未完成，无法连接本地服务"}; }
   if(r.ok){ S.fdaCheck=null; S.fdaOpened=false; toast("已获得权限，微信读取正常"); try{ await api("/api/wechat/retry",{}); }catch(e){} return load(); }
-  S.fdaCheck={error:r.fda?"仍未获得权限：请确认列表中「超级清单」的开关已打开（蓝色）。如果列表里原来就有「超级清单」，先选中它点「－」移除，再重新添加。":(r.error||"读取失败")};
+  S.fdaCheck={error:r.fda?`仍未获得权限：请确认列表中「${String(r.fda).split("/").pop().replace(/\.app$/,"")}」的开关已打开（蓝色）。如果它原来就在列表里，先选中它点「－」移除，再重新添加。`:(r.error||"读取失败")};
   await load();
 }
 async function wxRetry(){

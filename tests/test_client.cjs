@@ -968,7 +968,7 @@ function reset(item) {
   assert.equal(await p1, null, "openPrompt cancel resolves null");
   // 微信授权：两个按钮一直在，检测中、检测失败都不消失；材料状态固定靠右
   for (const c of ['null','{busy:true,text:"正在检测"}','{error:"仍未获得权限"}']) {
-    const fda = evaluate(`S.fdaCheck=${c}; S.fdaOpened=true; wxFdaRow("/Users/x/Applications/超级清单.app")`);
+    const fda = evaluate(`S.fdaCheck=${c}; S.fdaOpened=true; wxFdaRow("/Users/x/Applications/超级清单后台.app")`);
     assert.match(fda, /打开权限设置/); assert.match(fda, /fdaCheck\(\)/);
   }
   assert.match(evaluate('S.fdaCheck={error:"仍未获得权限"}; wxFdaRow("/x.app")'), /仍未获得权限/);

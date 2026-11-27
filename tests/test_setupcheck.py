@@ -171,9 +171,6 @@ class SetupCheckTests(unittest.TestCase):
             setupcheck.parse(["owner_name"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class GuideTests(unittest.TestCase):
     def test_any_ai_can_read_how_to_connect_wechat(self):
@@ -185,3 +182,22 @@ class GuideTests(unittest.TestCase):
         text = out.getvalue()
         for part in ("github.com/freestylefly/wechat-cli", "npm install -g @canghe_ai/wechat-cli", "完全磁盘访问权限", "管理员", "init --force", "sessions --limit 3", "重新签名"):
             self.assertIn(part, text)
+
+class LaunchNameTests(unittest.TestCase):
+    def test_the_background_starts_through_the_app_build_sh_installs(self):
+        """macOS gives 完全磁盘访问权限 to the app the owner adds: the background has to run as that very app."""
+        import re
+        from pathlib import Path
+        repo = Path(__file__).resolve().parents[1]
+        build = (repo / "macapp/build.sh").read_text(encoding="utf-8")
+        launch = (repo / "launchd/install-listen.sh").read_text(encoding="utf-8")
+        helper = re.search(r'helper="\$HOME/Applications/([^"/]+\.app)"', build).group(1)
+        menu = re.search(r'app="\$HOME/Applications/([^"/]+\.app)"', build).group(1)
+        launched = re.findall(r'\$HOME/Applications/([^"/]+\.app)/Contents/MacOS/(\w+)', launch)
+        self.assertEqual(launched[0], (helper, "SuperListBackground"), "the stable helper first")
+        self.assertIn((menu, "AgentMatrixMonitor"), launched, "older installs: the menu bar app")
+        self.assertIn('Launcher.swift', build, "the helper is rebuilt only when its own code changes")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -31,6 +31,35 @@ codesign --force --sign - "$build" >/dev/null
 pkill -x AgentMatrixMonitor 2>/dev/null || true
 mkdir -p "$HOME/Applications"
 rm -rf "$app" "$HOME/Applications/事项中心监控.app" "$HOME/Applications/心响.app" "$HOME/Applications/小波.app" && mv "$build" "$app"   # 心响.app, 小波.app: names before it became 超级清单
+# 超级清单后台.app runs the background program and holds 「完全磁盘访问权限」 (to read WeChat). macOS ties that permission
+# to this exact build, so it is rebuilt only when Launcher.swift changes: updates of 超级清单.app keep the permission.
+helper="$HOME/Applications/超级清单后台.app"
+stamp="$(shasum -a 256 Launcher.swift | cut -c1-16)"
+if [[ "$(cat "$helper/Contents/Resources/source-stamp" 2>/dev/null)" != "$stamp" ]]; then
+  hbuild="$(mktemp -d)/超级清单后台.app"
+  mkdir -p "$hbuild/Contents/MacOS" "$hbuild/Contents/Resources"
+  cp AppIcon.icns "$hbuild/Contents/Resources/AppIcon.icns"
+  print -rn -- "$stamp" > "$hbuild/Contents/Resources/source-stamp"
+  swiftc -O -target arm64-apple-macos14 Launcher.swift -o "$hbuild/Contents/MacOS/SuperListBackground"
+  cat > "$hbuild/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>com.agent-matrix.background</string>
+  <key>CFBundleName</key><string>超级清单后台</string>
+  <key>CFBundleDisplayName</key><string>超级清单后台</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleExecutable</key><string>SuperListBackground</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSBackgroundOnly</key><true/>
+</dict></plist>
+PLIST
+  codesign --force --sign - "$hbuild" >/dev/null
+  rm -rf "$helper" && mv "$hbuild" "$helper"
+  echo "installed $helper (new build: allow it once in 完全磁盘访问权限)"
+fi
 agent="$HOME/Library/LaunchAgents/com.agent-matrix.monitor.plist"
 cat > "$agent" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -47,5 +76,5 @@ launchctl bootstrap "gui/$UID" "$agent" 2>/dev/null || true
 touch "$app"  # let Finder and the Dock pick up the icon
 open -a "$app" || { sleep 2; open -a "$app"; }
 echo "installed $app"
-# the background program is started through 超级清单.app from now on (macOS then asks about 超级清单 for its permissions)
+# the background program is started through 超级清单后台.app (macOS then asks about it for its permissions)
 zsh "$root/launchd/install-listen.sh"
