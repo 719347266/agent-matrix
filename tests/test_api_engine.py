@@ -86,6 +86,40 @@ class ApiFormatTest(unittest.TestCase):
         self.assertIn("/anthropic", text)
 
 
+class ApiSetupInTerminalTest(unittest.TestCase):
+    """「让小波来接」 with an API Key: the terminal runs 小波's own command, which opens that AI with the key in its
+    environment; the key is never typed into the terminal."""
+
+    def test_terminal_line_has_no_key(self):
+        from agent_matrix import local_sessions
+        cfg = Config(worker_api_provider="deepseek", worker_api_key="sk-secret")
+        with tempfile.TemporaryDirectory() as d, mock.patch("agent_matrix.engines.claude_binary", return_value="/bin/claude"), \
+                mock.patch("agent_matrix.setupshim._cmd", return_value="/x/xinxiang-setup"), \
+                mock.patch("agent_matrix.sessions.open_terminal") as opened:
+            local_sessions.setup_in_terminal(Path(d), cfg, "api", "wechat")
+        line = opened.call_args[0][0]
+        self.assertEqual(line, "/x/xinxiang-setup connect wechat")
+        self.assertNotIn("sk-secret", line)
+
+    def test_interactive_session_carries_key_in_environment(self):
+        from agent_matrix.engines import api_interactive
+        with mock.patch("agent_matrix.engines.codex_binary", return_value="/bin/codex"):
+            argv, env = api_interactive(Config(worker_api_provider="custom", worker_api_format="openai",
+                                               worker_api_base_url="https://r/v1", worker_api_key="sk-o", worker_api_model="m"), "接微信")
+        self.assertEqual((argv[0], argv[-1]), ("/bin/codex", "接微信"))
+        self.assertNotIn("exec", argv)
+        self.assertNotIn("sk-o", " ".join(argv))
+        self.assertEqual(env["XIAOBO_API_KEY"], "sk-o")
+
+    def test_missing_key_is_said_before_a_terminal_opens(self):
+        from agent_matrix import local_sessions
+        from agent_matrix.models import MatrixError
+        with mock.patch("agent_matrix.sessions.open_terminal") as opened, tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(MatrixError, "API Key 还没填好"):
+                local_sessions.setup_in_terminal(Path(d), Config(worker_api_provider="deepseek"), "api", "feishu")
+        opened.assert_not_called()
+
+
 class ApiModelListTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

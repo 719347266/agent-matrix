@@ -1013,7 +1013,7 @@ class Handler(BaseHTTPRequestHandler):
                     thread.set_setting(root, "want_" + what, True)
                 thread.set_setting(root, "setup:gave_up:" + what, None)
                 main = thread.setting(root, "engine", "codex")
-                if main in ("claude", "codex", "gemini") and body.get("here", True):   # a subscription drives 小波: it connects it in a terminal
+                if main in ("claude", "codex", "gemini", "api") and body.get("here", True):   # a subscription or API Key drives 小波: it connects it in a terminal
                     from .config import load as load_config
                     from .models import MatrixError
                     from .local_sessions import setup_in_terminal
@@ -1021,7 +1021,9 @@ class Handler(BaseHTTPRequestHandler):
                         setup_in_terminal(root, load_config(root / "config.yaml"), main, what)
                     except MatrixError as exc:
                         return self._send(400, {"ok": False, "reply": str(exc)})
-                    return self._send(200, {"ok": True, "terminal": True, "name": {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini"}[main]})
+                    from .engines import api_target
+                    return self._send(200, {"ok": True, "terminal": True, "name": {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini"}.get(main)
+                                            or f"{api_target(load_config(root / 'config.yaml'))[0]} API"})
                 setupasks.ask(root, what)
                 return self._send(200, {"ok": True, **setup_view(root)["driver"]})
             if path == "/api/item/ai":  # hand this one item to another AI (or back to the one chosen in settings)

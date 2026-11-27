@@ -292,7 +292,7 @@ def parse(pairs):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="小波的配置检查（给 AI 用）")
-    p.add_argument("command", choices=["doctor", "status", "set", "test", "prompt", "guide"])
+    p.add_argument("command", choices=["doctor", "status", "set", "test", "prompt", "guide", "connect"])
     p.add_argument("--only", choices=["feishu", "slack", "wechat"], help="doctor/status：只看这一项（和它要用到的称呼）")
     p.add_argument("args", nargs="*")
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
@@ -302,6 +302,19 @@ def main(argv=None):
     if a.command == "prompt":
         print(prompt(root))
         return 0
+    if a.command == "connect":   # 「让小波来接」 with an API Key: that AI, opened in this terminal, connects one tool
+        from .config import load as load_config
+        from .engines import api_interactive
+        from .local_sessions import terminal_prompt
+        from .models import MatrixError
+        what = (a.args or ["fix"])[0]
+        try:
+            argv, env = api_interactive(load_config(a.config), terminal_prompt(root, what))
+        except MatrixError as exc:
+            print(exc)
+            return 1
+        os.chdir(Path.home())
+        os.execvpe(argv[0], argv, env)
     if a.command == "guide":   # the full how-to for one tool, for any AI to read before it starts
         name = (a.args or [""])[0]
         if name not in GUIDES:

@@ -142,11 +142,26 @@ function reset(item) {
   evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"",aliases:[]},engine_tests:{}}; D.system={listener:"没在运行",engines:{codex:false,claude:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac",root:"/x/小波",python:"/x/py",lark_cli:true}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["listener","engine","me"]);
   let check = evaluate("checkList()");
-  for (const label of ["还差 3 步才能用","复制给 AI 的话","copySetupPrompt()","不用自己动手","去填"]) assert.ok(check.includes(label), label);
+  for (const label of ["还差 3 步才能用","去填","去看看"]) assert.ok(check.includes(label), label);
+  assert.doesNotMatch(check,/复制给 AI 的话|copySetupPrompt|不用自己动手/, "nothing here an AI can do: no prompt to copy");
   assert.doesNotMatch(check,/npm install|install-listen|class="cmd"/, "the owner is not handed commands: the AI gets them");
-  assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/驱动小波的 AI<\/span><span class="val">[^<]* · 还差 3 步/);
+  assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/驱动小波的 AI<\/span><span class="val">[^<]* · 还差 2 步/, "the menu counts each page's own: 称呼 is not the AI's");
   assert.match(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/还差 3 步才能用/);
   evaluate('D.system.here.client=true'); assert.match(evaluate("checkList()"),/从开始菜单重新打开/); evaluate('D.system.here.client=false');
+  // what an AI can fix has one button: 小波's own AI (a subscription) does it; with no AI yet, a prompt to copy
+  evaluate('D.settings.engine="claude"; S.subs=null; D.system.problems={scopes:["vc:note:read"]}');
+  let tool = pane("tool");
+  assert.match(tool,/飞书权限/); assert.match(tool,/onclick="setupAsk\('feishu'\)" title="由 [^"]+ 来做">让小波来修/); assert.doesNotMatch(tool,/复制给 AI 的话/);
+  assert.doesNotMatch(pane("ai"),/飞书权限/, "a Feishu problem is on 接入, not on 驱动小波");
+  evaluate('D.settings.engine="driver:Cursor"; D.settings.drivers=[{name:"Cursor",online:false}]');
+  assert.match(pane("tool"),/setupAsk\('feishu'\)">复制给 AI 的话/);
+  // WeChat's system permission: only the owner can allow it: one button, steps folded, nothing about AIs; not on 驱动小波
+  evaluate('D.settings.engine="claude"; D.settings.drivers=[]; D.system.problems={}; D.system.wechat={enabled:true,installed:true,status:{ok:false,fda:"/Users/a/Applications/小波.app"}}');
+  tool = pane("tool");
+  assert.match(tool,/fdaGo\(\)">去打开权限/); assert.match(tool,/<details class="wx-how"\s+ontoggle="S.fdaHow=this.open"><summary>具体怎么点/); assert.doesNotMatch(tool,/复制给 AI|让小波来/);
+  assert.equal((tool.match(/fdaGo\(\)">去打开权限/g)||[]).length, 1, "one button, on 接入");
+  assert.doesNotMatch(pane("ai"),/系统权限|打开系统设置/);
+  evaluate('D.system.wechat={}; D.settings.engine="codex"');
   evaluate('D.settings.me={name:"王小明",aliases:[]}; D.settings.engine_tests={codex:{ok:true,seconds:3,at:"11-20 10:00"}}; D.system.engines.codex=true; D.system.listener="运行中"');
   assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/都配好了，可以用/); assert.doesNotMatch(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/才能用/);
   evaluate('D.settings.engine_tests={}'); assert.match(evaluate("checkList()"),/testEngine\('codex'\)">测试连接/);
@@ -283,10 +298,10 @@ function reset(item) {
   evaluate('D.settings.drivers[0].online=false');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/现在不在（上次来是 11-20 16:40）/);
   evaluate('D.settings={engine:"codex",intake_mode:"manual",me:{name:""},engine_tests:{},drivers:[]}');
-  assert.match(evaluate("checkList()"),/不用装：把上面那段话发给你常用的 AI/);
-  // WeChat blocked by macOS: every click spelled out, and a way to try again at once
-  let wxGuide = evaluate('wxFdaGuide("/Users/me/Applications/小波.app")');
-  for (const label of ["打开系统设置","隐私与安全性","完全磁盘访问权限","最下面","＋","开机密码","⌘","Shift","~/Applications/小波.app","拖进这个列表","开关是蓝色","开好了，马上试","wxRetry()","openFda()"]) assert.ok(wxGuide.includes(label), label);
+  assert.match(evaluate("checkList()"),/在上面换一个装好了的，或者填 API Key/);
+  // WeChat blocked by macOS: one button; every click spelled out underneath, folded; it checks by itself
+  let wxGuide = evaluate('wxFdaRow("/Users/me/Applications/小波.app")');
+  for (const label of ["fdaGo()\">去打开权限","具体怎么点","隐私与安全性","完全磁盘访问权限","＋","开机密码","⌘","Shift","~/Applications/小波.app","拖进权限列表","<b>蓝色</b>","自己变成「能读到」","重启监听"]) assert.ok(wxGuide.includes(label), label);
   // three local AIs and Cindy, for doing items and for sorting
   evaluate('D.settings={engine:"gemini",engine_sort:"cindy",engine_fallback:"gemini",intake_mode:"all",me:{name:"王小明"},engine_tests:{},cindy:{installed:true,ready:true,same_project:true,projects:[],schedule:{status:"active",hooked:true}}}; D.system={listener:"运行中",engines:{codex:true,claude:true,gemini:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac"}}');
   let ai = pane("ai");

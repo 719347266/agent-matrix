@@ -621,6 +621,29 @@ class ApiOpenAIRun(CodexRun):
         return env
 
 
+def api_interactive(config, prompt):
+    """The 模型接口 opened for the owner to talk with in a terminal (接入飞书 / 微信 …): (argv, env). The key goes in the
+    environment, never on the command line, so it is not seen in the terminal or its history."""
+    from tempfile import gettempdir
+    run = ApiRun(config, Path(gettempdir()), ephemeral=True)
+    _, base, model = api_target(config)
+    if not (config.worker_api_key and base and model):
+        raise MatrixError("API Key 还没填好：在 设置 → 驱动小波 → API Key 里填好地址、Key 和模型。")
+    if run.openai:
+        binary = codex_binary(config)
+        if not binary:
+            raise MatrixError("OpenAI 格式的 API 要用 Codex 命令行来调，这台电脑上没装 Codex。")
+        provider = ApiOpenAIRun.argv(run)
+        keep = [a for i, a in enumerate(provider) if provider[i - 1] == "-c" and a.startswith("model_provider")]
+        argv = [binary, *[x for k in keep for x in ("-c", k)], "-m", model, prompt]
+    else:
+        binary = claude_binary(config)
+        if not binary:
+            raise MatrixError("Anthropic 格式的 API 要用 Claude Code 命令行来调，这台电脑上没装。")
+        argv = [binary, "--model", model, prompt]
+    return argv, run.env()
+
+
 class ApiRun(ClaudeRun):
     """模型接口: the owner's own provider and key, for owners without a subscription. Anthropic's format: the Claude
     command line, with its own settings folder (the owner's Claude account, settings and conversations are neither used

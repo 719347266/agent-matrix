@@ -824,6 +824,13 @@ def setup_in_terminal(root, config, engine, what):
     from . import sessions, workenv
     from pathlib import Path
     from .models import MatrixError
+    if engine == "api":   # the owner's API Key: opened by 小波's own command, so the key stays out of the terminal
+        from .engines import api_interactive
+        from .setupasks import WHAT
+        from .setupshim import _cmd
+        api_interactive(config, "")   # says now, not in the terminal, when something is missing
+        sessions.open_terminal(f"{_cmd(root)} connect {shlex.quote(what if what in WHAT else 'fix')}")
+        return {"opened": "terminal"}
     binary = {"claude": workenv.claude_binary, "codex": workenv.codex_binary, "gemini": workenv.gemini_binary}.get(engine, lambda c: "")(config)
     if not binary:
         raise MatrixError("这台电脑上找不到驱动小波的那个 AI 的命令行。")
