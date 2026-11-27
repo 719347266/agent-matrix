@@ -312,14 +312,12 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .demo label{margin-left:14px;cursor:pointer}
 
 /* Health pill & panel */
-.runchip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:99px;background:var(--sheet);font:inherit;font-size:12.5px;font-weight:500;color:var(--ink2);cursor:pointer;margin-right:6px}
-.runchip i{width:6px;height:6px;border-radius:50%;background:var(--ink3)}.runchip.on i{background:var(--green-dot)}.runchip.amber{color:var(--amber)}.runchip.amber i{background:var(--amber-dot)}
-.run-now{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2);margin:0 0 12px}.run-now i{width:8px;height:8px;border-radius:50%;background:var(--ink3)}.run-now.on i{background:var(--green-dot)}.run-now.amber i{background:var(--amber-dot)}
-.run-cards{display:grid;gap:8px}.run-card{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:var(--r-lg);border:1px solid var(--line2);background:var(--sheet);cursor:pointer}
-.run-card b{font-size:15px;display:flex;align-items:center;gap:8px}.run-card span{font-size:13.5px;color:var(--ink3);line-height:1.55}.run-card.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
-.run-more{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:12px 14px;border-radius:var(--r-lg);border:1px solid var(--line2)}
-.run-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}.run-r>.k{width:72px;flex:none;color:var(--ink3);font-size:13.5px;white-space:nowrap}
-.run-sw{justify-content:space-between;padding-top:10px;border-top:1px solid var(--line2);flex-wrap:nowrap}.run-sw>div:first-child{display:flex;flex-direction:column;gap:2px}.run-sw b{font-size:14px;font-weight:550}.run-sw span{font-size:13px;color:var(--ink3)}.run-r input[type=time]{height:30px;padding:2px 8px}
+.run-line{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;font:inherit;font-size:13px;color:var(--ink2);padding:6px 10px;margin:-4px 0 8px;border-radius:var(--r-sm);cursor:pointer}
+.run-line:hover{background:var(--hover)}.run-line i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ink3)}.run-line.on i{background:var(--green-dot)}.run-line.amber i{background:var(--amber-dot)}
+.run-line span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run-times{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink3)}.run-times input{height:30px;padding:2px 8px}
+.seg{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:var(--hover)}.seg button{all:unset;flex:1;text-align:center;font-size:13px;padding:4px 10px;border-radius:7px;color:var(--ink2);cursor:pointer}
+.seg button.on{background:var(--sheet);color:var(--ink);font-weight:550;box-shadow:0 1px 2px rgba(0,0,0,.18)}
 .health{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:99px;background:var(--sheet);font:inherit;font-size:12.5px;font-weight:500;color:var(--ink2);cursor:pointer;white-space:nowrap}
 .health:hover{background:var(--subtle)}
 .health i{width:6px;height:6px;border-radius:50%;background:var(--green-dot)}
@@ -762,8 +760,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-menu.right{left:auto;right:-8px;bottom:calc(100% + 10px);width:280px;max-height:min(460px,70vh);overflow-y:auto}
 .xc-mp b{display:inline-flex;align-items:center;gap:6px}.xc-mp em{font-style:normal;font-weight:450;font-size:12.5px;color:var(--ink3);padding:1px 7px;border-radius:999px;background:var(--hover)}
 .xc-eff{padding:8px 10px 10px;border-bottom:1px solid var(--line2);margin-bottom:4px}.xc-eh{display:flex;justify-content:space-between;font-size:12.5px;color:var(--ink3);margin-bottom:6px}
-.xc-eh .ends{font-size:11.5px}.xc-seg{display:flex;gap:2px;padding:2px;border-radius:9px;background:var(--hover)}
-.xc-seg button{all:unset;flex:1;text-align:center;font-size:13px;padding:5px 0;border-radius:7px;color:var(--ink2);cursor:pointer}.xc-seg button.on{background:var(--sheet);color:var(--ink);font-weight:550;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.xc-eh .ends{font-size:11.5px}.xc-eff .seg{display:flex}
 .xc-model .xc-mh{display:flex;align-items:center;justify-content:space-between;gap:8px}.xc-mn{font-size:12px;font-weight:450;color:var(--ink3)}.xc-mn.bad{color:var(--red)}
 .xc-mx{padding:2px 12px 8px;font-size:12.5px;color:var(--ink3);line-height:1.5}.xc-mi.out span{color:var(--ink3)}
 @keyframes xcdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
@@ -1009,8 +1006,6 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .outage .oc-list a{color:var(--ink);text-decoration:none}.outage .oc-list a:hover{text-decoration:underline}.outage .oc-list .more{color:var(--ink3);list-style:none;margin-left:-20px}
 .outage .oc-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .hl-more>summary{cursor:pointer;font-size:13.5px;color:var(--ink3);padding:8px 0}
-.pc-kind{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:var(--hover)}.pc-kind button{all:unset;font-size:13px;padding:3px 10px;border-radius:7px;color:var(--ink2);cursor:pointer}
-.pc-kind button.on{background:var(--sheet);color:var(--ink);font-weight:550;box-shadow:0 1px 2px rgba(0,0,0,.18)}
 .sub-other{margin:10px 0 0}.sub-other>summary{cursor:pointer;font-size:14px;color:var(--ink2);padding:6px 2px}.sub-other .sub-card{margin-top:8px}
 .sc-split{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 8px;border-radius:var(--r-md,10px);background:var(--brand-soft);font-size:14px}
 .ob-tools-list{margin-top:14px}.ob-tools-list>.k{font-size:13.5px;color:var(--ink3);margin-bottom:6px}
@@ -1026,6 +1021,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .eng-state:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--line)}
 .eng-state.ok{color:var(--green)}.eng-state.ok:before{background:var(--green-dot)}
 .eng-state.bad{color:var(--red)}.eng-state.bad:before{background:var(--red-dot)}
+.eng-state.warn{color:var(--amber)}.eng-state.warn:before{background:var(--amber-dot)}
 .eng-state.busy{color:var(--brand)}.eng-state.busy:before{background:var(--brand);animation:pulse-dot 1.4s infinite}
 
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -1149,7 +1145,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
   .side{flex-direction:row;align-items:center;gap:2px;padding:8px 10px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:12;background:var(--shell)}
   .brand{padding:0 8px 0 2px}.brand-name,.brand-st,.side-acts{display:none}.brand-xb{width:28px;height:28px}
   .nav{width:auto;white-space:nowrap;padding:6px 9px;margin:0}.nav:after,.nav svg{display:none}
-  .sep,.aicard,.bug-link{display:none}
+  .sep,.aicard,.bug-link,.run-line{display:none}
   .main{margin:0;border-radius:0;box-shadow:none;overflow:visible}
   .topbar{flex-wrap:wrap;padding:12px 16px 8px;top:44px}.search{flex-basis:100%;order:10}#health{order:1;margin-left:auto}#add-btn{order:2}
   .content{padding:6px 16px 80px}
@@ -1988,25 +1984,26 @@ function aiDown(){   // the AIs in use that cannot be used now
 const RUN_MODES=[["work","上班时间","只在上班时间收消息、让 AI 干活；上班前提前一点开始，把夜里来的消息一起补上。",true],
   ["always","一直运行","24 小时都在收消息、都在做事。AI 额度用得最多。"]];
 const runDays = days => { const d=[...(days||[])].sort(); return d.length===7?"每天":d.join()==="0,1,2,3,4"?"周一至周五":d.join()==="0,1,2,3,4,5"?"周一至周六":d.map(i=>"周"+"一二三四五六日"[i]).join("、"); };
-const runSummary = r => !r||!r.chosen?"还没设":r.mode==="always"?"一直运行":`${runDays(r.days)} ${r.start}–${r.end}${r.mode==="urgent"?" · 下班盯急事":""}`;
-function runChip(){
+const runSummary = r => !r||!r.chosen?"还没设":r.mode==="always"?"一直运行":"上班时间";
+function runLine(){   // bottom-left, above the AI sessions: running or stopped, in a few words; the whole sentence on hover
   const r=((D||{}).settings||{}).run; if(!r) return "";
   const x=r.state||{}, off=((D.system||{}).listener||"运行中")!=="运行中";
-  const [cls,text]=off?["off","已停 · 后台程序没在运行"]:x.on?["on",x.text]:x.urgent?["amber",x.text]:["off",x.text];
-  return `<button class="runchip ${cls}" onclick="S.setTab='run';go('sys')" title="小波什么时候干活，点这里改"><i></i>${esc(text||"")}</button>`;
+  const [cls,text,tip]=off?["off","已停 · 后台没在运行","后台程序没在运行：小波现在什么都不会做"]:[x.on?"on":x.urgent?"amber":"off",x.text,x.detail];
+  return `<button class="run-line ${cls}" onclick="S.setTab='run';go('sys')" title="${esc(tip||text||"")}"><i></i><span>${esc(text||"")}</span></button>`;
 }
 function runChooser(st,inGuide){
   const r=st.run||{}, x=r.state||{}, work=r.chosen&&r.mode!=="always", urgent=r.mode==="urgent";
-  const cards=RUN_MODES.map(([k,t,d,rec])=>{ const on=r.chosen&&(k==="work"?work:r.mode==="always");
-    return `<button class="run-card ${on?"on":""}" onclick="saveRun({run_mode:'${k==="work"&&urgent?"urgent":k}'})"><b>${t}${rec?'<span class="pill">推荐</span>':""}</b><span>${d}</span></button>`; }).join("");
-  const more=work?`<div class="run-more">
-      <div class="run-r"><span class="k">工作日</span><div class="chips" style="margin:0">${"一二三四五六日".split("").map((c,i)=>`<button class="chip ${(r.days||[]).includes(i)?"on":""}" onclick="toggleRunDay(${i})">周${c}</button>`).join("")}</div></div>
-      <div class="run-r"><span class="k">上下班</span><input type="time" data-draft="run-start:${esc(r.start)}" value="${esc(r.start)}" onchange="saveRun({run_start:this.value})"><span>到</span><input type="time" data-draft="run-end:${esc(r.end)}" value="${esc(r.end)}" onchange="saveRun({run_end:this.value})"></div>
-      <div class="run-r"><span class="k">提前开始</span><div class="chips" style="margin:0">${[0,15,30,60].map(m=>`<button class="chip ${r.lead===m?"on":""}" onclick="saveRun({run_lead:${m}})">${m?m+" 分钟":"不提前"}</button>`).join("")}</div></div>
-      <div class="run-r run-sw"><div><b>下班后盯着要紧事</b><span>只处理 @你、私聊和催你的，其余等上班再做</span></div>${switchCtl(urgent,`saveRun({run_mode:'${urgent?"work":"urgent"}'})`)}</div></div>`:"";
-  const now=inGuide?"":`<div class="run-now ${x.on?"on":x.urgent?"amber":""}"><i></i>现在：${esc(x.text||"")}</div>`;
-  return now+`<div class="run-cards">${cards}</div>`+more
-    +`<p class="hint" style="margin:10px 2px 0">你在用小波的时候（让它做事、和它聊天），下班时间它也照常做。${inGuide?"以后在「设置 → 运行时间」里能改。":""}</p>`;
+  const chip=(on,call,label)=>`<button class="chip ${on?"on":""}" onclick="${call}">${label}</button>`;
+  const way=`<div class="chips">${chip(work,`saveRun({run_mode:'${urgent?"urgent":"work"}'})`,"上班时间")}${chip(r.chosen&&r.mode==="always","saveRun({run_mode:'always'})","一直运行")}</div>`;
+  const wayText=work?"只在上班时间收消息、让 AI 干活，上班前把夜里的消息补上。":r.mode==="always"&&r.chosen?"24 小时都在收消息、做事，AI 额度用得最多。"
+    :"推荐「上班时间」：下班不打扰，也省 AI 额度。";
+  const rows=(inGuide?"":setRow("现在","",`<span class="eng-state ${x.on?"ok":x.urgent?"warn":""}">${esc(x.detail||x.text||"")}</span>`))
+    +setRow("运行方式",wayText,way)
+    +(work?setRow("工作日","",`<div class="chips">${"一二三四五六日".split("").map((c,i)=>chip((r.days||[]).includes(i),`toggleRunDay(${i})`,"周"+c)).join("")}</div>`)
+      +setRow("上下班","",`<div class="run-times"><input type="time" data-draft="run-start:${esc(r.start)}" value="${esc(r.start)}" onchange="saveRun({run_start:this.value})"><span>到</span><input type="time" data-draft="run-end:${esc(r.end)}" value="${esc(r.end)}" onchange="saveRun({run_end:this.value})"></div>`)
+      +setRow("提前开始","上班前先把夜里的消息整理好",`<div class="chips">${[0,15,30,60].map(m=>chip(r.lead===m,`saveRun({run_lead:${m}})`,m?m+" 分钟":"不提前")).join("")}</div>`)
+      +setRow("下班后盯着要紧事","只处理 @你、私聊和催你的，其余等上班再做",switchCtl(urgent,`saveRun({run_mode:'${urgent?"work":"urgent"}'})`)):"");
+  return setSec("run","","",rows)+`<p class="hint" style="margin:10px 2px 0">你在用小波的时候（让它做事、和它聊天），下班时间它也照常做。${inGuide?"以后在「设置 → 运行时间」里能改。":""}</p>`;
 }
 async function saveRun(body){
   if(!LIVE){ const r=D.settings.run||{}; D.settings.run={...r,chosen:true,mode:body.run_mode||r.mode,start:body.run_start||r.start,end:body.run_end||r.end,lead:body.run_lead??r.lead,days:body.run_days||r.days}; return render(); }
@@ -2235,7 +2232,7 @@ function personPage(name,items,pick,kind){
     ${ms.length?`<div class="pc-sec"><div class="pc-t">一起开过的会<span class="hint" style="margin:0 0 0 8px">${ms.length} 场</span></div><div class="chips">${ms.slice(0,12).map(m=>`<button class="btn ghost" onclick="openMeeting('${esc(m.id)}')">${shortAt(m.at)} ${esc(m.topic)}</button>`).join("")}</div></div>`:""}`;
   return `<div class="person-card ${open?"open":""}">
     <div class="pc-h"><b>${esc(name)}</b>${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
-      <span class="pc-kind" title="TA是谁：你标了才算">${PEOPLE_KINDS.map(k=>`<button class="${p.kind===k?"on":""}" onclick="markPerson(${q},'${k}')">${k}</button>`).join("")}</span><button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
+      <span class="seg" title="TA是谁：你标了才算">${PEOPLE_KINDS.map(k=>`<button class="${p.kind===k?"on":""}" onclick="markPerson(${q},'${k}')">${k}</button>`).join("")}</span><button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
     ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${more}</div>`
     +`<div class="sec-h">和TA有关的事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList(S.all==="全部"?"没有":`「${esc(S.all)}」里没有，换到「全部」看看`));
 }
@@ -3880,7 +3877,7 @@ function xbModelBtn(){
   const u=XB_CHAT.using; if(!u) return "";
   const ch=XB_CHAT.choices||{}, open=S.xbModel, levels=u.efforts||[];
   const effort=levels.length?`<div class="xc-eff"><div class="xc-eh"><span>推理强度</span><span class="ends">更快 ⟷ 更智能</span></div>
-      <div class="xc-seg">${levels.map(l=>`<button class="${l===u.effort?"on":""}" onmousedown="event.preventDefault()" onclick="xbSetModel('${esc(u.engine)}','${esc(u.model||"")}','${l}')">${EFFORT_ZH[l]||l}</button>`).join("")}</div></div>`:"";
+      <div class="seg">${levels.map(l=>`<button class="${l===u.effort?"on":""}" onmousedown="event.preventDefault()" onclick="xbSetModel('${esc(u.engine)}','${esc(u.model||"")}','${l}')">${EFFORT_ZH[l]||l}</button>`).join("")}</div></div>`:"";
   const rows=Object.entries(ch).map(([e,info])=>{ const dn=info.down, hm=dn&&String(dn.until||"").slice(11,16);
     const note=dn?`<span class="xc-mn bad">${esc(TERM.health.down[dn.kind]||"用不了")}${hm?` · ${esc(hm)} 恢复`:""}</span>`:info.checking?`<span class="xc-mn">正在试哪些型号能用</span>`:"";
     return `<div class="xc-mh"><span>${esc(info.name)}</span>${note}</div>`+((info.models||[]).length?"":dn?`<div class="xc-mx">${esc(dn.text)}</div>`:"")+(info.models||[]).map(([v,l])=>{
@@ -4454,7 +4451,7 @@ function sideHTML(){
   const aiOpen=!!(S.aiOpen||S.bindKey);
   const aiSvg=`<svg class="ai-wave" viewBox="0 0 36 16" aria-hidden="true"><path class="track" d="M1 9 L10 9 L13 5 L16 13 L19 3 L22 13 L25 9 L35 9"/><path class="pulse" pathLength="60" d="M1 9 L10 9 L13 5 L16 13 L19 3 L22 13 L25 9 L35 9"/></svg>`;
   return `<div class="brand"><button class="brand-hit ${S.view==="xiaobo"&&!S.q?"on":""}" onmouseenter="if(!XB_LIFE.act)xbReact('curious')" onclick="xbReact('excited');go('xiaobo')" title="和小波聊天">${brandFace()}<span class="brand-name">小波</span>${XB_CHAT.thinking?`<span class="brand-st">在想</span>`:""}</button>${updBtn}</div>`+nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q?"on":""}" onclick="go('${x[0]}')">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">在想</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>`:`<div class="sep"></div>`).join("")+
-    `<button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button>`+
+    `<button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button>`+runLine()+
     `<div class="aicard ${replying?"busy":""} ${aiOpen?"open":""}"><button class="ai-trigger" onclick="S.aiOpen=!S.aiOpen;render()" aria-expanded="${aiOpen}">${aiSvg}<span class="ai-lbl">${replying?`AI 正在回复 ${replying}`:"AI 空闲"}</span><span class="ai-chev">${aiOpen?"▾":"▴"}</span></button><div class="ai-pop" role="dialog" aria-label="AI 会话"><div class="ai-pop-h"><b>${replying?`AI 正在回复（${replying}）`:"AI 会话"}</b><button class="btn ghost" style="height:22px;padding:0 6px;font-size:12.5px" onclick="S.aiOpen=false;S.bindKey=null;render()">收起</button></div><div class="ai-pop-b">${replying?now.map(sessCard).join(""):idle}</div></div></div>`;
 }
 function localBindControl(s){
@@ -4600,7 +4597,7 @@ function render(){
   putHTML("#ttl",esc(title)+dateTag);
   if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
   const page=S.q?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];
-  putHTML("#health",runChip()+healthDot());
+  putHTML("#health",healthDot());
   const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
   let changed=putHTML("#main",healthPanel()+outageCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
   changed=putHTML("#detail",split?itemView(item):"")||changed;

@@ -69,24 +69,25 @@ function reset(item) {
   const menu = evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0];
   for (const label of ["驱动小波的 AI","接入","运行时间","AI 做事","数据与通知","问题反馈","版本与更新","更多","都没接","Cindy","只存本机","平衡"]) assert.ok(menu.includes(label), label);
   assert.equal((menu.match(/class="cell /g)||[]).length, 8, "eight places in the settings, no more");
-  // 运行时间: the owner chooses; until then it says so. The way first, the days and hours only once 「上班时间」 is chosen
-  evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 还没设上班时间"}}`);
+  // 运行时间: the same grouped rows as every settings page. Two ways; the days, hours and the after-hours switch only for 上班时间
+  evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 没设上班时间",detail:"还没设上班时间，现在 24 小时都在运行。"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');
-  assert.match(runPg,/还没设/); assert.equal((runPg.match(/<button class="run-card/g)||[]).length, 2, "two ways: 上班时间 or 一直运行");
-  assert.match(runPg,/上班时间[\s\S]*推荐[\s\S]*一直运行/);
-  assert.doesNotMatch(runPg,/工作日|下班后盯着要紧事/, "the days and the switch come once 上班时间 is chosen"); assert.doesNotMatch(runPg,/run-card on/, "nothing chosen for the owner");
-  evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,text:"已停 · 明天 08:30 开始"}}`);
+  assert.match(runPg.split('class="set-pane"')[0],/运行时间<\/span><span class="val">还没设/);
+  assert.match(runPg,/class="set-row"[\s\S]*运行方式[\s\S]*>上班时间<[\s\S]*>一直运行</); assert.doesNotMatch(runPg,/run-card|class="chip on"[^>]*>上班时间|class="chip on"[^>]*>一直运行/, "nothing chosen for the owner, no cards of its own");
+  assert.doesNotMatch(runPg,/工作日|下班后盯着要紧事/);
+  evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,text:"已停 · 明天 08:30 开始",detail:"下班了，已停；明天 08:30 开始，先把夜里的消息补上。"}}`);
   runPg = evaluate('S.setTab="run"; sysPage()');
-  assert.match(runPg,/class="run-card on" onclick="saveRun\(\{run_mode:'work'\}\)"/); assert.match(runPg,/工作日[\s\S]*周一[\s\S]*上下班[\s\S]*type="time"[\s\S]*提前开始[\s\S]*30 分钟/);
-  assert.match(runPg,/下班后盯着要紧事[\s\S]*role="switch" aria-checked="false"[^>]*saveRun\(\{run_mode:'urgent'\}\)/, "a small switch, off unless turned on");
+  assert.match(runPg,/class="chip on" onclick="saveRun\(\{run_mode:'work'\}\)">上班时间/);
+  assert.match(runPg,/工作日[\s\S]*周一[\s\S]*上下班[\s\S]*type="time"[\s\S]*提前开始[\s\S]*30 分钟[\s\S]*下班后盯着要紧事[\s\S]*role="switch" aria-checked="false"[^>]*saveRun\(\{run_mode:'urgent'\}\)/);
+  assert.match(runPg,/现在[\s\S]*下班了，已停；明天 08:30 开始/); assert.match(runPg.split('class="set-pane"')[0],/运行时间<\/span><span class="val">上班时间/);
   evaluate(`D.settings.run.mode="urgent"`); runPg = evaluate('S.setTab="run"; sysPage()');
-  assert.match(runPg,/class="run-card on" onclick="saveRun\(\{run_mode:'urgent'\}\)">[\s\S]*上班时间/, "still 上班时间, with the switch on");
+  assert.match(runPg,/class="chip on" onclick="saveRun\(\{run_mode:'urgent'\}\)">上班时间/, "still 上班时间, with the switch on");
   assert.match(runPg,/role="switch" aria-checked="true"[^>]*saveRun\(\{run_mode:'work'\}\)/); evaluate(`D.settings.run.mode="work"`);
-  assert.match(runPg,/现在：已停 · 明天 08:30 开始/); assert.match(runPg.split('class="set-pane"')[0],/周一至周五 09:00–18:30/);
-  // the top of every page says whether 小波 is running now
-  evaluate('D.system.listener="运行中"'); assert.match(evaluate("runChip()"),/class="runchip off"[\s\S]*已停 · 明天 08:30 开始/);
-  evaluate(`D.settings.run.state={on:true,text:"运行中 · 18:30 下班后停"}`); assert.match(evaluate("runChip()"),/class="runchip on"[\s\S]*18:30 下班后停/);
-  evaluate('D.system.listener="没在运行"'); assert.match(evaluate("runChip()"),/后台程序没在运行/);
+  // whether 小波 runs now: a line at the bottom left, a few words; the whole sentence on hover; nothing next to the title
+  evaluate('D.system.listener="运行中"'); assert.match(evaluate("runLine()"),/class="run-line off" onclick="S.setTab='run';go\('sys'\)" title="下班了，已停；明天 08:30 开始[^"]*"><i><\/i><span>已停 · 明天 08:30 开始/);
+  assert.match(evaluate("sideHTML()"),/run-line/); assert.doesNotMatch(evaluate("healthDot(0)")||"",/run/);
+  evaluate(`D.settings.run.state={on:true,text:"运行中 · 18:30 下班",detail:"上班时间，正常运行"}`); assert.match(evaluate("runLine()"),/class="run-line on"[\s\S]*运行中 · 18:30 下班/);
+  evaluate('D.system.listener="没在运行"'); assert.match(evaluate("runLine()"),/已停 · 后台没在运行/);
   assert.ok(plain('OB.map(o=>o.key)').includes("run"), "the guide asks it too");
   evaluate('delete D.settings.run; D.system.listener=undefined');
   // 聊天判断: every line read says what became of it, and why it was not taken
