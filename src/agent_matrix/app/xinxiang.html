@@ -1095,6 +1095,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .ob h2{margin:14px 0 4px;font-size:19px;font-weight:650;letter-spacing:-.02em}.ob-sub{margin:0 0 16px;color:var(--ink2);font-size:14px}
 .ob-steps{display:flex;gap:6px}.ob-steps i{flex:1;height:3px;border-radius:99px;background:var(--line)}.ob-steps i.on,.ob-steps i.done{background:var(--brand)}
 .ob-body{min-height:140px}
+.mail-form{display:flex;flex-direction:column;gap:10px;width:100%}.mail-form .ob-field{margin:0}.mail-form .d{line-height:1.6}
 .ob-field{display:block;margin:0 0 12px}.ob-field span{display:block;font-size:13px;font-weight:500;color:var(--ink2);margin:0 0 5px}.ob-field input{width:100%;height:34px;padding:4px 10px}
 .ob-foot{display:flex;gap:8px;align-items:center;margin-top:18px}
 .ob-tools{gap:8px}.ob-tools .chip{height:34px;padding:0 16px;font-size:15px}
@@ -2390,12 +2391,13 @@ function closedByAI(){
     <div class="judge"><b>${J[i.n].decision==="done"?"已完成":"不用做"}</b>　${esc(J[i.n].reason||"")}</div></div><div class="meta">${pill(i)}<span class="no">#${i.n}</span></div><div class="acts">${btn(i,[TERM.act.restore,"restore",""])}</div></div>`).join("")}</div>`;
 }
 /* settings the server keeps as they are sent */
-const SOURCE_KEY={meeting_watch_enabled:"meetings",chat_watch_enabled:"chats",feishu_tasks_enabled:"tasks"};
+const SOURCE_KEY={meeting_watch_enabled:"meetings",chat_watch_enabled:"chats",feishu_tasks_enabled:"tasks",wecom_enabled:"wecom",dingtalk_enabled:"dingtalk",mail_enabled:"mail"};
 /* settings that live elsewhere on the page data, so a click shows at once */
 async function setSetting(key, on){
   D.settings = {...(D.settings||{}), [key]:on};
   if(SOURCE_KEY[key]) D.settings.sources={...(D.settings.sources||{}), [SOURCE_KEY[key]]:on};
   if(key==="wechat_enabled"&&D.system) D.system.wechat={...(D.system.wechat||{}),enabled:on};
+  for(const k of ["wecom","dingtalk","mail"]) if(key===k+"_enabled"&&D.system) D.system[k]={...(D.system[k]||{}),enabled:on};
   if(key==="intake_mode"){ if(on!=="manual") D.settings.prework_enabled=true; if(on==="all") D.settings.auto_assign=true; }
   render();
   if(LIVE){ try{ await api("/api/settings",{[key]:on}); toast("已保存"); }catch(e){ toast("没保存成功，连不上本机服务"); } load(); }
@@ -2776,6 +2778,7 @@ async function obStart(){   // what the owner chose goes to the AI as soon as th
   const st=D.settings||{}, tools=["feishu","slack","wechat"].filter(t=>st["want_"+t]), scan=S.ob.scan||[];
   if(!LIVE||S.ob.started) return; S.ob.started=true;
   try{ await api("/api/onboard/start",{tools,scan,organize:S.ob.organize!==false},15000); await load(); }catch(e){ S.ob.started=false; toast("没交给 AI，连不上本机服务"); }
+  for(const k of ["wecom","dingtalk"]) if(st["want_"+k]&&!workOn(D.system||{},k)&&((D.system||{})[k]?.connect||{}).state!=="doing") workConnect(k);   // no AI needed: scan a code
 }
 async function obDone(){ if(OB[S.ob.step].key==="me") await obSaveMe(); S.ob=null; await guideSeen(); await setSetting("onboarded",true); }
 async function guideSeen(){ D.settings={...(D.settings||{}),guide_version:GUIDE_VERSION}; if(LIVE){ try{ await api("/api/settings",{guide_version:GUIDE_VERSION}); }catch(e){} } }
@@ -2783,7 +2786,7 @@ const obDriver=st=>{ const name=String(st.engine||"").startsWith("driver:")?st.e
 const obTool=(key,on,done,name)=>done?`<button class="chip on" disabled>${name} · 已接入</button>`:`<button class="chip ${on?"on":""}" onclick="setSetting('${key}',${!on})">${name}</button>`;
 const obCanScan=k=>{ const st=D.settings||{}; return scanReady(k)||(k==="feishu"&&st.want_feishu)||(k==="wechat"&&st.want_wechat); };   // chosen just now: it will be connected first
 /* everything the AI is doing for the owner right now, in order, with how long each usually takes */
-const EST={driver:1,listener:2,feishu:6,slack:5,wechat:6,know:4,organize:4};
+const EST={driver:1,listener:2,feishu:6,slack:5,wechat:6,wecom:2,dingtalk:2,mail:2,know:4,organize:4};
 function setupSteps(){
   const st=D.settings||{}, s=D.system||{}, r=s.record||{}, v=st.setup||{}, P=(D.memory||{}).profile||{}, d=obDriver(st), out=[];
   const tool=(k,name,done)=>{ const doing=(v.doing||{})[k], ask=(v.asks||{})[k], gave=(v.gave_up||{})[k];
@@ -2799,6 +2802,11 @@ function setupSteps(){
   const wxs=(s.wechat||{}).status||{}, wxBlocked=wxOn(s)&&wxs.ok===false;   // switched on is not connected: it has to read
   if(wxBlocked) out.push({k:"wechat",name:"接入微信",state:"bad",fda:!!wxs.fda,text:wxs.fda?"还差一个系统权限，只有你能开":"开着但读不到："+String(wxs.error||"").slice(0,60)});
   else tool("wechat","微信",wxOn(s));
+  for(const k of ["wecom","dingtalk"]){ const w=s[k]||{}, c=w.connect||{};
+    if(!st["want_"+k]&&!w.enabled) continue;
+    out.push({k,name:"接入"+WORK[k].name,state:w.enabled?"ok":c.state==="doing"?"doing":c.state==="bad"?"bad":"wait",
+      text:w.enabled?"接好了":c.state==="doing"?(c.step||"正在接"):c.state==="bad"?`没接成：${c.error||""}`:"排着队"}); }
+  if(st.want_mail||mailOn(s)) out.push({k:"mail",name:"接入邮箱",state:mailOn(s)?"ok":"later",text:mailOn(s)?"接好了":"要你填一次授权码",go:""});
   const known=!P.asked&&!P.scanning&&!!(P.text||P.draft);
   if(P.asked||P.scanning||(P.draft&&!P.text)||(S.ob&&S.ob.started&&known)) out.push({k:"know",name:"认识你",state:known?"ok":P.scanning?"doing":"wait",
     text:known?"「关于你」写好了，在「记忆」里能看、能改":P.scanning?(P.scanning.step||"正在看"):"排着队",go:known?"mem":""});
@@ -2814,7 +2822,7 @@ function progressBoard(list){
   const MARK={ok:"✓",doing:"",wait:"",bad:"!",later:"·"};
   return `<div class="pg"><div class="pg-top"><b>${done===list.length?(bad?`做完了，${bad} 项没接成`:"全部弄好了"):`第 ${now+1} 步，共 ${list.length} 步`}</b><span>${done===list.length?"":`大约还要 ${left} 分钟`}</span></div>
     <div class="pg-bar"><i style="width:${Math.round(done/list.length*100)}%"></i></div>
-    ${list.map(x=>`<div class="pg-row ${x.state}"><span class="mark">${x.state==="doing"?'<i class="live"></i>':MARK[x.state]}</span><b>${esc(x.name)}</b><span>${x.go?`<a href="#" onclick="event.stopPropagation();S.ob=null;go('${x.go}');return false">${esc(x.text)}</a>`:esc(x.text)}${x.state==="bad"&&x.k!=="know"?`　<a href="#" onclick="event.stopPropagation();setupAsk('${x.k}');return false">再试一次</a>`:""}</span></div>`).join("")}</div>`;
+    ${list.map(x=>`<div class="pg-row ${x.state}"><span class="mark">${x.state==="doing"?'<i class="live"></i>':MARK[x.state]}</span><b>${esc(x.name)}</b><span>${x.go?`<a href="#" onclick="event.stopPropagation();S.ob=null;go('${x.go}');return false">${esc(x.text)}</a>`:esc(x.text)}${x.state==="bad"&&x.k!=="know"?`　<a href="#" onclick="event.stopPropagation();${WORK[x.k]?`workConnect('${x.k}')`:`setupAsk('${x.k}')`};return false">再试一次</a>`:""}</span></div>`).join("")}</div>`;
 }
 const setupBusy=()=>setupSteps().some(x=>(x.state==="wait"||x.state==="doing")&&x.k!=="driver"&&x.k!=="listener");   // the AI still has something of the owner's to set up
 const OB=[
@@ -2823,7 +2831,7 @@ const OB=[
       <label class="ob-field"><span>同事还怎么叫你</span><input id="ob-alias" data-draft="ob-alias" value="${esc((me.aliases||[]).join("、"))}" placeholder="可以留空；多个用顿号隔开"></label>
       <p class="hint" style="margin:2px 2px 0">会议和聊天里提到这些称呼，才算是你的事。</p>`; }},
   {key:"tools",title:"平时在哪收到工作",sub:"点选你用的，等会儿你的 AI 会一个个帮你接好。都不选也能用，要做的事自己加。",body:(st,s)=>{ const r=s.record||{};
-    return `<div class="chips ob-tools">${obTool("want_feishu",st.want_feishu,r.feishu_ready,"飞书")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}</div>`; }},
+    return `<div class="chips ob-tools">${obTool("want_feishu",st.want_feishu,r.feishu_ready,"飞书")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}${obTool("want_wecom",st.want_wecom,workOn(s,"wecom"),"企业微信")}${obTool("want_dingtalk",st.want_dingtalk,workOn(s,"dingtalk"),"钉钉")}${obTool("want_mail",st.want_mail,mailOn(s),"邮箱")}</div>`; }},
   {key:"know",title:"让小清认识你",sub:"小清要读这台电脑上你的项目文件夹、你和其它 AI 聊过的对话、你写过的文档，才能把交给它的事做对。只读，只在这台电脑上整理，不上传原文。",body:()=>{
     if(!S.found){ loadFound(); }
     if(S.found&&!S.ob.scanFound){ S.ob.scanFound=true; S.ob.scan=[...new Set(foundDefaults(SCAN.filter(x=>obCanScan(x[0])).map(x=>x[0])))]; }
@@ -2842,11 +2850,16 @@ const OB=[
   {key:"run",title:"什么时候运行",sub:"选一种就行，之后随时能改。",body:st=>runChooser(st,true)},
   {key:"ai",title:"接上你的 AI",sub:"小清用你已经在用的 AI 订阅干活，不另外花钱。选一个，以后所有事都交给它。",body:st=>{
     const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&SUB_OK(sub)||apiReady(st);
-    const list=setupSteps(), done=obReady(list), tools=list.filter(x=>["feishu","slack","wechat"].includes(x.k));
-    const toolRows=local&&tools.length?`<div class="ob-tools-list"><div class="k">把你选的工具接上</div>${tools.map(x=>`<div class="ob-tool ${x.state}"><b>${esc(x.name)}</b><span>${esc(x.text)}</span>${x.state==="ok"?`<span class="eng-state ok">✓</span>`:x.fda?fdaBtn():`<button class="btn ${x.state==="later"?"pri":""}" onclick="setupAsk('${x.k}')">${x.state==="bad"?"再试一次":"接入"}</button>`}</div>`).join("")}
+    const list=setupSteps(), done=obReady(list), tools=list.filter(x=>["feishu","slack","wechat","wecom","dingtalk","mail"].includes(x.k));
+    const toolBtn=x=>x.k==="mail"?`<button class="btn pri" onclick="S.mailForm=S.mailForm||{};render()">填授权码</button>`
+      :WORK[x.k]?(x.state==="doing"?`<span class="eng-state busy">正在接</span>`:`<button class="btn pri" onclick="workConnect('${x.k}')">${x.state==="bad"?"再试一次":"扫码连接"}</button>`)
+      :`<button class="btn ${x.state==="later"?"pri":""}" onclick="setupAsk('${x.k}')">${x.state==="bad"?"再试一次":"接入"}</button>`;
+    const mailForm=S.mailForm&&tools.some(x=>x.k==="mail")?`<div class="list" style="margin-top:8px">${mailRows(D.system||{})}</div>`:"";
+    const toolRows=local&&tools.length?`<div class="ob-tools-list"><div class="k">把你选的工具接上</div>${tools.map(x=>`<div class="ob-tool ${x.state}"><b>${esc(x.name)}</b><span>${esc(x.text)}</span>${x.state==="ok"?`<span class="eng-state ok">✓</span>`:x.fda?fdaBtn():toolBtn(x)}</div>`).join("")}${mailForm}
       <p class="hint" style="margin:6px 2px 0">点「接入」会在终端里打开你的 ${esc((sub||{}).label||engName(main))}，照它说的做；接好这里自动打勾。也可以先用，回头在设置里接。</p></div>`:"";
     const viaPrompt=!local&&obDriver(st);
-    return mainAiCards()+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list):"")
+    return mainAiCards()+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list)
+        +(tools.some(x=>x.k==="mail"&&x.state!=="ok")?`<div class="list" style="margin-top:8px">${S.mailForm?mailRows(D.system||{}):setRow("接入邮箱","要你填一次授权码，AI 替不了你。",`<button class="btn pri" onclick="S.mailForm={};render()">填授权码</button>`)}</div>`:""):"")
       +`<p class="ob-tip ${done?"ok":""}">${done?"都好了，可以开始用了。"+(list.some(x=>OB_BACKGROUND.includes(x.k)&&x.state!=="ok")?"小清会在后台接着认识你，好了在「记忆」里看。":"")
         :obWaiting(list).length?"还在等："+obWaiting(list).map(x=>`${esc(x.name)}（${esc(x.text)}）`).join("；")
         :local?"选好了。":S.ob.copied?"粘贴到你的 AI 里发出去，它接手后这里会打勾。":"选一个已经登录的订阅；没有订阅就填一个 API Key，或者展开下面，复制一段话给你常用的 AI。"}</p>`; }},
@@ -3455,6 +3468,81 @@ function wechatRows(st,s){
     +setRow("能不能读到",t.behind?"最近的聊天记录读不出来，现在只看得到每个聊天的最后一条。":"读得比较慢：一轮最多看 4 个聊天，其余排到下一轮。",
       `${state}<button class="btn" ${c&&c.busy||!w.installed?"disabled":""} onclick="wechatCheck()">试读一下</button>${t.behind||t.ok===false?fixBtn("wechat","让小清来修"):""}`,note?`<div class="d" style="color:var(--red)">${esc(note)}</div>`:"");
 }
+/* 企业微信 / 钉钉: one button installs the command, opens its QR sign-in, then tries reading. No AI needed. */
+const WORK={wecom:{name:"企业微信",what:"会议转写、日程",more:"群聊要公司开放才读得到",desc:"开完的企业微信会议，从转写原文里找出你的事；日程进「日程」。"},
+  dingtalk:{name:"钉钉",what:"@你的群消息、单聊、AI 听记、日程",more:"",desc:"群里 @你的话、单聊、AI 听记里给你的事，自动收进来；日程进「日程」。"}};
+const workOn=(s,k)=>!!((s[k]||{}).enabled);
+const mailOn=s=>!!((s.mail||{}).enabled&&((s.mail||{}).accounts||[]).some(a=>a.enabled));
+function workRows(k){
+  const w=(D.system||{})[k]||{}, t=w.status||{}, c=w.connect||{}, W=WORK[k], chk=S["chk_"+k];
+  if(c.state==="doing") return setRow(`接入${W.name}`,`<b>${esc(c.step||"正在接")}</b>${c.url?`　<a href="${esc(c.url)}" target="_blank" rel="noopener">网页没弹出来就点这里</a>`:""}`,`<span class="eng-state busy">正在接</span>`);
+  if(!w.enabled) return setRow(`接入${W.name}`,c.state==="bad"?`<span style="color:var(--red)">没接成：${esc(c.error||"")}</span>`:`${W.desc}点「连接」后会打开登录页，用${W.name} App 扫一下码就好${w.installed?"":"（会先自动装好它的命令行，约一分钟）"}。`,
+    `<button class="btn pri" onclick="workConnect('${k}')">${c.state==="bad"?"再试一次":"连接"}</button>`);
+  const closed=[...new Set((t.closed||[]).map(x=>String(x).split("：")[0]))], can=chk&&chk.can?Object.entries(chk.can):null;
+  const desc=t.ok===false?`<span style="color:var(--red)">读不到：${esc(t.error||"")}</span>`
+    :`${t.me?`已登录：${esc(t.me)}。`:""}每 5 分钟读一次${W.what}。${closed.length?`你们公司没开放：${esc(closed.join("、"))}。`:W.more?W.more+"。":""}${t.at?`上次 ${esc(t.at)}`:""}`;
+  const tried=!chk?"":chk.busy?`<div class="d">正在试读…</div>`:can?`<div class="d">${can.map(([n,v])=>`${esc(n)} ${v===true?"✓":v===false?"公司没开放":"读不到"}`).join("　")}</div>`:`<div class="d" style="color:var(--red)">${esc(chk.error||"试读没完成")}</div>`;
+  return setRow(`读${W.name}`,desc,`${toggle(k+"_enabled",true)}<button class="btn" ${chk&&chk.busy?"disabled":""} onclick="workCheck('${k}')">试读一下</button>${t.ok===false?`<button class="btn ghost" onclick="workConnect('${k}')">重新登录</button>`:""}`,tried);
+}
+async function workConnect(k){
+  if(!LIVE) return toast("原型里不能接");
+  try{ await api("/api/connect",{tool:k},20000); }catch(e){ return toast(e.message||"连不上本机服务"); }
+  await load(); workPoll(k);
+}
+function workPoll(k){   // the sign-in runs in the background: look again every few seconds until it is done
+  clearTimeout(S["poll_"+k]);
+  S["poll_"+k]=setTimeout(async()=>{ let v={}; try{ v=await api("/api/connect",{tool:k,view:true},10000); }catch(e){}
+    D.system=D.system||{}; D.system[k]={...(D.system[k]||{}),connect:v}; render();
+    if(v.state==="doing") return workPoll(k);
+    if(v.state==="ok"){ toast(`${WORK[k].name}接好了`); load(); } else if(v.state==="bad") toast(`${WORK[k].name}没接成`); },3000);
+}
+async function workCheck(k){
+  S["chk_"+k]={busy:true}; render();
+  try{ S["chk_"+k]=await api("/api/outside/check",{tool:k},150000); }catch(e){ S["chk_"+k]={ok:false,error:"试读没完成，连不上本机服务"}; }
+  render();
+}
+/* 邮箱: Gmail, QQ, 163 / 126, iCloud, company mail or any IMAP; the 授权码 is typed here and stays on this computer */
+const MAIL_ORDER=["qq","163","gmail","exmail","aliyun","icloud","other"];
+function mailRows(s){
+  const m=s.mail||{}, P=m.presets||{}, boxes=m.accounts||[], f=S.mailForm;
+  const rows=boxes.map(a=>{ const t=a.status||{}, chk=(S.mailChk||{})[a.address];
+    const desc=t.ok===false?`<span style="color:var(--red)">${esc(t.error||"读不到")}</span>`:`${esc(a.name)}。${a.enabled?"每 5 分钟看一次新邮件，只留发给你、找你的；通知、订阅、自动回复不看。":"已暂停。"}${t.at?`上次 ${esc(t.at)}`:""}`;
+    const tried=!chk?"":chk.busy?`<div class="d">正在试…</div>`:chk.ok?`<div class="d">能读到 ✓</div>`:`<div class="d" style="color:var(--red)">${esc(chk.error||"读不到")}</div>`;
+    return setRow(esc(a.address),desc,`${switchCtl(a.enabled,`mailApi({enabled:'${esc(a.address)}',on:${!a.enabled}})`)}<button class="btn" onclick="mailTest('${esc(a.address)}')">试一下</button><button class="btn ghost" onclick="mailRemove('${esc(a.address)}')">删掉</button>`,tried); }).join("");
+  if(!f) return rows+setRow(boxes.length?"再加一个邮箱":"接入邮箱",boxes.length?"":"别人发邮件找你的事，自动收进来。QQ、163、Gmail、企业邮箱都行。",`<button class="btn ${boxes.length?"":"pri"}" onclick="S.mailForm={};render()">添加邮箱</button>`);
+  const kind=f.provider||guessMail(f.address,P), p=P[kind]||{};
+  const chips=MAIL_ORDER.filter(k=>P[k]).map(k=>`<button class="chip ${kind===k?"on":""}" onclick="mailPick('${k}')">${esc(P[k].name)}</button>`).join("");
+  const form=`<div class="mail-form">
+    <div class="chips">${chips}</div>
+    <label class="ob-field"><span>邮箱地址</span><input id="mail-addr" value="${esc(f.address||"")}" placeholder="name@qq.com" oninput="S.mailForm.address=this.value" onchange="if(!S.mailForm.provider)render()"></label>
+    <label class="ob-field"><span>${esc(p.code||"授权码")}</span><input id="mail-pass" type="password" autocomplete="off" value="${esc(S.mailPass||"")}" placeholder="不是平时的登录密码" oninput="S.mailPass=this.value" onkeydown="if(event.key==='Enter')mailAdd()"></label>
+    ${kind==="other"?`<label class="ob-field"><span>IMAP 服务器</span><input id="mail-host" value="${esc(f.host||"")}" placeholder="imap.example.com" oninput="S.mailForm.host=this.value"></label>`:""}
+    <div class="d"><b>怎么拿到${esc(p.code||"授权码")}：</b>${esc(p.steps||"")}${p.help?`　<a href="${esc(p.help)}" target="_blank" rel="noopener">打开邮箱网页</a>`:""}</div>
+    <div class="d">只读：不会把邮件标成已读，也不会移动、删除；${esc(p.code||"授权码")}只存在这台电脑上。</div>
+    ${f.error?`<div class="d" style="color:var(--red)">${esc(f.error)}</div>`:""}
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn pri" ${f.busy?"disabled":""} onclick="mailAdd()">${f.busy?"正在试…":"试一下并保存"}</button><button class="btn ghost" onclick="S.mailForm=null;S.mailPass='';render()">取消</button></div></div>`;
+  return rows+setRow("接入邮箱","","",form);
+}
+function guessMail(address,P){ const d=String(address||"").split("@")[1]||""; return Object.keys(P).find(k=>(P[k].domains||[]).includes(d.toLowerCase()))||(d?"other":"qq"); }
+function mailPick(k){ S.mailForm={...(S.mailForm||{}),provider:k,address:($("#mail-addr")||{}).value||(S.mailForm||{}).address}; render(); }
+async function mailApi(body){
+  if(!LIVE) return toast("原型里不能接");
+  try{ const r=await api("/api/mail",body,90000); if(r.ok===false) throw new Error(r.reply||"没做成"); await load(); return r; }catch(e){ toast(e.message||"连不上本机服务"); }
+}
+async function mailAdd(){
+  const f=S.mailForm||{}, address=(($("#mail-addr")||{}).value||"").trim(), password=(($("#mail-pass")||{}).value||"").trim();
+  if(!address||!password) return toast("邮箱地址和授权码都要填");
+  S.mailForm={...f,address,busy:true,error:""}; render();
+  let r; try{ r=await api("/api/mail",{add:{address,password,provider:f.provider||"",host:f.host||""}},90000); }catch(e){ r={ok:false,reply:"连不上本机服务"}; }
+  if(r.ok){ S.mailForm=null; S.mailPass=""; toast("邮箱接好了，马上读一次"); await load(); }
+  else { S.mailForm={...S.mailForm,busy:false,error:r.reply||"读不到这个邮箱"}; render(); }
+}
+async function mailTest(address){
+  S.mailChk={...(S.mailChk||{}),[address]:{busy:true}}; render();
+  let r; try{ r=await api("/api/mail",{test:address},90000); }catch(e){ r={ok:false,error:"连不上本机服务"}; }
+  S.mailChk[address]=r; render();
+}
+async function mailRemove(address){ if(!confirm(`不再读 ${address}？已经收进来的事项不受影响。`)) return; await mailApi({remove:address}); }
 async function wechatCheck(){
   if(!LIVE) return toast("原型里不能试");
   S.wechatCheck={busy:true}; render();
@@ -3549,7 +3637,7 @@ async function jiraOff(){
   try{ await api("/api/jira/disconnect",{}); toast("已断开"); load(); }catch(e){ toast(e.message); }
 }
 function toolPage(st,s){
-  const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s);
+  const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s);
   const feishu=!fs?connectRow("feishu","飞书","开完会、私聊和群里别人找你的事、分给你的飞书任务，自动收进来。")
     :(r.feishu_broken?setRow("现在读不到",`${esc(r.feishu_broken.why||"原因不明")}（从 ${esc(r.feishu_broken.since||"刚才")} 起）。会议、聊天、飞书任务都收不进来。重新登录一次就好。`,`<span class="eng-state bad">读不到</span>${fixBtn("feishu","让小清来修")}`):"")
      +setRow("飞书","","",pushLine(s))
@@ -3560,6 +3648,9 @@ function toolPage(st,s){
    +setSec("slack","Slack","",slackRow(s))
    +setSec("jira","Jira","",jiraRow(s))
    +setSec("wechat","微信","",wechatRows(st,s))
+   +setSec("wecom","企业微信","",workRows("wecom"))
+   +setSec("dingtalk","钉钉","",workRows("dingtalk"))
+   +setSec("mail","邮箱","",mailRows(s))
    +(any?setSec("filter","过滤和节奏","",filterRow(r)
       +setRow("多久读一次聊天",`Slack 和飞书聊天每 ${r.poll_every||30} 分钟读一次。越短新消息来得越快，飞书 / Lark 的接口额度用得也越多。`,
         `<div class="chips">${[1,5,10,15,30,60].map(m=>`<button class="chip ${(r.poll_every||30)===m?"on":""}" onclick="setSetting('chat_poll_minutes',${m})">${m===60?"1 小时":m+" 分钟"}</button>`).join("")}</div>`)

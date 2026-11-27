@@ -66,6 +66,15 @@ class Config(BaseModel):
     # WeChat as a chat source, read on this computer through the wechat-cli command (the owner's own local messages).
     wechat_enabled: bool = False
     wechat_binary: str = ""          # path to wechat-cli; empty = find it on PATH
+    # 企业微信 and 钉钉, read on this computer through their own commands (sources/wecom.py, sources/dingtalk.py):
+    # meetings with their words, the agenda, and chats where the company opened them.
+    wecom_enabled: bool = False
+    wecom_binary: str = ""           # path to wecom-cli; empty = find it
+    dingtalk_enabled: bool = False
+    dingtalk_binary: str = ""        # path to dws; empty = find it
+    # 邮箱 over IMAP (sources/mail.py): [{"address", "password" (授权码 / 应用专用密码), "provider", "host", "port", "enabled"}]
+    mail_enabled: bool = False
+    mail_accounts: list[dict] = Field(default_factory=list)
     # Words too common in meeting titles to link items by topic, e.g. the company name.
     topic_stopwords: list[str] = Field(default_factory=list)
     # The AI employee (worker.py): up to ten concurrent jobs, one GPT conversation per item.

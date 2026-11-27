@@ -881,14 +881,16 @@ def _ready_meetings(root, config):
     from . import meeting_watch
     from .itemstore import feishu_free
     from .state import State
-    if (not config or not config.meeting_watch_enabled or not config.meeting_watch_started_at
-            or config.intake_mode == "manual" or feishu_free(config)):
+    if not config or config.intake_mode == "manual":
         return []
+    feishu = config.meeting_watch_enabled and config.meeting_watch_started_at and not feishu_free(config)
     current = now()
     state = State(Path(root) / "state/state.db")
     try:
         queue = meeting_watch.MeetingQueue(state)
         ready = queue.ready(current)
+        if not feishu:   # no Feishu meetings: only those 企业微信 / 钉钉 put here, their words already in hand
+            return [m for m in ready if m["status"] == "prepared" and str(m["meeting_id"]).startswith(("wecom-", "dingtalk-"))]
         beat = state.get("listen:heartbeat")
         last = state.get("meeting_watch:last_search")
         if ready or (beat and current - meeting_watch.parse_time(beat) < timedelta(minutes=3)):
@@ -947,7 +949,7 @@ def _prepare_meeting(root, config, driver):
 
 def _chat_due(root, config=None):
     from .workenv import _check
-    if (config and not (config.chat_watch_enabled or config.wechat_enabled)) or _busy(root, "chat"):
+    if (config and not (config.chat_watch_enabled or config.wechat_enabled or config.dingtalk_enabled or config.wecom_enabled or config.mail_enabled)) or _busy(root, "chat"):
         return False
     code, checked = _check(root, "agent_matrix.chat_review")
     if code != 0 or not checked.get("run_model"):

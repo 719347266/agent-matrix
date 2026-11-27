@@ -359,6 +359,8 @@ def build_state(root):
         settings["want_feishu"] = bool(thread.setting(root, "want_feishu", False))
         settings["want_slack"] = bool(thread.setting(root, "want_slack", False))
         settings["want_wechat"] = bool(thread.setting(root, "want_wechat", False))
+        for want in ("want_wecom", "want_dingtalk", "want_mail"):
+            settings[want] = bool(thread.setting(root, want, False))
         from . import setupshim
         settings["setup_prompt"] = setupshim.prompt(root)   # the one message the owner pastes to their own AI
         settings["part_prompts"] = {part: setupshim.part_prompt(part) for part in setupshim.PARTS}   # one part to a second AI
@@ -381,7 +383,8 @@ def build_state(root):
         settings["me"] = {"name": cfg.owner_name, "aliases": cfg.owner_aliases}
         settings.update(intake_mode=cfg.intake_mode, brief_channel=cfg.brief_channel,
                         intake={k.removeprefix("intake_"): _intake(cfg, k.removeprefix("intake_")) for k in INTAKE_KEYS},
-                        sources={"meetings": cfg.meeting_watch_enabled, "chats": cfg.chat_watch_enabled, "tasks": cfg.feishu_tasks_enabled})
+                        sources={"meetings": cfg.meeting_watch_enabled, "chats": cfg.chat_watch_enabled, "tasks": cfg.feishu_tasks_enabled,
+                                 "wecom": cfg.wecom_enabled, "dingtalk": cfg.dingtalk_enabled, "mail": cfg.mail_enabled})
         settings.update(apps=found, pickup_app=local_sessions.pickup_choice(root, found),
                         gpt_open=local_sessions.gpt_open_choice(root, found))
     except Exception as exc:
@@ -391,7 +394,7 @@ def build_state(root):
             "guide": part("接入说明", lambda: drive.guide_text(str(drive.shim_path())), ""),
             **part("记忆", lambda: memory_view(root, items), {}),
             **part("通讯录", lambda: _contacts_view(root, items), {"people": [], "meetings": []}),
-            "appointments": part("日程", lambda: task_calendar.appointments(root), []) if settings.get("sources", {}).get("meetings") else [],
+            "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) else [],
             "snapshot_at": str(snap.get("at") or "")[11:16], "items": items, "projects": project_list, "threads": threads, "deliverables": deliverables,
             "worker": worker, "approvals": waiting, "inbox": box, "running": running_sessions, "local_sessions": external,
             "system": {**part("系统状态", lambda: system_info(root), {}), "store": part("存储", lambda: store_info(root), {}),
@@ -476,7 +479,8 @@ def _origins(root, rows, items):
     for item in items:
         o = item["origin"] = people.origin(by_rid.get(item["rid"]) or {}, item.get("source_url"), meetings, chats, self_names, tags)
         if o["kind"] == "会议":   # which meeting, and who said the words it came from (not the owner)
-            o["meeting"] = people._param(item.get("source_url"), "meetingId")
+            made = re.match(r"meeting:([^:]+):", str((by_rid.get(item["rid"]) or {}).get("去重键") or ""))   # 企业微信 / 钉钉 meetings
+            o["meeting"] = people._param(item.get("source_url"), "meetingId") or (made.group(1) if made else "")
             who = contacts.speaker_at(root, o["meeting"], item.get("quote"))
             o["person"] = who if who and who not in self_names else None
     for item in items:
@@ -643,6 +647,73 @@ def _effect(root):
         return {"has": False}
 
 
+def _mail_api(root, body):
+    """{"add": {address, password, provider?, host?, port?}} tries it first and keeps it only when it can be read;
+    {"test": address}; {"remove": address}; {"enabled": address, "on": bool}. The password never comes back."""
+    from .config import load as load_config, save as save_config
+    from .sources import mail, outside
+    path = Path(root) / "config.yaml"
+    config = load_config(path)
+    boxes = list(config.mail_accounts or [])
+    find = lambda a: next((b for b in boxes if str(b.get("address", "")).strip().lower() == str(a or "").strip().lower()), None)
+    if body.get("add"):
+        new = body["add"]
+        address = str(new.get("address") or "").strip()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+            return {"ok": False, "reply": "邮箱地址不对。"}
+        old = find(address) or {}
+        account = {"address": address, "password": str(new.get("password") or "").strip() or old.get("password", ""),
+                   "provider": new.get("provider") if new.get("provider") in mail.PRESETS else mail.preset_for(address),
+                   "host": str(new.get("host") or "").strip()[:120], "port": int(new.get("port") or 993), "enabled": True}
+        if not account["password"]:
+            return {"ok": False, "reply": f"还没填{mail.PRESETS[account['provider']]['code']}。"}
+        got = mail.check(account)
+        if not got.get("ok"):
+            return {"ok": False, "reply": got.get("error") or "读不到这个邮箱。"}
+        boxes = [b for b in boxes if b is not old] + [account]
+        config.mail_accounts, config.mail_enabled = boxes, True
+        save_config(path, config)
+        outside.NOW.set()   # read it now, not in five minutes
+        return {"ok": True, "account": mail.public(account)}
+    if body.get("test"):
+        account = find(body["test"])
+        return mail.check(account) if account else {"ok": False, "error": "没有这个邮箱。"}
+    if body.get("remove"):
+        config.mail_accounts = [b for b in boxes if b is not find(body["remove"])]
+        config.mail_enabled = config.mail_enabled and bool(config.mail_accounts)
+        save_config(path, config)
+        return {"ok": True}
+    if body.get("enabled"):
+        account = find(body["enabled"])
+        if not account:
+            return {"ok": False, "reply": "没有这个邮箱。"}
+        account["enabled"] = bool(body.get("on"))
+        config.mail_accounts = boxes
+        save_config(path, config)
+        return {"ok": True}
+    return {"ok": False, "reply": "要做什么？"}
+
+
+def outside_view(root, config):
+    """{"wecom": {...}, "dingtalk": {...}, "mail": {...}} for the 工具 page and the setup guide."""
+    from .sources import connect, dingtalk, mail, outside, wecom
+    from .workenv import State
+    st = State(Path(root) / "state/state.db")
+    try:
+        status = {k: outside.status(st, k) for k in ("wecom", "dingtalk")}
+        mail_status = st.get("mail:status") or {}
+    finally:
+        st.close()
+    out = {}
+    for key, module in (("wecom", wecom), ("dingtalk", dingtalk)):
+        out[key] = {"installed": bool(module.binary(config)), "enabled": bool(getattr(config, f"{key}_enabled")),
+                    "status": status[key] or None, "connect": connect.view(key) or None}
+    boxes = [{**mail.public(a), "status": mail_status.get(a["address"].strip().lower())} for a in mail.accounts(config)]
+    out["mail"] = {"enabled": bool(config.mail_enabled), "accounts": boxes,
+                   "presets": {k: {f: p[f] for f in ("name", "code", "help", "steps", "domains")} for k, p in mail.PRESETS.items()}}
+    return out
+
+
 def system_info(root):
     import sqlite3
     names = {"im.message.receive_v1": "飞书回复", "card.action.trigger": "卡片按钮", "task.task.update_user_access_v2": "飞书任务",
@@ -697,6 +768,10 @@ def system_info(root):
         wechat = {"installed": bool(wechat_source.binary(config)), "enabled": bool(config.wechat_enabled), "status": wechat_status}
     except Exception:
         wechat = {"installed": False, "enabled": False, "status": None}
+    try:   # 企业微信 / 钉钉 (their own commands) and the mailboxes: on or not, what was read last, a connection under way
+        work = outside_view(root, config)
+    except Exception:
+        work = {}
     # connected on paper is not enough: a few failed sign-in checks in a row mean nothing is being read
     broken = bool(feishu_health and feishu_health.get("ok") is False and feishu_health.get("count", 0) >= 3)
     record["feishu_broken"] = {"why": feishu_health.get("why") or "", "since": feishu_health.get("since") or ""} if broken and record.get("feishu_ready") else None
@@ -712,7 +787,7 @@ def system_info(root):
     except Exception:
         ai_down, errors = {}, []
     waiting = _ai_waiting(root) if ai_down else ""
-    return {"engines": found, "slack": slack, "jira": jira, "wechat": wechat, "here": here, "record": record, "problems": problems, "push": status,
+    return {"engines": found, "slack": slack, "jira": jira, "wechat": wechat, **work, "here": here, "record": record, "problems": problems, "push": status,
             "ai_down": ai_down, "errors": errors, "ai_waiting": waiting, "listener": "运行中" if alive else "没在运行", "subs": "、".join(f"{names.get(k, k)} {'✓' if v == 'live' else '未订阅'}"
                                                                     for k, v in status.items())}
 
@@ -1373,7 +1448,7 @@ class Handler(BaseHTTPRequestHandler):
                 from . import approvals
                 if body.get("dev_mode") in approvals.MODES:
                     thread.set_setting(root, "dev_mode", body["dev_mode"])
-                for want in ("want_feishu", "want_slack", "want_wechat"):   # the owner means to connect it: the setup check then says how
+                for want in ("want_feishu", "want_slack", "want_wechat", "want_wecom", "want_dingtalk", "want_mail"):   # the owner means to connect it: the setup check then says how
                     if want in body:
                         thread.set_setting(root, want, bool(body[want]))
                 if "cindy_project" in body:
@@ -1446,7 +1521,8 @@ class Handler(BaseHTTPRequestHandler):
                     thread.set_setting(root, "onboarded", bool(body["onboarded"]))
                 if isinstance(body.get("guide_version"), int):
                     thread.set_setting(root, "guide_version", body["guide_version"])
-                switches = ("meeting_watch_enabled", "chat_watch_enabled", "feishu_tasks_enabled", "wechat_enabled")
+                switches = ("meeting_watch_enabled", "chat_watch_enabled", "feishu_tasks_enabled", "wechat_enabled",
+                            "wecom_enabled", "dingtalk_enabled", "mail_enabled")
                 per_source = [k for k in INTAKE_KEYS if body.get(k) in ("all", "accepted")]
                 if (body.get("intake_mode") in ("all", "accepted", "manual") or body.get("brief_channel") in ("feishu", "local")
                         or any(k in body for k in switches) or per_source):
@@ -1594,6 +1670,27 @@ class Handler(BaseHTTPRequestHandler):
                     from . import modelcheck
                     modelcheck.check_later(root, cfg, name)
                 return self._send(200, {"ok": True, **result})
+            if path == "/api/connect":   # 连接企业微信 / 钉钉: install the command if missing, sign in by QR code, try reading
+                from .sources import connect
+                tool = str(body.get("tool") or "")
+                if tool not in connect.TOOLS:
+                    return self._send(400, {"ok": False, "reply": "不认识要接的是什么。"})
+                if body.get("off"):   # 断开: stop reading; the command stays signed in, as the owner left it
+                    from .config import load as load_config, save as save_config
+                    config = load_config(root / "config.yaml")
+                    setattr(config, connect.TOOLS[tool]["field"], False)
+                    save_config(root / "config.yaml", config)
+                    return self._send(200, {"ok": True})
+                return self._send(200, {"ok": True, **(connect.view(tool) if body.get("view") else connect.start(root, tool))})
+            if path == "/api/outside/check":   # 试读一下 企业微信 / 钉钉
+                from .config import load
+                from .sources import dingtalk, wecom
+                module = {"wecom": wecom, "dingtalk": dingtalk}.get(str(body.get("tool") or ""))
+                if not module:
+                    return self._send(400, {"ok": False, "reply": "不认识要试的是什么。"})
+                return self._send(200, module.check(load(root / "config.yaml")))
+            if path == "/api/mail":   # 邮箱：加一个、试一下、关掉 / 打开、删掉
+                return self._send(200, _mail_api(root, body))
             if path == "/api/wechat/retry":   # 「开好了，马上试」: the WeChat reader goes now
                 from .sources import wechat
                 wechat.NOW.set()

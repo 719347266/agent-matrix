@@ -1,0 +1,340 @@
+"""邮箱 → 别人找你的事。Gmail、QQ 邮箱、163 / 126 / yeah.net、iCloud、腾讯企业邮、阿里企业邮，或任何开了 IMAP 的邮箱。
+
+Read over IMAP with the mailbox's own 授权码 / 应用专用密码 (not the login password: these mailboxes refuse it for
+programs). Read only: messages are fetched with BODY.PEEK, so nothing is marked read, moved or deleted.
+
+    收件箱   mail sent to the owner (in 收件人): kept, like a private chat; only 抄送 or a group list: kept when it
+            names the owner. Newsletters, notices and auto-replies (List-Unsubscribe, Precedence: bulk, noreply…) are
+            dropped before any AI sees them.
+    已发送   what the owner wrote: a promise there (「周五前发你」) is the owner's own todo, as in chats.
+
+Each line goes into chat_candidates through outside.file_lines, so the same AI round as for chats picks out what
+someone wants of the owner. Mail older than three days is not read (a first read does not dig up the past).
+
+    PRESETS                      the mailboxes known by name: server, and where to get the 授权码
+    preset_for(address)          which one an address belongs to
+    collect(config, state, now)  talks to the servers (slow, no lock, no writes)
+    store(config, root, state, now, read)   files it (quick, under the lock)
+    check(account)               can this one be read: for the 「试一下」 button
+"""
+from datetime import datetime, timedelta
+from email import message_from_bytes, policy
+from email.header import decode_header, make_header
+from email.utils import getaddresses, parseaddr, parsedate_to_datetime
+import html
+import imaplib
+import re
+import socket
+
+from ..models import MatrixError
+from . import outside
+
+SOURCE = "mail"
+DAYS = 3
+PER_ROUND = 40          # messages read per mailbox per round; the rest next round
+TIMEOUT = 30
+BODY_CHARS = 420
+PRESETS = {
+    "gmail": {"name": "Gmail", "host": "imap.gmail.com", "domains": ["gmail.com", "googlemail.com"],
+              "code": "应用专用密码", "help": "https://myaccount.google.com/apppasswords",
+              "steps": "先在 Google 账号里打开「两步验证」，再打开 myaccount.google.com/apppasswords，随便起个名字（如「超级清单」），点「创建」，把显示的 16 位密码填进来。"},
+    "qq": {"name": "QQ 邮箱", "host": "imap.qq.com", "domains": ["qq.com", "foxmail.com", "vip.qq.com"],
+           "code": "授权码", "help": "https://wx.mail.qq.com/",
+           "steps": "网页版 QQ 邮箱 → 右上角「设置」→「账号与安全」→「安全设置」→ 开启「POP3/IMAP/SMTP/Exchange/CardDAV 服务」，按提示用手机验证后，把生成的授权码填进来。"},
+    "163": {"name": "163 / 126 / yeah.net", "host": "imap.{domain}", "domains": ["163.com", "126.com", "yeah.net", "vip.163.com", "vip.126.com", "188.com"],
+            "code": "授权码", "help": "https://mail.163.com/",
+            "steps": "网页版邮箱 →「设置」→「POP3/SMTP/IMAP」→ 开启「IMAP/SMTP 服务」，按提示用手机验证后，把显示的授权码填进来（只显示一次）。"},
+    "icloud": {"name": "iCloud 邮箱", "host": "imap.mail.me.com", "domains": ["icloud.com", "me.com", "mac.com"],
+               "code": "App 专用密码", "help": "https://account.apple.com/",
+               "steps": "打开 account.apple.com →「登录与安全」→「App 专用密码」→ 生成一个，填进来。"},
+    "exmail": {"name": "腾讯企业邮", "host": "imap.exmail.qq.com", "domains": [],
+               "code": "客户端专用密码", "help": "https://exmail.qq.com/",
+               "steps": "网页版企业邮 →「设置」→「客户端设置」→ 勾上「开启 IMAP/SMTP 服务」；开了安全登录的话，在「微信绑定」→「客户端专用密码」里生成一个填进来。"},
+    "aliyun": {"name": "阿里企业邮", "host": "imap.qiye.aliyun.com", "domains": [],
+               "code": "三方客户端密码", "help": "https://qiye.aliyun.com/",
+               "steps": "网页版企业邮 →「设置」→「账户与安全」→ 开启「三方客户端安全密码」，生成后填进来（没开的话就用登录密码）。"},
+    "other": {"name": "其他邮箱", "host": "", "domains": [], "code": "密码或授权码", "help": "",
+              "steps": "填邮箱的 IMAP 服务器地址（在邮箱的「设置 → 客户端 / IMAP」里能找到，一般是 imap.你的域名），端口一般是 993。"},
+}
+NOT_PEOPLE = re.compile(r"no-?reply|do-?not-?reply|notification|notice|mailer-daemon|postmaster|bounce|newsletter|"
+                        r"system|service|support|marketing|news@|info@|alert|digest|robot|bot@|admin@|team@|hello@", re.I)
+AUTO = re.compile(r"自动回复|auto[- ]?reply|out of office|不在办公室|退信|delivery status|undeliver", re.I)
+
+imaplib.Commands.setdefault("ID", ("NONAUTH", "AUTH", "SELECTED"))
+
+
+# ---- accounts --------------------------------------------------------------------------------------------
+
+def domain_of(address):
+    return str(address or "").rsplit("@", 1)[-1].strip().lower()
+
+
+def preset_for(address):
+    d = domain_of(address)
+    return next((k for k, p in PRESETS.items() if d in p["domains"]), "other")
+
+
+def host_of(account):
+    """The IMAP server: the one typed in, else the preset's (163 → imap.163.com, 126 → imap.126.com)."""
+    if str(account.get("host") or "").strip():
+        return account["host"].strip()
+    p = PRESETS.get(account.get("provider") or preset_for(account.get("address"))) or PRESETS["other"]
+    d = domain_of(account.get("address")).removeprefix("vip.")
+    return p["host"].replace("{domain}", d if d in ("163.com", "126.com", "yeah.net", "188.com") else "163.com")
+
+
+def accounts(config):
+    return [a for a in (getattr(config, "mail_accounts", None) or []) if isinstance(a, dict) and a.get("address") and a.get("password")]
+
+
+def public(account):
+    """An account as the page sees it: never the password."""
+    p = account.get("provider") or preset_for(account.get("address"))
+    return {"address": account.get("address"), "provider": p, "name": PRESETS.get(p, PRESETS["other"])["name"],
+            "host": host_of(account), "enabled": account.get("enabled", True) is not False}
+
+
+# ---- talking to the server --------------------------------------------------------------------------------
+
+def _say(exc):
+    """What went wrong, in words the owner can act on."""
+    text = str(exc.args[0] if getattr(exc, "args", None) else exc)
+    if isinstance(exc, bytes):
+        text = exc.decode("utf-8", "replace")
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", "replace")
+    low = text.lower()
+    if "unsafe login" in low or "blocked" in low:
+        return "邮箱拦下了这次登录：在网页版邮箱的设置里打开 IMAP 服务，用生成的授权码登录。"
+    if "authenticationfailed" in low or "authentication failed" in low or "login fail" in low or "invalid credentials" in low \
+            or "password" in low or "auth" in low or "认证" in text or "密码" in text:
+        return "邮箱登录不了：要填的是授权码 / 应用专用密码，不是平时的登录密码；也看一下邮箱设置里 IMAP 是不是开了。"
+    if "imap" in low and ("disabled" in low or "not enabled" in low or "禁用" in text or "未开启" in text):
+        return "这个邮箱还没开 IMAP：在网页版邮箱的设置里打开 IMAP 服务。"
+    return f"邮箱连不上：{text[:100]}"
+
+
+def connect(account):
+    """A signed-in, read-only IMAP connection. MatrixError with what to do when it fails."""
+    host, port = host_of(account), int(account.get("port") or 993)
+    if not host:
+        raise MatrixError("没填邮箱的 IMAP 服务器。")
+    try:
+        imap = imaplib.IMAP4_SSL(host, port, timeout=TIMEOUT)
+    except (OSError, socket.timeout, imaplib.IMAP4.error) as exc:
+        raise MatrixError(f"连不上邮箱服务器 {host}（{type(exc).__name__}）：看看网络，或者服务器地址对不对。") from None
+    try:
+        imap.login(account["address"], account["password"])
+        if "ID" in imap.capabilities:   # 163 / 126 refuse 「Unsafe Login」 to a program that does not say who it is
+            try:
+                imap._simple_command("ID", '("name" "SuperList" "version" "1.0" "vendor" "SuperList")')
+            except imaplib.IMAP4.error:
+                pass
+    except imaplib.IMAP4.error as exc:
+        _close(imap)
+        raise MatrixError(_say(exc)) from None
+    except (OSError, socket.timeout) as exc:
+        _close(imap)
+        raise MatrixError(f"邮箱连到一半断了（{type(exc).__name__}）。") from None
+    return imap
+
+
+def _close(imap):
+    try:
+        imap.logout()
+    except Exception:
+        pass
+
+
+def _folders(imap):
+    """INBOX, and the sent folder (by its \\Sent mark; else by the usual names)."""
+    sent = None
+    try:
+        typ, rows = imap.list()
+    except imaplib.IMAP4.error:
+        rows = []
+    names = []
+    for raw in rows or []:
+        line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+        found = re.match(r'\((?P<flags>[^)]*)\)\s+(?:"[^"]*"|NIL)\s+(?P<name>.+)$', line)
+        if not found:
+            continue
+        name = found.group("name").strip()
+        names.append(name)
+        if "\\sent" in found.group("flags").lower():
+            sent = name
+    if not sent:
+        usual = ('"Sent Messages"', '"[Gmail]/Sent Mail"', '"Sent Items"', "Sent", '"Sent"', "&XfJT0ZAB-", '"&XfJT0ZAB-"')
+        sent = next((n for n in names if n in usual), None)
+    return [("INBOX", False)] + ([(sent, True)] if sent else [])
+
+
+def _decode(value):
+    try:
+        return str(make_header(decode_header(str(value or ""))))
+    except Exception:
+        return str(value or "")
+
+
+def _body(msg):
+    """The words of a message: its plain text, else its HTML without tags; quoted earlier mail cut off."""
+    plain = rich = ""
+    for part in msg.walk() if msg.is_multipart() else [msg]:
+        if part.get_content_maintype() != "text" or part.get("Content-Disposition", "").lower().startswith("attachment"):
+            continue
+        try:
+            text = part.get_content()
+        except Exception:
+            payload = part.get_payload(decode=True) or b""
+            text = payload.decode(part.get_content_charset() or "utf-8", "replace")
+        if part.get_content_subtype() == "plain" and not plain:
+            plain = text
+        elif part.get_content_subtype() == "html" and not rich:
+            rich = text
+    if not plain and rich:
+        plain = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style).*?</\1>", " ", rich)))
+    lines = []
+    for line in plain.splitlines():
+        s = line.strip()
+        if s.startswith(">") or re.match(r"^(-{2,}\s*原始邮件|-{3,}\s*Original Message|On .+ wrote:|在 .+ 写道[：:]|发件人[：:]|From:)", s):
+            break   # what follows is the mail being replied to
+        if s:
+            lines.append(s)
+    return " ".join(" ".join(lines).split())
+
+
+def _bulk(msg, sender):
+    """A newsletter, notice or auto-reply: nobody is asking the owner anything."""
+    if msg.get("List-Unsubscribe") or msg.get("List-Id"):
+        return True
+    if str(msg.get("Precedence") or "").lower() in ("bulk", "list", "junk"):
+        return True
+    if str(msg.get("Auto-Submitted") or "no").lower() != "no" or msg.get("X-Autoreply") or msg.get("X-Autorespond"):
+        return True
+    return bool(NOT_PEOPLE.search(sender)) or bool(AUTO.search(_decode(msg.get("Subject"))))
+
+
+def _read_folder(imap, folder, sent, since, seen, me, now):
+    """The messages in one folder after the last one read: [{line}], the new last uid."""
+    typ, _ = imap.select(folder, readonly=True)
+    if typ != "OK":
+        return [], seen
+    raw = (imap.response("UIDVALIDITY")[1] or [b""])[0] or b""
+    validity = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+    last = int(seen.get("uid") or 0) if seen.get("validity") == validity else 0
+    query = f"UID {last + 1}:*" if last else f"SINCE {since.strftime('%d-%b-%Y')}"
+    typ, data = imap.uid("SEARCH", None, query)
+    uids = [int(u) for u in (data[0] or b"").split() if int(u) > last] if typ == "OK" else []
+    uids = sorted(uids)[:PER_ROUND]
+    lines = []
+    for uid in uids:
+        typ, got = imap.uid("FETCH", str(uid), "(BODY.PEEK[])")
+        raw = next((part[1] for part in got or [] if isinstance(part, tuple) and len(part) > 1), None) if typ == "OK" else None
+        if not raw:
+            continue
+        msg = message_from_bytes(raw, policy=policy.default)
+        name, address = parseaddr(_decode(msg.get("From")))
+        try:
+            at = parsedate_to_datetime(msg.get("Date")).astimezone(now.tzinfo)
+        except Exception:
+            at = now
+        if at < since:
+            continue
+        to = {a.lower() for _, a in getaddresses([_decode(msg.get("To"))])}
+        cc = {a.lower() for _, a in getaddresses([_decode(msg.get("Cc"))])}
+        if not sent and (address.lower() == me or _bulk(msg, f"{name} {address}")):
+            continue
+        subject, words = _decode(msg.get("Subject")).strip(), _body(msg)
+        text = (f"【{subject}】" if subject else "") + words[:BODY_CHARS]
+        if not text.strip():
+            continue
+        if sent:
+            other = next((n for n, a in getaddresses([_decode(msg.get("To"))]) if a.lower() != me), "") or next(iter(to - {me}), "")
+            lines.append({"chat": other or "收件人", "group": len(to | cc) > 1, "line": {
+                "id": str(msg.get("Message-ID") or uid), "at": at.strftime("%Y-%m-%d %H:%M"), "sender": "我", "text": text, "mine": True}})
+        else:
+            direct = me in to
+            lines.append({"chat": name or address, "group": not direct or len(to) > 3, "line": {
+                "id": str(msg.get("Message-ID") or uid), "at": at.strftime("%Y-%m-%d %H:%M"), "sender": name or address, "text": text,
+                "mine": False, "at_me": direct and len(to) <= 3}})
+    return lines, {"validity": validity, "uid": max([last, *uids])}
+
+
+def read_account(account, seen, now, *, days=DAYS):
+    """Everything new in one mailbox: ([chat], new places). MatrixError when it cannot be read at all."""
+    imap = connect(account)
+    me = account["address"].strip().lower()
+    since = now - timedelta(days=days)
+    chats, places = {}, dict(seen)
+    try:
+        for folder, sent in _folders(imap):
+            key = "sent" if sent else "inbox"
+            try:
+                got, places[key] = _read_folder(imap, folder, sent, since, seen.get(key) or {}, me, now)
+            except (imaplib.IMAP4.error, OSError, socket.timeout):
+                if not sent:
+                    raise
+                continue
+            for g in got:
+                cid = f"{me}|{g['chat']}"
+                chat = chats.setdefault(cid, {"id": cid, "name": g["chat"], "group": g["group"], "lines": []})
+                chat["group"] = chat["group"] and g["group"]
+                chat["lines"].append(g["line"])
+    except (imaplib.IMAP4.error, OSError, socket.timeout) as exc:
+        raise MatrixError(_say(exc) if isinstance(exc, imaplib.IMAP4.error) else f"读邮件时断了（{type(exc).__name__}）。") from None
+    finally:
+        _close(imap)
+    for chat in chats.values():
+        chat["lines"].sort(key=lambda ln: ln["at"])
+    return list(chats.values()), places
+
+
+# ---- rounds -------------------------------------------------------------------------------------------------
+
+def collect(config, state, now):
+    """What is new in every mailbox that is on. Slow; no lock; no writes."""
+    read = {"chats": [], "places": {}, "problems": {}, "read": []}
+    for account in accounts(config):
+        if account.get("enabled", True) is False:
+            continue
+        address = account["address"].strip().lower()
+        try:
+            chats, places = read_account(account, state.get(f"mail:place:{address}") or {}, now)
+        except MatrixError as exc:
+            read["problems"][address] = str(exc)
+            continue
+        read["chats"] += chats
+        read["places"][address] = places
+        read["read"].append(address)
+    return read
+
+
+def store(config, root, state, now, read):
+    """File what collect() read. Quick; call under the project lock."""
+    out = outside.file_lines(config, root, state, now, SOURCE, read["chats"], me=[])
+    for address, places in read["places"].items():
+        state.set(f"mail:place:{address}", places)
+    status = dict(state.get("mail:status") or {})
+    stamp = now.strftime("%m-%d %H:%M")
+    for address in read["read"]:
+        status[address] = {"ok": True, "at": stamp}
+    for address, why in read["problems"].items():
+        status[address] = {"ok": False, "at": stamp, "error": why[:160]}
+    state.set("mail:status", status)
+    return {"read": len(read["read"]), "problems": len(read["problems"]), **out}
+
+
+def check(account):
+    """Can this mailbox be read: {"ok", "error"?, "folders"}."""
+    try:
+        imap = connect(account)
+    except MatrixError as exc:
+        return {"ok": False, "error": str(exc)}
+    try:
+        folders = [f for f, _ in _folders(imap)]
+        typ, _ = imap.select("INBOX", readonly=True)
+        return {"ok": typ == "OK", "folders": folders, **({} if typ == "OK" else {"error": "登录上了，但打不开收件箱。"})}
+    except (imaplib.IMAP4.error, OSError) as exc:
+        return {"ok": False, "error": _say(exc)}
+    finally:
+        _close(imap)

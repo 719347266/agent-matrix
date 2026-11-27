@@ -22,7 +22,8 @@ INSTALL = {"codex": ("@openai/codex", "codex login", "会打开浏览器，请�
            "claude": ("@anthropic-ai/claude-code", "claude", "第一次运行会让本人登录 Claude 账号；登录完输入 /exit 退出"),
            "gemini": ("@google/gemini-cli", "gemini", "第一次运行会让本人登录 Google 账号；个人账号登录不了的话，请本人到 小清 → 设置 → 谁来做事 里填一个 Gemini API Key")}
 SETTABLE = {"owner_name", "owner_aliases", "engine", "engine_sort", "intake_mode", "intake_tasks", "intake_chats", "intake_meetings", "brief_channel", "meeting_watch_enabled",
-            "chat_watch_enabled", "feishu_tasks_enabled", "want_feishu", "want_slack", "want_wechat", "wechat_enabled", "cindy_project", "prework_enabled", "onboarded"}
+            "chat_watch_enabled", "feishu_tasks_enabled", "want_feishu", "want_slack", "want_wechat", "wechat_enabled",
+            "wecom_enabled", "dingtalk_enabled", "mail_enabled", "want_wecom", "want_dingtalk", "want_mail", "cindy_project", "prework_enabled", "onboarded"}
 
 
 from .setupshim import _cmd, install_shim, prompt, shim_path, work_cmd  # noqa: F401

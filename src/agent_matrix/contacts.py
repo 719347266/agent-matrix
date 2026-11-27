@@ -31,6 +31,7 @@ PER_ROUND = 3
 # 「<cite user-name="X"></cite> 00:01:02」 is X speaking; 「说话人 1 用 <cite user-name="X"></cite> 的设备」 is someone in
 # the room on X's device: X was there, but the words are not X's
 CITE = re.compile(r'(说话人\s*\d+\s*用\s*)?<cite[^>]*user-name="([^"]+)"[^>]*>\s*</cite>(\s*的设备)?\s*(?:\d{2}:\d{2}:\d{2})?')
+LABELED = re.compile(r"^\s*(?:\[[^\]]*\]\s*|\d{1,2}(?::\d{2}){1,2}\s+)?(?!\d+[：:])([^\s：:\[\]#]{1,20})[：:](.*)$")
 _TRANSCRIPTS = {}   # path -> (mtime, [(speaker, words)])
 
 
@@ -127,6 +128,13 @@ def _speech(path):
         return hit[1]
     text = path.read_text(encoding="utf-8", errors="ignore")
     marks, out = list(CITE.finditer(text)), []
+    if not marks:   # 企业微信 / 钉钉 transcripts: one 「说话人：话」 per line
+        for line in text.splitlines():
+            named = LABELED.match(line)
+            if named and named.group(2).strip():
+                out.append((_name(named.group(1)), " ".join(named.group(2).split())))
+        _TRANSCRIPTS[str(path)] = (mtime, out)
+        return out
     for k, m in enumerate(marks):
         end = marks[k + 1].start() if k + 1 < len(marks) else len(text)
         words = " ".join(re.sub(r"说话人\s*\d+\s*用\s*$", "", text[m.end():end].strip()).split())
@@ -143,12 +151,19 @@ def speaker_at(root, meeting_id, quote):
     """Who said the words an item was taken from in a meeting: the quote starts with the time ("[00:01:32] …"), the
     transcript has the speaker just before that time. "" when it was someone on another's device, or not found."""
     at = re.match(r"\[?(\d{2}:\d{2}:\d{2})", str(quote or "").strip())
-    if not at or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", str(meeting_id or "")):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", str(meeting_id or "")):
         return ""
     path = Path(root) / "state/meeting-transcripts" / meeting_id / "transcript.md"
     try:
         text = path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
+        return ""
+    if not CITE.search(text):   # 企业微信 / 钉钉: the line the words are on starts with who said them
+        said = re.sub(r"^\s*(?:\[[^\]]*\]\s*)?(?:[^\s：:]{1,20}[：:])?", "", str(quote or "")).strip()[:30]
+        where = text.find(said) if said else -1
+        named = LABELED.match(text[text.rfind("\n", 0, where) + 1:]) if where >= 0 else None
+        return _name(named.group(1)) if named else ""
+    if not at:
         return ""
     where = text.find(at.group(1))
     marks = [m for m in CITE.finditer(text[:where + 9])] if where >= 0 else []
@@ -179,10 +194,10 @@ def directory(root, self_names, extra=()):
 
     def who_of(chat, mode, sender):   # the other person: in a private chat it is the chat (「微信 · 老张」 is 老张)
         if _name(sender) in self_names:
-            return re.sub(r"^微信 · ", "", _name(chat)) if mode == "p2p" else None
+            return re.sub(r"^(微信|企业微信|钉钉|邮箱) · ", "", _name(chat)) if mode == "p2p" else None
         return _name(sender)
     real = {who_of(chat, mode, sender) for cid, chat, mode, sender, at, _, status in rows if str(status or "").startswith(REAL)} - {None}
-    chosen = {_name(n) for n in (*tags, *notes) if not str(n).startswith("微信 · ")}   # the owner wrote about or sorted them
+    chosen = {_name(n) for n in (*tags, *notes) if not str(n).startswith(("微信 · ", "企业微信 · ", "钉钉 · ", "邮箱 · "))}   # the owner wrote about or sorted them
     extra = {_name(n) for n in extra if _name(n)}
     met = {_name(w) for m in meetings(root) for w in m["people"]}
     real |= chosen | extra | met   # who is filed; what else they said in chats is theirs too

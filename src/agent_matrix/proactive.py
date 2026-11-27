@@ -66,13 +66,20 @@ def alert_of(message):
 
 
 def _agenda(root):
+    """The coming meetings and appointments: Feishu's, and those 企业微信 / 钉钉 keep (sources/outside.py)."""
     try:
         db = database.read(Path(root) / "state/state.db")
-        row = db.execute("SELECT value FROM kv WHERE key='meeting_agenda_snapshot'").fetchone()
+        rows = db.execute("SELECT key, value FROM kv WHERE key='meeting_agenda_snapshot' OR key LIKE 'outside:agenda:%'").fetchall()
         db.close()
-        return json.loads(row[0]).get("events", []) if row else []
-    except (sqlite3.Error, ValueError):
+    except sqlite3.Error:
         return []
+    out = []
+    for key, value in rows:
+        try:
+            out += json.loads(value).get("events", [])
+        except (ValueError, AttributeError):
+            continue
+    return out
 
 
 def _when(value):

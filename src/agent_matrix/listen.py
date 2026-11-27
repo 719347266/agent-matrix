@@ -116,6 +116,65 @@ def wechat_loop(root, path, wake=None):
             log("wechat failed", type(exc).__name__, str(exc)[:200])
 
 
+def outside_loop(root, path, wake=None):
+    """企业微信, 钉钉 and the mailboxes are read in their own thread, every few minutes (or at once when just
+    connected): the commands take seconds each, so nothing waits for them and the lock is held only while the
+    result is filed. One that fails does not stop the others."""
+    from .sources import dingtalk, mail, outside, wecom
+    while True:
+        outside.NOW.wait(outside.EVERY_MINUTES * 60)
+        outside.NOW.clear()
+        try:
+            config = load(path)
+            if config.intake_mode == "manual":
+                continue
+            from . import worktime
+            run = worktime.state(root)
+            if not run["on"] and not run.get("urgent"):   # after hours: read in the morning (each keeps its place)
+                continue
+        except Exception as exc:
+            log("outside failed", type(exc).__name__, str(exc)[:200])
+            continue
+        for module, on in ((wecom, config.wecom_enabled), (dingtalk, config.dingtalk_enabled),
+                           (mail, config.mail_enabled and bool(mail.accounts(config)))):
+            if on:
+                try:
+                    _read_outside(root, config, module, wake)
+                except Exception as exc:
+                    log("outside failed", module.SOURCE, type(exc).__name__, str(exc)[:200])
+
+
+def _read_outside(root, config, module, wake):
+    from .sources import outside
+    now = datetime.now(TZ)
+    state = State(root / "state/state.db")
+    try:
+        read = module.collect(config, state, now)
+    except MatrixError as exc:
+        outside.set_status(state, module.SOURCE, now, ok=False, error=str(exc)[:160])
+        log(module.SOURCE, "→", str(exc)[:160])
+        return
+    finally:
+        state.close()
+    for _ in range(20):   # the lock is busy only for moments
+        try:
+            with exclusive_lock(root / "state"):
+                state = State(root / "state/state.db")
+                try:
+                    out = module.store(config, root, state, now, read)
+                finally:
+                    state.close()
+            break
+        except MatrixBusy:
+            time.sleep(3)
+    else:
+        return
+    if any(out.get(k) for k in ("meetings", "candidates")):
+        log("timer", module.SOURCE, "→", json.dumps(out, ensure_ascii=False))
+        if wake:
+            wake(config)
+
+
 def backup_loop(root, path):
     """小清 keeps the items on this computer; this copies every change to the Feishu table in the background,
     in its own thread, so a slow or failing Feishu never holds up a click or another timer."""
@@ -606,6 +665,7 @@ class Listener:
         served = start_background(self.root, config)
         threading.Thread(target=backup_loop, args=(self.root, self.path), daemon=True, name="xinxiang-backup").start()
         threading.Thread(target=wechat_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-wechat").start()
+        threading.Thread(target=outside_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-outside").start()
         threading.Thread(target=hymem_loop, args=(self.root, self.path), daemon=True, name="xinxiang-hymem").start()
         from .approval_push import slack_loop
         threading.Thread(target=slack_loop, args=(self.root, self.path, log, lambda p: self.inbox.put(("slack.item", p)),
