@@ -342,6 +342,19 @@ def sent_refs(root):
     return refs
 
 
+TOO_OLD_DAYS = 3   # a line said longer ago than this is past: it is not made into an item (a backlog, a first read)
+
+
+def expire_old(state, now=None, days=TOO_OLD_DAYS):
+    """Lines still waiting that were said too long ago: filed with the reason, not handed to the AI."""
+    from datetime import datetime, timedelta
+    from ..timeutil import TZ
+    cutoff = ((now or datetime.now(TZ)) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
+    state.db.execute("UPDATE chat_candidates SET status=? WHERE status='pending' AND sent_at < ?",
+                     (f"skip:太久以前说的（{days} 天前），不再提取成事项", cutoff))
+    state.db.commit()
+
+
 def pending(state):
     table(state)
     return [dict(zip(("message_id", "chat_id", "chat_name", "chat_mode", "sender_id", "sender_name", "sent_at",

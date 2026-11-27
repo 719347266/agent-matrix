@@ -123,6 +123,7 @@ def check(config, state, now):
     open_batch = state.get("chat-review:open")
     if open_batch:
         return {"ok": True, "run_model": True, "reason": "batch_open", "batch": open_batch}
+    chats.expire_old(state, now)   # said days ago (a backlog, a first read): filed with the reason, not for the AI
     waiting = chats.pending(state)
     slot = due_slot(config, state, now)
     why = ready(config, waiting, now, slot)
@@ -138,6 +139,7 @@ def prepare(config, state, root, now):
     open_batch = state.get("chat-review:open")
     if open_batch:
         return open_batch
+    chats.expire_old(state, now)
     waiting = chats.pending(state)
     if not waiting:
         raise MatrixError("没有待提取的聊天。")

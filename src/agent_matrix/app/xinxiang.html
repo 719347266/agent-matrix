@@ -1001,6 +1001,8 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .outage .oc-list a{color:var(--ink);text-decoration:none}.outage .oc-list a:hover{text-decoration:underline}.outage .oc-list .more{color:var(--ink3);list-style:none;margin-left:-20px}
 .outage .oc-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .hl-more>summary{cursor:pointer;font-size:13.5px;color:var(--ink3);padding:8px 0}
+.pc-kind{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:var(--hover)}.pc-kind button{all:unset;font-size:13px;padding:3px 10px;border-radius:7px;color:var(--ink2);cursor:pointer}
+.pc-kind button.on{background:var(--sheet);color:var(--ink);font-weight:550;box-shadow:0 1px 2px rgba(0,0,0,.18)}
 .sub-other{margin:10px 0 0}.sub-other>summary{cursor:pointer;font-size:14px;color:var(--ink2);padding:6px 2px}.sub-other .sub-card{margin-top:8px}
 .sc-split{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:4px 0 8px;border-radius:var(--r-md,10px);background:var(--brand-soft);font-size:14px}
 .ob-tools-list{margin-top:14px}.ob-tools-list>.k{font-size:13.5px;color:var(--ink3);margin-bottom:6px}
@@ -2102,9 +2104,9 @@ const dimNow = () => DIMS.some(([k])=>k===S.dim)?S.dim:"recent";
 const dimSeg = by => `<div class="seg dim-seg" role="tablist" aria-label="事项分组方式">${DIMS.map(([k,l])=>`<button class="${k===by?"on":""}" role="tab" aria-selected="${k===by}" onclick="setDim('${k}')">${l}</button>`).join("")}</div>`;
 function setDim(k){ S.dim=k; S.who=null; S.ent=null; S.whoQ=""; drafts.delete("who-q"); render(); }
 const split = (left,right) => `<div class="proj-grid"><div class="proj-list">${left}</div><div>${right}</div></div>`;
-const PEOPLE_KINDS=["客户","同事"];
+const PEOPLE_KINDS=["客户","同事","好友"];   // 微信来的默认好友；同事、客户只由你来标
 const personInfo = name => (D.people||[]).find(p=>p.name===name);
-const whoKind = (name,client) => { const p=personInfo(name), t=((D.settings||{}).people||{})[name]; return PEOPLE_KINDS.includes(t)?t:p?p.kind:client?"客户":"同事"; };
+const whoKind = (name,client,friend) => { const p=personInfo(name), t=((D.settings||{}).people||{})[name]; return PEOPLE_KINDS.includes(t)?t:p?p.kind:client?"客户":friend?"好友":"同事"; };
 const shortAt = at => { const s=String(at||"").replace("T"," "); return s.startsWith(D.today||"~")?s.slice(11,16):s.slice(5,10).replace("-","/"); };
 const hideCell = name => { const q=String(S.whoQ||"").trim(); return q&&!String(name).includes(q)?' style="display:none"':""; };
 function filterCells(q){ S.whoQ=q; q=String(q||"").trim(); document.querySelectorAll(".proj-list [data-name]").forEach(e=>{ e.style.display=!q||e.dataset.name.includes(q)?"":"none"; }); }
@@ -2114,7 +2116,7 @@ const emptyList = t => `<div class="list"><div class="empty">${t||"没有"}</div
 /* 一件事属于谁：说这句话的人；没有人就是那场会、那个群、那个任务列表 */
 function entityOf(i){
   const o=originOf(i);
-  if(o.person) return {key:"p:"+o.person, name:o.person, kind:whoKind(o.person,o.client), person:o.person};
+  if(o.person) return {key:"p:"+o.person, name:o.person, kind:whoKind(o.person,o.client,o.friend), person:o.person};
   if(o.kind==="会议"){ const m=(D.meetings||[]).find(x=>x.id===o.meeting); return {key:"m:"+(o.meeting||o.group), name:o.group!=="会议"?o.group:"会议", kind:"会议", meeting:m||null, at:m?m.at:o.at}; }
   if(o.kind==="聊天") return {key:"g:"+o.group, name:o.group, kind:o.client?"客户":"群聊"};
   if(o.kind==="手动") return {key:"s:手动", name:"你自己加的", kind:"自己"};
@@ -2155,7 +2157,7 @@ function contactsOf(shown){
     for(const name of by.keys()) if(name.length>=2&&String(i.title||"").includes(name)) names.add(name);
     if(!names.size){ loose.push(i); continue; }
     for(const name of names){
-      if(!by.has(name)) by.set(name,{name,kind:whoKind(name,o.client),guessed:true,messages:0,meetings:[],chats:[],last:"",text:"",note:"",items:[]});
+      if(!by.has(name)) by.set(name,{name,kind:whoKind(name,o.client,o.friend),guessed:true,messages:0,meetings:[],chats:[],last:"",text:"",note:"",items:[]});
       by.get(name).items.push(i);
     }
   }
@@ -2182,7 +2184,7 @@ function oneLine(p){
 function personPage(name,items,pick,kind){
   const p={name,guessed:true,messages:0,meetings:[],chats:[],last:"",text:"",note:"",...(personInfo(name)||{})};
   p.kind=kind||whoKind(name);
-  const open=S.pcOpen===name, other=p.kind==="客户"?"同事":"客户", q=esc(JSON.stringify(name));
+  const open=S.pcOpen===name, q=esc(JSON.stringify(name));
   const facts=[p.messages?`聊天 ${p.messages} 条`:"",p.meetings.length?`一起开会 ${p.meetings.length} 场`:"",p.last?`最近 ${shortAt(p.last)}`:""].filter(Boolean).join(" · ");
   const when=p.understood?`更新于 ${shortAt(p.understood)}`:"";
   const empty=p.asked?"已排队，AI 空闲时写。":p.enough===false?"打过的交道还不多，多了 AI 会写一份。":"AI 空闲时会写一份。";
@@ -2194,8 +2196,8 @@ function personPage(name,items,pick,kind){
       <div class="pc-note"><textarea id="pnote" data-draft="pnote:${esc(name)}" rows="2" maxlength="1000" placeholder="比如：产品负责人，要结论先行；对外报价先问过我">${esc(p.note||"")}</textarea><button class="btn" onclick="savePersonNote(${q})">保存</button></div></div>
     ${ms.length?`<div class="pc-sec"><div class="pc-t">一起开过的会<span class="hint" style="margin:0 0 0 8px">${ms.length} 场</span></div><div class="chips">${ms.slice(0,12).map(m=>`<button class="btn ghost" onclick="openMeeting('${esc(m.id)}')">${shortAt(m.at)} ${esc(m.topic)}</button>`).join("")}</div></div>`:""}`;
   return `<div class="person-card ${open?"open":""}">
-    <div class="pc-h"><b>${esc(name)}</b><span class="pill ${p.kind==="客户"?"amber":""}">${p.kind}</span>${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
-      <button class="btn ghost" onclick="markPerson(${q},'${other}')">${p.kind==="客户"?"不是客户":"标成客户"}</button><button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
+    <div class="pc-h"><b>${esc(name)}</b>${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
+      <span class="pc-kind" title="TA是谁：你标了才算">${PEOPLE_KINDS.map(k=>`<button class="${p.kind===k?"on":""}" onclick="markPerson(${q},'${k}')">${k}</button>`).join("")}</span><button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
     ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${more}</div>`
     +`<div class="sec-h">和TA有关的事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList(S.all==="全部"?"没有":`「${esc(S.all)}」里没有，换到「全部」看看`));
 }
@@ -2214,7 +2216,7 @@ async function personApi(body,done){
   try{ await api("/api/person",body); await load(); toast(done); }
   catch(e){ toast(e.message||"没保存成功"); }
 }
-const markPerson = (name,kind) => personApi({name,kind},kind==="客户"?`已把「${name}」放进客户`:`「${name}」不再算客户`);
+const markPerson = (name,kind) => personApi({name,kind},`已把「${name}」标成${kind}`);
 const askPerson = name => personApi({name,ask:true},`AI 空闲时会写「${name}」`);
 function savePersonNote(name){ const v=($("#pnote")||{}).value||""; drafts.delete("pnote:"+name); return personApi({name,note:v},"记下了"); }
 /* 分类：顶部水平锚点条，全宽展示列表 */

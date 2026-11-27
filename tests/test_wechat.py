@@ -80,6 +80,22 @@ class WeChatTests(unittest.TestCase):
         wechat.store(self.config, self.root, self.state, NOW, wechat.collect(self.config, {}, NOW, run=fake()))
         self.assertEqual(len(pending(self.state)), before)
 
+    def test_a_group_keeps_only_what_names_the_owner_not_chatter_or_at_all(self):
+        """WeChat groups are mostly not work: chatter, @所有人 and ads are not for the owner, nobody from them is filed;
+        a line that @-s or names the owner is, and so are the owner's own words (a promise)."""
+        chat = {"1001@chatroom": ["[2026-11-20 13:40] 张小燕: 开切水果打79折了", "[2026-11-20 13:41] ChatCut: @所有人 新版本上线啦",
+                                  "[2026-11-20 13:42] 孟繁升: 这就是龙头的魅力吗", "[2026-11-20 13:50] 李工: @王小明 周五前把定价方案发群里",
+                                  "[2026-11-20 13:55] 小王: 我明天把测试报告整理出来"],
+                "wxid_li": ["[2026-11-20 13:40] 小王: 好的", "[2026-11-20 13:58] 李工: 明天把报价发我一下"]}
+        wechat.store(self.config, self.root, self.state, NOW, wechat.collect(self.config, {}, NOW, run=fake(history=chat)))
+        texts = {m["text"] for m in pending(self.state)}
+        self.assertEqual(texts, {"@王小明 周五前把定价方案发群里", "我明天把测试报告整理出来", "明天把报价发我一下"})
+
+    def test_a_link_from_an_account_is_not_a_request(self):
+        self.assertTrue(wechat.NOT_TEXT.match("[链接/文件]"))
+        self.assertEqual(wechat._not_for_owner("群聊", "group", "@所有人 今晚八点直播", False, False), "@所有人，不是点名找你")
+        self.assertIsNone(wechat._not_for_owner("找你的", "p2p", "明天把报价发我一下", False, False))
+
     def test_a_muted_group_keeps_only_mentions(self):
         config = self.config.model_copy(update={"chat_skip_chats": ["产品"]})
         wechat.store(config, self.root, self.state, NOW, wechat.collect(config, {}, NOW, run=fake()))

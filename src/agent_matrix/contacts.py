@@ -78,7 +78,7 @@ def _chat_rows(root):
     except Exception:
         return [], set()
     try:
-        rows = db.execute("SELECT chat_id, chat_name, chat_mode, sender_name, sent_at, text FROM chat_candidates").fetchall()
+        rows = db.execute("SELECT chat_id, chat_name, chat_mode, sender_name, sent_at, text, status FROM chat_candidates").fetchall()
         row = db.execute("SELECT value FROM kv WHERE key='chats:external'").fetchone()
         external = set(json.loads(row[0])) if row else set()
         return rows, external
@@ -155,8 +155,14 @@ def speaker_at(root, meeting_id, quote):
     return _name(marks[-1].group(2))
 
 
+REAL = ("item:", "merged:", "merge:")   # a line that became an item, or was put into one
+
+
 def directory(root, self_names, extra=()):
-    """Everyone the owner dealt with. extra: names the items know of (an item's chat partner) with no chat kept."""
+    """The people the owner really has something going on with: someone whose words became an item (or went into
+    one), someone an item is about (extra), someone met in a meeting, or someone the owner wrote about or sorted.
+    Who only talked in a group, sent an ad or an @所有人 is not filed. Someone from WeChat is a 好友 unless the owner
+    said otherwise."""
     from . import people
     tags, notes, meta = people.tags(root), _get(root, NOTES), _get(root, META)
     found = {}
@@ -168,9 +174,21 @@ def directory(root, self_names, extra=()):
         return found.setdefault(name, {"name": name, "messages": 0, "chats": [], "meetings": [], "last": "", "client": False})
 
     rows, external = _chat_rows(root)
-    for cid, chat, mode, sender, at, _ in rows:
-        mine = _name(sender) in self_names
-        p = one(chat) if (mode == "p2p" and mine) else (None if mine else one(sender))
+
+    def who_of(chat, mode, sender):   # the other person: in a private chat it is the chat (「微信 · 老张」 is 老张)
+        if _name(sender) in self_names:
+            return re.sub(r"^微信 · ", "", _name(chat)) if mode == "p2p" else None
+        return _name(sender)
+    real = {who_of(chat, mode, sender) for cid, chat, mode, sender, at, _, status in rows if str(status or "").startswith(REAL)} - {None}
+    chosen = {_name(n) for n in (*tags, *notes) if not str(n).startswith("微信 · ")}   # the owner wrote about or sorted them
+    extra = {_name(n) for n in extra if _name(n)}
+    met = {_name(w) for m in meetings(root) for w in m["people"]}
+    real |= chosen | extra | met   # who is filed; what else they said in chats is theirs too
+    for cid, chat, mode, sender, at, _, status in rows:
+        who = who_of(chat, mode, sender)
+        if not who or who not in real:
+            continue
+        p = one(who)
         if not p:
             continue
         p["messages"] += 1
@@ -179,18 +197,22 @@ def directory(root, self_names, extra=()):
             p["chats"].append(chat)
         if cid in external:
             p["client"] = True
+        if str(chat or "").startswith("微信 · "):
+            p["wechat"] = True
+        else:
+            p["work"] = True
     for m in meetings(root):
         for who in m["people"]:
             p = one(who)
             if p:
                 p["meetings"].append(m["id"])
                 p["last"] = max(p["last"], m["at"])
-    for name in extra:
+    for name in extra | chosen:
         one(name)
     out = []
     for p in found.values():
         tag = tags.get(p["name"])
-        kind = tag if tag in people.KINDS else ("客户" if p["client"] else "同事")
+        kind = tag if tag in people.KINDS else "客户" if p["client"] else "好友" if p.get("wechat") and not p.get("work") else "同事"
         m = meta.get(p["name"]) or {}
         out.append({"name": p["name"], "kind": kind, "guessed": tag not in people.KINDS, "messages": p["messages"],
                     "chats": p["chats"][:8], "meetings": p["meetings"], "last": p["last"],
@@ -281,7 +303,7 @@ def evidence(root, person, rows=(), cap=9000):
     what 小波 wrote last time and the owner's own words. Newest kept when it is too long."""
     name = person["name"]
     chats = []
-    for cid, chat, mode, sender, at, text in _chat_rows(root)[0]:
+    for cid, chat, mode, sender, at, text, _status in _chat_rows(root)[0]:
         if _name(sender) == name or (mode == "p2p" and _name(chat) == name):
             where = "私聊" if mode == "p2p" else f"群「{chat}」"
             chats.append(f"[{str(at)[:16]} {where} {sender}] {' '.join(str(text or '').split())[:300]}")

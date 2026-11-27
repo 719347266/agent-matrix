@@ -49,10 +49,13 @@ class Origin(unittest.TestCase):
         own = self.origin({"来源": ["聊天"], "原话引用": "[产品组 2026-11-26 10:00 王小明] 我来改"}, CHAT + "oc_team")
         self.assertEqual((own["group"], own["person"], own["client"]), ("产品组", None, False))
 
-    def test_wechat_is_a_client_until_the_owner_says_otherwise(self):
+    def test_wechat_is_a_friend_until_the_owner_says_otherwise(self):
         row = {"来源": ["聊天"], "原话引用": "[李老板 2026-11-26 10:00 李老板] 方案呢"}
-        self.assertTrue(self.origin(row, None)["client"])
-        self.assertFalse(self.origin(row, None, {"李老板": "同事"})["client"])
+        o = self.origin(row, None)
+        self.assertEqual((o["friend"], o["client"]), (True, False))
+        o = self.origin(row, None, {"李老板": "客户"})
+        self.assertEqual((o["friend"], o["client"]), (False, True))
+        self.assertFalse(self.origin(row, None, {"李老板": "同事"})["friend"])
         self.assertTrue(self.origin({"来源": ["会议"]}, "x?meetingId=m1", {"观己需求对齐会": "客户"})["client"])
 
     def test_the_owners_word_is_kept_and_can_be_taken_back(self):
@@ -60,6 +63,7 @@ class Origin(unittest.TestCase):
             (Path(d) / "state").mkdir()
             self.assertEqual(people.set_kind(d, " 王客户 ", "客户"), {"王客户": "客户"})
             self.assertEqual(people.set_kind(d, "王客户", ""), {})
+            self.assertEqual(people.set_kind(d, "老张", "好友"), {"老张": "好友"})
             with self.assertRaises(ValueError):
                 people.set_kind(d, "王客户", "朋友")
 

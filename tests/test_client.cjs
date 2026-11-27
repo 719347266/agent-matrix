@@ -508,12 +508,14 @@ function reset(item) {
   const recent = evaluate("allPage()");
   for (const label of [">按来源<",">按联系人<",">按分工<",">按项目<","王客户","陈娈娇","找人、会议、群"]) assert.ok(recent.includes(label), label);
   assert.doesNotMatch(recent, /怎么分组|按类型/, "the way to look is switched on the left");
-  evaluate('S.ent="p:王客户"'); assert.match(evaluate("allPage()"),/不是客户/);
+  evaluate('S.ent="p:王客户"'); assert.match(evaluate("allPage()"),/class="on" onclick="markPerson\(&quot;王客户&quot;,'客户'\)">客户</, "who they are: 客户 / 同事 / 好友, the one now chosen");
   evaluate('setDim("people")'); const book = evaluate("allPage()");
   for (const label of ["找人","许佳婷","陈娈娇","王客户"]) assert.ok(book.includes(label), label);
   assert.ok(book.indexOf(">客户<") < book.indexOf(">同事<"), "clients first");
   evaluate('S.who="陈娈娇"'); const chen = evaluate("allPage()");
-  assert.match(chen,/标成客户/); assert.match(chen,/AI 空闲时会写一份/, "nobody written about yet says so");
+  assert.match(chen,/markPerson\(&quot;陈娈娇&quot;,'好友'\)">好友</); assert.match(chen,/AI 空闲时会写一份/, "nobody written about yet says so");
+  // someone from WeChat is a 好友 unless the owner says otherwise; the 好友 group comes after 同事
+  assert.equal(evaluate('whoKind("微信里的人",false,true)'), "好友"); assert.equal(evaluate('whoKind("飞书外部",true,false)'), "客户");
   evaluate('S.who="许佳婷"'); const folded = evaluate("allPage()");
   assert.ok(folded.includes("测试，负责走查") && folded.includes(">展开<"), "one line on who they are");
   assert.doesNotMatch(folded, /你写的|小波对TA的理解/, "the rest is folded away");

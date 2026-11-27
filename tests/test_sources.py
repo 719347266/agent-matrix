@@ -590,3 +590,27 @@ class SlackSourceTests(unittest.TestCase):
         self.assertNotIn("xoxp", json.dumps(shown) + json.dumps(who))
         slack.disconnect(root)
         self.assertEqual((load(root / "config.yaml").slack_token, app.system_info(root)["slack"]), ("", None))
+
+
+class TooOldTests(unittest.TestCase):
+    """A line said days ago (a backlog, a first read of old chats) is past: filed with the reason, not made an item."""
+
+    def test_lines_older_than_three_days_are_not_extracted(self):
+        import tempfile
+        from datetime import datetime
+        from pathlib import Path
+        from agent_matrix.sources import chats
+        from agent_matrix.state import State
+        from agent_matrix.timeutil import TZ
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "state").mkdir()
+            state = State(Path(d) / "state/state.db")
+            chats.table(state)
+            for mid, at in (("old", "2026-11-20 09:00"), ("new", "2026-11-26 09:00")):
+                chats.record(state, mid, "oc", "产品组", "group", "u", "李工", at, "明天把报价发我", [], "找你的", None)
+            chats.expire_old(state, datetime(2026, 11, 27, 10, 0, tzinfo=TZ))
+            self.assertEqual([m["message_id"] for m in chats.pending(state)], ["new"])
+            status = state.db.execute("SELECT status FROM chat_candidates WHERE message_id='old'").fetchone()[0]
+            self.assertIn("太久以前", status)
+            state.close()
+

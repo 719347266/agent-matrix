@@ -41,12 +41,14 @@ class Base(unittest.TestCase):
         db.execute("CREATE TABLE kv (key TEXT, value TEXT)")
         db.execute("INSERT INTO meeting_queue VALUES ('m1', ?)", (json.dumps({"topic": "11-25 | 周会", "start_time": "2026-11-25 10:00",
                                                                               "source_url": "https://x.test/m1"}),))
-        chats = [("oc_p", "陈娈娇", "p2p", "陈娈娇", "2026-11-25 09:45", "你直接跟她说一声就行"),
-                 ("oc_p", "陈娈娇", "p2p", "我", "2026-11-25 09:50", "好的我来说"),
-                 ("oc_g", "产品组", "group", "杨奕菲", "2026-11-26 12:18", "2.2 明天测"),
-                 ("oc_x", "曼朗外部群", "group", "王客户", "2026-11-24 10:00", "报价什么时候给")]
+        chats = [("oc_p", "陈娈娇", "p2p", "陈娈娇", "2026-11-25 09:45", "你直接跟她说一声就行", "item:rec1"),
+                 ("oc_p", "陈娈娇", "p2p", "我", "2026-11-25 09:50", "好的我来说", "skip:已办完"),
+                 ("oc_g", "产品组", "group", "杨奕菲", "2026-11-26 12:18", "2.2 明天测", "skip:同事的活"),
+                 ("oc_x", "曼朗外部群", "group", "王客户", "2026-11-24 10:00", "报价什么时候给", "merged:rec2"),
+                 ("wxid_zhang", "微信 · 老张", "p2p", "老张", "2026-11-26 09:00", "周五把合同发我", "item:rec3"),
+                 ("12345@chatroom", "微信 · 炒股群", "group", "路人甲", "2026-11-26 10:00", "今天大涨", "skip:闲聊")]
         for k, c in enumerate(chats):
-            db.execute("INSERT INTO chat_candidates (message_id, chat_id, chat_name, chat_mode, sender_name, sent_at, text) VALUES (?,?,?,?,?,?,?)", (f"m{k}", *c))
+            db.execute("INSERT INTO chat_candidates (message_id, chat_id, chat_name, chat_mode, sender_name, sent_at, text, status) VALUES (?,?,?,?,?,?,?,?)", (f"m{k}", *c))
         db.execute("INSERT INTO kv VALUES ('chats:external', '[\"oc_x\"]')")
         db.commit()
         db.close()
@@ -62,11 +64,16 @@ class Base(unittest.TestCase):
 class Directory(Base):
     def test_everyone_dealt_with_is_found_in_chats_and_meetings_and_the_owner_is_not(self):
         found = {p["name"]: p for p in contacts.directory(self.root, SELF, extra=["李瑞轩"])}
-        self.assertEqual(set(found), {"陈娈娇", "杨奕菲", "王客户", "许佳婷", "李瑞轩"})
+        # only people something real happened with: a line that became an item or went into one, a meeting, an item
+        self.assertEqual(set(found), {"陈娈娇", "杨奕菲", "王客户", "许佳婷", "李瑞轩", "老张"})
+        self.assertNotIn("路人甲", found, "someone who only chatted in a WeChat group is not filed")
+        self.assertEqual(found["老张"]["kind"], "好友", "WeChat: a friend unless the owner says otherwise")
         self.assertEqual(found["陈娈娇"]["messages"], 2, "in a private chat the owner's words count for the other person")
         self.assertEqual((found["杨奕菲"]["messages"], found["杨奕菲"]["meetings"], found["杨奕菲"]["chats"]), (1, ["m1"], ["产品组"]))
         self.assertEqual(found["许佳婷"]["meetings"], ["m1"], "on their device: they were there")
         self.assertEqual((found["王客户"]["kind"], found["陈娈娇"]["kind"]), ("客户", "同事"), "an external chat is a client")
+        people.set_kind(self.root, "老张", "同事")
+        self.assertEqual(self.person("老张")["kind"], "同事", "the owner's word")
         people.set_kind(self.root, "陈娈娇", "客户")
         self.assertEqual((self.person("陈娈娇")["kind"], self.person("陈娈娇")["guessed"]), ("客户", False))
 

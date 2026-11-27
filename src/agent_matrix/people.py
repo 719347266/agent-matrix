@@ -2,11 +2,11 @@
 task list they came from, and 「事项 → 按人」 lists them by person, clients apart from colleagues.
 
     origin(...)   {"kind": "会议"/"聊天"/"飞书任务"/…, "group": the meeting topic or chat name, "person": the other
-                  person or None, "client": a guess, "at": when it was said}
-    set_kind      the owner says a person (or a group) is a client or a colleague; that wins over the guess
+                  person or None, "client": a guess, "friend": a guess, "at": when it was said}
+    set_kind      the owner says a person (or a group) is a client, a colleague or a friend; that wins over the guess
 
-The guess, in code, no model: a Feishu chat marked external, and WeChat, are clients; everything else is a colleague.
-Nothing here is written by the AI.
+The guess, in code, no model: someone from WeChat is a friend; a Feishu chat marked external is a client; everyone
+else is a colleague. Only the owner makes a WeChat friend a colleague or a client. Nothing here is written by the AI.
 """
 from pathlib import Path
 import json
@@ -15,7 +15,7 @@ import re
 from . import db as database
 
 QUOTE = re.compile(r"^\[(?P<chat>.*?)\s+(?P<at>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?\S*)\s+(?P<who>[^\]]*)\]")
-KINDS = ("客户", "同事")
+KINDS = ("客户", "同事", "好友")
 SETTING = "people:kind"
 
 
@@ -77,10 +77,11 @@ def origin(row, url, meetings, chats, self_names, tags=None):
         mine = who in self_names
         person = (name if mine else who) if p2p else (None if mine else who)
         out.update(group=name or ("微信" if wechat else "Slack" if slack else "聊天"), person=person or None,
-                   client=bool(chat.get("external")) or wechat, at=(q.group("at")[:16].replace("T", " ") if q else out["at"]))
+                   client=bool(chat.get("external")) and not wechat, friend=wechat,
+                   at=(q.group("at")[:16].replace("T", " ") if q else out["at"]))
     for key in (out["person"], out["group"]):   # the owner's word beats the guess
         if key and tags.get(key) in KINDS:
-            out["client"] = tags[key] == "客户"
+            out["client"], out["friend"] = tags[key] == "客户", tags[key] == "好友"
             break
     return out
 
@@ -92,13 +93,13 @@ def tags(root):
 
 
 def set_kind(root, name, kind):
-    """The owner says who this is: 客户 or 同事. Empty kind forgets it and the guess applies again."""
+    """The owner says who this is: 客户, 同事 or 好友. Empty kind forgets it and the guess applies again."""
     from .thread import set_setting
     name = " ".join(str(name or "").split())[:60]
     if not name:
         raise ValueError("要写是谁。")
     if kind not in (*KINDS, ""):
-        raise ValueError("只能标成客户或同事。")
+        raise ValueError("只能标成客户、同事或好友。")
     value = tags(root)
     if kind:
         value[name] = kind

@@ -24,7 +24,8 @@ from .chats import classify, muted_chat, owner_words, recent_lines, skipped_chat
 
 MAX_CHATS_PER_ROUND = 4
 LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\] (.*?): (.*)$", re.S)
-NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)\]")
+NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)(?:/[^\]]*)?\]")
+ALL = re.compile(r"@(所有人|全体成员|all|All|ALL|everyone)(?![\w])")
 NOT_PEOPLE = {"filehelper", "weixin", "notifymessage", "fmessage", "medianote", "floatbottle", "qmessage", "newsapp", "mphelper"}
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -133,12 +134,26 @@ def _last_line(s, now):
     return [f"[{datetime.fromtimestamp(int(s['timestamp']), now.tzinfo).strftime('%Y-%m-%d %H:%M')}] {sender}: {text}"]
 
 
+def _not_for_owner(kind, mode, text, from_owner, muted):
+    """Why a WeChat line is not for the owner (None: it may be). WeChat groups are mostly not work: only a line that
+    @-s the owner by name or names them is; @所有人 is everyone's, mostly ads. In a private chat, what the other
+    person says may be for them."""
+    if not kind:
+        return "只是客套话或表情"
+    if muted and kind != "@你":
+        return "这个会话设成只看 @你"
+    if mode == "group" and not from_owner and kind not in ("@你", "找你的"):
+        return "群里没有点名找你" if not ALL.search(text) else "@所有人，不是点名找你"
+    return None   # the owner's own words (a promise in a group) and private chats: the AI judges
+
+
 def store(config, root, state, now, read):
     """File what collect() read: candidates into chat_candidates, cursors forward. Quick; call under the lock."""
     names = owner_words(config)
     me = state.get("wechat:me") or ""
     kept = scanned = 0
-    for chat in read["chats"]:
+    # private chats first: they tell which name is the owner's, so the owner's own words in a group are known as theirs
+    for chat in sorted(read["chats"], key=lambda c: bool(c["group"])):
         mode, cname = ("group" if chat["group"] else "p2p"), "微信 · " + chat["name"]
         muted = muted_chat(config, chat["name"])   # a chat the owner muted: only someone @-ing them gets through
         history_key = "wechat:recent:" + chat["id"]
@@ -158,12 +173,15 @@ def store(config, root, state, now, read):
             mine = names | ({me} if len(me) >= 2 else set())
             kind = classify(text, from_owner=from_owner, chat_mode=mode, names=mine,
                             mentioned=not from_owner and any("@" + w in text for w in mine))
-            if kind and (not muted or kind == "@你"):
-                mid = "wechat:" + sha1(f"{chat['id']}|{sent}|{sender}|{text}".encode("utf-8")).hexdigest()[:24]
-                state.db.execute("INSERT OR IGNORE INTO chat_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)", (
-                    mid, chat["id"], cname, mode, sender, "我" if from_owner else sender, sent, text[:500],
-                    json.dumps(history[-2:], ensure_ascii=False), kind, "pending"))
-                kept += state.db.execute("SELECT changes()").fetchone()[0]
+            why = _not_for_owner(kind, mode, text, from_owner, muted)
+            if why is not None:   # a group's chatter, @所有人, an ad: not looked at by the AI, and nobody from it is filed
+                history.append(f"{'我' if from_owner else sender}：{text[:120]}")
+                continue
+            mid = "wechat:" + sha1(f"{chat['id']}|{sent}|{sender}|{text}".encode("utf-8")).hexdigest()[:24]
+            state.db.execute("INSERT OR IGNORE INTO chat_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)", (
+                mid, chat["id"], cname, mode, sender, "我" if from_owner else sender, sent, text[:500],
+                json.dumps(history[-2:], ensure_ascii=False), kind, "pending"))
+            kept += state.db.execute("SELECT changes()").fetchone()[0]
             history.append(f"{'我' if from_owner else sender}：{text[:120]}")
         state.set(history_key, history[-2:])
         state.set("wechat:cursor:" + chat["id"], chat["upto"])
