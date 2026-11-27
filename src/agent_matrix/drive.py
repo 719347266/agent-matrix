@@ -1103,6 +1103,91 @@ def _submit_plan(root, config, job):
     return {"ok": True, "status": "done", "state": saved["state"]}
 
 
+def _prepare_check(root, config, driver):
+    """A deliverable waits for 小波: it reads it against its own plan, as the reader would."""
+    from . import xiaobo
+    from .itemwork import record_copy
+    from .workenv import scratch
+    if _busy(root, "check"):
+        return None
+    due = xiaobo.checks_due(root)
+    if not due:
+        return None
+    rid, version = due[0]
+    plan = xiaobo.plan_of(root, rid) or {}
+    keep = record_copy(root, rid)
+    folder = scratch(root, "check", f"{rid}-{now().strftime('%Y%m%d%H%M%S')}")
+    (folder / "计划.md").write_text(xiaobo.render(plan.get("plan") or {}), encoding="utf-8")
+    for name in ("交付.md", "自审.md", "事件.md"):
+        if (keep / name).is_file():
+            shutil.copyfile(keep / name, folder / name)
+    (folder / "结果.json").write_text(json.dumps((plan.get("check") or {}).get("result") or {}, ensure_ascii=False, indent=1), encoding="utf-8")
+    from .snapshot import _snapshot
+    row = next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == rid), {})
+    n = row.get("编号")
+    return {"id": f"check-{rid}-{str(version)[:8]}", "kind": "check", "title": f"小波核对 #{n} 的交付",
+            "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder), "ref": {"record_id": rid, "version": version},
+            "output": ["核对.json"], "lease_until": _lease(OTHER_LEASE_MINUTES), "instructions": promptfile.read(root, "check.md")}
+
+
+def _submit_check(root, config, job):
+    from . import xiaobo
+    from . import thread as conversation
+    from .itemwork import Item
+    from .prework_store import WorkQueue
+    from .workenv import project
+    rid, version = job["ref"]["record_id"], job["ref"]["version"]
+    try:
+        data = json.loads((Path(job["folder"]) / "核对.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    ok = isinstance(data, dict) and isinstance(data.get("pass"), bool) and str(data.get("summary") or "").strip()
+    problems = [f"{str(x.get('criterion') or '').strip()}：{str(x.get('what') or '').strip()}".strip("：")
+                for x in (data or {}).get("problems") or [] if isinstance(x, dict) and str(x.get("what") or "").strip()] if ok else []
+    if not ok or (data["pass"] is False and not problems):
+        if job["rounds"] < MAX_FIX_ROUNDS:
+            job["rounds"] += 1
+            _save(root, job)
+            return {"ok": False, "status": "fix", "problem": '核对.json 要写 {"pass": true/false, "summary": "…", "problems": [{"criterion": "…", "what": "…"}]}，没过时 problems 不能空。'}
+        data, problems = {"pass": True, "summary": "小波这次没核对出结论，直接交你验收"}, []
+    plan = xiaobo.plan_of(root, rid) or {}
+    check = plan.get("check") or {}
+    if check.get("state") != "pending" or check.get("version") != version:
+        _close(root, job, "done")
+        return {"ok": True, "status": "done", "note": "这份交付已经不用核对了。"}
+    summary = str(data["summary"]).strip()[:80]
+    if data["pass"] is False and int(check.get("round") or 1) < xiaobo.MAX_CHECKS:
+        xiaobo.check_done(root, rid, "rework", summary, problems)
+        with project(root, config, client=False, wait=30) as (_, state):
+            WorkQueue(state).release(rid, version)   # back to the AI that did it, in the same conversation
+        conversation.add(root, rid, "ai", "say", "核对没过，发回去改：\n" + "\n".join(f"- {x}" for x in problems), driver=xiaobo.NAME)
+        _close(root, job, "done")
+        try:
+            from .workenv import kick
+            kick(root, config, force=True)
+        except Exception as exc:
+            activity.swallowed(root, "drive._submit_check.kick", exc)
+        return {"ok": True, "status": "done", "passed": False}
+    state_name = "passed" if data["pass"] else "failed"
+    xiaobo.check_done(root, rid, state_name, summary, problems)
+    from .snapshot import _snapshot
+    row = next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == rid), {})
+    item = Item(root, config, {"record_id": rid, "input_version": version, "title": row.get("标题") or ""})
+    item.n = row.get("编号")
+    try:
+        item.publish(check.get("result") or {}, 0)
+    except MatrixError as exc:   # the claim ran out meanwhile: the AI does it again rather than hand in something stale
+        xiaobo.check_done(root, rid, "rework", "交付没发出去，重做一轮", [str(exc)[:120]])
+        with project(root, config, client=False, wait=30) as (_, state):
+            WorkQueue(state).release(rid, version)
+        _close(root, job, "done")
+        return {"ok": False, "status": "done", "problem": str(exc)}
+    said = f"核对过了：{summary}" if data["pass"] else "核对两轮还有问题，先交你验收，请重点看：\n" + "\n".join(f"- {x}" for x in problems)
+    conversation.add(root, rid, "ai", "say", said, driver=xiaobo.NAME)
+    _close(root, job, "done")
+    return {"ok": True, "status": "done", "passed": bool(data["pass"])}
+
+
 def _prepare_item(root, config, driver, skip=(), allow=None, name_for=None):
     from .itemwork import Item
     from .itemwork import pick_next
@@ -1150,6 +1235,10 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         extra += ["", "## 这件事之前的对话（心响保存；可能是别的 AI 做的，接着往下，不要从头来）", history]
     if changes:
         extra += ["", "## 本人新补充的要求（这一轮必须照做）", *[f"- {c}" for c in changes]]
+    sent_back = xiaobo.rework_text(root, item.rid, item.version)
+    if sent_back:   # 小波 read the last version against its plan and sent it back: fix these, in the same conversation
+        extra += ["", "## 小波核对后发回（这一轮必须改到，改完照常交）", sent_back]
+        changes = [*changes, *[f"小波核对：{x[2:]}" for x in sent_back.splitlines()]]
     return {"id": f"item-{item.rid}-{item.version[:8]}", "kind": "item", "title": item.title, "n": int(str(item.n)) if item.n else None,
             "folder": str(item.workdir), "ref": {"record_id": item.rid, "version": item.version},
             "output": ["交付.md", "结果.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "planned": planned,
@@ -1176,7 +1265,7 @@ def _stage(root, item, rows, row):
     return specs.work_text(root, p)
 
 
-SORTING = ("triage", "plan", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
+SORTING = ("triage", "plan", "check", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
 
 
 def item_runner(root):
@@ -1245,6 +1334,10 @@ def has_sorting_for(root, config):
                 return "triage"
         if not _busy(root, "plan") and _plans_wanted(root):
             return "plan"
+        if not _busy(root, "check"):
+            from . import xiaobo
+            if xiaobo.checks_due(root):
+                return "check"
         if not _busy(root, "donecheck"):
             from . import donecheck
             from .snapshot import _snapshot
@@ -1297,7 +1390,8 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         job = _prepare_organize(root, config, driver)
         if job:
             return _open(root, job, driver)
-    for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_plan, _prepare_meeting, _prepare_chat, _prepare_learn, _prepare_donecheck, None, None)):
+    for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_plan, _prepare_check, _prepare_meeting, _prepare_chat, _prepare_learn,
+                                       _prepare_donecheck, None, None)):
         if kind not in wanted or prepare is None:
             continue
         if kind in {"chat", "learn"}:
@@ -1438,7 +1532,7 @@ def work_for(root, config, driver):
     return None
 
 
-WORK_WORDS = {"plan": "小波写计划", "setup": "接入设置", "profile": "「认识你」", "organize": "整理项目和版本", "tidy": "整理记忆",
+WORK_WORDS = {"plan": "小波写计划", "check": "小波核对交付", "setup": "接入设置", "profile": "「认识你」", "organize": "整理项目和版本", "tidy": "整理记忆",
               "item": "交给 AI 的事", "meeting": "整理会议", "chat": "整理聊天", "triage": "判断新进来的事",
               "donecheck": "看你的事办完没有", "people": "认识身边的人", "catalog": "整理你平时写的几类东西"}
 
@@ -1565,6 +1659,8 @@ def submit(root, config, job_id, driver=None):
         return _submit_triage(root, job)
     if kind == "plan":
         return _submit_plan(root, config, job)
+    if kind == "check":
+        return _submit_check(root, config, job)
     if kind == "donecheck":
         return _submit_donecheck(root, job)
     if kind == "people":
@@ -1638,6 +1734,21 @@ def _submit_item(root, config, job):
         item.block(f"提纲好了：{question}"[:60], {"tried": "调研完，提纲写在 提纲.md", "note": str(result.get("summary") or "")}, 0)
         _close(root, job, "blocked")
         return {"ok": True, "status": "blocked", "outline": True}
+    from . import xiaobo
+    plan = xiaobo.plan_of(root, item.rid)
+    last = (plan or {}).get("check") or {}
+    rounds = int(last.get("round") or 0) if last.get("version") == item.version else 0
+    if xiaobo.needs_check(plan) and rounds < xiaobo.MAX_CHECKS:   # 小波 reads it first; the owner sees it once it passes
+        xiaobo.request_check(root, item.rid, item.version, result)
+        item.keep_files()
+        from .prework_store import WorkQueue
+        from .workenv import project
+        with project(root, config, client=False, wait=30) as (_, state):
+            WorkQueue(state).extend(item.rid, item.version, now(), ITEM_LEASE_MINUTES)
+        from . import thread as conversation
+        conversation.add(root, item.rid, "ai", "say", "做完了，先交给小波核对，过了再给你验收。", driver=job.get("driver"))
+        _close(root, job, "done")
+        return {"ok": True, "status": "done", "note": "交给小波核对了：这一轮可以结束。有问题它会发回来，你接着改。"}
     published = item.publish(result, 0)
     _close(root, job, "done")
     return {"ok": True, "status": "done", "url": published.get("url")}

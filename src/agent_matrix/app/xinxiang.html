@@ -652,6 +652,10 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .pc-sec ul,.pc-sec ol{margin:0;padding-left:18px;font-size:12.8px;line-height:1.6;color:var(--ink2)}.pc-sec .src{color:var(--ink3);font-size:11.5px}
 .pc-done li::marker{content:"☐ "}
 .plan-card .acts{margin-top:12px}
+.ck-h{display:flex;align-items:center;gap:8px;font-size:12.8px;margin:2px 0 6px}.ck-h.ok span{color:var(--green)}.ck-h.bad span{color:var(--amber)}
+.ck-ev,.ck-p{list-style:none;margin:0 0 8px;padding:0;font-size:12.5px;line-height:1.65;color:var(--ink2)}.ck-p{list-style:disc;padding-left:18px}
+.ck-ev b{display:inline-block;width:16px;color:var(--green)}.ck-ev li.miss b{color:var(--amber)}.ck-ev .src,.ck-mem .src{color:var(--ink3);font-size:11.5px}
+.ck-mem{font-size:12px;color:var(--ink2);margin:0 0 10px;padding:7px 10px;border-radius:var(--r-md);background:var(--subtle)}
 .next{margin:14px 26px 0;padding:16px 18px;border-radius:var(--r-lg);background:var(--sheet);border:1px solid var(--line2);box-shadow:0 1px 3px rgba(15,18,25,.03)}
 .next.amber{border-color:color-mix(in srgb,var(--amber-dot) 26%,var(--line2))}
 .next.red{border-color:color-mix(in srgb,var(--red-dot) 30%,var(--line2))}
@@ -1279,7 +1283,7 @@ const TERM={
   sec:{mine:"待我处理",assign:"待分配",maybe:"疑似已完成",me:"我负责",ai:"AI 负责",other:"他人负责",remind:"提醒",closed:"AI 已关闭"},
   act:{me:"我负责",ai:"交给 AI",done:"标为完成",cancel:"不做",restore:"撤销",approve:"验收通过",focus:"让 AI 修改",answer:"答复…",
        cont:"按现有资料继续",first:"优先处理",date:"改截止日…",notdone:"未完成",evidence:"查看依据",
-       allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部不做",outlineOk:"按提纲写",outlineEdit:"修改提纲…",planOk:"照计划做",planEdit:"改计划…"},
+       allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部不做",outlineOk:"按提纲写",outlineEdit:"修改提纲…",planOk:"照计划做",planEdit:"改计划…",usable:"能直接用",elsewhere:"我去别处做了"},
   mode:{fast:"快速",auto:"平衡",careful:"仔细"},
   health:{ok:"运行正常",fixing:"自动修复中",you:n=>`需你处理 ${n} 项`},
 };
@@ -1320,7 +1324,7 @@ const pill = i => { const [l,c,livePulse]=statusOf(i); return `<span class="pill
 const avatar = i => `<span class="who ${i.who==="AI"?"ai":i.who==="我"?"me":""}" title="${whoText(i)}">${i.who==="AI"?"AI":i.who==="我"?"我":"他"}</span>`;
 
 /* ---------- actions ---------- */
-const CMD={restore:n=>`${n} 恢复`,approve:n=>`${n} 过`,reject:(n,t)=>`${n} 退 ${t}`,revise:(n,t)=>`${n} 改 ${t}`,add:(n,t)=>`${n} + ${t}`,me:n=>`${n} 我来`,ai:n=>`${n} AI做`,prep:n=>`${n} AI备`,cancel:n=>`${n} 不做`,
+const CMD={usable:n=>`${n} 过`,elsewhere:n=>`${n} 完成`,restore:n=>`${n} 恢复`,approve:n=>`${n} 过`,reject:(n,t)=>`${n} 退 ${t}`,revise:(n,t)=>`${n} 改 ${t}`,add:(n,t)=>`${n} + ${t}`,me:n=>`${n} 我来`,ai:n=>`${n} AI做`,prep:n=>`${n} AI备`,cancel:n=>`${n} 不做`,
   done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,answer:(n,t)=>`${n} + ${t}`};
 /* one row, at most two quiet actions; everything else is in the detail panel */
 function rowButtons(i){
@@ -1328,7 +1332,7 @@ function rowButtons(i){
   if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"]];
   if(planWaits(i)) return [[A.planOk,"plan_ok","pri"]];
   if(blockedAI(i)) return [[A.answer,"answer","pri","直接答复 AI 的问题"]];
-  if(i.status==="待验收"&&!isWorking(i)) return [[A.approve,"approve","pri"]];
+  if(i.status==="待验收"&&!isWorking(i)) return i.plan&&i.plan.state!=="skipped"?[[A.usable,"usable","pri"]]:[[A.approve,"approve","pri"]];
   if(i.status==="待确认"&&i.who!=="别人") return [[A.me,"me",""],[A.ai,"ai","pri"]];
   return [];
 }
@@ -1343,6 +1347,7 @@ function detailButtons(i){
   if(planWaits(i)) return [[A.planOk,"plan_ok","pri"],[A.planEdit,"add","","告诉小波要怎么改，它会重写计划"],[A.cancel,"cancel","ghost"]];
   if(blockedAI(i)) return [[A.cont,"cont","pri"],[A.me,"me",""],[A.cancel,"cancel","ghost"]];
   if(isWorking(i)) return [[A.cancel,"cancel",""],[A.done,"done",""]];
+  if(i.status==="待验收"&&i.plan&&i.plan.state!=="skipped") return [[A.usable,"usable","pri"],[A.focus,"focus",""],[A.elsewhere,"elsewhere","ghost"]];
   if(i.status==="待验收") return [[A.approve,"approve","pri"],[A.focus,"focus",""],[A.cancel,"cancel","ghost"]];
   if(i.status==="待确认") return [[A.me,"me",""],[A.ai,"ai","pri"],date,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
   if(i.status==="完成") return [[A.focus,"focus","pri"],[A.restore,"restore","ghost"]];
@@ -1475,7 +1480,7 @@ function itemModeSeg(i){
 }
 function btn(i,[label,k,cls,ph]){ return `<button data-n="${i.n}" ${pendingFor(i.n)?"disabled aria-busy=\"true\"":""} class="btn ${cls||""}" onclick="event.stopPropagation();act(${i.n},'${k}',${ph?`'${ph}'`:"null"},this)">${label}</button>`; }
 function act(n,k,ph,el){
-  if(k==="focus"){ if(S.item!==n) openItem(n); else render(); setTimeout(()=>$("#saybox")?.focus(),30); return; }
+  if(k==="focus"){ const it=byN(n); if(it&&it.plan&&it.status==="待验收") planFeedback(n,"revise"); if(S.item!==n) openItem(n); else render(); setTimeout(()=>$("#saybox")?.focus(),30); return; }
   if(pendingFor(n))return;
   if(ph){ S.inline={n,k,ph,at:el?.closest?.("[data-msg]")?.dataset?.msg??null};render();$("#inline-"+n)?.focus();return; }
   apply(n,k,null);
@@ -1483,6 +1488,7 @@ function act(n,k,ph,el){
 function say(n, from, kind, text){ (D.threads[n] ||= []).push({at:TODAY.slice(5)+" "+clock(), from, kind, text, driver: from==="ai"?"本机 GPT":""}); }
 async function apply(n,k,arg){
   if(k==="plan_ok") return approvePlan(n);
+  if(k==="usable"||k==="elsewhere") planFeedback(n,k);   // what the owner said about it: 小波's score; then the action itself
   if(LIVE){
     if(pendingFor(n))return;
     const body=k==="answer"||k==="add"?{kind:"say",n,text:arg}:{kind:"cmd",text:CMD[k](n,arg)};
@@ -1492,11 +1498,11 @@ async function apply(n,k,arg){
     return;
   }
   const i=byN(n);
-  const words={restore:"撤销",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日改为 "+arg,link:"交付链接换成 "+arg,first:"优先处理",cont:"按现有资料继续"}[k];
+  const words={usable:"能直接用",elsewhere:"我去别处做了",restore:"撤销",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日改为 "+arg,link:"交付链接换成 "+arg,first:"优先处理",cont:"按现有资料继续"}[k];
   say(n,"me","feedback",words);
   if(k==="restore"){ i.status="待确认"; i.finished=null; i.blocker=null; if(D.judgments) delete D.judgments[n]; }
   if(["cancel","done","approve"].includes(k) && n===DEMO_N){ S.working=false; clearInterval(demoWork.h); }
-  if(k==="approve"||k==="done") { i.status="完成"; i.finished=TODAY; }
+  if(["approve","done","usable","elsewhere"].includes(k)) { i.status="完成"; i.finished=TODAY; }
   if(["reject","revise","add","answer","cont"].includes(k)){ i.status="进行中"; if(k==="revise") i.who="AI"; i.blocker=null; setTimeout(()=>{ say(n,"ai","say", k==="revise"||k==="reject"?"收到，在上一版基础上改，改好出新版本。":"收到，接着这件事往下做，不从头来。"); render(); }, 900); }
   if(k==="me"){ i.who="我"; if(["待确认","卡住"].includes(i.status)) i.status="未开始"; }
   if(k==="ai"){ i.who="AI"; if(i.status==="待确认") i.status="未开始"; }
@@ -1507,6 +1513,10 @@ async function apply(n,k,arg){
   render();
 }
 
+function planFeedback(n,verdict){
+  const i=byN(n); if(!i||!LIVE) return;
+  api("/api/plan",{rid:i.rid,op:"feedback",verdict}).catch(()=>{});
+}
 async function approvePlan(n){
   const i=byN(n); if(!i||!i.plan) return;
   i.plan={...i.plan,state:"ok"}; render();
@@ -3295,7 +3305,7 @@ function nextCard(i){
   const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
   const dv=last?`<div class="nc-dv"><span class="ver">v${last.v}</span><span class="dv-sum">${linkify(last.summary||"交付")}</span>${last.url?`<a class="btn pri" href="${esc(last.url)}" target="_blank" rel="noopener">打开文档 ↗</a>`:""}</div>
       ${dvTags(i)}${last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:""}`:"";
-  return `<div class="next ${tone}">${dv}<div class="what">${what}</div>${reachLine(i)}${lessonLine(i)}<div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
+  return `<div class="next ${tone}">${dv}${checkView(i)}<div class="what">${what}</div>${reachLine(i)}${lessonLine(i)}<div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
 }
 /* 小波的计划：归到哪、要做成什么、给谁看、做到什么算完、依据和假设。先给你看的，点「照计划做」才开工 */
 const XB = () => `<span class="xb-face" aria-hidden="true"></span><b>小波</b>`;
@@ -3315,6 +3325,17 @@ function planCard(i){
     ${p.question?`<div class="nc-confirm"><b>要你定</b>${esc(p.question)}</div>`:""}`;
   const acts=wait?`<div class="acts">${detailButtons(i).filter(b=>b[1]!=="cancel").map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}`:"";
   return `<div class="plan-card ${wait?"wait":""}">${head}${goal}${body}${acts}</div>`;
+}
+/* 验收卡上：小波核对的结论、计划里每条做到没有、这次照你以前的哪几条要求做了 */
+function checkView(i){
+  const p=i.plan; if(!p||i.status!=="待验收"||!p.check) return "";
+  const c=p.check, mark={做到:"✓",没做到:"✗",没法验证:"?"};
+  const head=c.state==="passed"?`<div class="ck-h ok">${XB()}<span>核对过了：${esc(c.summary)}</span></div>`
+    :c.state==="failed"?`<div class="ck-h bad">${XB()}<span>核对两轮还有问题，请重点看：</span></div><ul class="ck-p">${(c.problems||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
+  const ev=(p.evidence||[]).length?`<ul class="ck-ev">${p.evidence.map(e=>`<li class="${e.status==="做到"?"":"miss"}"><b>${mark[e.status]||"·"}</b>${esc(e.item)}<span class="src">　${esc(e.status==="做到"?e.where:e.why)}</span></li>`).join("")}</ul>`:"";
+  const used=(p.basis||[]).filter(b=>/退回|经验|本人|要求|说过/.test(b.from)).slice(0,3);
+  const mem=used.length?`<div class="ck-mem">这次照你以前的要求做了：${used.map(b=>`${esc(b.text)}<span class="src">（${esc(b.from)}）</span>`).join("；")}</div>`:"";
+  return head+ev+mem;
 }
 function composer(i){
   const n=i.n, busy=pendingFor(n), cancelled=i.status==="取消", v=(D.deliverables[n]||[]).length;

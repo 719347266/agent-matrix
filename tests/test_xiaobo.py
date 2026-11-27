@@ -175,5 +175,94 @@ class PlanJobTests(unittest.TestCase):
         self.assertTrue((work / "计划.md").is_file())
 
 
+class CheckTests(unittest.TestCase):
+    """交回来先由小波核对：过了才交本人；没过发回原来的 AI 改，最多两轮；两轮还不过，带着问题交本人。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        plan, _ = xiaobo.validate(good_plan())
+        xiaobo.save(self.root, "r5", "v1", plan)
+
+    def test_each_point_of_the_plan_is_answered_with_where(self):
+        plan = xiaobo.plan_of(self.root, "r5")["plan"]
+        self.assertIn("结果.json 要加 done_when", xiaobo.evidence_problem(plan, {}))
+        half = {"done_when": [{"item": "写清第三阶段为什么做", "status": "做到", "where": "## 为什么做"}]}
+        self.assertIn("出 3 屏原型", xiaobo.evidence_problem(plan, half))
+        no_where = {"done_when": [{"item": "写清第三阶段为什么做", "status": "做到"}, {"item": "出 3 屏原型", "status": "做到", "where": "原型.html"}]}
+        self.assertIn("要写在交付.md 哪一节", xiaobo.evidence_problem(plan, no_where))
+        no_why = {"done_when": [{"item": "写清第三阶段为什么做", "status": "做到", "where": "## 为什么"}, {"item": "出 3 屏原型", "status": "没做到"}]}
+        self.assertIn("要写原因", xiaobo.evidence_problem(plan, no_why))
+        ok = {"done_when": [{"item": "写清第三阶段为什么做", "status": "做到", "where": "## 为什么"},
+                            {"item": "出 3 屏原型", "status": "没法验证", "why": "没有设计稿权限"}]}
+        self.assertIsNone(xiaobo.evidence_problem(plan, ok))
+
+    def job(self):
+        from agent_matrix import drive
+        folder = self.root / "work" / "check"
+        folder.mkdir(parents=True, exist_ok=True)
+        job = {"id": "check-1", "kind": "check", "title": "小波核对", "n": 5, "folder": str(folder), "lease_until": drive._lease(30),
+               "instructions": "核对", "output": ["核对.json"], "ref": {"record_id": "r5", "version": "v1"}}
+        return drive._open(self.root, job, "Claude Code")
+
+    def submit(self, verdict):
+        from agent_matrix import drive
+        job = self.job()
+        (Path(job["folder"]) / "核对.json").write_text(json.dumps(verdict, ensure_ascii=False), encoding="utf-8")
+        published, released = [], []
+
+        class Queue:
+            def __init__(self, state):
+                pass
+
+            def release(self, rid, version):
+                released.append((rid, version))
+
+        from contextlib import contextmanager
+
+        @contextmanager
+        def project(root, config, **k):
+            yield None, None
+        with patch("agent_matrix.itemwork.Item.publish", lambda item, result, tokens: published.append(result) or {"url": "u"}), \
+             patch("agent_matrix.prework_store.WorkQueue", Queue), patch("agent_matrix.workenv.project", project), patch("agent_matrix.workenv.kick"):
+            out = drive.submit(self.root, Config(), job["id"])
+        return out, published, released
+
+    def test_a_deliverable_that_passes_goes_to_the_owner(self):
+        self.assertTrue(xiaobo.needs_check(xiaobo.plan_of(self.root, "r5")))
+        xiaobo.request_check(self.root, "r5", "v1", {"summary": "原型和说明", "done_when": [{"item": "出 3 屏原型", "status": "做到", "where": "原型.html"}]})
+        self.assertEqual(xiaobo.checks_due(self.root), [("r5", "v1")])
+        out, published, released = self.submit({"pass": True, "summary": "原型三屏都能点，写清了为什么做"})
+        self.assertEqual((out["passed"], len(published), released), (True, 1, []))
+        view = xiaobo.view(self.root, "r5")
+        self.assertEqual((view["check"]["state"], view["evidence"][0]["status"]), ("passed", "做到"))
+        self.assertEqual(xiaobo.checks_due(self.root), [])
+
+    def test_one_that_fails_goes_back_and_after_two_rounds_reaches_the_owner_with_its_problems(self):
+        xiaobo.request_check(self.root, "r5", "v1", {"summary": "x"})
+        out, published, released = self.submit({"pass": False, "summary": "没讲为什么做", "problems": [{"criterion": "写清第三阶段为什么做", "what": "补一节为什么做"}]})
+        self.assertEqual((out["passed"], published, released), (False, [], [("r5", "v1")]), "back to the AI that did it, nothing to the owner")
+        self.assertIn("补一节为什么做", xiaobo.rework_text(self.root, "r5", "v1"))
+        xiaobo.request_check(self.root, "r5", "v1", {"summary": "x2"})
+        self.assertEqual(xiaobo.plan_of(self.root, "r5")["check"]["round"], 2)
+        out, published, released = self.submit({"pass": False, "summary": "还是没讲", "problems": [{"criterion": "读者", "what": "开头先讲用途"}]})
+        self.assertEqual((out["passed"], len(published), released), (False, 1, []), "two rounds: handed in, with the problems said")
+        self.assertEqual(xiaobo.view(self.root, "r5")["check"]["state"], "failed")
+        from agent_matrix import thread
+        self.assertIn("开头先讲用途", thread.history(self.root)["r5"]["messages"][-1]["text"])
+
+    def test_what_the_owner_says_at_acceptance_is_the_score(self):
+        for rid, verdict in (("r5", "revise"), ("r5", "usable"), ("r6", "elsewhere"), ("r7", "usable")):
+            xiaobo.feedback(self.root, rid, verdict)
+        self.assertEqual(xiaobo.scores(self.root), {"n": 3, "usable": 2, "revise": 0, "elsewhere": 1, "usable_rate": 67},
+                         "the last word on each item counts")
+        with self.assertRaises(ValueError):
+            xiaobo.feedback(self.root, "r5", "great")
+
+    def test_small_things_are_not_held_for_a_check(self):
+        xiaobo.save(self.root, "r6", "v1", xiaobo.validate(good_plan(tier="直接做"))[0])
+        self.assertFalse(xiaobo.needs_check(xiaobo.plan_of(self.root, "r6")))
+
 if __name__ == "__main__":
     unittest.main()

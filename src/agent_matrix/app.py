@@ -354,7 +354,7 @@ def _xiaobo_view(root):
     """设置 → AI 做事 → 小波: the folders it may read, and the skills already on this computer (used as they are)."""
     from . import xiaobo
     skills = xiaobo.installed_skills_cached()
-    return {"name": xiaobo.NAME, "folders": xiaobo.folders(root), "skills": len(skills),
+    return {"name": xiaobo.NAME, "folders": xiaobo.folders(root), "skills": len(skills), "scores": xiaobo.scores(root),
             "skill_names": [s["name"] for s in skills][:300], "dossiers": [d["name"] for d in xiaobo.dossiers(root)]}
 
 
@@ -989,6 +989,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/plan":   # 小波's plan: the owner says 「照计划做」
                 from . import thread, xiaobo
                 rid = str(body.get("rid") or "")
+                if body.get("op") == "feedback":   # 能直接用 / 还要改 / 去别处做了, said when accepting
+                    try:
+                        return self._send(200, {"ok": True, **xiaobo.feedback(root, rid, str(body.get("verdict") or ""))})
+                    except ValueError as exc:
+                        return self._send(400, {"ok": False, "reply": str(exc)})
                 try:
                     done = xiaobo.approve(root, rid) if body.get("op") == "approve" else None
                 except ValueError as exc:

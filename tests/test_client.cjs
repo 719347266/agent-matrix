@@ -649,6 +649,18 @@ function reset(item) {
   evaluate('D.settings.xiaobo={folders:["/x/01 项目"],skills:143,skill_names:["writing-prds","pptx"]}');
   const xb = evaluate('S.setTab="work"; sysPage()');
   for (const label of ["小波","能看的项目文件夹","01 项目","已经装了 143 个","不会重新装","从这台电脑上选"]) assert.ok(xb.includes(label), label);
+  // the acceptance card: what 小波's check found, each point of the plan, and which of the owner's earlier words were followed
+  evaluate(`byN(118).plan=${PLAN}; byN(118).plan.state="ok"; byN(118).status="待验收"; D.deliverables[118]=[{v:1,summary:"原型三屏",url:"https://x/d"}];
+    byN(118).plan.basis.push({text:"给老板看的先讲用途",from:"#45 退回意见"});
+    byN(118).plan.check={state:"passed",round:1,summary:"三屏都能点，写清了为什么做",problems:[]};
+    byN(118).plan.evidence=[{item:"写清第三阶段为什么做",status:"做到",where:"## 为什么做"},{item:"出 3 屏原型",status:"没法验证",why:"设计稿没权限"}]`);
+  pv = evaluate("itemView(byN(118))");
+  for (const label of ["核对过了：三屏都能点","✓</b>写清第三阶段为什么做","## 为什么做","?</b>出 3 屏原型","设计稿没权限","这次照你以前的要求做了","给老板看的先讲用途","能直接用","让 AI 修改","我去别处做了"])
+    assert.ok(pv.includes(label), label);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["能直接用","不做"]);
+  evaluate('byN(118).plan.check={state:"failed",round:2,summary:"还差",problems:["读者：开头先讲用途"]}');
+  assert.match(evaluate("itemView(byN(118))"), /核对两轮还有问题，请重点看[\s\S]*开头先讲用途/);
+  await evaluate("apply(118,'usable',null)"); assert.equal(evaluate("byN(118).status"), "完成");
   evaluate("D.items=D.items.filter(i=>i.n!==118); S.setTab=null");
   // 不做 from the list itself: a small thing done on the side is dropped without opening it
   assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), ["不做"]);

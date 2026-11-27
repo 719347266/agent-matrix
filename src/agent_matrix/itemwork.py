@@ -117,6 +117,13 @@ def check_result(workdir, row, root=None):
     length = len(_plain(body))
     if length < 80:
         return result, "交付.md 正文太短，像没做完。"
+    if root is not None:   # 小波's plan: each of its 「做到这些才算完」 is answered, with where in the deliverable
+        from . import xiaobo
+        planned = xiaobo.plan_of(root, Path(workdir).name) or {}
+        if planned.get("state") == "ok" and isinstance(planned.get("plan"), dict):
+            problem = xiaobo.evidence_problem(planned["plan"], result)
+            if problem:
+                return result, problem
     if plan.get("review") or plan.get("check"):   # the review: a round of its own after the draft, or the list in the same round
         try:
             review = (Path(workdir) / "自审.md").read_text(encoding="utf-8")
@@ -222,7 +229,11 @@ def planned_prompt(root, row, plan_text, workdir):
                           "小波（心响的管家）已经把这件事想清楚了：下面的计划写了要做成什么、给谁看、做到什么算完、依据和步骤，以它为准。"
                           f"`事件.md`、`背景.md`、`任务单.md` 是原始材料，核对时再看；改代码、上网调研、补经验前读一遍 `{GUIDE_FILE}`。")
     body = "\n\n".join(rest).replace("1. **方向照简报定，记忆照着用**：", "1. **方向照小波的计划定**：计划里的依据直接用，不另起炉灶；计划没写到的，")
-    return first + "\n\n" + plan_text + "\n\n" + body
+    evidence = ("## 交之前：对着计划逐条说做到没有\n\n`结果.json` 另外写 `done_when`：计划里「做到这些才算完」每条一项，照抄原文——\n"
+                '`[{"item": "照抄那一条", "status": "做到", "where": "交付.md 哪一节或链接"}, '
+                '{"item": "…", "status": "没做到", "why": "为什么"}]`。status 只能是 做到、没做到、没法验证。\n'
+                "交了以后小波会对着计划再看一遍，过了才交本人；有问题它会发回来，你在这次对话里接着改。")
+    return first + "\n\n" + plan_text + "\n\n" + body + "\n\n" + evidence
 
 
 def resume_prompt(changes, timed_out):

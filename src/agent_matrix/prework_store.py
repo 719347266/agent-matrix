@@ -253,6 +253,17 @@ class WorkQueue:
                             (_safe_reason(reason), _iso(_now()), record_id, version))
             return self.get(record_id, version)
 
+    def extend(self, record_id, version, now, lease_minutes):
+        """A run that handed in keeps its claim while 小波 checks the deliverable, so nobody else takes the item."""
+        until = _iso(_clock(now) + timedelta(minutes=lease_minutes))
+        with self._transaction():
+            current = self._require(record_id, version)
+            if current["status"] != "running":
+                return current
+            self.db.execute("UPDATE prework_queue SET lease_until=MAX(COALESCE(lease_until,''),?),updated_at=? WHERE record_id=? AND input_version=?",
+                            (until, _iso(now), record_id, version))
+            return self.get(record_id, version)
+
     def release(self, record_id, version):
         """An interrupted run gives the item back to the queue at once, without counting a failure."""
         with self._transaction():

@@ -7,6 +7,9 @@
     validate(data, ...)            小波交来的计划，代码逐项检查（档位、验收条件、出处、文件夹、技能）
     save / approve / skip          存计划；本人点「照这个做」；写不出就放行
     render(plan)                   计划写成 Markdown：执行的 AI 读它，页面也照它显示
+    evidence_problem(plan, result) 执行的 AI 交来的「每条做到没有」，代码逐条对
+    request_check / checks_due     交付先等小波核对，不马上交本人；pending 的由小波去看
+    check_done / rework_text       核对过了交本人；没过发回原来的 AI 改（最多两轮），改的意见在这里
     dossiers / write_dossier       档案：每个项目 / 客户 / 例行一份 Markdown，改之前留一份旧的
     installed_skills()             本机已经装好的技能（Claude、Codex、Gemini、通用目录、Claude 插件里的），装过的直接用
     folders / set_folders          本人允许小波看的项目文件夹（只读）
@@ -224,7 +227,134 @@ def view(root, rid, version=None):
         out["why"] = p.get("why") or ""
     if isinstance(p.get("plan"), dict):
         out.update(p["plan"])
+    c = p.get("check") or {}
+    if c:
+        out["check"] = {"state": c.get("state"), "round": c.get("round"), "summary": c.get("summary") or "", "problems": c.get("problems") or []}
+        result = c.get("result") if isinstance(c.get("result"), dict) else {}
+        if isinstance(result.get("done_when"), list):
+            out["evidence"] = [{k: str(e.get(k) or "")[:120] for k in ("item", "status", "where", "why")}
+                               for e in result["done_when"] if isinstance(e, dict)][:MAX_DONE_WHEN]
     return out
+
+
+# ---- 交回来先核对 -----------------------------------------------------------------------------------------------
+
+MAX_CHECKS = 2
+EVIDENCE = ("做到", "没做到", "没法验证")
+
+
+def needs_check(plan_record):
+    """A planned item is checked by 小波 before the owner sees it, except the small ones (直接做)."""
+    p = (plan_record or {}).get("plan") or {}
+    return (plan_record or {}).get("state") == "ok" and p.get("tier") in ("计划后直接做", "先给你看")
+
+
+def evidence_problem(plan, result):
+    """结果.json 的 done_when：计划里每一条都要说做到没有、在交付哪里；没做到、没法验证的要写原因。"""
+    want = list((plan or {}).get("done_when") or [])
+    if not want:
+        return None
+    got = result.get("done_when") if isinstance(result, dict) else None
+    form = ('结果.json 要加 done_when：计划里「做到这些才算完」每条一项，'
+            '[{"item": "照抄那一条", "status": "做到|没做到|没法验证", "where": "交付.md 哪一节或链接", "why": "没做到、没法验证时写原因"}]。')
+    if not isinstance(got, list):
+        return form
+    seen = {}
+    for e in got:
+        if isinstance(e, dict) and isinstance(e.get("item"), str):
+            seen[" ".join(e["item"].split())] = e
+    missing = [w for w in want if " ".join(w.split()) not in seen]
+    if missing:
+        return "done_when 少了这几条（照抄计划里的原文）：" + "；".join(missing[:4]) + "。" + form
+    for w in want:
+        e = seen[" ".join(w.split())]
+        if e.get("status") not in EVIDENCE:
+            return f"done_when「{w[:20]}」的 status 只能是：做到、没做到、没法验证。"
+        if e["status"] == "做到" and not str(e.get("where") or "").strip():
+            return f"done_when「{w[:20]}」写了做到，要写在交付.md 哪一节或哪个链接。"
+        if e["status"] != "做到" and not str(e.get("why") or "").strip():
+            return f"done_when「{w[:20]}」{e['status']}，要写原因。"
+    return None
+
+
+def request_check(root, rid, version, result):
+    """The deliverable waits for 小波 before the owner sees it. The result is kept here until it passes."""
+    p = plan_of(root, rid)
+    if not p:
+        return None
+    old = p.get("check") or {}
+    p["check"] = {"state": "pending", "version": version, "round": int(old.get("round") or 0) + 1 if old.get("version") == version else 1,
+                  "at": _now(), "result": result, "history": (old.get("history") or [])[-4:]}
+    _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
+    return p["check"]
+
+
+def checks_due(root):
+    out = []
+    for f in sorted((home(root) / "计划").glob("*.json")):
+        try:
+            p = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (p.get("check") or {}).get("state") == "pending":
+            out.append((f.stem, p["check"]["version"]))
+    return out
+
+
+def check_done(root, rid, state, summary="", problems=()):
+    """state: passed (go to the owner), rework (back to the AI that did it), failed (sent on with the problems said)."""
+    p = plan_of(root, rid)
+    if not p or not p.get("check"):
+        return None
+    c = p["check"]
+    c["history"] = [*(c.get("history") or []), {"round": c.get("round"), "state": state, "summary": summary, "problems": list(problems)}][-6:]
+    c.update(state=state, summary=str(summary)[:80], problems=[str(x)[:160] for x in problems][:5], checked_at=_now())
+    _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
+    return c
+
+
+def rework_text(root, rid, version):
+    """What 小波 sent back, for the next round of the AI that did it; "" when nothing waits."""
+    c = (plan_of(root, rid) or {}).get("check") or {}
+    if c.get("state") != "rework" or c.get("version") != version:
+        return ""
+    return "\n".join(f"- {x}" for x in c.get("problems") or [])
+
+
+# ---- 本人验收时的一键反馈：能直接用 / 还要改 / 去别处做了 —— 衡量小波和执行的 AI 做得怎样 --------------------------
+
+VERDICTS = {"usable": "能直接用", "revise": "还要改", "elsewhere": "我去别处做了"}
+
+
+def feedback(root, rid, verdict):
+    if verdict not in VERDICTS:
+        raise ValueError("只能是：" + "、".join(VERDICTS.values()))
+    p = plan_of(root, rid) or {}
+    line = {"rid": rid, "at": _now(), "verdict": verdict, "tier": (p.get("plan") or {}).get("tier"),
+            "project": ((p.get("plan") or {}).get("project") or {}).get("name"), "checks": (p.get("check") or {}).get("round") or 0}
+    with open(home(root) / "反馈.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(line, ensure_ascii=False) + "\n")
+    return line
+
+
+def scores(root, days=30):
+    """直接可用率 and the rest, over the last month: what the owner said when each deliverable reached them."""
+    cut = datetime.now(TZ).timestamp() - days * 86400
+    latest = {}
+    try:
+        lines = (home(root) / "反馈.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    for ln in lines:
+        try:
+            e = json.loads(ln)
+            if datetime.fromisoformat(e["at"]).timestamp() >= cut:
+                latest[e["rid"]] = e   # the owner may change their mind: the last word counts
+        except (ValueError, KeyError, TypeError):
+            continue
+    n = len(latest)
+    count = {k: sum(1 for e in latest.values() if e["verdict"] == k) for k in VERDICTS}
+    return {"n": n, **count, "usable_rate": round(count["usable"] / n * 100) if n else None}
 
 
 # ---- 档案 -----------------------------------------------------------------------------------------------------
