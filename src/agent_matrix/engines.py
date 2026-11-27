@@ -38,6 +38,8 @@ class CodexRun:
         self.usage, self.commands, self.timed_out, self.returncode = {}, 0, False, None
         self.stopped = False
         self.messages = 0
+        self.tail = []   # the last lines the program printed: why it failed, when it does
+        self.error = ""  # the program said the turn failed (limit used up, not signed in …), in its own words
 
     def argv(self):
         binary = codex_binary(self.config)
@@ -165,6 +167,8 @@ class CodexRun:
             if line is None:
                 finished = True
             elif line:
+                if line.strip():
+                    self.tail = [*self.tail[-39:], line.strip()[:2000]]
                 self._event(line, on_event)
             self._poll()
             if on_tick:
@@ -197,6 +201,9 @@ class CodexRun:
         elif kind == "turn.completed":
             for k, v in (event.get("usage") or {}).items():
                 self.usage[k] = self.usage.get(k, 0) + (v or 0)
+        elif kind in ("error", "turn.failed"):
+            err = event.get("error")
+            self.error = str(event.get("message") or (err.get("message") if isinstance(err, dict) else err) or "出错了")[:500]
         item = event.get("item") or {}
         if item.get("type") == "command_execution" and kind == "item.started":
             self.commands += 1
@@ -463,9 +470,11 @@ class ClaudeRun(CodexRun):
                 elif part.get("type") == "text":
                     self.messages += 1
         elif kind == "result":
+            if event.get("is_error"):
+                self.error = str(event.get("result") or event.get("subtype") or "出错了")[:500]
             for k in ("input_tokens", "output_tokens", "cache_read_input_tokens"):
                 self.usage[k] = self.usage.get(k, 0) + ((event.get("usage") or {}).get(k) or 0)
-            if event.get("result"):  # codex writes its last message with -o; claude reports it here
+            if event.get("result") and not event.get("is_error"):  # codex writes its last message with -o; claude reports it here
                 (self.workdir / ".last.txt").write_text(event["result"], encoding="utf-8")
         if on_event:
             on_event(event)
@@ -900,26 +909,92 @@ def login(config, name, account=""):
     return {"opened": True}
 
 
+ENGINE_LABEL = {"claude": "本机 Claude", "codex": "本机 GPT", "gemini": "本机 Gemini", "api": "API Key"}
+QUOTA = re.compile(r"hit your (?:usage |session |weekly |5-hour )?limit|usage limit|(?:5-hour|weekly|daily) limit|(?<!rate )limit reached|"
+                   r"usage_limit|quota exceeded|exceeded your current quota|resource_exhausted|out of credits|credit balance is too low", re.I)
+RATE = re.compile(r"rate.?limit|too many requests|\b429\b|overloaded|\b529\b", re.I)
+LOGIN = re.compile(r"not logged in|please run /login|log ?in again|login required|unauthori[sz]ed|\b401\b|invalid api key|"
+                   r"invalid x-api-key|authentication|token (?:has )?expired|oauth token", re.I)
+BALANCE = re.compile(r"\b402\b|insufficient (?:balance|quota|funds)|insufficient_quota|余额不足|arrears|payment required", re.I)
+from .aistatus import BLOCKING   # noqa: E402  nothing goes through this AI until it is over or fixed
+
+
+def _until(text):
+    """When a limit says it is over: an aware datetime, or None. 「resets 9:30pm」, 「try again in 2 hours 5 minutes」,
+    「…|1764250200」 (a Unix time)."""
+    from datetime import timedelta
+    at = now()
+    m = re.search(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)\b", text, re.I) \
+        or re.search(r"try again at\s+(\d{1,2}):(\d{2})\s*([ap]m)?", text, re.I)
+    if m:
+        h, mi = int(m.group(1)) % 12 if m.group(3) else int(m.group(1)), int(m.group(2) or 0)
+        if (m.group(3) or "").lower() == "pm":
+            h += 12
+        if h < 24 and mi < 60:
+            t = at.replace(hour=h, minute=mi, second=0, microsecond=0)
+            return t if t > at else t + timedelta(days=1)
+    m = re.search(r"(?:try again|retry|resets?) in\s+(?:(\d+)\s*(?:days?|d)\b)?\s*(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*,?\s*(?:(\d+)\s*(?:minutes?|mins?|m)\b)?", text, re.I)
+    if m and any(m.groups()):
+        d, h, mi = (int(x or 0) for x in m.groups())
+        return at + timedelta(days=d, hours=h, minutes=mi)
+    m = re.search(r"limit reached\|(\d{10})", text)
+    if m:
+        from datetime import datetime
+        return datetime.fromtimestamp(int(m.group(1)), TZ)
+    return None
+
+
+def diagnose(name, lines, timed_out=False, limit=""):
+    """Why a run gave no answer, from what the program printed: {"kind", "text", "until"?}. kind is "quota" (the
+    subscription's limit is used up), "rate" (too many requests just now), "login", "key", "balance", "timeout",
+    "model" or "other"; text says it in words the owner can act on."""
+    who = ENGINE_LABEL.get(name, name)
+    if timed_out:
+        return {"kind": "timeout", "text": f"超时了（{limit}没回）" if limit else "超时了"}
+    said = [str(l).strip() for l in lines if str(l).strip()]
+    plain = []
+    for l in said:   # a JSON event: the words inside it
+        try:
+            e = json.loads(l)
+        except ValueError:
+            plain.append(l)
+            continue
+        if isinstance(e, dict):
+            err = e.get("error")
+            bits = [e.get("result") if e.get("is_error") or e.get("subtype", "").startswith("error") else "", e.get("message"),
+                    err.get("message") if isinstance(err, dict) else err]
+            plain += [str(b) for b in bits if b and isinstance(b, (str, int))]
+    whole = "\n".join(plain or said)
+    errors = [l for l in (plain or said) if any(w in l.lower() for w in ("error", "failed", "unauthorized", "401", "403", "not found", "invalid", "limit"))]
+    problem = (errors or plain or said or ["没有回复"])[-1][:300]
+    low = whole.lower()
+    if "no longer supported" in whole or "IneligibleTier" in whole or "GEMINI_API_KEY" in whole:
+        return {"kind": "login", "text": "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到 Gemini 那一栏的「API Key」里再测。"}
+    if BALANCE.search(whole) and (name == "api" or "insufficient" in low or "402" in low):
+        return {"kind": "balance", "text": f"{who} 的账户余额或额度不够了：到服务商后台充值后就能接着用。"}
+    if QUOTA.search(whole):
+        until = _until(whole)
+        return {"kind": "quota", "until": until.isoformat(timespec="minutes") if until else "",
+                "text": f"{who} 的额度用完了" + (f"，{until.strftime('%m-%d %H:%M' if until.date() != now().date() else '%H:%M')} 恢复" if until else "，要等它的额度恢复")}
+    if name == "api" and "responses" in low and any(w in low for w in ("404", "not found", "405")):
+        return {"kind": "model", "text": "这个地址不支持 OpenAI 的 Responses 接口，只有老的 Chat Completions，Codex 调不了。"
+                "换成它的 Anthropic 格式地址（DeepSeek、Kimi、智谱都有 /anthropic），或者用支持 Responses 的中转。"}
+    if LOGIN.search(whole):
+        if name == "api":
+            return {"kind": "key", "text": "API Key 不对或已失效：到服务商后台重新复制一个填进来。"}
+        return {"kind": "login", "text": f"{who} 没登录或登录过期了：在「设置 → 驱动小波」里点它的「登录」。"}
+    if RATE.search(whole):
+        until = _until(whole)
+        return {"kind": "rate", "until": until.isoformat(timespec="minutes") if until else "",
+                "text": f"{who} 现在请求太多，被限流了" + (f"，{until.strftime('%H:%M')} 后再试" if until else "，过一会儿自动再试")}
+    if re.search(r"model .{0,40}(?:not found|does not exist|not supported|unknown)|invalid model", low):
+        return {"kind": "model", "text": f"{who} 不认这个模型名：{problem}（在「设置 → 驱动小波」里换一个能用的模型）"}
+    return {"kind": "other", "text": problem}
+
+
 def failure_text(name, lines, timed_out=False, limit=""):
     """Why a run gave no answer, in words the owner can act on, from what the program printed."""
-    if timed_out:
-        return f"超时了（{limit}没回）" if limit else "超时了"
-    said = [str(l).strip() for l in lines if str(l).strip()]
-    errors = [l for l in said if any(w in l.lower() for w in ("error", "failed", "unauthorized", "401", "403", "not found", "invalid"))]
-    problem = (errors or said or ["没有回复"])[-1][:300]
-    low = problem.lower()
-    if "no longer supported" in problem or "IneligibleTier" in problem or "GEMINI_API_KEY" in problem:
-        return "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到 Gemini 那一栏的「API Key」里再测。"
-    if name == "api" and any(w in low for w in ("401", "unauthorized", "invalid api key", "authentication")):
-        return "API Key 不对或已失效：到服务商后台重新复制一个填进来。"
-    if name == "api" and any(w in low for w in ("402", "insufficient", "balance", "quota")):
-        return "账户余额或额度不够了：到服务商后台充值后再测。"
-    if name == "api" and "responses" in low and any(w in low for w in ("404", "not found", "405")):
-        return ("这个地址不支持 OpenAI 的 Responses 接口，只有老的 Chat Completions，Codex 调不了。"
-                "换成它的 Anthropic 格式地址（DeepSeek、Kimi、智谱都有 /anthropic），或者用支持 Responses 的中转。")
-    if "login" in low or "logged in" in low or "unauthorized" in low or "401" in problem:
-        return problem + "（没登录：在终端运行一次这个命令行并登录）"
-    return problem
+    return diagnose(name, lines, timed_out, limit)["text"]
 
 
 def test_engine(root, config, name):
@@ -945,7 +1020,13 @@ def test_engine(root, config, name):
         reply = (folder / ".last.txt").read_text(encoding="utf-8").strip() if (folder / ".last.txt").is_file() else ""
         ok = "连通" in reply
         # it answered, but not the AI: e.g. "Not logged in · Please run /login"
-        problem = "" if ok else failure_text(name, [reply] if reply else run.raw, run.timed_out, "2 分钟")
+        from . import aistatus
+        diag = None if ok else diagnose(name, run.tail or run.raw, run.timed_out, "2 分钟")
+        if ok:
+            aistatus.clear(root, name)
+        else:
+            aistatus.mark(root, name, diag)
+        problem = "" if ok else (diag["text"] if diag["kind"] != "other" or not reply else failure_text(name, [reply], run.timed_out, "2 分钟"))
         result = {"ok": ok, "reply": reply[:60], "error": problem, "seconds": round(time.monotonic() - started, 1)}
     except MatrixError as exc:
         result = {"ok": False, "reply": "", "error": str(exc), "seconds": round(time.monotonic() - started, 1)}

@@ -716,9 +716,17 @@ def answer(root, config, said, submit=None, run=None, cid=""):
         msg["steps"] = steps
     if getattr(done, "stopped", False):
         return _append(root, {**msg, "text": say[:4000], "stopped": True}, cid)   # stopped: nothing it planned is done
-    if not say:
-        why = failure_text(engine_name(Base), raw, getattr(done, "timed_out", False), f"{TURN_MINUTES} 分钟")
-        return _append(root, {**msg, "text": f"这次没回上来：{why}", "failed": True}, cid)
+    from . import aistatus
+    from .engines import BLOCKING, diagnose
+    failed = not say or bool(getattr(done, "error", "")) and (getattr(done, "returncode", 0) or not texts)
+    diag = diagnose(engine_name(Base), (getattr(done, "tail", None) or []) + raw, getattr(done, "timed_out", False),
+                    f"{TURN_MINUTES} 分钟") if failed else None
+    if diag and (not say or diag["kind"] in BLOCKING):   # 「You've hit your limit」 is not 小波's answer
+        aistatus.mark(root, engine_name(Base), diag)
+        hint = "等不及就在输入框右下角换一个 AI 或模型。" if diag["kind"] in BLOCKING else ""
+        return _append(root, {**msg, "text": f"这次没回上来：{diag['text']}。{hint}".replace("。。", "。"), "failed": True,
+                              "reason": diag["kind"]}, cid)
+    aistatus.clear(root, engine_name(Base))
     acted = apply(root, _actions(folder), submit=submit, config=config, cid=cid)
     if acted:
         msg["actions"] = acted

@@ -661,7 +661,13 @@ def system_info(root):
         problems = {}
     if not problems.get("proxy") and (down := local_proxy_down()):
         problems["proxy"] = down
-    return {"engines": found, "slack": slack, "jira": jira, "wechat": wechat, "here": here, "record": record, "problems": problems, "push": status, "listener": "运行中" if alive else "没在运行", "subs": "、".join(f"{names.get(k, k)} {'✓' if v == 'live' else '未订阅'}"
+    try:   # which AI cannot be used now and why (額度用完 …); what failed lately, each once, with its reason and count
+        from . import aistatus
+        ai_down, errors = aistatus.active(root), activity.failures(root)
+    except Exception:
+        ai_down, errors = {}, []
+    return {"engines": found, "slack": slack, "jira": jira, "wechat": wechat, "here": here, "record": record, "problems": problems, "push": status,
+            "ai_down": ai_down, "errors": errors, "listener": "运行中" if alive else "没在运行", "subs": "、".join(f"{names.get(k, k)} {'✓' if v == 'live' else '未订阅'}"
                                                                     for k, v in status.items())}
 
 

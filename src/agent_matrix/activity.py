@@ -89,6 +89,31 @@ def recent(root, *, since=None, limit=200):
     return [dict(zip(keys, r)) for r in rows], {c: {"at": a, "summary": s} for c, a, s in beats}
 
 
+def failures(root, hours=3):
+    """What failed lately, for the owner to see as it is: each kind of failure once, with its latest reason, how many
+    times, when last, and whether it worked again since (then it is not listed). Newest first."""
+    since = (datetime.now(TZ) - timedelta(hours=hours)).isoformat(timespec="seconds")
+    try:
+        db = _db(root)
+        try:
+            rows = db.execute("SELECT at,kind,title,detail,status FROM events WHERE at>=? ORDER BY id", (since,)).fetchall()
+        finally:
+            db.close()
+    except Exception:
+        return []
+    out = {}
+    for at, kind, title, detail, status in rows:
+        key = str(title or "")
+        for word in ("：没做成", "出错", "没成功"):   # 「提取聊天待办：没做成」 → the step that failed
+            key = key.split(word)[0] if word in key else key
+        if status == "failed":
+            e = out.setdefault(key, {"what": key, "count": 0})
+            e.update(why=str(detail or "")[:300], last=at, count=e["count"] + 1)
+        elif status == "ok" and key in out and kind != "error":
+            out.pop(key, None)   # it worked again since
+    return sorted(out.values(), key=lambda e: e["last"], reverse=True)[:8]
+
+
 def problems(root, minutes=20):
     """What keeps failing right now, read from the recent errors, for the setup check to turn into steps:
     {"proxy": "127.0.0.1:7890"} a local proxy that is not running, {"scopes": [...]} permissions Feishu refuses,

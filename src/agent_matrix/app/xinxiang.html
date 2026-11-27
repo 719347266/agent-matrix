@@ -1445,7 +1445,7 @@ const TERM={
        cont:"按现有资料继续",block:"先放着，在等…",unblock:"不等了，接着做",first:"优先处理",date:"改截止日…",notdone:"未完成",evidence:"查看依据",
        allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部不做",outlineOk:"按提纲写",outlineEdit:"修改提纲…",planOk:"照计划做",planEdit:"改计划…",usable:"能直接用",elsewhere:"我去别处做了"},
   mode:{fast:"快速",auto:"平衡",careful:"仔细"},
-  health:{ok:"运行正常",fixing:"自动修复中",you:n=>`需你处理 ${n} 项`},
+  health:{ok:"运行正常",errors:n=>`出错 ${n} 处`,you:n=>`需你处理 ${n} 项`,down:{quota:"额度用完",rate:"被限流",login:"没登录",key:"Key 失效",balance:"余额不足"}},
 };
 const whoText = i => TERM.owner[i.who]||"";
 const cur = () => LIVE ? (D.worker && D.worker.current) : (S.working ? {n:DEMO_N, step:DEMO_STEPS[S.step], minutes:2+S.step*3} : null);
@@ -1955,25 +1955,40 @@ function remindRows(){
   return out;
 }
 /* ---------- 状态点：小波自己的报错不进列表。它自己重试、顶上；只有要你本人做的（登录、授权）才叫你 ---------- */
+/* 右上角的状态：不说「自动修复中」这种空话。先说 AI 用不了（额度用完、没登录…，什么时候恢复）；再说要你做的；
+   再如实列最近一小时没做成的事：哪一步、原因、几次、最后一次几点。 */
+function aiDown(){   // the AIs in use that cannot be used now
+  const st=D.settings||{}, down=(D.system||{}).ai_down||{}, used=new Set([st.engine||"codex",st.engine_sort||st.engine||"codex"]);
+  return Object.entries(down).filter(([k])=>used.has(k)).map(([k,v])=>({name:k,...v}));
+}
+const STEP_NAME={"代做 check":"看哪些事能先替你做","后台定时任务":"后台定时检查","回复处理（poll）":"读你在飞书的回复"};
+const stepName=w=>{ const k=String(w||"").trim(); return STEP_NAME[k]||k.replace(/领活$/," 领活"); };
 function healthIssues(){
   const since=addDays(TODAY,-1), out=[], seen=new Set();
+  for(const e of (D.system||{}).errors||[]){   // from the activity log: real failures, each once
+    if(Date.now()-new Date(e.last).getTime()>3600000) continue;
+    out.push({at:e.last,text:`${stepName(e.what)}：没做成`,why:e.why,count:e.count});
+  }
   for(const m of D.inbox||[]){
     const title=String(m.title||"");   // only trouble: not 「✓ 回来了」, not 「已并入」, not 「本机 GPT 先替…做了」
     if(!(title.startsWith("⚠")||NOTICE.test(title))||/已并入/.test(title)||String(m.at||"").slice(0,10)<since) continue;
+    if(/没做成/.test(title)&&!youNotice(m)) continue;   // already listed above, from the log, with its reason
     const text=String(m.title).replace(/^⚠\s*/,"").replace(/^[^】]*】/,s=>s.replace("】","：")), key=text.replace(/\d+/g,"#").slice(0,18);
     if(seen.has(key)) continue; seen.add(key);
     const body=[m.text||"",...(m.blocks||[]).map(b=>b.text||"")].join("\n");
     const links=[...body.matchAll(/\[([^\]]{1,20})\]\((https?:\/\/[^)\s]+)\)/g)].map(x=>[x[1],x[2]]);
     out.push({id:m.id,at:m.at,text,you:youNotice(m),detail:youNotice(m)?String(m.text||"").split("\n")[0]:"",links});
   }
-  for(const [k,v] of Object.entries((D&&D.broken)||{})) out.push({at:"",text:`页面的「${k}」这次没读出来（${v}）`});
+  for(const [k,v] of Object.entries((D&&D.broken)||{})) out.push({at:"",text:`页面的「${k}」这次没读出来`,why:String(v)});
   return out;
 }
 function healthDot(you){
   if(!D) return "";
-  const issues=healthIssues(); you=(you??setupProblems().length)+issues.filter(x=>x.you).length; const fix=issues.length;
-  if(!you&&!fix&&!S.health) return "";   // all well: nothing to look at
-  const H=TERM.health, [c,label]=you?["red",H.you(you)]:fix?["amber",H.fixing]:["green",H.ok];
+  const H=TERM.health, down=aiDown();
+  if(down.length) return `<button class="health red" onclick="S.health=!S.health;render()" aria-expanded="${!!S.health}" title="${esc(down[0].text)}"><i></i>${esc(engName(down[0].name))} ${H.down[down[0].kind]||"用不了"}</button>`;
+  const issues=healthIssues(); you=(you??setupProblems().length)+issues.filter(x=>x.you).length; const n=issues.filter(x=>!x.you).length;
+  if(!you&&!n&&!S.health) return "";   // all well: nothing to look at
+  const [c,label]=you?["red",H.you(you)]:n?["amber",H.errors(n)]:["green",H.ok];
   return `<button class="health ${c}" onclick="S.health=!S.health;render()" aria-expanded="${!!S.health}" title="小波后台的状态"><i></i>${label}</button>`;
 }
 async function dismissNotice(id){
@@ -1984,10 +1999,14 @@ async function dismissNotice(id){
 }
 function healthPanel(){
   if(!S.health||!D) return "";
-  const you=setupProblems(), fix=healthIssues();
-  const rows=[...you.map(x=>`<div class="hl"><b>需你处理：${esc(x.title)}</b><span>${x.text}</span></div>`),
-    ...fix.map(x=>`<div class="hl"><b>${x.you?"需你处理：":""}${esc(x.text)}</b><span>${x.at?esc(ago(x.at))+" · ":""}${x.you?esc(x.detail||"这一步只能由你完成。"):"小波正在自动重试或换用其他 AI，无需处理；好了会自己消失。"}</span>
-      <div class="hl-acts">${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn ${x.you?"pri":""}" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">不用管了</button>`:""}</div></div>`)];
+  const you=setupProblems(), fix=healthIssues(), down=aiDown(), hm=t=>String(t||"").slice(11,16);
+  const rows=[...down.map(d=>{ const wait=["quota","rate"].includes(d.kind);
+      return `<div class="hl"><b>${esc(d.text)}</b><span>${wait?"在这之前，收进来的事、写计划、AI 做事都先停着，到点自动接着做。等不及就换一个 AI。":"在这之前，交给它的事都做不了。"}</span>
+      <div class="hl-acts"><button class="btn pri" onclick="S.health=false;S.setTab='ai';go('sys')">${d.kind==="login"?"去登录":d.kind==="key"||d.kind==="balance"?"去设置":"换一个 AI"}</button></div></div>`; }),
+    ...you.map(x=>`<div class="hl"><b>需你处理：${esc(x.title)}</b><span>${x.text}</span></div>`),
+    ...fix.map(x=>`<div class="hl"><b>${x.you?"需你处理：":""}${esc(x.text)}</b><span>${x.you?esc(x.detail||"这一步只能由你完成。")
+        :`${x.why?`原因：${esc(x.why)}`:""}${x.at?`${x.why?"　·　":""}最后一次 ${esc(hm(x.at)||ago(x.at))}${x.count>1?`，一小时内 ${x.count} 次`:""}`:""}`}</span>
+      ${(x.links||[]).length||x.id?`<div class="hl-acts">${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn ${x.you?"pri":""}" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">不用管了</button>`:""}</div>`:""}</div>`)];
   return `<div class="health-panel">${rows.join("")||`<div class="hl"><b>${TERM.health.ok}</b><span>收消息、整理、AI 处理事项都在正常运行。</span></div>`}
     <div class="hl-foot">${you.length?`<button class="btn pri" onclick="S.health=false;S.setTab=fixTab();go('sys')">去配好</button>`:""}<button class="btn ghost" onclick="S.health=false;S.inboxTab='system';go('inbox')">全部系统消息</button><button class="btn ghost" onclick="S.health=false;render()">收起</button></div></div>`;
 }
@@ -3165,7 +3184,8 @@ function mainAiCards(){
       :x.state==="没登录"?`<button class="btn pri" onclick="subLogin('${x.name}','')">登录</button>`
       :x.state==="用不了"?`<button class="btn" onclick="checkModels('${x.name}').then(()=>{S.subs=null;render()})">重新试</button>`
       :on?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn ${ok?"pri":""}" onclick="useMainAi('${x.name}')">用它</button>`;
-    return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(x.label)}</b><span class="eng-state ${ok?"ok":x.installed?"bad":""}">${esc(x.state)}</span>${x.who?`<span class="hint" style="margin:0">${esc(x.who)}</span>`:""}<span style="flex:1"></span>${act}</div>
+    const dn=((D.system||{}).ai_down||{})[x.name];
+    return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(x.label)}</b>${dn?`<span class="eng-state bad">${esc(TERM.health.down[dn.kind]||"用不了")}${dn.until?` · ${esc(String(dn.until).slice(11,16))} 恢复`:""}</span>`:`<span class="eng-state ${ok?"ok":x.installed?"bad":""}">${esc(x.state)}</span>`}${x.who?`<span class="hint" style="margin:0">${esc(x.who)}</span>`:""}<span style="flex:1"></span>${act}</div>
       <div class="d">${esc(x.detail||"")}</div>${on&&ok?mainModels(x):""}${x.name==="gemini"&&x.installed&&(!ok||st.gemini_key)?geminiKeyRow(st):""}</div>`; };
   const drivers=(st.drivers||[]).map(d=>{ const v="driver:"+d.name, on=main===v;
     return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(d.name)}</b><span class="eng-state ${d.online?"ok":""}">${d.online?"在这儿":`上次来 ${esc(d.seen||"")}`}</span><span style="flex:1"></span>${on?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(v))})">用它</button>`}</div></div>`; }).join("");

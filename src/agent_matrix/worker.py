@@ -192,6 +192,7 @@ def run_item_job(root, config, job):
             from .prework import add_note
             add_note(root, item.rid, f"本轮已停止，{Run.NAME}停下了")
             return {"status": "cancelled"}
+        _check_ai(root, Run, run)
         thread = run.thread or thread
         if thread:
             bind(root, job["id"], thread, engine=session_engine)
@@ -199,7 +200,8 @@ def run_item_job(root, config, job):
         if run.timed_out or not thread:
             if run.timed_out:
                 timed.write_text(now().isoformat())
-            item.defer(f"这一轮超时（{config.worker_timeout_minutes} 分钟），下一轮接着做" if run.timed_out else f"{Run.NAME}没有启动成功，稍后重试", 0)
+            item.defer(f"这一轮超时（{config.worker_timeout_minutes} 分钟），下一轮接着做" if run.timed_out
+                       else f"{Run.NAME}没有回应：{_why(Run, run)}，稍后重试", 0)
             drive._close(root, drive.get(root, job["id"]), "released")
             return {"status": "deferred"}
         timed.unlink(missing_ok=True)
@@ -209,6 +211,32 @@ def run_item_job(root, config, job):
             return result
         prompt = f"程序检查没通过：{result['problem']}\n改好 交付.md / 结果.json 再结束。"
     return result
+
+
+def _diag(Run, run):
+    from .engines import diagnose, engine_name
+    error = getattr(run, "error", "")
+    return diagnose(engine_name(Run), getattr(run, "tail", None) or ([error] if error else []), getattr(run, "timed_out", False), "")
+
+
+def _why(Run, run):
+    """Why the AI gave nothing, in plain words (額度用完、没登录、超时 …), not 「状态码 1」."""
+    return _diag(Run, run)["text"]
+
+
+def _check_ai(root, Run, run):
+    """After a run: an answer clears what was kept about this AI; a limit used up, a sign-in expired or a wrong key is
+    kept and stops this round (aistatus.Down), so nothing more is sent to it until it is over."""
+    from . import aistatus
+    from .engines import engine_name
+    name = engine_name(Run)
+    error, messages = getattr(run, "error", ""), getattr(run, "messages", 0)
+    if not (getattr(run, "returncode", 0) or getattr(run, "timed_out", False) or (error and not messages)):   # Codex says 「Reconnecting…」 and goes on
+        aistatus.clear(root, name)
+        return
+    entry = aistatus.mark(root, name, _diag(Run, run))
+    if entry:
+        raise aistatus.Down(entry["text"])
 
 
 def run_job(root, config, job):
@@ -224,13 +252,12 @@ def run_job(root, config, job):
     if run.thread:
         from .sessions import bind
         bind(root, job["id"], run.thread)
+    _check_ai(root, Run, run)
     if job["kind"] == "chat" and run.returncode and not (folder / "review.json").is_file():
-        reason = "AI 运行超时" if run.timed_out else f"AI 命令退出（状态码 {run.returncode}）"
-        return drive.fail(root, job, reason + "，没有生成聊天提取结果 review.json。")
+        return drive.fail(root, job, f"{_why(Run, run)}（没有提取出结果）")
     result = drive.submit(root, config, job["id"])
     if result.get("status") == "fix" and job["kind"] == "learn" and (run.returncode or run.timed_out):
-        reason = "AI 请求超时" if run.timed_out else f"AI 命令退出（状态码 {run.returncode}）"
-        return drive.fail(root, job, reason)
+        return drive.fail(root, job, _why(Run, run))
     if result.get("status") == "fix" and (run.thread or job["kind"] == "learn"):
         prompt = f"程序检查没通过：{result['problem']}\n改好 {'、'.join(job.get('output') or [])} 再结束。"
         if job["kind"] == "learn":
@@ -257,13 +284,20 @@ def run_loop(root, config, *, max_jobs=200):
         signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(143)))
     name = engine(root).NAME
     os.environ["XINXIANG_DRIVER"] = name
+    from . import aistatus
+    from .engines import engine_name
+    used = {engine_name(engine(root)), engine_name(engine(root, "sort"))} - {""}
+    downs = [aistatus.down(root, n) for n in used]
+    if used and all(downs):   # every AI it would use is out (limit used up …): wait for it, quietly; it goes on by itself
+        activity.beat(root, "AI 员工", f"暂停：{downs[0]['text']}")
+        return {"ok": True, "jobs": 0, "paused": downs[0]["text"]}
     width = max(1, min(20, int(getattr(config, "worker_concurrency", 10) or 1)))
-    take, active, failed, counter = threading.Lock(), {}, set(), {"n": 0}
+    take, active, failed, counter, stop_all = threading.Lock(), {}, set(), {"n": 0}, threading.Event()
 
     def lane():
         while True:
             with take:
-                if counter["n"] >= max_jobs:
+                if counter["n"] >= max_jobs or stop_all.is_set():
                     return
                 try:
                     # items go to Cindy when the owner chose it (设置 → AI 执行); this driver then only sorts
@@ -282,6 +316,13 @@ def run_loop(root, config, *, max_jobs=200):
             try:
                 activity.beat(root, "AI 员工", f"在做 {len(active)} 件")
                 run_job(root, config, job)
+            except aistatus.Down as exc:   # the AI cannot be used now: the work goes back, nothing more is sent to it
+                stop_all.set()
+                activity.beat(root, "AI 员工", f"暂停：{exc}")
+                try:
+                    drive.release(root, config, job["id"], reason=str(exc))
+                except Exception as err:
+                    activity.swallowed(root, "worker.run_loop", err)
             except (MatrixError, MatrixBusy, OSError) as exc:
                 if job.get("ref", {}).get("record_id"):
                     with take:

@@ -457,8 +457,19 @@ function reset(item) {
   assert.doesNotMatch(t2,/269 分钟/, "no system notice in the list");
   // the status dot: the system's own trouble, handled in the background
   assert.match(evaluate("healthDot()"),/需你处理 \d+ 项/, "what only the owner can do comes first");
-  assert.match(evaluate("healthDot(0)"),/自动修复中/);
-  assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查[\s\S]*无需处理/); evaluate("S.health=false");
+  assert.match(evaluate("healthDot(0)"),/出错 1 处/); assert.doesNotMatch(evaluate("healthDot(0)"),/自动修复/);
+  assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查/); assert.doesNotMatch(evaluate("healthPanel()"),/无需处理|自动重试|自动修复/, "no promise nobody keeps"); evaluate("S.health=false");
+  // a failure from the log says which step, why, how often, when last
+  evaluate(`D.system.errors=[{what:"提取聊天待办",why:"本机 Claude 的额度用完了，21:30 恢复（没有提取出结果）",count:3,last:new Date(Date.now()-600000).toISOString()}]`);
+  let hp = evaluate("S.health=true; healthPanel()");
+  assert.match(hp,/提取聊天待办：没做成/); assert.match(hp,/原因：本机 Claude 的额度用完了，21:30 恢复/); assert.match(hp,/一小时内 3 次/); evaluate("S.health=false");
+  // the AI in use cannot be used: said first, by name and reason, with what to do; not 「出错」
+  evaluate(`D.settings.engine="claude"; D.settings.engine_sort="claude"; D.system.ai_down={claude:{kind:"quota",text:"本机 Claude 的额度用完了，21:30 恢复",until:"2026-11-27T21:30+08:00"}}`);
+  assert.match(evaluate("healthDot(0)"),/class="health red"[\s\S]*本机 Claude 额度用完/);
+  hp = evaluate("S.health=true; healthPanel()");
+  assert.match(hp,/<b>本机 Claude 的额度用完了，21:30 恢复<\/b>/); assert.match(hp,/到点自动接着做/); assert.match(hp,/换一个 AI/); evaluate("S.health=false");
+  evaluate(`D.system.ai_down={codex:{kind:"quota",text:"x"}}`); assert.doesNotMatch(evaluate("healthDot(0)"),/额度用完/, "an AI not in use is not the owner's trouble");
+  evaluate(`D.system.ai_down={}; D.system.errors=[]; D.settings.engine="codex"; delete D.settings.engine_sort`);
   // what only the owner can do comes with the way to do it, and can be put away
   evaluate(`D.inbox.push({id:88,at:TODAY+"T08:00:00",kind:"other",title:"会议妙记看不了】观己需求对齐会",text:"妙记属于别人，你的飞书账号没有查看权限",
     blocks:[{type:"text",text:"在飞书里申请查看。\\n[打开会议](https://applink.feishu.cn/x?meetingId=1)"}],read:false})`);
