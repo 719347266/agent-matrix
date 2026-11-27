@@ -77,6 +77,15 @@ class NetworkTests(unittest.TestCase):
         self.assertTrue(status["bot"]["verified"])
         c.verify_owner(status)
 
+    def test_another_program_uses_the_check_this_one_passed(self):
+        feishu._GOOD.clear()
+        self.client(runner(GOOD)).auth()   # one program verifies…
+        self.assertTrue((self.root / "state/feishu-auth-ok.json").is_file())
+        feishu._GOOD.clear()               # …another one starts with nothing in memory and the network down
+        status = self.client(runner(DOWN)).auth()
+        self.assertTrue(status["bot"]["verified"])
+        self.assertEqual(list((self.root / "state").glob("*.tmp")), [], "nothing half-written left behind")
+
     def test_without_a_good_one_it_says_network_not_sign_in(self):
         feishu._GOOD.clear()
         c = self.client(runner(DOWN))

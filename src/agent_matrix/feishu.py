@@ -270,8 +270,10 @@ class Feishu:
         _GOOD[key] = (time.monotonic(), json.dumps(result))
         try:   # for the other programs too (the reply check, the AI worker run on their own)
             path = self._good_file()
-            if path.parent.is_dir():
-                path.write_text(json.dumps({"at": time.time(), "result": result}, ensure_ascii=False), encoding="utf-8")
+            if path.parent.is_dir():   # written whole, then put in place: another program never reads half of it
+                tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+                tmp.write_text(json.dumps({"at": time.time(), "result": result}, ensure_ascii=False), encoding="utf-8")
+                os.replace(tmp, path)
         except OSError:
             pass
 
