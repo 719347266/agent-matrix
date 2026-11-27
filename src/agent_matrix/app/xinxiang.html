@@ -2431,7 +2431,7 @@ async function addSubmit(){
 }
 /* ---------- 新手引导：第一次打开时走一遍，之后在 设置 → 通用 里能再打开 ---------- */
 /* 新手引导：你是谁 → 在哪收到工作 → 让 AI 认识你 → 交给你的 AI，然后看着它一步步配好（第几步、还剩几步、大约多久） */
-const GUIDE_VERSION=5;   // bump when the guide asks for something new: everyone who went through an older one is told
+const GUIDE_VERSION=6;   // bump when the guide asks for something new: everyone who went through an older one is told
 const WHATS_NEW=["新来了管家「小波」：交给 AI 的事先由它归到项目、找齐背景、写计划（要做成什么、给谁看、做到什么算完），大事先给你看一眼",
   "左边点「小波」就能和它聊：问事情做到哪了，或者直接让它改计划、记一件事、记一条以后都照做的规矩；事项里点「问小波」会带上这件事",
   "做完先由小波对着计划核对，过了才交你验收；验收时点「能直接用」「让 AI 修改」或「我去别处做了」，小波据此改进",
@@ -3355,7 +3355,8 @@ function xiaoboPage(){
   const hello=`<div class="xc-hello"><span class="xb-face big"></span><b>我是小波，你的管家</b><p>交给 AI 的事，我先想清楚、写好计划，做完先核对再交给你。你可以问我事情做到哪了，也可以直接让我办：改计划、记一件事、记一条以后都照做的规矩。</p>
     <div class="chips">${XB_TRY.map(t=>`<button class="chip" onclick="xbTry(${esc(JSON.stringify(t))})">${esc(t)}</button>`).join("")}</div></div>`;
   const think=XB_CHAT.thinking?`<div class="xc-row xb"><span class="xb-face"></span><div class="xc-b xc-think"><i></i><i></i><i></i><span>小波在想…</span></div></div>`:"";
-  return `<div class="xc">${ms.length?ms.map(bubble).join(""):hello}${think}</div>
+  const ask=LIVE&&!xbAllowed()?`<div class="ob-allow" style="margin:0 0 4px"><span class="xb-face"></span><div><b>让小波认识你</b><div class="hint" style="margin:4px 0 0">小波要只读你电脑上的项目文件夹、你和其它 AI 的对话，回答和做事才对得上。只在这台电脑上整理。</div></div><button class="btn pri" onclick="xbAllow(true)">全部允许</button></div>`:"";
+  return `<div class="xc">${ask}${ms.length?ms.map(bubble).join(""):hello}${think}</div>
     <div class="xc-input">${S.xbN?`<span class="pill">带着 #${S.xbN}<button class="lnk" onclick="S.xbN=null;render()" aria-label="不带这件事">×</button></span>`:""}<textarea id="xbbox" data-draft="xb-chat" rows="2" placeholder="问小波，或者让它办事。写 #编号 指某件事，⌘↩ 发送" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();xbSend()}"></textarea><button class="btn pri" onclick="xbSend()">发送</button></div>`;
 }
 function xbTry(t){ drafts.set("xb-chat",t); render(); const b=$("#xbbox"); if(b){ b.value=t; b.focus(); } }
