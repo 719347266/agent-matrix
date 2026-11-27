@@ -244,20 +244,48 @@ class Feishu:
         good = all(result[k].get("verified") and result[k].get("status") == "ready" for k in ("user", "bot"))
         blip = not good and any(network_blip(result[k]["message"]) for k in ("user", "bot") if not result[k].get("verified"))
         if good:
-            _GOOD[key] = (time.monotonic(), json.dumps(result))
+            self._remember_good(key, result)
         if self.runner is subprocess.run and good:
             _AUTH[key] = (time.monotonic(), json.dumps(result))
         else:
             _AUTH.pop(key, None)
-        if blip:   # the network, not the sign-in: what was verified a little while ago still holds
-            kept = _GOOD.get(key)
-            if kept and time.monotonic() - kept[0] < LAST_GOOD_SECONDS:
-                return json.loads(kept[1])
-            if _retry and self.runner is subprocess.run:   # nothing verified to fall back on: ask once more in a moment
+        if not good:
+            # A sign-in does not vanish between two checks a few minutes apart: a failed check is the network, or
+            # another program using the command at that moment. Ask once more; if a check passed within the last
+            # half hour (in this program or any other), that still holds. Only a failure that lasts is said.
+            if _retry and self.runner is subprocess.run:
                 time.sleep(3)
                 return self.auth(_retry=False)
-            result["network"] = True
+            kept = self._last_good(key)
+            if kept:
+                return kept
+            if blip:
+                result["network"] = True
         return result
+
+    def _good_file(self):
+        return Path(self.root) / "state" / "feishu-auth-ok.json"
+
+    def _remember_good(self, key, result):
+        _GOOD[key] = (time.monotonic(), json.dumps(result))
+        try:   # for the other programs too (the reply check, the AI worker run on their own)
+            path = self._good_file()
+            if path.parent.is_dir():
+                path.write_text(json.dumps({"at": time.time(), "result": result}, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _last_good(self, key):
+        kept = _GOOD.get(key)
+        if kept and time.monotonic() - kept[0] < LAST_GOOD_SECONDS:
+            return json.loads(kept[1])
+        try:
+            saved = json.loads(self._good_file().read_text(encoding="utf-8"))
+            if time.time() - float(saved.get("at") or 0) < LAST_GOOD_SECONDS and saved.get("result", {}).get("app_id") == self.config.app_id:
+                return saved["result"]
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        return None
 
     def verify_owner(self, status, *, require_user=True):
         self.authorized_scopes.discard("identity:user")

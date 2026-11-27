@@ -2892,6 +2892,7 @@ function setupChecks(){
     const dn=((D.system||{}).ai_down||{})[name];   // set up fine, just out for now (limit used up …): said once, at the top right
     if(dn) return {state:"bad",out:true,text:esc(dn.text)+"。",ctl:`<button class="btn ghost" onclick="testEngine('${name}')">再测</button>`};
     if(!t) return {state:"todo",text:`${label} 装好了，还没试过能不能用。`,ctl:`<button class="btn pri" onclick="testEngine('${name}')">测试连接</button>`};
+    if(!t.ok&&/额度用完|被限流/.test(t.error||"")&&!(((D.system||{}).ai_down||{})[name])) return {state:"ok",text:`${label} 的额度已经恢复（上次测试时用完了）。`,ctl:`<button class="btn ghost" onclick="testEngine('${name}')">再测</button>`};   // over: not a step to do
     if(!t.ok) return {state:"bad",text:`${label} 连不上：${esc(t.error||"没有回复")}`,ctl:`<button class="btn pri" onclick="testEngine('${name}')">再测一次</button>`};
     return {state:"ok",text:`${label} 已连通（${esc(t.at||"")}）。`,ctl:`<button class="btn ghost" onclick="testEngine('${name}')">再测</button>`}; };
   const cindyState=(c,job)=>c.ready&&c.same_project?{state:"ok",text:"Cindy 每 5 分钟来领一次活。"}

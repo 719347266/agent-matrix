@@ -507,6 +507,10 @@ function reset(item) {
   assert.match(picker,/xbSetModel\('claude','sonnet','max'\)">最高/);
   assert.doesNotMatch(picker,/跟设置走|账号默认/, "what is picked is what it uses");
   evaluate("S.xbModel=false");
+  // a test that ran into a used-up limit is over once the limit is: not a step left to do
+  evaluate(`D.system.ai_down={}; D.system.engines={claude:true}; D.settings.engine_tests={claude:{ok:false,error:"本机 Claude 的额度用完了，21:30 恢复"}}`);
+  assert.doesNotMatch(plain("setupProblems().map(x=>x.key)").join(), /engine/);
+  evaluate(`delete D.settings.engine_tests`);
   evaluate(`D.system.ai_down={}; D.system.errors=[]; D.settings.engine="codex"; delete D.settings.engine_sort`);
   // what only the owner can do comes with the way to do it, and can be put away
   evaluate(`D.inbox.push({id:88,at:TODAY+"T08:00:00",kind:"other",title:"会议妙记看不了】观己需求对齐会",text:"妙记属于别人，你的飞书账号没有查看权限",
