@@ -8,6 +8,7 @@ is stored anywhere:
 """
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,6 +25,13 @@ def gh(*args, check=True):
     if check and out.returncode != 0:
         raise SystemExit(f"gh {' '.join(args[:3])} …：{out.stderr.strip()[:300]}")
     return out
+
+
+def public_notes(body):
+    """The notes as anyone reads them: no 「用有仓库访问权限的账号登录」 (the installers here need no login)."""
+    keep = [line for line in str(body).splitlines() if not re.search(r"仓库访问权限|登录后.{0,20}下载|private", line)]
+    keep.append("- Windows：下载下面的 Xinxiang-Setup，双击安装或升级，不需要登录，也不需要另外装 Python。")
+    return "\n".join(keep).strip()
 
 
 def release(repo, tag):
@@ -51,7 +59,7 @@ def main(argv=None):
             gh("release", "download", a.tag, "--repo", CODE, "--pattern", name, "--dir", d, "--clobber")
         paths = [str(Path(d) / name) for name in files]
         title = str(got.get("name") or a.tag).replace("心响", "小波")
-        notes = got.get("body") or "Windows：下载 Xinxiang-Setup，双击安装，不需要另外装 Python。"
+        notes = public_notes(got.get("body") or "")
         if release(PUBLIC, a.tag):
             gh("release", "upload", a.tag, *paths, "--repo", PUBLIC, "--clobber")
         else:
