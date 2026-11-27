@@ -35,7 +35,6 @@
     .xb_e_happy_s1 { transform-origin: 122px 138px; animation: xb_e_happy_spark 1.4s ease-in-out infinite 0.1s; }
     .xb_e_happy_s2 { transform-origin: 368px 118px; animation: xb_e_happy_spark 1.4s ease-in-out infinite 0.25s; }
     .xb_e_happy_s3 { transform-origin: 422px 158px; animation: xb_e_happy_spark 1.4s ease-in-out infinite 0.4s; }
-      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
   <!-- Crisp joyful floating blue sparkles -->
   <circle class="xb_e_happy_s1" cx="122" cy="138" r="11" fill="url(#xb_e_happy_accent)"/>

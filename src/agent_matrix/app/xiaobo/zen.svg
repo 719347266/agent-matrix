@@ -37,7 +37,6 @@
     .xb_n8_e { transform-origin: 256px 290px; animation: xb_n8_e 5.4s ease-in-out infinite 0.18s; }
     .xb_n8_p1 { animation: xb_n8_p1 4.2s ease-in-out infinite; }
     .xb_n8_p2 { animation: xb_n8_p2 4.8s ease-in-out infinite; }
-        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
   <!-- Ambient zero-gravity dust specks -->
   <circle class="xb_n8_p1" cx="110" cy="180" r="7" fill="#5CCEFF"/>

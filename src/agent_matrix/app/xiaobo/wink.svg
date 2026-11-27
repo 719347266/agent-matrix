@@ -30,7 +30,6 @@
     .xb_e_wink_main { transform-origin: 256px 394px; animation: xb_e_wink_tilt 2.4s cubic-bezier(0.34, 1.5, 0.64, 1) infinite; }
     .xb_e_wink_echo { transform-origin: 256px 394px; animation: xb_e_wink_echo 2.4s cubic-bezier(0.34, 1.5, 0.64, 1) infinite 0.08s; }
     .xb_e_wink_spark { transform-origin: 416px 156px; animation: xb_e_wink_dot 2.4s ease-in-out infinite; }
-        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
   <circle class="xb_e_wink_spark" cx="416" cy="156" r="13" fill="#46C4FF"/>
   <g class="xb_e_wink_echo">

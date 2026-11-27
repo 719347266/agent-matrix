@@ -36,7 +36,6 @@
     .xb_n7_m { transform-origin: 256px 394px; animation: xb_n7_hover 3.0s ease-in-out infinite; }
     .xb_n7_e { transform-origin: 256px 394px; animation: xb_n7_hover 3.0s ease-in-out infinite 0.14s; }
     .xb_n7_s { animation: xb_n7_scan 2.2s ease-in-out infinite; }
-        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
   <g class="xb_n7_e"><path d="M 68 338 C 66 314 84 290 106 268 C 132 242 152 192 180 152 C 202 120 238 114 266 138 C 294 162 310 234 340 234 C 364 234 378 188 404 198 C 426 206 438 262 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z" fill="url(#xb_n7_e)" opacity="0.25"/></g>
   <g class="xb_n7_m">

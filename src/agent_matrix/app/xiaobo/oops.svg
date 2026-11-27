@@ -33,7 +33,6 @@
     }
     .xb_e_oops_main { transform-origin: 256px 394px; animation: xb_e_oops_shake 2.4s ease-in-out infinite; }
     .xb_e_oops_echo { transform-origin: 256px 394px; animation: xb_e_oops_echo 2.4s ease-in-out infinite 0.07s; }
-      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
   <g class="xb_e_oops_echo">
     <path d="M 68 338

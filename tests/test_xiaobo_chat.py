@@ -242,7 +242,7 @@ class ChatTests(unittest.TestCase):
                          "only 小波's own 附件, nothing else on the computer")
         status, face = call("GET", "/xiaobo/thinking.svg")
         self.assertEqual(status, 200)
-        self.assertIn(b"prefers-reduced-motion", face, "people who switched off motion see it still")
+        self.assertNotIn(b"prefers-reduced-motion", face, "小波 moves even when the system asks for less motion")
         self.assertEqual(call("GET", "/xiaobo/idle.png")[0], 200)
         self.assertEqual(call("GET", "/xiaobo/../app.py")[0], 404)
 

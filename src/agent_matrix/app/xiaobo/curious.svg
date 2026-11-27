@@ -30,7 +30,6 @@
     .xb_e_curious_main { transform-origin: 256px 394px; animation: xb_e_curious_tilt 3.2s cubic-bezier(0.34, 1.4, 0.64, 1) infinite; }
     .xb_e_curious_echo { transform-origin: 256px 394px; animation: xb_e_curious_echo 3.2s cubic-bezier(0.34, 1.4, 0.64, 1) infinite 0.08s; }
     .xb_e_curious_q { transform-origin: 368px 118px; animation: xb_e_curious_q 3.2s ease-in-out infinite; }
-      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
   <!-- Crisp minimalist floating pulse question mark -->
   <g class="xb_e_curious_q" stroke="url(#xb_e_curious_accent)" fill="url(#xb_e_curious_accent)">

@@ -37,7 +37,6 @@
     .xb_e_sleepy_echo { transform-origin: 256px 400px; animation: xb_e_sleepy_echo 3.8s ease-in-out infinite 0.18s; }
     .xb_e_sleepy_z1 { transform-origin: 344px 150px; animation: xb_e_sleepy_z1 3.0s ease-in-out infinite; }
     .xb_e_sleepy_z2 { transform-origin: 392px 104px; animation: xb_e_sleepy_z2 3.0s ease-in-out infinite 1.2s; }
-      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
   <!-- Soft floating Z shapes -->
   <path class="xb_e_sleepy_z1" d="M 332 138 L 358 138 L 332 164 L 358 164" stroke="url(#xb_e_sleepy_accent)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>

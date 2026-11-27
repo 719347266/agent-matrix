@@ -738,7 +738,6 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xb-av.big{width:72px;height:72px}.xb-av.nav-face{width:20px;height:20px}
 .xb-mood{position:relative;width:26px;height:26px;flex:none}.xb-mood>*{position:absolute;inset:0;width:26px;height:26px}
 .xb-mood .once{animation:xbonce .25s 3.2s forwards}@keyframes xbonce{to{opacity:0}}
-@media (prefers-reduced-motion: reduce){.xb-mood .once{display:none}}
 .pc-goal{font-size:13.5px;font-weight:600;color:var(--ink);line-height:1.55}.pc-reader{font-size:12px;color:var(--ink3);margin-top:2px}
 .pc-sec{margin-top:10px}.pc-t{font-size:12.5px;font-weight:600;color:var(--ink2)}
 .brief{display:flex;flex-direction:column;gap:9px;margin-top:10px}.br-row{display:grid;grid-template-columns:72px 1fr;gap:10px;font-size:13.5px;line-height:1.65}
@@ -1070,6 +1069,8 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
   .content{padding:6px 16px 80px}
 }
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+/* 小波照常动：系统开了「减少动态效果」也一样 */
+@media (prefers-reduced-motion:reduce){.xb-mood .once{animation:xbonce .25s 3.2s forwards!important}.brand-xb{transition:transform .24s var(--ease)!important}}
 .row-subline{display:flex;gap:10px;align-items:baseline;min-width:0;flex-wrap:wrap}
 .row-date{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .row-date.overdue{color:var(--amber)}
@@ -3943,15 +3944,14 @@ function sessCard(s){
     <div class="top">${engineTag(s)}<span class="state ${working?"on":""}">${working?"回复中":""}</span>${sessionControl(s,"open","打开")}</div>
     <div class="name" title="${esc(name)}">${esc(name)}</div>${about?`<div class="doing" title="${esc(about)}">${esc(about)}</div>`:""}${task}</div>`;
 }
-/* 左上角的小波：点它就去聊天。平时呼吸、眨眼，隔半分钟左右做个小动作；在想的时候是思考的样子 */
+/* 左上角的小波：点它就去聊天。平时呼吸、眨眼，隔半分钟左右做个小动作（不管系统开没开「减少动态效果」）；在想的时候是思考的样子 */
 const BRAND_MOVES={wink:2400,excited:2800,surprised:2400,happy:2800,curious:3200,hello:3400,sideeye:4800,jelly:3000,starry:3000,shy:3600,orbit:4400,roll:3600,scan:3000,zen:5400};   // how long each move takes
 let BRAND_MOOD="";
 const brandFace=()=>`<img class="brand-xb" src="/xiaobo/${XB_CHAT.thinking?"thinking":BRAND_MOOD||"idle"}.svg" alt="" aria-hidden="true">`;
 function brandTick(){
   clearTimeout(brandTick.h);
   brandTick.h=setTimeout(()=>{
-    const still=typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if(!document.hidden&&!XB_CHAT.thinking&&!still){
+    if(!document.hidden&&!XB_CHAT.thinking){
       const moves=Object.keys(BRAND_MOVES).filter(m=>m!==brandTick.last); BRAND_MOOD=brandTick.last=moves[Math.floor(Math.random()*moves.length)];
       const el=document.querySelector(".brand-xb"); if(el) el.src=`/xiaobo/${BRAND_MOOD}.svg`;
       setTimeout(()=>{ BRAND_MOOD=""; const e=document.querySelector(".brand-xb"); if(e&&!XB_CHAT.thinking) e.src="/xiaobo/idle.svg"; },BRAND_MOVES[BRAND_MOOD]);

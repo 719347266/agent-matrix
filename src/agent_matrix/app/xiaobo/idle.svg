@@ -30,7 +30,6 @@
     .xb_e_idle_main { transform-origin: 256px 394px; animation: xb_e_idle_breathe 3.2s ease-in-out infinite; }
     .xb_e_idle_echo { transform-origin: 256px 394px; animation: xb_e_idle_echo 3.2s ease-in-out infinite 0.14s; }
     .xb_e_idle_eyes { transform-origin: 236px 286px; animation: xb_e_idle_blink 4.6s ease-in-out infinite; }
-      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
   <g class="xb_e_idle_echo">
     <path d="M 68 338

@@ -20,7 +20,6 @@
       50% { transform: translate(58px, -4px) rotate(-8deg); }
     }
     .xb_n6_k { transform-origin: 236px 286px; animation: xb_n6_glide 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
-        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
   <path d="M 68 338 C 66 314 84 290 106 268 C 132 242 152 192 180 152 C 202 120 238 114 266 138 C 294 162 310 234 340 234 C 364 234 378 188 404 198 C 426 206 438 262 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z" fill="url(#xb_n6_e)" opacity="0.26">
     <animate attributeName="d" dur="3.6s" begin="0.16s" repeatCount="indefinite"

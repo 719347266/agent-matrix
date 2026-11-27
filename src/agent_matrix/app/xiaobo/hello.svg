@@ -46,7 +46,6 @@
     .xb_t_ent_echo { transform-origin: 256px 396px; animation: xb_t_ent_echo 3.4s cubic-bezier(0.34,1.56,0.64,1) infinite; }
     .xb_t_ent_main { transform-origin: 256px 396px; animation: xb_t_ent_main 3.4s cubic-bezier(0.34,1.56,0.64,1) infinite; }
     .xb_t_ent_eyes { transform-origin: 236px 286px; animation: xb_t_ent_blink 3.4s ease-in-out infinite; }
-      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
   <!-- Sleek starting/ending pulse baseline -->
   <rect class="xb_t_ent_line" x="96" y="388" width="320" height="16" rx="8" fill="url(#xb_t_ent_main)"/>

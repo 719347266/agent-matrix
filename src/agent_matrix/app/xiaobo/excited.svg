@@ -30,7 +30,6 @@
     .xb_e_excited_main { transform-origin: 256px 398px; animation: xb_e_excited_jump 0.68s cubic-bezier(0.36, 0, 0.24, 1) infinite; }
     .xb_e_excited_echo { transform-origin: 256px 398px; animation: xb_e_excited_echo 0.68s cubic-bezier(0.36, 0, 0.24, 1) infinite 0.05s; }
     .xb_e_excited_ring { transform-origin: 256px 260px; animation: xb_e_excited_ring 0.68s ease-out infinite; }
-        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
   <!-- Energetic pulsing arcs bursting outward -->
   <g class="xb_e_excited_ring" stroke="url(#xb_e_excited_accent)" stroke-width="14" stroke-linecap="round">

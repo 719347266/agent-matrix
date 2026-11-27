@@ -35,7 +35,6 @@
     .xb_e_surp_main { transform-origin: 256px 396px; animation: xb_e_surp_pop 2.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
     .xb_e_surp_echo { transform-origin: 256px 396px; animation: xb_e_surp_echo 2.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite 0.06s; }
     .xb_e_surp_bang { transform-origin: 344px 104px; animation: xb_e_surp_bang 2.4s ease-out infinite; }
-        @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
   <!-- Crisp floating pulse exclamation spark -->
   <g class="xb_e_surp_bang" fill="url(#xb_e_surp_accent)">
