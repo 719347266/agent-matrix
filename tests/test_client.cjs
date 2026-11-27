@@ -704,6 +704,18 @@ function reset(item) {
   assert.match(xc, /placeholder="搜索事项"[\s\S]*添加文件或图片…[\s\S]*事项[\s\S]*#118 人生模拟器/); assert.match(xc, /Enter 发送，Shift\+Enter 换行/);
   evaluate(`S.xbMenu={q:"#118",sel:0}`); assert.deepEqual(JSON.parse(evaluate("JSON.stringify(xbMenuItems().map(x=>x.n||x.kind))")), [118], "searching by number leaves only that item");
   evaluate('S.xbMenu=null');
+  // 小波's face says how it is going: thinking while it works; the newest reply happy (for a moment) or oops; older ones still
+  evaluate(`XB_CHAT={loaded:true,thinking:true,queued:[],live:{since:new Date().toISOString(),answers:[],blocks:[]},messages:[{id:"r",from:"xiaobo",text:"好"}]}`);
+  xc = evaluate("xiaoboPage()");
+  assert.match(xc, /src="\/xiaobo\/thinking.svg"[^>]*>[\s\S]*id="xc-live"/); assert.match(evaluate("sideHTML()"), /xiaobo\/thinking.svg/, "the sidebar shows it thinking too");
+  evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[{id:"r0",from:"xiaobo",text:"早"},{id:"r1",from:"xiaobo",text:"办好了",actions:[{ok:true,text:"已照办"}]}]}`);
+  xc = evaluate("xiaoboPage()");
+  assert.match(xc, /<span class="xb-face"><\/span><div class="xc-turn">[\s\S]*早[\s\S]*xb-mood[\s\S]*\/xiaobo\/happy.svg[\s\S]*办好了/);
+  assert.ok(!/xiaobo\/thinking.svg/.test(evaluate("sideHTML()")));
+  evaluate(`XB_CHAT.messages.push({id:"r2",from:"xiaobo",text:"没回上来",failed:true})`);
+  assert.match(evaluate("xiaoboPage()"), /\/xiaobo\/oops.svg[\s\S]*没回上来/);
+  evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[]}`);
+  assert.match(evaluate("xiaoboPage()"), /xb-av big" src="\/xiaobo\/hello.svg"/);
   assert.match(evaluate("itemView(byN(118))"), /askXiaobo\(118\)[^>]*>问小波</);
   evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /xc-ref">#118 /, "asked from an item: that item rides along as a chip");
   evaluate('S.xbN=null; S.view="all"');

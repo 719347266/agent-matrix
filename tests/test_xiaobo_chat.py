@@ -240,6 +240,11 @@ class ChatTests(unittest.TestCase):
         secret.write_text("key: x")
         self.assertEqual(call("GET", f"/api/xiaobo/file?p={quote(str(secret))}&t={quote(server.token)}")[0], 404,
                          "only 小波's own 附件, nothing else on the computer")
+        status, face = call("GET", "/xiaobo/thinking.svg")
+        self.assertEqual(status, 200)
+        self.assertIn(b"prefers-reduced-motion", face, "people who switched off motion see it still")
+        self.assertEqual(call("GET", "/xiaobo/idle.png")[0], 200)
+        self.assertEqual(call("GET", "/xiaobo/../app.py")[0], 404)
 
     def test_its_own_notes_read_plainly(self):
         turn = {"blocks": []}

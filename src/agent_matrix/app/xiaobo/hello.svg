@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="xb_t_ent_main" x1="16%" y1="10%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#4AC0FF"/>
+      <stop offset="48%" stop-color="#1778FF"/>
+      <stop offset="100%" stop-color="#0B52E4"/>
+    </linearGradient>
+    <linearGradient id="xb_t_ent_echo" x1="14%" y1="16%" x2="86%" y2="88%">
+      <stop offset="0%" stop-color="#70D4FF"/>
+      <stop offset="100%" stop-color="#268BFF"/>
+    </linearGradient>
+    <linearGradient id="xb_t_ent_accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5CD0FF"/>
+      <stop offset="100%" stop-color="#1A7BFF"/>
+    </linearGradient>
+  </defs>
+  <style>
+    @keyframes xb_t_ent_main {
+      0%, 6% { transform: translateY(34px) scaleY(0.08) scaleX(1.12); opacity: 0; }
+      14% { opacity: 1; }
+      28% { transform: translateY(-18px) scaleY(1.10) scaleX(0.94); opacity: 1; }
+      38% { transform: translateY(4px) scaleY(0.95) scaleX(1.04); opacity: 1; }
+      46%, 76% { transform: translateY(0px) scaleY(1) scaleX(1); opacity: 1; }
+      86% { transform: translateY(-8px) scaleY(1.04) scaleX(0.97); opacity: 1; }
+      96%, 100% { transform: translateY(34px) scaleY(0.08) scaleX(1.12); opacity: 0; }
+    }
+    @keyframes xb_t_ent_echo {
+      0%, 10% { transform: translateY(36px) scaleY(0.08) scaleX(1.14); opacity: 0; }
+      20% { opacity: 0.28; }
+      34% { transform: translateY(-24px) scaleY(1.14) scaleX(0.92); opacity: 0.30; }
+      46%, 76% { transform: translateY(0px) scaleY(1) scaleX(1); opacity: 0.26; }
+      94%, 100% { transform: translateY(36px) scaleY(0.08) scaleX(1.14); opacity: 0; }
+    }
+    @keyframes xb_t_ent_line {
+      0% { transform: scaleX(0.15); opacity: 0; }
+      10% { transform: scaleX(1); opacity: 0.9; }
+      22%, 86% { transform: scaleX(1.05); opacity: 0; }
+      94% { transform: scaleX(1); opacity: 0.85; }
+      100% { transform: scaleX(0.15); opacity: 0; }
+    }
+    @keyframes xb_t_ent_blink {
+      0%, 54%, 60%, 100% { transform: rotate(11deg) scaleY(1); }
+      57% { transform: rotate(11deg) scaleY(0.12); }
+    }
+    .xb_t_ent_line { transform-origin: 256px 396px; animation: xb_t_ent_line 3.4s cubic-bezier(0.34,1.56,0.64,1) infinite; }
+    .xb_t_ent_echo { transform-origin: 256px 396px; animation: xb_t_ent_echo 3.4s cubic-bezier(0.34,1.56,0.64,1) infinite; }
+    .xb_t_ent_main { transform-origin: 256px 396px; animation: xb_t_ent_main 3.4s cubic-bezier(0.34,1.56,0.64,1) infinite; }
+    .xb_t_ent_eyes { transform-origin: 236px 286px; animation: xb_t_ent_blink 3.4s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <!-- Sleek starting/ending pulse baseline -->
+  <rect class="xb_t_ent_line" x="96" y="388" width="320" height="16" rx="8" fill="url(#xb_t_ent_main)"/>
+  <g class="xb_t_ent_echo">
+    <path d="M 68 338
+C 66 314, 84 290, 106 268
+C 132 242, 152 192, 180 152
+C 202 120, 238 114, 266 138
+C 294 162, 310 234, 340 234
+C 364 234, 378 188, 404 198
+C 426 206, 438 262, 434 316
+C 430 356, 404 382, 358 386
+C 288 392, 206 392, 130 384
+C 88 380, 70 362, 68 338
+Z" fill="url(#xb_t_ent_echo)"/>
+  </g>
+  <g class="xb_t_ent_main">
+    <path d="M 78 352
+C 74 328, 96 306, 118 286
+C 146 258, 166 206, 194 166
+C 218 132, 256 128, 282 154
+C 308 180, 322 252, 354 252
+C 378 252, 392 204, 418 214
+C 442 224, 452 282, 444 334
+C 438 374, 412 396, 368 400
+C 298 406, 214 406, 138 398
+C 98 394, 82 376, 78 352
+Z" fill="url(#xb_t_ent_main)"/>
+    <g class="xb_t_ent_eyes" fill="#FFFFFF">
+      <rect x="192" y="250" width="24" height="72" rx="12"/>
+      <rect x="260" y="257" width="24" height="58" rx="12"/>
+    </g>
+  </g>
+</svg>

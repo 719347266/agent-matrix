@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="xb_e_oops_main" x1="16%" y1="10%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#4AC0FF"/>
+      <stop offset="48%" stop-color="#1778FF"/>
+      <stop offset="100%" stop-color="#0B52E4"/>
+    </linearGradient>
+    <linearGradient id="xb_e_oops_echo" x1="14%" y1="16%" x2="86%" y2="88%">
+      <stop offset="0%" stop-color="#70D4FF"/>
+      <stop offset="100%" stop-color="#268BFF"/>
+    </linearGradient>
+    <linearGradient id="xb_e_oops_accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5CD0FF"/>
+      <stop offset="100%" stop-color="#1A7BFF"/>
+    </linearGradient>
+  </defs>
+  <style>
+    @keyframes xb_e_oops_shake {
+      0%, 100% { transform: translateX(0px) rotate(0deg); }
+      14% { transform: translateX(-14px) rotate(-5deg); }
+      28% { transform: translateX(14px) rotate(5deg); }
+      42% { transform: translateX(-10px) rotate(-3.5deg); }
+      56% { transform: translateX(8px) rotate(2.5deg); }
+      70% { transform: translateX(0px) rotate(0deg); }
+    }
+    @keyframes xb_e_oops_echo {
+      0%, 100% { transform: translateX(0px) rotate(0deg); opacity: 0.24; }
+      18% { transform: translateX(-18px) rotate(-6deg); opacity: 0.30; }
+      32% { transform: translateX(18px) rotate(6deg); opacity: 0.30; }
+      46% { transform: translateX(-12px) rotate(-4deg); opacity: 0.26; }
+      62% { transform: translateX(6px) rotate(2deg); opacity: 0.24; }
+      74% { transform: translateX(0px) rotate(0deg); opacity: 0.24; }
+    }
+    .xb_e_oops_main { transform-origin: 256px 394px; animation: xb_e_oops_shake 2.4s ease-in-out infinite; }
+    .xb_e_oops_echo { transform-origin: 256px 394px; animation: xb_e_oops_echo 2.4s ease-in-out infinite 0.07s; }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <g class="xb_e_oops_echo">
+    <path d="M 68 338
+C 66 314, 84 290, 106 268
+C 132 242, 152 192, 180 152
+C 202 120, 238 114, 266 138
+C 294 162, 310 234, 340 234
+C 364 234, 378 188, 404 198
+C 426 206, 438 262, 434 316
+C 430 356, 404 382, 358 386
+C 288 392, 206 392, 130 384
+C 88 380, 70 362, 68 338
+Z" fill="url(#xb_e_oops_echo)"/>
+  </g>
+  <g class="xb_e_oops_main">
+    <path d="M 78 352
+C 74 328, 96 306, 118 286
+C 146 258, 166 206, 194 166
+C 218 132, 256 128, 282 154
+C 308 180, 322 252, 354 252
+C 378 252, 392 204, 418 214
+C 442 224, 452 282, 444 334
+C 438 374, 412 396, 368 400
+C 298 406, 214 406, 138 398
+C 98 394, 82 376, 78 352
+Z" fill="url(#xb_e_oops_main)"/>
+    <!-- Adorable minimalist pure-white > < squint eyes (cute oops, zero negativity!) -->
+    <g fill="none" stroke="#FFFFFF" stroke-width="19" stroke-linecap="round" stroke-linejoin="round" transform="rotate(9 238 288)">
+      <path d="M 184 266 L 218 286 L 184 306"/>
+      <path d="M 294 268 L 260 288 L 294 308"/>
+    </g>
+  </g>
+</svg>

@@ -728,12 +728,12 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         return self.headers.get("Host", "") in {f"127.0.0.1:{port}", f"localhost:{port}"}
 
-    def _send(self, code, body, kind="application/json; charset=utf-8"):
+    def _send(self, code, body, kind="application/json; charset=utf-8", cache=False):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
         self.end_headers()
         self.wfile.write(data)
 
@@ -755,6 +755,12 @@ class Handler(BaseHTTPRequestHandler):
             if text is None:
                 return self._send(404, "这份交付已经不在这台电脑上了。".encode("utf-8"), "text/plain; charset=utf-8")
             return self._send(200, localdoc.page(text).encode("utf-8"), "text/html; charset=utf-8")
+        art = re.fullmatch(r"/xiaobo/([a-z]+)\.(svg|png)", path)   # 小波's faces: still, and moving for the moments that matter
+        if art:
+            face = Path(__file__).resolve().parent / "app/xiaobo" / f"{art.group(1)}.{art.group(2)}"
+            if face.is_file():
+                return self._send(200, face.read_bytes(), "image/svg+xml" if art.group(2) == "svg" else "image/png", cache=True)
+            return self._send(404, {"error": "no such face"})
         if path == "/icon.png":  # the app icon doubles as the page logo
             icon = Path(__file__).resolve().parent / "app/icon.png"   # travels with the program, on every system
             if icon.is_file():
