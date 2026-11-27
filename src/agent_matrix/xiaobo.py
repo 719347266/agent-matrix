@@ -12,8 +12,9 @@
     check_done / rework_text       核对过了交本人；没过发回原来的 AI 改（最多两轮），改的意见在这里
     dossiers / write_dossier       档案：每个项目 / 客户 / 例行一份 Markdown，改之前留一份旧的
     installed_skills()             本机已经装好的技能（Claude、Codex、Gemini、通用目录、Claude 插件里的），装过的直接用
-    folders / set_folders          本人允许小波看的项目文件夹（只读）
-    sessions(root)                 这些文件夹里，本人和其它 AI 的最近会话：只列位置和第一句话，要看时只读打开
+    access / set_access            新手引导里本人一次全部允许：小波可以只读这台电脑上的项目文件夹和本人与其它 AI 的对话
+    folders / set_folders          小波能看的项目文件夹（全部允许时是本机找到的全部项目，加上本人另外加的）
+    sessions / session_dirs        本人和其它 AI 的会话：最近的列出位置和第一句；按文件夹汇总，小波按主题去搜
 """
 from datetime import datetime
 import json
@@ -467,10 +468,42 @@ def installed_skills_cached(seconds=300):
 
 # ---- 本人允许小波看的项目文件夹，和那里的 AI 会话 ------------------------------------------------------------------
 
+def access(root):
+    """Did the owner let 小波 read everything (the project folders here, their conversations with other AIs)?"""
+    from .thread import setting
+    value = setting(Path(root), "xiaobo_access", None)
+    return bool(isinstance(value, dict) and value.get("all"))
+
+
+def set_access(root, on):
+    from .thread import set_setting
+    set_setting(Path(root), "xiaobo_access", {"all": bool(on), "at": _now()})
+    return access(root)
+
+
+def _discovered(root, max_age_hours=24):
+    """The project folders found on this computer (discover.scan), looked up at most once a day."""
+    cache = home(root) / "本机项目.json"
+    try:
+        data = json.loads(cache.read_text(encoding="utf-8"))
+        if (datetime.now(TZ) - datetime.fromisoformat(data["at"])).total_seconds() < max_age_hours * 3600:
+            return data["folders"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    from . import discover
+    try:
+        found = [p["path"] for p in discover.scan().get("projects") or []]
+    except Exception:
+        found = []
+    _write(cache, json.dumps({"at": _now(), "folders": found}, ensure_ascii=False))
+    return found
+
+
 def folders(root):
     from .thread import setting
     value = setting(Path(root), "xiaobo_folders", [])
-    return [str(p) for p in value if isinstance(p, str)] if isinstance(value, list) else []
+    own = [str(p) for p in value if isinstance(p, str)] if isinstance(value, list) else []
+    return list(dict.fromkeys([*own, *(_discovered(root) if access(root) else [])]))
 
 
 def set_folders(root, paths):
@@ -483,7 +516,15 @@ def set_folders(root, paths):
 
 
 def allowed(root, path, picked=None):
-    """Is this path inside a folder the owner let 小波 look at?"""
+    """Is this path inside a folder the owner let 小波 look at? With everything allowed: any folder of the owner's,
+    except private ones (system folders, credentials) and 心响's own work folders."""
+    if picked is None and access(root):
+        from . import discover
+        try:
+            p = Path(os.path.realpath(str(path)))
+        except OSError:
+            return False
+        return p.is_absolute() and not discover._private(p) and ".agent-matrix" not in p.parts
     picked = folders(root) if picked is None else picked
     try:
         p = os.path.realpath(str(path))
@@ -548,13 +589,82 @@ def _codex_cwd(f):
         return ""
 
 
+def _all_claude_logs(cut):
+    """Every Claude Code conversation since `cut`, with the folder it was in (from the log itself)."""
+    base = Path.home() / ".claude" / "projects"
+    out = []
+    try:
+        dirs = [d for d in base.iterdir() if d.is_dir() and "agent-matrix" not in d.name] if base.is_dir() else []
+    except OSError:
+        return out
+    for d in dirs:
+        for log in d.glob("*.jsonl"):
+            try:
+                at = log.stat().st_mtime
+            except OSError:
+                continue
+            if at >= cut:
+                out.append({"ai": "Claude Code", "dir": str(d), "path": str(log), "at": at})
+    return out
+
+
+def _cwd_of(log):
+    try:
+        with open(log, encoding="utf-8", errors="replace") as fh:
+            for k, line in enumerate(fh):
+                if k > 40:
+                    break
+                try:
+                    cwd = json.loads(line).get("cwd")
+                except ValueError:
+                    continue
+                if cwd:
+                    return cwd
+    except OSError:
+        pass
+    return ""
+
+
+def session_dirs(root, days=90, limit=30):
+    """会话目录.json: with everything allowed, where the owner's conversations with other AIs are, by folder: which AI,
+    the folder they were in, how many, the latest, and the folder of logs to search by topic (grep)."""
+    if not access(root):
+        return []
+    cut = datetime.now(TZ).timestamp() - days * 86400
+    groups = {}
+    for s in _all_claude_logs(cut):
+        g = groups.setdefault(s["dir"], {"ai": "Claude Code", "logs": s["dir"], "count": 0, "latest": 0, "sample": s["path"]})
+        g["count"] += 1
+        if s["at"] > g["latest"]:
+            g.update(latest=s["at"], sample=s["path"])
+    out = sorted(groups.values(), key=lambda g: g["latest"], reverse=True)[:limit]
+    for g in out:
+        g["folder"] = _cwd_of(g.pop("sample")) or Path(g["logs"]).name
+        g["latest"] = datetime.fromtimestamp(g["latest"], TZ).strftime("%m-%d")
+    codex = Path.home() / ".codex" / "sessions"
+    if codex.is_dir():
+        out.append({"ai": "Codex", "logs": str(codex), "folder": "（每个会话第一行写着它在哪个文件夹）", "count": None, "latest": ""})
+    return out
+
+
 def sessions(root, limit=40, days=60):
-    """会话.json: the owner's recent conversations with other AIs in the picked folders, newest first: which AI,
-    which folder, where the log is, when, and the first thing the owner asked. Only listed; read only when needed."""
+    """会话.json: the owner's recent conversations with other AIs, newest first: which AI, which folder, where the log
+    is, when, and the first thing the owner asked. Only listed; read only when needed. With everything allowed, all of
+    them; otherwise only those in the folders the owner added."""
+    cut = datetime.now(TZ).timestamp() - days * 86400
+    if access(root):
+        out = [{**s, "folder": ""} for s in _all_claude_logs(cut)]
+        out.sort(key=lambda s: s["at"], reverse=True)
+        out = out[:limit]
+        for s in out:
+            s["folder"] = _cwd_of(s["path"])
+            s["first"] = _first_user_line(s["path"])
+            s["at"] = datetime.fromtimestamp(s["at"], TZ).strftime("%m-%d %H:%M")
+            s.pop("dir", None)
+        return [s for s in out if s["first"]]
     picked = folders(root)
     if not picked:
         return []
-    cut = datetime.now(TZ).timestamp() - days * 86400
     out = []
     claude = Path.home() / ".claude" / "projects"
     if claude.is_dir():

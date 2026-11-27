@@ -122,6 +122,45 @@ class LocalTests(unittest.TestCase):
         self.assertEqual(xiaobo.sessions(self.root), [], "nothing picked: nothing read")
 
 
+class AllowAllTests(unittest.TestCase):
+    """新手引导里一次全部允许：小波只读本人的项目文件夹和本人与其它 AI 的全部对话；收回以后一概不看。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name) / "home"
+        self.root = Path(self.tmp.name) / "root"
+        self.root.mkdir(parents=True)
+        for p in (patch("pathlib.Path.home", return_value=self.home),
+                  patch("agent_matrix.discover.scan", return_value={"projects": [{"path": str(self.home / "Desktop" / "人生模拟器")}]})):
+            p.start()
+            self.addCleanup(p.stop)
+        project = self.home / "Desktop" / "01 项目"
+        project.mkdir(parents=True)
+        d = self.home / ".claude" / "projects" / xiaobo._encoded(str(project))
+        d.mkdir(parents=True)
+        for k in range(3):
+            (d / f"s{k}.jsonl").write_text(json.dumps({"type": "user", "cwd": str(project), "message": {"role": "user", "content": f"人生模拟器第{k}阶段"}},
+                                                       ensure_ascii=False) + "\n", encoding="utf-8")
+        mine = self.home / ".claude" / "projects" / "-Users-x--agent-matrix-w1-rec1"
+        mine.mkdir(parents=True)
+        (mine / "a.jsonl").write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "心响自己的活"}}, ensure_ascii=False), encoding="utf-8")
+        self.project = project
+
+    def test_everything_once_allowed_and_nothing_once_taken_back(self):
+        self.assertFalse(xiaobo.allowed(self.root, self.project))
+        self.assertEqual((xiaobo.sessions(self.root), xiaobo.session_dirs(self.root)), ([], []))
+        xiaobo.set_access(self.root, True)
+        self.assertTrue(xiaobo.allowed(self.root, self.project))
+        self.assertFalse(xiaobo.allowed(self.root, self.home / ".agent-matrix" / "w1"), "心响's own work folders are not the owner's")
+        self.assertEqual(len(xiaobo.sessions(self.root)), 3, "心响's own runs are left out")
+        (g,) = [x for x in xiaobo.session_dirs(self.root) if x["ai"] == "Claude Code"]
+        self.assertEqual((g["count"], g["folder"]), (3, str(self.project)))
+        self.assertIn(str(self.home / "Desktop" / "人生模拟器"), xiaobo.folders(self.root), "the projects found here are in reach")
+        xiaobo.set_access(self.root, False)
+        self.assertEqual(xiaobo.sessions(self.root), [])
+
+
 class PlanJobTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

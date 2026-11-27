@@ -1044,6 +1044,7 @@ def _prepare_plan(root, config, driver):
     write("档案.json", xiaobo.dossiers(root))
     write("文件夹.json", xiaobo.folder_index(root))
     write("会话.json", xiaobo.sessions(root))
+    write("会话目录.json", xiaobo.session_dirs(root))
     write("技能.json", [{k: s[k] for k in ("name", "description", "where")} for s in xiaobo.installed_skills()])
     old = xiaobo.plan_of(root, rid)
     if old and isinstance(old.get("plan"), dict):

@@ -81,6 +81,7 @@ def prepare(root, config, client, rows, row, folder):
     dump("档案.json", xiaobo.dossiers(root))
     dump("文件夹.json", xiaobo.folder_index(root))
     dump("会话.json", xiaobo.sessions(root))
+    dump("会话目录.json", xiaobo.session_dirs(root))
     dump("技能.json", [{k: s[k] for k in ("name", "description", "where")} for s in xiaobo.installed_skills()])
     background.related_docs = found
     head = memory_text(root, str(folder)) + profile_text(root) + common_text(root)   # what any job gets first (drive._open)

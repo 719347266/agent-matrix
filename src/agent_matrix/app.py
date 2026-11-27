@@ -354,7 +354,7 @@ def _xiaobo_view(root):
     """设置 → AI 做事 → 小波: the folders it may read, and the skills already on this computer (used as they are)."""
     from . import xiaobo
     skills = xiaobo.installed_skills_cached()
-    return {"name": xiaobo.NAME, "folders": xiaobo.folders(root), "skills": len(skills), "scores": xiaobo.scores(root),
+    return {"name": xiaobo.NAME, "access": xiaobo.access(root), "folders": xiaobo.folders(root), "skills": len(skills), "scores": xiaobo.scores(root),
             "skill_names": [s["name"] for s in skills][:300], "dossiers": [d["name"] for d in xiaobo.dossiers(root)]}
 
 
@@ -986,6 +986,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"ok": False, "reply": "后台正忙，过几秒再点一次。"})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/subs":   # 接入订阅: which AIs are here and how they are signed in; open the official login
+                from . import engines
+                from .config import load as load_config
+                from .models import MatrixError
+                config = load_config(root / "config.yaml")
+                try:
+                    if body.get("op") == "login":
+                        return self._send(200, {"ok": True, **engines.login(config, str(body.get("name") or ""))})
+                    return self._send(200, {"ok": True, "subs": engines.subscriptions(config)})
+                except MatrixError as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/plan":   # 小波's plan: the owner says 「照计划做」
                 from . import thread, xiaobo
                 rid = str(body.get("rid") or "")
@@ -1018,6 +1029,8 @@ class Handler(BaseHTTPRequestHandler):
                             return self._send(400, {"ok": False, "reply": str(exc)})
                     return self._send(200, {"ok": True, "messages": xiaobo_chat.messages(root),
                                             "thinking": bool(xiaobo_chat.thinking(root))})
+                if body.get("op") == "access":   # 新手引导里一次全部允许（或在设置里收回）
+                    return self._send(200, {"ok": True, "access": xiaobo.set_access(root, bool(body.get("all")))})
                 if body.get("op") == "set_folders" and isinstance(body.get("folders"), list):
                     return self._send(200, {"ok": True, "folders": xiaobo.set_folders(root, body["folders"])})
                 if body.get("op") == "candidates":

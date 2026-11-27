@@ -180,6 +180,10 @@ def context(root, said):
             waits.append(line)
     out.append("## 等本人的\n" + ("\n".join(waits[:20]) or "- 没有"))
     out.append("## 手上没做完的事（新的在前）\n" + ("\n".join(lines[:60]) or "- 没有"))
+    talks = xiaobo.session_dirs(root, limit=12)
+    if talks:
+        out.append("## 本人和其它 AI 的会话（只读；要找以前聊过什么，就在对得上的 logs 里按关键词 grep，只看相关的几段）\n" +
+                   "\n".join(f"- {t['ai']} · {t['folder']} · {t['count'] or ''} 个 · 最近 {t['latest']}　`{t['logs']}`" for t in talks))
     docs = xiaobo.dossiers(root)
     out.append("## 档案\n" + ("\n".join(f"- {d['name']}（{d['kind']}）：{d['summary'][:60]}　`{d['path']}`" for d in docs[:20]) or "- 还没有"))
     by_n = {int(str(r.get("编号"))): r for r in rows if str(r.get("编号") or "").isdigit()}
@@ -252,7 +256,7 @@ def answer(root, config, said, submit=None, run=None):
         head = memory_text(root, str(folder)) + profile_text(root) + common_text(root)
         prompt = (agents + "\n\n" + head + "\n\n" + promptfile.read(root, "talk.md") +
                   f"\n\n---\n\n{now}\n\n---\n\n本人刚说：\n{words}")
-    Run(config, folder, thread=thread, timeout_minutes=TURN_MINUTES).run(prompt)
+    Run(config, folder, thread=thread, effort="medium", timeout_minutes=TURN_MINUTES).run(prompt)   # a conversation: quick answers
     try:
         data = json.loads(reply_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):

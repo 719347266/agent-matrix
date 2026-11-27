@@ -656,6 +656,8 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .xc-input textarea{flex:1;min-width:260px;resize:vertical;border-radius:12px;padding:10px 12px;font:inherit;font-size:13.5px}
 .xc-input .pill .lnk{margin-left:4px}
 .chip .x{margin-left:6px;opacity:.55}.chip .age{font-style:normal;color:var(--ink3);margin-left:6px;font-size:11px}
+.ob-allow{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line2);border-radius:var(--r-lg);background:var(--sheet);margin:4px 0 12px}
+.ob-allow .xb-face{width:34px;height:34px;border-radius:9px}.ob-allow>div{flex:1}
 .plan-card{margin:14px 26px 0;padding:13px 16px;border-radius:var(--r-lg);border:1px solid var(--line2);background:var(--sheet)}
 .plan-card.wait{border-color:var(--amber-line,var(--line-strong));box-shadow:0 0 0 1px var(--amber-soft) inset}
 .plan-card.quiet{display:flex;align-items:center;gap:8px;padding:9px 14px}
@@ -1413,39 +1415,9 @@ function workPage(){
        <details class="more-set"><summary>写文档时（提纲、自审）：${esc(docs.map(([d])=>wsOpt(d,st[d])).join(" · "))}</summary><div class="ws-panel">${docs.map(dim).join("")}</div></details></div>`
     :`<div class="set-sec"><div class="sec-h">搭好的三种</div><div class="ws-cards">${Object.keys(WS_PRESETS).map(card).join("")}${custom}</div></div>
       <div class="set-sec"><div class="sec-h">逐项选<span class="aside">改了任何一项，就成了「自定义」</span></div><div class="ws-panel">${WS.map(dim).join("")}</div></div>`;
-  return `${xiaoboPart()}<div class="set-sec"><div class="sec-h">模式</div>${modes}</div>${intakePart()}${body}
+  return `<div class="set-sec"><div class="sec-h">模式</div>${modes}</div>${intakePart()}${body}
     <div class="set-sec"><div class="list">${setRow("暂停 AI 做事",paused?"已暂停：交给 AI 的事先排着，不开工。":"交给 AI 的事会自动开始，做完交你验收。",switchCtl(paused,`setSetting('prework_enabled',${paused})`))}</div></div>
     <p class="hint" style="margin:10px 2px 0">你自己点「交给 AI」的事总是直接开工；会议里提的事，AI 只建议，等你点了才开工。单独一件可以在它详情的「更多」里换。删数据、对外发消息、付款这类事，AI 只准备材料，不执行。</p>`;
-}
-/* 小波：它能看哪些项目文件夹（只读，只看你选的），本机已经装好的技能（装过的直接用，不重新装） */
-function xiaoboPart(){
-  const X=(D.settings||{}).xiaobo||{}, picked=X.folders||[], c=S.xbCands;
-  const base=f=>String(f).split(/[\\/]/).filter(Boolean).pop()||f;
-  const chosen=picked.length?`<div class="chips">${picked.map(f=>`<button class="chip on" title="${esc(f)}" onclick="xbToggle(${esc(JSON.stringify(f))})">${esc(base(f))}<span class="x" aria-label="不让小波看">×</span></button>`).join("")}</div>`
-    :`<span class="hint" style="margin:0">还没选。不选的话，小波只看会议、聊天和文档，不看你在其它 AI 里聊过的。</span>`;
-  const more=c?(c.length?`<div class="chips" style="margin-top:8px">${c.filter(x=>!picked.includes(x.path)).slice(0,24).map(x=>`<button class="chip" title="${esc(x.path)}" onclick="xbToggle(${esc(JSON.stringify(x.path))})">＋ ${esc(x.name)}${x.age?`<i class="age">${esc(x.age)}</i>`:""}</button>`).join("")}</div>`
-      :`<span class="hint" style="margin:6px 0 0;display:block">这台电脑上没找到 AI 用过的项目文件夹。</span>`)
-    :`<button class="btn" style="margin-top:8px" onclick="xbCandidates()">从这台电脑上选</button>`;
-  const typed=`<input class="xb-path" style="margin-top:8px;width:100%;max-width:420px" placeholder="也可以粘贴一个文件夹路径，回车添加" onkeydown="if(event.key==='Enter'&&this.value.trim()){xbToggle(this.value.trim());this.value=''}">`;
-  const n=X.skills||0;
-  return `<div class="set-sec"><div class="sec-h"><span class="xb-face" style="display:inline-block;vertical-align:-4px;margin-right:6px"></span>小波<span class="aside">每件交给 AI 的事，小波先归档、写计划，做完先核对再交你</span></div><div class="list">
-    ${setRow("能看的项目文件夹","只读。小波会看里面的说明文件、文档，以及你在 Claude Code、Codex 里对这些项目聊过的内容。",chosen,more+typed)}
-    ${setRow("已装的技能",n?`这台电脑上已经装了 ${n} 个，小波按事情挑着用，不会重新装。`:"这台电脑上还没装技能。",n?`<details><summary class="lnk">看看有哪些</summary><div class="hint" style="margin:6px 0 0;max-width:420px">${esc((X.skill_names||[]).join("、"))}</div></details>`:"")}
-  </div></div>`;
-}
-async function xbCandidates(){
-  if(!LIVE){ S.xbCands=[]; return render(); }
-  try{ const r=await api("/api/xiaobo",{op:"candidates"},30000); S.xbCands=r.folders||[]; }catch(e){ toast(e.message||"没读到"); S.xbCands=[]; }
-  render();
-}
-async function xbToggle(path){
-  const X=(D.settings||{}).xiaobo||{}, cur=X.folders||[], next=cur.includes(path)?cur.filter(f=>f!==path):[...cur,path];
-  D.settings={...(D.settings||{}),xiaobo:{...X,folders:next}}; render();
-  if(!LIVE) return;
-  try{ const r=await api("/api/xiaobo",{op:"set_folders",folders:next});
-    toast(cur.includes(path)?"小波不再看这个文件夹":(r.folders||[]).includes(path)?"小波可以看这个文件夹了（只读）":"没找到这个文件夹，检查一下路径"); }
-  catch(e){ toast(e.message||"没保存成功"); }
-  load();
 }
 /* 接哪些事：按来源分开选。分给你的任务通常就是要做的，聊天里的话常常只是说说 */
 const INTAKE=[
@@ -2461,9 +2433,9 @@ async function addSubmit(){
 /* 新手引导：你是谁 → 在哪收到工作 → 让 AI 认识你 → 交给你的 AI，然后看着它一步步配好（第几步、还剩几步、大约多久） */
 const GUIDE_VERSION=5;   // bump when the guide asks for something new: everyone who went through an older one is told
 const WHATS_NEW=["新来了管家「小波」：交给 AI 的事先由它归到项目、找齐背景、写计划（要做成什么、给谁看、做到什么算完），大事先给你看一眼",
-  "做完先由小波对着计划核对，过了才交你验收；没过它会发回去改。验收时点「能直接用」「让 AI 修改」或「我去别处做了」，小波据此改进",
-  "去掉了内置的岗位角色和工作流；「你主要做什么」改成用自己的话写一句。小波用你电脑上已经装好的技能，不会重新装",
-  "在「设置 → AI 做事 → 小波」里选它能看的项目文件夹：它会参考你在 Claude Code、Codex 里对这些项目聊过的内容"];
+  "左边点「小波」就能和它聊：问事情做到哪了，或者直接让它改计划、记一件事、记一条以后都照做的规矩；事项里点「问小波」会带上这件事",
+  "做完先由小波对着计划核对，过了才交你验收；验收时点「能直接用」「让 AI 修改」或「我去别处做了」，小波据此改进",
+  "设置 →「驱动心响」：直接接入你已登录的 Claude Code、Codex 订阅；想自己搭也可以。去掉了内置的岗位角色，小波直接用你电脑上已经装好的技能"];
 function obOpen(again){ S.ob={step:0,again:!!again}; S.news=false; render(); }
 async function obSaveMe(){
   const name=$("#ob-name"), alias=$("#ob-alias"); if(!name) return;
@@ -2524,13 +2496,15 @@ const OB=[
       <p class="hint" style="margin:2px 2px 0">会议和聊天里提到这些称呼，才算是你的事。</p>`; }},
   {key:"tools",title:"平时在哪收到工作",sub:"点选你用的，等会儿你的 AI 会一个个帮你接好。都不选也能用，要做的事自己加。",body:(st,s)=>{ const r=s.record||{};
     return `<div class="chips ob-tools">${obTool("want_feishu",st.want_feishu,r.feishu_ready,"飞书")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}</div>`; }},
-  {key:"know",title:"让 AI 认识你和你的项目",sub:"心响在这台电脑上找到了下面这些。勾选 AI 能看的，它会写一份「关于你」，再把你手上的事按「项目 → 版本」理清楚，之后做事更贴你的意图。",body:()=>{
+  {key:"know",title:"让小波认识你",sub:"小波要读这台电脑上你的项目文件夹、你和其它 AI 聊过的对话、你写过的文档，才能把交给它的事做对。只读，只在这台电脑上整理，不上传原文。",body:()=>{
     if(!S.found){ loadFound(); }
-    const fresh=!(D.memory?.profile?.text||D.memory?.profile?.draft);
-    if(!S.ob.scan) S.ob.scan=fresh?SCAN.filter(x=>obCanScan(x[0])).map(x=>x[0]):[];
-    if(S.found&&!S.ob.scanFound){ S.ob.scanFound=true; if(fresh) S.ob.scan=[...new Set(foundDefaults(S.ob.scan))]; }
+    if(S.found&&!S.ob.scanFound){ S.ob.scanFound=true; S.ob.scan=[...new Set(foundDefaults(SCAN.filter(x=>obCanScan(x[0])).map(x=>x[0])))]; }
+    if(!S.ob.scan) S.ob.scan=SCAN.filter(x=>obCanScan(x[0])).map(x=>x[0]);
     if(S.ob.organize===undefined) S.ob.organize=true;
-    return pickList(S.ob.scan,"obScan",obCanScan)
+    const F=S.found||{}, ais=(F.tools||[]).filter(t=>t.readable).map(t=>t.name), projs=(F.projects||[]).length, ok=xbAllowed();
+    return `<div class="ob-allow ${ok?"on":""}"><span class="xb-face"></span><div><b>${ok?"已经全部允许":"全部允许小波读这些（只读）"}</b>
+        <div class="hint" style="margin:4px 0 0">${S.found?`${ais.length?esc(ais.join("、"))+" 里和你的对话，":""}${projs?`本机 ${projs} 个项目文件夹，`:""}`:"正在看这台电脑上有什么… "}还有你写过的文档、飞书里你能看到的内容。</div></div>
+        ${ok?`<span class="eng-state ok">已允许</span>`:`<button class="btn pri" onclick="xbAllow(true)">全部允许</button>`}</div>`
       +`<label class="scan-pick" style="margin-top:6px;border-top:1px solid var(--line2);padding-top:12px"><input type="checkbox" ${S.ob.organize?"checked":""} onchange="S.ob.organize=!S.ob.organize;render()"><span><b>整理项目和版本</b>　从你的需求池、排期表里把事归到版本，补上谁先谁后</span></label>`
       +`<p class="hint" style="margin:10px 2px 0">只整理成摘要存在这台电脑上，不保存聊天原文和文档内容；你随时能改、能撤销。</p>`; }},
   {key:"role",title:"你主要做什么",sub:"用你自己的话写一句。小波按这句和你平时做的事，给你推荐合适的技能、安排怎么做。",body:st=>{
@@ -2549,6 +2523,15 @@ async function obRole(text){
   D.settings={...(D.settings||{}),positioning:{text,by:"本人"}}; S.ob.role=text;
   if(LIVE){ try{ await api("/api/positioning",{text}); }catch(e){ toast(e.message||"没保存成功"); } }
 }
+const xbAllowed = () => !!(((D.settings||{}).xiaobo||{}).access);
+async function xbAllow(on){
+  D.settings={...(D.settings||{}),xiaobo:{...((D.settings||{}).xiaobo||{}),access:on}};
+  if(on&&S.ob) S.ob.scan=[...new Set([...(S.ob.scan||[]),...SCAN.filter(x=>obCanScan(x[0])).map(x=>x[0]),...foundDefaults([])])];   // everything, at once
+  render();
+  if(!LIVE) return;
+  try{ await api("/api/xiaobo",{op:"access",all:on}); toast(on?"好了，小波会只读地看这些来认识你":"已收回：小波不再看你的项目文件夹和 AI 对话"); }catch(e){ toast(e.message||"没保存成功"); }
+  load();
+}
 function obScan(k,all){ S.ob.scan=pickToggle(S.ob.scan,k,all); render(); }
 const obReady=list=>list.every(x=>x.state==="ok"||x.state==="bad");   // everything set up (or the AI said why it could not)
 function obView(){
@@ -2558,7 +2541,7 @@ function obView(){
     ${S.ob.again&&i===0?`<div class="ob-again">心响更新了：${esc(WHATS_NEW.slice(0,2).join("；"))}。花一分钟重新走一遍，之前填的都还在。</div>`:""}
     <h2>${step.title}</h2><p class="ob-sub">${step.sub}</p><div class="ob-body">${step.body(st,D.system||{})}</div>
     <div class="ob-foot">${free?`<button class="btn ghost" onclick="obDone()">${last?"关闭":"跳过"}</button>`:""}<span style="flex:1"></span>
-      ${i?`<button class="btn" onclick="obGo(-1)">上一步</button>`:""}${last?`<button class="btn pri" ${ready?"":"disabled"} onclick="obDone()">${ready?"开始使用":"配好后才能开始"}</button>`:`<button class="btn pri" onclick="obGo(1)">下一步</button>`}</div></div></div>`;
+      ${i?`<button class="btn" onclick="obGo(-1)">上一步</button>`:""}${last?`<button class="btn pri" ${ready?"":"disabled"} onclick="obDone()">${ready?"开始使用":"配好后才能开始"}</button>`:step.key==="know"&&!xbAllowed()?`<button class="btn pri" disabled>全部允许后继续</button>`:`<button class="btn pri" onclick="obGo(1)">下一步</button>`}</div></div></div>`;
 }
 /* new: the guide. Went through an older guide and the AI never got to know them: the guide again. Already known: only what is new */
 function guideFor(st,P){ P=P||{}; const known=!!(P.text||P.draft), old=(st.guide_version||0)<GUIDE_VERSION;
@@ -2567,6 +2550,7 @@ function guideFor(st,P){ P=P||{}; const known=!!(P.text||P.draft), old=(st.guide
 function newsView(){
   return `<div class="ob-mask" onclick="if(event.target===this)newsClose()"><div class="ob" role="dialog" aria-modal="true" aria-label="心响新增了什么" style="width:min(520px,100%)">
     <h2 style="margin-top:0">心响新增了这些</h2><ul class="news">${WHATS_NEW.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
+    ${xbAllowed()?"":`<div class="ob-allow"><span class="xb-face"></span><div><b>让小波认识你</b><div class="hint" style="margin:4px 0 0">小波要只读你电脑上的项目文件夹、你和其它 AI 的对话，才能把事做对。只在这台电脑上整理。</div></div><button class="btn pri" onclick="xbAllow(true)">全部允许</button></div>`}
     <p class="hint" style="margin:10px 2px 0">AI 做的事和你想的不太一样？可以重新走一遍新手引导，让它重新认识你。</p>
     <div class="ob-foot"><button class="btn ghost" onclick="newsClose();obOpen(true)">重新走一遍</button><button class="btn" onclick="newsClose();obOpen(true);S.ob.step=OB.findIndex(x=>x.key==='role');render()">改「你主要做什么」</button><span style="flex:1"></span><button class="btn pri" onclick="newsClose()">知道了</button></div></div></div>`;
 }
@@ -2758,7 +2742,7 @@ async function updateNow(){
   render(); setTimeout(()=>{ S.updating=false; },180000);   // the page reloads itself once the new version is up
 }
 const SET_PAGES={
-  ai:(st,s,w)=>["驱动心响的 AI","",aiPage(st,s)],
+  ai:(st,s,w)=>["驱动心响","接入你的 AI 订阅就能用；想自己搭也可以。",aiPage(st,s)],
   work:(st,s,w)=>["AI 做事","先选哪些事自动接，再选 AI 怎么做：开工、写之前、写完后。每一步由你选，也可以直接用搭好的一种。",workPage()],
   tool:(st,s,w)=>["接入","想从哪里收事，就点「接入」，驱动心响的 AI 会来配好。都不接也可以，事项自己新建。",toolPage(st,s)+`<p class="hint" style="margin:10px 2px 0">哪些事自动接（分给你的任务、聊天、会议分开选），在<a href="#" onclick="openWorkSettings();return false">「AI 做事」</a>里选。</p>`
     +setSec("chatlog","","",setRow("聊天判断","读到的每条消息最后怎么样了，没收进来的写着原因。",`<button class="btn" onclick="S.setTab='chatlog';S.chatlog=null;render()">查看</button>`))],
@@ -2767,7 +2751,9 @@ const SET_PAGES={
   bugs:(st,s,w)=>["问题反馈","用着不对劲就记一条，攒几条再一起提交。提交时会附上心响的版本号和它自己的报错记录，方便查原因；你的事项和聊天内容不会附上。",bugsPage()],
   update:(st,s,w)=>["版本与更新","",updatePage(s.update||{})],
   more:(st,s,w)=>["更多","",setSec("look","","",setRow("外观","",`<div class="chips">${Object.entries(THEME_NAME).map(([k,l])=>`<button class="chip ${savedTheme()===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}</div>`)
-      +setRow("新手引导","重新走一遍：称呼、在哪收到工作、让 AI 认识你、交给你的 AI。",`<button class="btn" onclick="obOpen()">打开引导</button>`))
+      +setRow("新手引导","重新走一遍：称呼、在哪收到工作、让小波认识你、你主要做什么。",`<button class="btn" onclick="obOpen()">打开引导</button>`)
+      +setRow("小波能读的范围",xbAllowed()?"全部（只读）：这台电脑上你的项目文件夹、你和其它 AI 的对话。":"还没允许：小波只看会议、聊天和文档。",
+        xbAllowed()?`<button class="btn ghost" onclick="if(confirm('收回以后，小波写计划时就看不到你在其它 AI 里聊过的内容了。确定收回？'))xbAllow(false)">收回</button>`:`<button class="btn pri" onclick="xbAllow(true)">全部允许</button>`))
     +talkSection(st)+`<div class="set-sec"><div class="sec-h">高级</div>${advancedSection(st,s,w)}</div>`],
 };
 function sysPage(){ const s=D.system||{}, st=D.settings||{}, w=D.worker||{}, menu=setMenu(st,s);
@@ -2854,14 +2840,38 @@ function aiPage(st,s){
   const fix=probs.length?setSec("fix","","",d
       ?connectRow("fix",`还差 ${probs.length} 步`,probs.map(x=>`<div>· <b>${esc(x.title)}</b>　${x.text}</div>`).join(""),`交给 ${esc(d.name)}`)
       :setRow(`还差 ${probs.length} 步`,probs.map(x=>`<div>· <b>${esc(x.title)}</b>　${x.text}</div>`).join(""),`<button class="btn pri" onclick="copySetupPrompt()">复制给 AI 的话</button>`)):"";
-  return fix+setSec("any","","",
-      setRow("做事","找背景、写成果、按你的意见改。"+who(work),`<button class="btn" onclick="copyPart('work')">复制给 AI 的话</button>`,choice("engine",work,opts))
-      +setRow("整理","从会议和聊天里找出你的事、判断新进来的事。"+who(sort),`<button class="btn" onclick="copyPart('sort')">复制给 AI 的话</button>`,choice("engine_sort",sort,opts))
-      +setRow("单独某一件","在那件事里改「哪个 AI」。","")
-      +(useCindy?cindyRows(cindy,st):"")+(standby!==""||outside(work)||outside(sort)?fallbackRow(st,found):"")+used.map(e=>engineRow(e,st,found[e])).join(""))
-   +`<p class="hint" style="margin:10px 2px 0">用别的 AI（Claude Code、Cursor、Antigravity…）：点「复制给 AI 的话」发给它，它来报到后就出现在选项里。</p>`
+  const whoDoes=setSec("who","谁来做","",
+      setRow("小波","判断新进来的事、写计划、核对交付、和你聊天。"+who(sort),"",choice("engine_sort",sort,opts))
+      +setRow("做事","照小波的计划把事做出来，按你的意见改。"+who(work),"",choice("engine",work,opts))
+      +setRow("单独某一件","在那件事里改「哪个 AI」。",""));
+  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自己搭（DIY）：接别的 AI、用 Cindy、填模型接口、调模型</summary>`+setSec("diy","","",
+      (useCindy?cindyRows(cindy,st):"")+(standby!==""||outside(work)||outside(sort)?fallbackRow(st,found):"")+used.map(e=>engineRow(e,st,found[e])).join("")
+      +setRow("接入别的 AI","Claude Code、Cursor、Antigravity 这类能运行命令的 AI：把这段话发给它，它来报到后就出现在「谁来做」的选项里。",
+        `<button class="btn" onclick="copyPart('sort')">给小波的话</button><button class="btn" onclick="copyPart('work')">给做事的话</button>`))+`</details>`;
+  return fix+subsSection()+whoDoes+diy
    +setSec("all","","",`<details><summary class="set-sum">每一项现在的状态</summary><div style="padding:12px 14px">${checkList()}</div></details>`)
    +`<p class="hint" style="margin:10px 2px 0">开发模式（AI 往外发之前停下等你批准）在<a href="#" onclick="openWorkSettings();return false">「AI 做事」</a>里。</p>`;
+}
+/* 接入订阅：像 Cindy 一样，直接用你已经登录的 Claude Code、Codex 订阅；心响只问官方命令行，不读你的登录凭证 */
+async function loadSubs(){
+  if(!LIVE){ S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录你的 Claude 账号，用订阅额度"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"},{name:"gemini",label:"Gemini",installed:false,state:"没装",detail:"这台电脑上没装"}]; return render(); }
+  try{ const r=await api("/api/subs",{op:"status"},60000); S.subs=r.subs||[]; }catch(e){ S.subs=[]; toast(e.message||"没问到"); }
+  S.subsLoading=false; render();
+}
+function subsSection(){
+  const X=S.subs;
+  if(!X){ if(!S.subsLoading){ S.subsLoading=true; setTimeout(loadSubs,0); } return setSec("subs","接入订阅（推荐）","",`<div class="set-row"><div><div class="d">正在看这台电脑上装了哪些 AI、登录没有…</div></div></div>`); }
+  const ok=x=>["订阅","API Key"].includes(x.state), tested=t=>t?(t.ok?`<span class="eng-state ok">测过，能用</span>`:`<span class="eng-state bad">测过，不能用</span>`):"";
+  const row=x=>setRow(x.label,esc(x.detail),
+    `<span class="eng-state ${ok(x)?"ok":x.installed?"bad":""}">${esc(x.state)}</span>${tested(((D.settings||{}).engine_tests||{})[x.name])}`
+    +(x.installed?`<button class="btn" onclick="subLogin('${x.name}')">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn ghost" ${(S.testing||{})[x.name]?"disabled":""} onclick="testEngine('${x.name}')">${(S.testing||{})[x.name]?"测试中…":"测试"}</button>`:""));
+  return setSec("subs","接入订阅（推荐）","直接用你已经登录的 Claude Code、Codex 订阅，不另外花钱买接口。心响只问它们的官方命令行，不读你的密码和登录凭证。",
+    X.map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="S.subs=null;render();return false">重新看一遍</a></div></div></div>`);
+}
+async function subLogin(name){
+  if(!LIVE) return toast("原型里不能登录");
+  try{ await api("/api/subs",{op:"login",name}); toast("已打开终端，照提示登录；登好了回来点「重新看一遍」"); }
+  catch(e){ toast(e.message||"没打开"); }
 }
 function copyPart(part){
   const t=((D.settings||{}).part_prompts||{})[part]; if(!t) return toast("还读不到，稍后再试");

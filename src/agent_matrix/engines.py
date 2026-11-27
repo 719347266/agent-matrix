@@ -550,6 +550,87 @@ def fallback_engine(root):
     return chosen if chosen in ENGINES else None
 
 
+# ---- 接入订阅：像 Cindy 一样直接用本人已经登录的 Claude Code、Codex；只问官方命令行，不读登录凭证 ----------------------
+
+SUBS = {"claude": ("Claude Code", ["auth", "status", "--json"], ["auth", "login"]),
+        "codex": ("Codex（ChatGPT）", ["login", "status"], ["login"]),
+        "gemini": ("Gemini", None, [])}
+
+
+def _claude_relay():
+    """The host Claude Code is pointed at in the owner's own settings (a third-party relay), or ""."""
+    import json as _json
+    try:
+        env = (_json.loads((Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8")).get("env") or {})
+    except (OSError, ValueError, AttributeError):
+        return ""
+    url = str(env.get("ANTHROPIC_BASE_URL") or "")
+    return url.split("/")[2] if "://" in url and "anthropic.com" not in url else ""
+
+
+def subscription(config, name):
+    """{name, label, installed, state, detail}: is this AI on this computer, and is it signed in with a subscription,
+    an API key, or not at all. Asks the official command line only; never reads the owner's credentials."""
+    from .workenv import _env, claude_binary, codex_binary, gemini_binary
+    label, status_args, _ = SUBS[name]
+    binary = {"claude": claude_binary, "codex": codex_binary, "gemini": gemini_binary}[name](config)
+    out = {"name": name, "label": label, "installed": bool(binary), "state": "没装", "detail": "这台电脑上没装"}
+    if not binary:
+        return out
+    if not status_args:
+        out.update(state="不清楚", detail="装好了；点「测试」看能不能用")
+        return out
+    try:
+        run = subprocess.run([binary, *status_args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=20, env=_env(config))
+        said = (run.stdout or "") + (run.stderr or "")
+    except (OSError, subprocess.SubprocessError):
+        out.update(state="不清楚", detail="没问到登录状态；点「测试」看能不能用")
+        return out
+    if name == "claude":
+        try:
+            data = json.loads(run.stdout)
+        except ValueError:
+            data = {}
+        method = str(data.get("authMethod") or "")
+        if not data.get("loggedIn"):
+            out.update(state="没登录", detail="点「登录」，在打开的终端里登录你的 Claude 账号")
+        elif "api" in method.lower() and "key" in method.lower():
+            out.update(state="API Key", detail="用的是 API Key，按量计费")
+        else:
+            out.update(state="订阅", detail="已登录你的 Claude 账号，用订阅额度")
+        relay = _claude_relay()
+        if relay:
+            out.update(state="第三方中转", detail=f"你的 Claude Code 设置里指向了 {relay}，请求走那里、不走你的 Claude 订阅；那边的 Key 失效时会报 401")
+    elif name == "codex":
+        low = said.lower()
+        if "chatgpt" in low and "logged in" in low:
+            out.update(state="订阅", detail="已登录你的 ChatGPT 账号，用订阅额度")
+        elif "api key" in low:
+            out.update(state="API Key", detail="用的是 API Key，按量计费；想用 ChatGPT 订阅就点「登录」")
+        else:
+            out.update(state="没登录", detail="点「登录」，在打开的浏览器里登录你的 ChatGPT 账号")
+    return out
+
+
+def subscriptions(config):
+    return [subscription(config, name) for name in SUBS]
+
+
+def login(config, name):
+    """Open a terminal running the official login of this AI; the owner signs in there (心响 never sees it)."""
+    import shlex
+    from .sessions import open_terminal
+    from .workenv import claude_binary, codex_binary, gemini_binary
+    if name not in SUBS:
+        raise MatrixError("不认识这个 AI。")
+    binary = {"claude": claude_binary, "codex": codex_binary, "gemini": gemini_binary}[name](config)
+    if not binary:
+        raise MatrixError(f"这台电脑上没装 {SUBS[name][0]}。")
+    open_terminal(shlex.join([binary, *SUBS[name][2]]))
+    return {"opened": True}
+
+
 def test_engine(root, config, name):
     """Can this AI be reached right now? One tiny turn in a scratch folder: did it answer, how long, which model.
     The result is kept for the settings page."""

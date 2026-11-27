@@ -243,7 +243,8 @@ function reset(item) {
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);
   let any = pane("ai");
-  for (const label of ["做事","整理","copySetupPrompt()","Antigravity","gemini-3","在这儿","Claude Code（不在）","setSetting('engine','driver:Claude Code')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
+  for (const label of ["接入订阅（推荐）","做事","小波","自己搭（DIY）","copySetupPrompt()","Antigravity","gemini-3","在这儿","Claude Code（不在）","setSetting('engine','driver:Claude Code')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
+  assert.ok(any.indexOf("接入订阅") < any.indexOf("谁来做") && any.indexOf("谁来做") < any.indexOf("自己搭（DIY）"), "subscriptions first, then who does what, then build your own");
   let guide = evaluate('S.ob={step:OB.findIndex(x=>x.key==="ai"),started:true}; obView()');
   for (const label of ["AI 接手","Antigravity 在这儿","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
   assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/驱动心响的 AI<\/span><span class="val">Antigravity</);
@@ -646,9 +647,17 @@ function reset(item) {
   assert.ok(!evaluate("needsYou(byN(118))")); assert.match(pv, /看计划/); assert.doesNotMatch(pv, /做到这些才算完/, "an agreed plan stays folded");
   evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("itemView(byN(118))"), /这次没写出计划/);
   assert.deepEqual(plain('inboxText({kind:"plan",title:"小波 · #118 的计划写好了，等你看一眼\\n定下",refs:[118]},byN(118)).slice(0,2)'), ["小波的计划","amber"]);
-  evaluate('D.settings.xiaobo={folders:["/x/01 项目"],skills:143,skill_names:["writing-prds","pptx"]}');
-  const xb = evaluate('S.setTab="work"; sysPage()');
-  for (const label of ["小波","能看的项目文件夹","01 项目","已经装了 143 个","不会重新装","从这台电脑上选"]) assert.ok(xb.includes(label), label);
+  // no 小波 block in AI 做事: what it may read is allowed once, all of it, in the guide (and can be taken back in 更多)
+  evaluate('D.settings.xiaobo={access:false}');
+  assert.doesNotMatch(evaluate('S.setTab="work"; sysPage()'), /能看的项目文件夹/);
+  evaluate('S.found={tools:[{name:"Claude Code",readable:true}],projects:[{key:"project:/x/a",path:"/x/a",via:["Claude"],ts:9e12},{key:"project:/x/b",path:"/x/b",via:[],ts:0}]}; S.ob={step:OB.findIndex(x=>x.key==="know")}');
+  let know = evaluate("obView()");
+  for (const label of ["让小波认识你","全部允许小波读这些（只读）","Claude Code 里和你的对话","本机 2 个项目文件夹","全部允许后继续"]) assert.ok(know.includes(label), label);
+  assert.doesNotMatch(know, /type="checkbox"[^>]*obScan/, "nothing to tick one by one");
+  await evaluate("xbAllow(true)"); know = evaluate("obView()");
+  assert.ok(evaluate("xbAllowed()")); assert.match(know, /已经全部允许/); assert.match(know, /onclick="obGo\(1\)">下一步/);
+  evaluate("S.ob=null"); assert.match(evaluate('S.setTab="more"; sysPage()'), /小波能读的范围[\s\S]*全部（只读）[\s\S]*收回/);
+  evaluate('D.settings.xiaobo={access:false}'); assert.match(evaluate("newsView()"), /让小波认识你[\s\S]*全部允许/, "those who went through an older guide are asked once too");
   // talking with 小波: a page of its own, from the sidebar and from an item
   assert.match(evaluate("sideHTML()"), /xb-face nav-face[\s\S]*小波/);
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; S.view="xiaobo"');
