@@ -698,12 +698,11 @@ function reset(item) {
     conv:{id:"aaaaaaaaaaaa",project:"观己 App",sources:["~/a/AGENTS.md","~/.claude/projects/x/memory/m.md"]},using:{engine:"claude",name:"Claude",model:"opus",label:"Opus"},
     choices:{claude:{name:"Claude",default:"",models:[["","账号默认"],["opus","Opus"]]},codex:{name:"GPT（Codex）",default:"gpt-x",models:[["gpt-x","gpt-x"]]}}}`);
   let xh = evaluate("xiaoboPage()");
-  assert.match(xh, /class="xh-t[^"]*"[\s\S]*#118 开脑洞[\s\S]*xh-proj[\s\S]*观己 App[\s\S]*参考 2 份[\s\S]*onclick="xbNew\(\)"/);
+  assert.match(xh, /class="xc-side"><button class="btn xs-new" onclick="xbNew\(\)"[\s\S]*xs-item on[\s\S]*#118 开脑洞[\s\S]*早上的[\s\S]*class="xh-t">#118 开脑洞[\s\S]*xh-proj[\s\S]*观己 App[\s\S]*参考 2 份/, "the conversations on the left, the one open on top of the chat");
   assert.match(xh, /class="xc-mp[^"]*"[\s\S]*Claude<b>Opus<\/b>/, "the model shows bottom right");
-  evaluate("S.xbModel=true; S.xbConvs=true"); xh = evaluate("xiaoboPage()");
-  assert.match(xh, /xh-item on[\s\S]*#118 开脑洞[\s\S]*早上的/);
+  evaluate("S.xbModel=true"); xh = evaluate("xiaoboPage()");
   assert.match(xh, /xbSetModel\('claude','opus'\)"><span>Opus<\/span><i>✓<\/i>[\s\S]*GPT（Codex）[\s\S]*xbSetModel\('codex','gpt-x'\)/);
-  evaluate("S.xbModel=false; S.xbConvs=false");
+  evaluate("S.xbModel=false");
   assert.match(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",at:"2026-11-27T15:01",model:"Claude · Opus",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /Claude · Opus · 11-27 15:01/);
   assert.doesNotMatch(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /xc-acts/, "the project shows on top, not as a done line");
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}');

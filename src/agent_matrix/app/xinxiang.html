@@ -723,10 +723,21 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-mi.on,.xc-mi:hover{background:var(--hover)}.xc-mi svg{width:14px;height:14px;flex:none;fill:none;stroke:var(--ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .xc-mi span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xc-mi i{font-style:normal;font-size:12px;color:var(--ink3)}
 .xc-mf{border-top:1px solid var(--line);margin-top:4px;padding:6px 10px 2px}.xc-mf .lnk{font-size:12px;color:var(--ink3)}
-/* 对话顶上：标题（点开切换）、项目、新对话 */
+/* 小波对话：左边对话列表，右边对话 */
+.xcl{display:grid;grid-template-columns:232px minmax(0,1fr);flex:1;min-height:100%}
+.xc-side{position:sticky;top:0;align-self:start;height:calc(100vh - 92px);display:flex;flex-direction:column;gap:8px;padding:12px 10px;border-right:1px solid var(--line2);box-sizing:border-box}
+.xs-new{display:flex;align-items:center;justify-content:center;gap:6px;height:32px}.xs-new svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.xs-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px;margin:0 -4px;padding:0 4px}
+.xs-item{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.xs-item:hover{background:var(--hover)}.xs-item.on{background:var(--navsel)}
+.xs-item .t{font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xs-item.on .t{font-weight:600}
+.xs-item .m{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink3)}.xs-item .m i{font-style:normal;color:var(--brand);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xs-item .m .w{margin-left:auto}
+.xs-empty{font-size:12.5px;color:var(--ink3);padding:8px 10px}
+.xc-main{display:flex;flex-direction:column;min-width:0}
+/* 对话顶上：标题、项目 */
 .xh{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:760px;width:100%;margin:0 auto;padding:12px 26px 8px;box-sizing:border-box;background:linear-gradient(180deg,var(--sheet) 70%,transparent)}
 .xh-l{position:relative;display:flex;align-items:center;gap:8px;min-width:0}
-.xh-t{all:unset;display:flex;align-items:center;gap:4px;max-width:320px;padding:5px 8px;margin-left:-8px;border-radius:8px;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
+.xh-t{max-width:420px;font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xh-t span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xh-t:hover,.xh-t.on{background:var(--hover)}
 .xh .dn,.xc-mp .dn{width:13px;height:13px;flex:none;fill:none;stroke:var(--ink3);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .xh-proj{display:inline-flex;align-items:center;gap:5px;max-width:260px;padding:3px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3575,15 +3586,19 @@ async function loadChat(){
   clearTimeout(loadChat.h); if(XB_CHAT.thinking&&S.view==="xiaobo") loadChat.h=setTimeout(loadChat,700);
 }
 const xbCid=()=>XB_CHAT.cid==null?{}:{cid:XB_CHAT.cid};
-/* 对话顶上：这段对话叫什么、按哪个项目来；切到别的对话，或开一段新的 */
+/* 左边：全部对话，最新的在上，最上面开新对话；右边顶上：这段对话叫什么、按哪个项目来 */
+function xbSide(){
+  const list=XB_CHAT.convs||[], day=t=>{ const d=String(t||"").slice(0,10); return d===TODAY?String(t).slice(11,16):d.slice(5); };
+  const rows=list.length?list.map(x=>`<button class="xs-item${x.id===XB_CHAT.cid?" on":""}" onclick="xbSwitch('${esc(x.id)}')" title="${esc(x.title)}">
+      <span class="t">${esc(x.title)}</span><span class="m">${x.project?`<i>${esc(x.project)}</i>`:""}<span class="w">${x.thinking?`<span class="xc-spin"></span>`:esc(day(x.at))}</span></span></button>`).join("")
+    :`<div class="xs-empty">还没有对话</div>`;
+  return `<aside class="xc-side"><button class="btn xs-new" onclick="xbNew()">${XI.plus}<span>新对话</span></button><div class="xs-list">${rows}</div></aside>`;
+}
 function xbHead(){
-  const c=XB_CHAT.conv||{}, list=XB_CHAT.convs||[], mine=list.find(x=>x.id===XB_CHAT.cid)||{};
+  const c=XB_CHAT.conv||{}, mine=(XB_CHAT.convs||[]).find(x=>x.id===XB_CHAT.cid)||{};
   const title=mine.title||((XB_CHAT.messages||[]).length?"这段对话":"新对话");
   const proj=c.project?`<span class="xh-proj" title="${esc((c.sources||[]).length?"读过："+c.sources.join("\n"):"小波判断这段对话属于这个项目")}">${XI.folder}${esc(c.project)}${(c.sources||[]).length?`<i>· 参考 ${c.sources.length} 份</i>`:""}</span>`:"";
-  const day=t=>{ const d=String(t||"").slice(0,10); return d===TODAY?String(t).slice(11,16):d.slice(5); };
-  const pop=S.xbConvs?`<div class="xh-pop" role="menu">${list.length?list.map(x=>`<button class="xh-item${x.id===XB_CHAT.cid?" on":""}" onclick="xbSwitch('${esc(x.id)}')"><span class="t">${esc(x.title)}</span>${x.project?`<i>${esc(x.project)}</i>`:""}<span class="w">${x.thinking?`<span class="xc-spin"></span>`:esc(day(x.at))}</span></button>`).join(""):`<div class="xc-mh">还没有对话</div>`}</div>`:"";
-  return `<div class="xh"><div class="xh-l"><button class="xh-t${S.xbConvs?" on":""}" onclick="S.xbConvs=!S.xbConvs;render()" title="切换对话" aria-expanded="${!!S.xbConvs}"><span>${esc(title)}</span>${XI.down}</button>${pop}${proj}</div>
-    <button class="btn ghost xh-new" onclick="xbNew()" title="新对话">${XI.plus}<span>新对话</span></button></div>`;
+  return `<div class="xh"><div class="xh-l"><b class="xh-t">${esc(title)}</b>${proj}</div></div>`;
 }
 /* 右下角：这段对话用哪个 AI、哪个型号 */
 function xbModelBtn(){
@@ -3597,18 +3612,17 @@ function xbModelBtn(){
     ${open?`<div class="xc-menu right">${rows||`<div class="xc-mh">这台电脑上还没有能用的 AI</div>`}${follow}</div>`:""}</div>`;
 }
 document.addEventListener("mousedown",e=>{   // a click elsewhere closes the conversation list and the model menu
-  const t=e.target; if(!(S.xbConvs||S.xbModel)||!t||!t.closest) return;
-  if(S.xbConvs&&!t.closest(".xh-l")){ S.xbConvs=false; render(); }
-  if(S.xbModel&&!t.closest(".xc-model")){ S.xbModel=false; render(); }
+  const t=e.target; if(!S.xbModel||!t||!t.closest) return;
+  if(!t.closest(".xc-model")){ S.xbModel=false; render(); }
 });
 async function xbNew(){
-  S.xbConvs=false; S.xbModel=false;
+  S.xbModel=false;
   if(!LIVE){ XB_CHAT={...XB_CHAT,messages:[],thinking:false,live:null,queued:[],cid:"demo"+Date.now()}; return render(); }
   try{ XB_CHAT.cid=null; xbTake(await api("/api/xiaobo",{op:"new"})); }catch(e){ toast(e.message||"没开出来"); }
   render(); xbReact("hello"); setTimeout(()=>$("#xbbox")?.focus(),30);
 }
 async function xbSwitch(cid){
-  S.xbConvs=false; if(cid===XB_CHAT.cid) return render();
+  if(cid===XB_CHAT.cid) return render();
   if(!LIVE) return render();
   try{ xbTake(await api("/api/xiaobo",{op:"switch",cid})); }catch(e){ toast(e.message||"没切过去"); }
   render(); xbToEnd(); clearTimeout(loadChat.h); if(XB_CHAT.thinking) loadChat.h=setTimeout(loadChat,700);
@@ -3701,14 +3715,14 @@ function xiaoboPage(){
   const menu=S.xbMenu?`<div class="xc-menu">${S.xbMenu.at?"":`<input id="xbq" data-draft="xb-q" placeholder="搜索事项" autocomplete="off" oninput="S.xbMenu.q=this.value;S.xbMenu.sel=0;putHTML('#xc-ml',xbMenuList())" onkeydown="xbMenuKey(event)">`}<div id="xc-ml">${xbMenuList()}</div></div>`:"";
   const edit=S.xbEdit?`<button class="xc-cancel" onmousedown="event.preventDefault()" onclick="xbEditCancel()" title="取消编辑（Esc）">×</button>`:"";
   const ph=ms.length?"继续聊一聊…":"问小波，或者让它办事。写 #编号 指某件事";
-  return `${xbHead()}<div class="xc">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):hello+liveRow}</div>
+  return `<div class="xcl">${xbSide()}<div class="xc-main">${xbHead()}<div class="xc">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):hello+liveRow}</div>
     <div class="xc-foot">${paused}<div class="xc-wrap">${menu}
       <div class="xc-card${XB_CHAT.thinking?" busy":""}${S.xbEdit?" editing":""}" ondragenter="xbDrag(event,1)" ondragover="event.preventDefault()" ondragleave="xbDrag(event,-1)" ondrop="xbDropFiles(event)" onclick="xbBlank(event)">
         ${files}<textarea id="xbbox" data-draft="xb-chat" rows="1" placeholder="${esc(ph)}" oninput="xbInput(this)" onkeydown="xbKey(event)" onpaste="xbPaste(event)"></textarea>
         <div class="xc-tools"><div class="l"><button class="xc-plus${S.xbMenu&&!S.xbMenu.at?" on":""}" onmousedown="event.preventDefault()" onclick="xbMenuToggle()" title="更多操作" aria-label="操作菜单">${XI.plus}</button></div>
           <div class="r">${xbModelBtn()}${edit}<button class="xc-stop2" onmousedown="event.preventDefault()" onclick="xbStop()" title="停止生成">${XI.stop}</button><button class="xc-send" onmousedown="event.preventDefault()" onclick="xbPrimary()">${XI.send}${XI.stop}${XI.ok}</button></div></div>
         <input type="file" id="xbfile" multiple hidden onchange="xbAddFiles(this.files);this.value=''">
-      </div></div></div>`;
+      </div></div></div></div></div>`;
 }
 /* after each redraw: the box fits its words and the buttons match what is in it */
 function xbAfter(){ const b=$("#xbbox"); if(b){ xbGrow(b); xbSync(); } if(S.xbMenu&&!S.xbMenu.at&&document.activeElement?.id!=="xbq") $("#xbq")?.focus(); }
