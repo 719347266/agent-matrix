@@ -145,6 +145,17 @@ def _brief(data, problems):
     brief["material"] = {"url": url, "title": _text(m.get("title"), 60), "who": _text(m.get("who"), 30)} if url.startswith("http") else None
     gaps = b.get("gaps") if isinstance(b.get("gaps"), list) else []
     brief["gaps"] = [_text(x, 120) for x in gaps if _text(x, 120)][:MAX_GAPS]
+    related = []   # the other documents this item touches: shown on the item, so the owner sees where things are
+    for r in b.get("related") if isinstance(b.get("related"), list) else []:
+        if isinstance(r, dict) and str(r.get("url") or "").startswith("http") and (not brief["material"] or r.get("url") != brief["material"]["url"]):
+            related.append({"url": str(r["url"]).strip()[:500], "title": _text(r.get("title"), 60) or "文档", "who": _text(r.get("who"), 30),
+                            "note": _text(r.get("note"), 60)})
+    brief["related"] = related[:6]
+    place = b.get("place") if isinstance(b.get("place"), dict) else {}
+    how = place.get("how") if place.get("how") in ("接着写", "新开一份") else ("接着写" if brief["material"] else "新开一份")
+    if how == "接着写" and not brief["material"]:
+        problems.append("brief.place 写了「接着写」，但没有 material：要接着写哪一份，把链接写进 material。")
+    brief["place"] = {"how": how, "why": _text(place.get("why"), 80)}
     return brief
 
 
@@ -262,8 +273,13 @@ def brief_text(brief):
     m = b.get("material") or {}
     if m.get("url"):
         out += ["", f"**要交的那份材料**　[{m.get('title') or m['url']}]({m['url']})" + (f"（{m['who']}）" if m.get("who") else "")]
+    p = b.get("place") or {}
+    if p.get("how"):
+        out += ["", f"**在哪份上做**　{'接着在上面这份里写，不另起一份' if p['how'] == '接着写' else '新开一份'}" + (f"：{p['why']}" if p.get("why") else "")]
     if b.get("gaps"):
         out += ["", "**还缺**"] + [f"- {g}" for g in b["gaps"]]
+    if b.get("related"):
+        out += ["", "**相关资料**"] + [f"- [{r['title']}]({r['url']})" + (f"（{r['who']}）" if r.get("who") else "") + (f"：{r['note']}" if r.get("note") else "") for r in b["related"]]
     return out + [""]
 
 
