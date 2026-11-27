@@ -618,7 +618,7 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .app.with-detail .detail{display:flex}
 
 .d-head{padding:20px 26px 14px;position:sticky;top:0;background:var(--inspector);z-index:4;border-bottom:1px solid var(--line2)}
-.d-quick{display:none;margin-top:10px}.d-head.quick .d-quick{display:flex}
+.d-quick{margin-top:10px}.d-head:not(.quick) .d-quick.acts{display:none}.d-head.quick .d-quick{display:flex}
 .d-top{display:flex;align-items:center;gap:8px;color:var(--ink3);font-size:13px}
 .d-top .num{font-size:13px;font-weight:500;color:var(--ink3)}
 /* Circular close button */
