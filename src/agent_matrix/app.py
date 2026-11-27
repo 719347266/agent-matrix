@@ -1,4 +1,4 @@
-"""小波 local client: one window for everything. Feishu is only the database.
+"""超级清单 local client: one window for everything. Feishu is only the database.
 
     python -m agent_matrix.app            # serve on 127.0.0.1:<app_port> (the listener starts this for you)
     python -m agent_matrix.app --open     # and open it in the browser
@@ -36,7 +36,7 @@ PAGE = Path(__file__).with_name("app") / "xinxiang.html"
 
 
 OWNER_ACTS = {"/api/commands", "/api/cmd", "/api/say", "/api/plan", "/api/item/new", "/api/item/ai", "/api/session/start",
-              "/api/session/pickup"}   # the owner asks 小波 to do something: it runs now, whatever the hours
+              "/api/session/pickup"}   # the owner asks 小清 to do something: it runs now, whatever the hours
 
 
 def _sync_work_hours(root, run):
@@ -123,7 +123,7 @@ def token(root):
         with os.fdopen(fd, "w") as out:
             out.write(value)
         return value
-    raise OSError("小波的访问令牌写不进去：看看数据目录 state/ 能不能写。")
+    raise OSError("超级清单的访问令牌写不进去：看看数据目录 state/ 能不能写。")
 
 
 # ---- the data the page shows -------------------------------------------------------------------------
@@ -178,7 +178,7 @@ def build_state(root):
             import traceback
             broken[name] = f"{type(exc).__name__}: {exc}"[:240]
             activity.swallowed(root, f"app.build_state.{name}", exc)
-            print(f"小波页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
+            print(f"超级清单页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
             return default
     snap = part("事项", lambda: _snapshot(root), {})
     rows = snap.get("rows") or []
@@ -245,7 +245,7 @@ def build_state(root):
             if r.get("创建时间") else []
         msgs += h.get("messages", [])
         dv = h.get("deliverables") or []
-        if not dv and url:  # delivered before 小波 kept versions
+        if not dv and url:  # delivered before 小清 kept versions
             dv = [{"v": 1, "at": _hm(r.get("完成时间")), "summary": item["summary"] or "", "url": url, "confirm": "", "assumptions": [], "sources": []}]
         if dv and not any(m["kind"] == "deliver" for m in msgs):
             msgs += [{"at": v["at"], "from": "ai", "kind": "deliver", "text": v["summary"] or "交付", "url": v["url"], "driver": "AI"} for v in dv]
@@ -275,7 +275,7 @@ def build_state(root):
     from . import xiaobo
     for item in items:
         item["version"] = in_version.get(item["rid"])
-        item["plan"] = part("小波的计划", lambda: xiaobo.view(root, item["rid"]), None)
+        item["plan"] = part("小清的计划", lambda: xiaobo.view(root, item["rid"]), None)
         item["cindy_pickup"] = pickups.get(item["rid"])
         item["ai_for"] = handed.get(item["rid"])   # handed to one AI on its own; None = the AI chosen in settings
         item["sessions"] = sessions_of.get(item["rid"], [])
@@ -321,7 +321,7 @@ def build_state(root):
     settings["work_mode"] = part("做事方式", lambda: _specs_module().mode(root), "auto")
     settings["work_style"] = part("做事方式的三个选择", lambda: {**_specs_module().style(root), "text": _specs_module().describe(_specs_module().style(root))}, {})
     settings["positioning"] = part("你主要做什么", lambda: positioning.get(root), {})
-    settings["xiaobo"] = part("小波", lambda: _xiaobo_view(root), {})
+    settings["xiaobo"] = part("小清", lambda: _xiaobo_view(root), {})
     settings["catalog"] = part("我的交付物整理到哪了", lambda: {k: thread.setting(root, f"catalog:{k}", "") for k in ("asked", "at", "tried")}, {})
     settings["specs"] = part("交付规格", lambda: [{**s, "text": _specs_module().text(root, s["kind"]), "proposal": _specs_module().proposed(root, s["kind"])}
                                               for s in _specs_module().overview(root)], [])
@@ -364,7 +364,7 @@ def build_state(root):
         settings["part_prompts"] = {part: setupshim.part_prompt(part) for part in setupshim.PARTS}   # one part to a second AI
         settings["setup"] = setup_view(root)   # what the owner asked the driving AI to set up, and how far it got
         settings["gemini_key"] = bool(cfg.worker_gemini_api_key)   # only whether one is set; the key itself never leaves the config
-        from . import worktime   # 运行时间: the owner's choice, and whether 小波 runs right now
+        from . import worktime   # 运行时间: the owner's choice, and whether 小清 runs right now
         settings["run"] = {**worktime.get(root), "state": worktime.state(root)}
         from .engines import API_FORMATS, API_PROVIDERS, api_format, api_target
         listed = modelcheck.known(root, "api") or {}
@@ -423,7 +423,7 @@ def _work_views(root, items):
 
 
 def _xiaobo_view(root):
-    """设置 → AI 做事 → 小波: the folders it may read, and the skills already on this computer (used as they are)."""
+    """设置 → AI 做事 → 小清: the folders it may read, and the skills already on this computer (used as they are)."""
     from . import xiaobo
     skills = xiaobo.installed_skills_cached()
     return {"name": xiaobo.NAME, "access": xiaobo.access(root), "folders": xiaobo.folders(root), "skills": len(skills), "scores": xiaobo.scores(root),
@@ -441,7 +441,7 @@ def _specs_module():
 
 
 def _contacts_view(root, items):
-    """D.people: everyone the owner deals with (contacts.directory), with what 小波 understands about each; D.meetings:
+    """D.people: everyone the owner deals with (contacts.directory), with what 小清 understands about each; D.meetings:
     the meetings with a transcript and who spoke. Items know their chat partner even when the chat was not kept."""
     from . import contacts
     extra = [(i.get("origin") or {}).get("person") for i in items]
@@ -834,7 +834,7 @@ class Handler(BaseHTTPRequestHandler):
             if text is None:
                 return self._send(404, "这份交付已经不在这台电脑上了。".encode("utf-8"), "text/plain; charset=utf-8")
             return self._send(200, localdoc.page(text).encode("utf-8"), "text/html; charset=utf-8")
-        art = re.fullmatch(r"/xiaobo/([a-z]+)\.(svg|png)", path)   # 小波's faces: still, and moving for the moments that matter
+        art = re.fullmatch(r"/xiaobo/([a-z]+)\.(svg|png)", path)   # 小清's faces: still, and moving for the moments that matter
         if art:
             face = Path(__file__).resolve().parent / "app/xiaobo" / f"{art.group(1)}.{art.group(2)}"
             if face.is_file():
@@ -845,7 +845,7 @@ class Handler(BaseHTTPRequestHandler):
             if icon.is_file():
                 return self._send(200, icon.read_bytes(), "image/png")
             return self._send(404, {"error": "no icon"})
-        if path == "/api/xiaobo/file":   # a picture the owner added, shown in the conversation (only 小波's own 附件)
+        if path == "/api/xiaobo/file":   # a picture the owner added, shown in the conversation (only 小清's own 附件)
             from urllib.parse import parse_qs
             from . import xiaobo_chat
             q = parse_qs(urlparse(self.path).query)
@@ -864,14 +864,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {**build_state(self.server.root), "commands": commands})
             except Exception as exc:
                 import traceback
-                print("小波页面数据出错：", traceback.format_exc(), file=sys.stderr, flush=True)   # into logs/listen.log
+                print("超级清单页面数据出错：", traceback.format_exc(), file=sys.stderr, flush=True)   # into logs/listen.log
                 return self._send(500, {"error": f"{type(exc).__name__}: {exc}"[:300]})
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
-        if urlparse(self.path).path == "/api/xiaobo/file":   # a file or picture added to what the owner says to 小波
+        if urlparse(self.path).path == "/api/xiaobo/file":   # a file or picture added to what the owner says to 小清
             from urllib.parse import unquote
             from . import xiaobo_chat
             length = int(self.headers.get("Content-Length") or 0)
@@ -929,7 +929,7 @@ class Handler(BaseHTTPRequestHandler):
                     setattr(config, attr, bool(v) if k == "enabled" else int(v or 1024) if k == "dims" else str(v or "").strip()[:300])
                 save_config(root / "config.yaml", config)
                 hymem.mark(root, hymem.ready(config))
-                queued = hymem.backfill(root) if hymem.ready(config) and not was_on else 0   # just switched on: start from what 小波 knows
+                queued = hymem.backfill(root) if hymem.ready(config) and not was_on else 0   # just switched on: start from what 小清 knows
                 return self._send(200, {"ok": True, "ready": hymem.ready(config), "queued": queued})
             if path == "/api/profile":  # 关于你: the owner writes or corrects it; every AI reads it before work
                 from . import memory
@@ -1056,7 +1056,7 @@ class Handler(BaseHTTPRequestHandler):
                     from . import versions
                     versions.ask_organize(root)
                 return self._send(200, {"ok": True, **setup_view(root)["driver"]})
-            if path == "/api/setup":  # 接入飞书 / Slack / 微信, or 剩下没配好的: the AI that drives 小波 does it
+            if path == "/api/setup":  # 接入飞书 / Slack / 微信, or 剩下没配好的: the AI that drives 小清 does it
                 from . import setupasks, thread
                 what = str(body.get("what") or "")
                 if what not in setupasks.WHAT:
@@ -1068,7 +1068,7 @@ class Handler(BaseHTTPRequestHandler):
                     thread.set_setting(root, "want_" + what, True)
                 thread.set_setting(root, "setup:gave_up:" + what, None)
                 main = thread.setting(root, "engine", "codex")
-                if main in ("claude", "codex", "gemini", "api") and body.get("here", True):   # a subscription or API Key drives 小波: it connects it in a terminal
+                if main in ("claude", "codex", "gemini", "api") and body.get("here", True):   # a subscription or API Key drives 小清: it connects it in a terminal
                     from .config import load as load_config
                     from .models import MatrixError
                     from .local_sessions import setup_in_terminal
@@ -1131,7 +1131,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "subs": _subs_with_models(root, config, engines.subscriptions(config))})
                 except (MatrixError, ValueError) as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
-            if path == "/api/plan":   # 小波's plan: the owner says 「照计划做」
+            if path == "/api/plan":   # 小清's plan: the owner says 「照计划做」
                 from . import thread, xiaobo
                 rid = str(body.get("rid") or "")
                 if body.get("op") == "feedback":   # 能直接用 / 还要改 / 去别处做了, said when accepting
@@ -1145,14 +1145,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 if not done:
                     return self._send(400, {"ok": False, "reply": "这份计划已经不在等你了，刷新看看。"})
-                thread.add(root, rid, "me", "feedback", "照小波的计划做")
+                thread.add(root, rid, "me", "feedback", "照小清的计划做")
                 from .config import load as load_config
                 from .workenv import kick
                 threading.Thread(target=kick, args=(root, load_config(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
                 return self._send(200, {"ok": True})
-            if path == "/api/xiaobo":   # 小波 may read these folders (only these), and which ones there are to pick from
+            if path == "/api/xiaobo":   # 小清 may read these folders (only these), and which ones there are to pick from
                 from . import xiaobo
-                if body.get("op") in ("say", "messages", "stop", "withdraw", "edit", "resume", "new", "switch", "model"):   # talking with 小波
+                if body.get("op") in ("say", "messages", "stop", "withdraw", "edit", "resume", "new", "switch", "model"):   # talking with 小清
                     from . import xiaobo_chat
                     from .config import load as load_config
                     op, mid = body.get("op"), str(body.get("id") or "")
@@ -1174,9 +1174,9 @@ class Handler(BaseHTTPRequestHandler):
                         elif op == "resume":
                             xiaobo_chat.resume(root, config, submit=self.server.commands.submit, cid=cid)
                         elif op == "withdraw" and not xiaobo_chat.withdraw(root, mid, cid):
-                            return self._send(409, {"ok": False, "reply": "小波已经在回这句了，撤不回来。"})
+                            return self._send(409, {"ok": False, "reply": "小清已经在回这句了，撤不回来。"})
                         elif op == "edit" and not xiaobo_chat.edit(root, mid, body.get("text"), cid):
-                            return self._send(409, {"ok": False, "reply": "小波已经在回这句了，改不了。"})
+                            return self._send(409, {"ok": False, "reply": "小清已经在回这句了，改不了。"})
                     except ValueError as exc:
                         return self._send(400, {"ok": False, "reply": str(exc)})
                     return self._send(200, {"ok": True, "cid": cid, "messages": xiaobo_chat.messages(root, cid=cid),
@@ -1242,7 +1242,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     specs.save(root, kind, str(body.get("text") or ""))
                 return self._send(200, {"ok": True})
-            if path == "/api/person":  # the owner says who this is (客户 / 同事, "" = back to the guess), writes about them, or asks 小波 to (re)write its understanding
+            if path == "/api/person":  # the owner says who this is (客户 / 同事, "" = back to the guess), writes about them, or asks 小清 to (re)write its understanding
                 from . import contacts, people
                 try:
                     if "note" in body:
@@ -1526,7 +1526,7 @@ class Handler(BaseHTTPRequestHandler):
                         jira.disconnect(root)
                         return self._send(200, {"ok": True})
                 except MatrixBusy:
-                    return self._send(400, {"ok": False, "reply": "小波正在忙别的，过一会儿再点一次。"})
+                    return self._send(400, {"ok": False, "reply": "小清正在忙别的，过一会儿再点一次。"})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 except OSError:
@@ -1588,7 +1588,7 @@ class Handler(BaseHTTPRequestHandler):
                 from .sources import wechat
                 wechat.NOW.set()
                 return self._send(200, {"ok": True})
-            if path == "/api/wechat/fda":   # macOS keeps WeChat's files from 小波: open the settings page and show the program to add
+            if path == "/api/wechat/fda":   # macOS keeps WeChat's files from 小清: open the settings page and show the program to add
                 import subprocess
                 from .workenv import State
                 st = State(root / "state/state.db")
@@ -1744,29 +1744,29 @@ def start_background(root, config):
     try:
         server = make_server(root, config.app_port)
     except OSError:
-        # Busy: fine if it is another 小波; if some other program holds the port, say so loudly.
+        # Busy: fine if it is another 小清; if some other program holds the port, say so loudly.
         if not is_xinxiang(config.app_port):
             from . import activity
-            activity.log(root, "error", f"小波打不开：端口 {config.app_port} 被别的程序占用",
-                         detail="在 config.yaml 里把 app_port 改成别的数字，再重启监听和小波.app（macapp/build.sh）。", status="failed")
+            activity.log(root, "error", f"超级清单打不开：端口 {config.app_port} 被别的程序占用",
+                         detail="在 config.yaml 里把 app_port 改成别的数字，再重启监听和超级清单.app（macapp/build.sh）。", status="failed")
         return None
     threading.Thread(target=server.serve_forever, daemon=True, name="xinxiang").start()
     return server
 
 
 def is_xinxiang(port):
-    """Is the program answering on this port 小波 (and not some other local server)?"""
+    """Is the program answering on this port 小清 (and not some other local server)?"""
     import urllib.request
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as r:
-            return any(t in r.read(4000).decode("utf-8", "ignore") for t in ("<title>小波</title>", "<title>小波</title>"))
+            return any(t in r.read(4000).decode("utf-8", "ignore") for t in ("<title>超级清单</title>", "<title>小波</title>", "<title>心响</title>"))
     except Exception:
         return False
 
 
 def main(argv=None):
     from .config import load
-    p = argparse.ArgumentParser(description="小波本机客户端")
+    p = argparse.ArgumentParser(description="超级清单本机客户端")
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     p.add_argument("--open", action="store_true")
     args = p.parse_args(argv)

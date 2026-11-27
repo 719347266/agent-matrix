@@ -1,7 +1,7 @@
-"""小波驱动协议：任何 AI 都能接入，领活 → 干活 → 交活。没有限制，谁能运行命令谁就能驱动。
+"""小清驱动协议：任何 AI 都能接入，领活 → 干活 → 交活。没有限制，谁能运行命令谁就能驱动。
 
     xinxiang next    --driver "Claude Code"              领下一件活（JSON）；没有活时返回 {"idle": true}
-    xinxiang step    --job ID --text "2/4 查文档"         报进度，小波里实时显示
+    xinxiang step    --job ID --text "2/4 查文档"         报进度，超级清单里实时显示
     xinxiang say     --job ID --text "……"                 在这件事的对话里说一句（给本人看）
     xinxiang submit  --job ID                             交活：程序自检；没过返回 problem，改完再交
     xinxiang ask     --job ID --question "…" --tried "…"  卡住了：问本人一个具体问题（只用于事项）
@@ -12,7 +12,7 @@ Four kinds of work, in this order: judging new items (when the owner turned it o
 from a meeting, extracting todos from chats, doing one AI item. Each job has its own folder, plain
 instructions and an output file; code does everything else (checks, Feishu document, table, notice).
 
-The conversation of every item lives in 小波 (thread.py), not in the AI that did the work, so any
+The conversation of every item lives in 小清 (thread.py), not in the AI that did the work, so any
 driver picks up where the previous one stopped: `next` hands over the history and the owner's latest
 words. The built-in driver (本机 GPT, worker.py) uses exactly these functions.
 """
@@ -106,12 +106,12 @@ def _cmd():
 
 def protocol_tail(job):
     c, j = _cmd(), job["id"]
-    lines = ["", "## 交活（小波驱动协议）",
-             f"- 进度：`{c} step --job {j} --text \"2/4 查文档\"`（15 字内，小波里实时显示）",
+    lines = ["", "## 交活（小清驱动协议）",
+             f"- 进度：`{c} step --job {j} --text \"2/4 查文档\"`（15 字内，超级清单里实时显示）",
              f"- 做完：`{c} submit --job {j}`。返回 `\"status\": \"fix\"` 就按 problem 改好再交；返回 done 就结束。"]
     if job["kind"] == "setup":
         lines += [f"- 要本人亲手做的事（登录、点同意、扫码、输电脑密码）：`{c} say --job {j} --text \"一句话说清要他做什么\"`，"
-                  "小波里会显示给他看；在你自己的对话里也告诉他，等他做完再继续。"]
+                  "超级清单里会显示给他看；在你自己的对话里也告诉他，等他做完再继续。"]
     if job["kind"] == "item":
         lines += ["- 若领活时未登记对话，请在本轮 step 或 submit 命令加 --session，填写当前对话真实链接（Cindy 可填当前会话编号）。",
                   f"- 想对本人说的话：`{c} say --job {j} --text \"……\"`（会记进这件事的对话）",
@@ -354,7 +354,7 @@ LEARN_RETRY_MINUTES = (30, 120, 1440)
 
 
 def _prepare_setup(root, config, driver):
-    """The owner clicked 接入飞书 / Slack / 微信 (or asked for the rest to be set up): the AI that drives 小波 does it."""
+    """The owner clicked 接入飞书 / Slack / 微信 (or asked for the rest to be set up): the AI that drives 小清 does it."""
     from . import setupasks
     from .setupshim import TALK, _cmd as setup_cmd
     from .workenv import scratch
@@ -367,23 +367,23 @@ def _prepare_setup(root, config, driver):
     name = setupasks.WHAT[what]
     only = "" if what == "fix" else f" --only {what}"
     stamp = now().strftime("%Y%m%d%H%M%S")
-    title = "把小波剩下的配好" if what == "fix" else f"接入 {name}" if name.isascii() else f"接入{name}"
+    title = "把小清剩下的配好" if what == "fix" else f"接入 {name}" if name.isascii() else f"接入{name}"
     doctor = f"{setup_cmd(root)} doctor{only}"
     return {"id": f"setup-{what}-{stamp}", "kind": "setup", "title": title, "folder": str(scratch(root, "setup", stamp)),
             "ref": {"what": what}, "output": [], "lease_until": _lease(OTHER_LEASE_MINUTES),
             "instructions": f"""# {title}
 
-本人在小波里点了「{title}」，要你来把它配好。你就是驱动小波的 AI，命令都由你来运行。
+本人在超级清单里点了「{title}」，要你来把它配好。你就是驱动小清的 AI，命令都由你来运行。
 
 1. 运行 `{doctor}`。它会列出还缺什么、每一步怎么做；照着逐项做，每做完一步再运行一次，直到这一项就绪。
 2. 只有人能做的事（在浏览器里登录、点同意、扫码、输电脑密码）才找本人：用下面的 say 命令说清要他做什么，然后等他做完再继续。
-3. 先把要做的事拆成几步（看 doctor 列出的缺项），每做完一步就用 step 报「第几步/共几步 做了什么」（比如「2/4 登录飞书」，15 字内），本人在小波里看得到进度条；报完接着做，不要停下等他。
-4. 做完运行 submit。小波会自己再查一遍：真接好了才算完成；没好会告诉你还差什么，照着继续。
+3. 先把要做的事拆成几步（看 doctor 列出的缺项），每做完一步就用 step 报「第几步/共几步 做了什么」（比如「2/4 登录飞书」，15 字内），本人在超级清单里看得到进度条；报完接着做，不要停下等他。
+4. 做完运行 submit。小清会自己再查一遍：真接好了才算完成；没好会告诉你还差什么，照着继续。
 
 {TALK}
 
 请遵守：
-- 不要在对话里问本人要密码、验证码、Token 或密钥。要填 Token 的（比如 Slack），请本人自己粘贴到小波的设置里。
+- 不要在对话里问本人要密码、验证码、Token 或密钥。要填 Token 的（比如 Slack），请本人自己粘贴到小清的设置里。
 - 改系统设置、重新签名应用这类会影响别的软件的事，先说清楚影响，本人同意了再做。
 - 只做配置这一件事，不要改别的东西。"""}
 
@@ -1000,7 +1000,7 @@ def _history_text(root, record_id, limit=30):
                      for m in msgs)
 
 
-# ---- 小波 writes the plan before an item goes to the AI that does it ---------------------------------------------
+# ---- 小清 writes the plan before an item goes to the AI that does it ---------------------------------------------
 
 def _plans_wanted(root, checked=None):
     """Items ready to be worked on whose plan is missing or older than what the owner last said: [(record_id, version)]."""
@@ -1018,7 +1018,7 @@ def _plans_wanted(root, checked=None):
 
 
 def _owner_briefs_wanted(root):
-    """The owner's own items 小波 keeps an eye on (「AI备」): a brief when there is none yet or the item changed."""
+    """The owner's own items 小清 keeps an eye on (「AI备」): a brief when there is none yet or the item changed."""
     from . import xiaobo
     from .snapshot import _snapshot
     watched = xiaobo.watching(root)
@@ -1083,7 +1083,7 @@ def _prepare_plan(root, config, driver):
     from .background import _one
     n = row.get("编号")
     what = "看进度" if owner else "写简报和计划"
-    return {"id": f"plan-{rid}-{str(version)[:8]}", "kind": "plan", "title": f"小波给 #{n} {_one(row.get('标题'))[:20]} {what}",
+    return {"id": f"plan-{rid}-{str(version)[:8]}", "kind": "plan", "title": f"小清给 #{n} {_one(row.get('标题'))[:20]} {what}",
             "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder),
             "ref": {"record_id": rid, "version": version, **({"owner": True} if owner else {})}, "output": ["计划.json"],
             "lease_until": _lease(OTHER_LEASE_MINUTES),
@@ -1106,7 +1106,7 @@ def _submit_plan(root, config, job):
             _save(root, job)
             return {"ok": False, "status": "fix", "problem": "计划.json 要改：" + "；".join(problems)}
         xiaobo.skip(root, rid, version, "；".join(problems))
-        conversation.add(root, rid, "ai", "say", "小波这次没看明白，过一阵再看。" if owner else "小波这次没写出能用的计划，先照原来的方式交给 AI 做。",
+        conversation.add(root, rid, "ai", "say", "小清这次没看明白，过一阵再看。" if owner else "小清这次没写出能用的计划，先照原来的方式交给 AI 做。",
                          driver=xiaobo.NAME)
         _close(root, job, "done")
         return {"ok": True, "status": "done", "skipped": True}
@@ -1123,12 +1123,12 @@ def _submit_plan(root, config, job):
     if saved["state"] == "waiting":
         ask = f"\n要你定：{plan['question']}" if plan.get("question") else ""
         conversation.add(root, rid, "ai", "say", f"计划写好了，等你看一眼：{plan['goal'].rstrip('。')}。{ask}".rstrip(), driver=xiaobo.NAME)
-        inbox.add(root, f"plan-{rid}-{str(version)[:8]}", f"小波 · #{n} 的计划写好了，等你看一眼\n{plan['goal']}{ask}", kind="plan")
+        inbox.add(root, f"plan-{rid}-{str(version)[:8]}", f"小清 · #{n} 的计划写好了，等你看一眼\n{plan['goal']}{ask}", kind="plan")
     else:
         bare = lambda t: str(t).rstrip("。；;. ")
         conversation.add(root, rid, "ai", "say", f"计划：{bare(plan['goal'])}。做到这些算完：{'；'.join(bare(x) for x in plan['done_when'])}。交给 AI 去做了。",
                          driver=xiaobo.NAME)
-    activity.log(root, "detect", f"小波给 #{n} 写了计划（{plan['tier']}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
+    activity.log(root, "detect", f"小清给 #{n} 写了计划（{plan['tier']}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
     _close(root, job, "done")
     if saved["state"] == "ok":
         try:
@@ -1154,18 +1154,18 @@ def _submit_owner_brief(root, job, plan):
         if draft_url(row.get("交付物链接")) != m["url"]:
             swapped = _reply_command(root, f"{n} 交付链接 {m['url']}")
     gaps = "；".join(g.rstrip("。；") for g in b.get("gaps") or [])
-    text = f"小波看过进度：{b['status'].rstrip('。')}。" + (f"\n还缺：{gaps}。" if gaps else "\n不缺什么了。") + \
+    text = f"小清看过进度：{b['status'].rstrip('。')}。" + (f"\n还缺：{gaps}。" if gaps else "\n不缺什么了。") + \
         (f"\n交付链接换成了你要交的那份：{m.get('title') or m['url']}" if swapped else "")
     conversation.add(root, rid, "ai", "say", text, driver=xiaobo.NAME)
     if gaps:
-        inbox.add(root, f"brief-{rid}-{str(job['ref']['version'])[:8]}", f"小波 · #{n} 还缺：{gaps}", kind="plan")
-    activity.log(root, "detect", f"小波看了 #{n} 的进度" + (f"，还缺 {len(b.get('gaps') or [])} 处" if gaps else ""))
+        inbox.add(root, f"brief-{rid}-{str(job['ref']['version'])[:8]}", f"小清 · #{n} 还缺：{gaps}", kind="plan")
+    activity.log(root, "detect", f"小清看了 #{n} 的进度" + (f"，还缺 {len(b.get('gaps') or [])} 处" if gaps else ""))
     _close(root, job, "done")
     return {"ok": True, "status": "done", "state": "ok", "owner": True}
 
 
 def _prepare_check(root, config, driver):
-    """A deliverable waits for 小波: it reads it against its own plan, as the reader would."""
+    """A deliverable waits for 小清: it reads it against its own plan, as the reader would."""
     from . import xiaobo
     from .itemwork import record_copy
     from .workenv import scratch
@@ -1186,7 +1186,7 @@ def _prepare_check(root, config, driver):
     from .snapshot import _snapshot
     row = next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == rid), {})
     n = row.get("编号")
-    return {"id": f"check-{rid}-{str(version)[:8]}", "kind": "check", "title": f"小波核对 #{n} 的交付",
+    return {"id": f"check-{rid}-{str(version)[:8]}", "kind": "check", "title": f"小清核对 #{n} 的交付",
             "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder), "ref": {"record_id": rid, "version": version},
             "output": ["核对.json"], "lease_until": _lease(OTHER_LEASE_MINUTES), "instructions": promptfile.read(root, "check.md")}
 
@@ -1210,7 +1210,7 @@ def _submit_check(root, config, job):
             job["rounds"] += 1
             _save(root, job)
             return {"ok": False, "status": "fix", "problem": '核对.json 要写 {"pass": true/false, "summary": "…", "problems": [{"criterion": "…", "what": "…"}]}，没过时 problems 不能空。'}
-        data, problems = {"pass": True, "summary": "小波这次没核对出结论，直接交你验收"}, []
+        data, problems = {"pass": True, "summary": "小清这次没核对出结论，直接交你验收"}, []
     plan = xiaobo.plan_of(root, rid) or {}
     check = plan.get("check") or {}
     if check.get("state") != "pending" or check.get("version") != version:
@@ -1286,7 +1286,7 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     told = brief(root, item.rid, rows)
     plan = xiaobo.plan_of(root, item.rid)
     planned = bool(plan and plan.get("state") == "ok" and isinstance(plan.get("plan"), dict))
-    if planned:   # 小波 thought it through: its brief and plan are what the AI reads; no fixed kind of document, no template
+    if planned:   # 小清 thought it through: its brief and plan are what the AI reads; no fixed kind of document, no template
         from . import specs
         specs.keep_plan(item.workdir, {"planned": True, "workdir": str(item.workdir)})
         stage = ""
@@ -1296,13 +1296,13 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
     extra = []
     if history:
-        extra += ["", "## 这件事之前的对话（小波保存；可能是别的 AI 做的，接着往下，不要从头来）", history]
+        extra += ["", "## 这件事之前的对话（小清保存；可能是别的 AI 做的，接着往下，不要从头来）", history]
     if changes:
         extra += ["", "## 本人新补充的要求（这一轮必须照做）", *[f"- {c}" for c in changes]]
     sent_back = xiaobo.rework_text(root, item.rid, item.version)
-    if sent_back:   # 小波 read the last version against its plan and sent it back: fix these, in the same conversation
-        extra += ["", "## 小波核对后发回（这一轮必须改到，改完照常交）", sent_back]
-        changes = [*changes, *[f"小波核对：{x[2:]}" for x in sent_back.splitlines()]]
+    if sent_back:   # 小清 read the last version against its plan and sent it back: fix these, in the same conversation
+        extra += ["", "## 小清核对后发回（这一轮必须改到，改完照常交）", sent_back]
+        changes = [*changes, *[f"小清核对：{x[2:]}" for x in sent_back.splitlines()]]
     return {"id": f"item-{item.rid}-{item.version[:8]}", "kind": "item", "title": item.title, "n": int(str(item.n)) if item.n else None,
             "folder": str(item.workdir), "ref": {"record_id": item.rid, "version": item.version},
             "output": ["交付.md", "结果.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "planned": planned,
@@ -1527,7 +1527,7 @@ def _open(root, job, driver):
             project_id = projects.chosen(root).get(rid)
             from .snapshot import _snapshot
             version = versions.context_text(root, rid, {r.get("record_id"): r for r in _snapshot(root).get("rows") or []})
-        if job.get("planned"):   # 小波 already read the memory and 关于你 and wrote what matters into the plan
+        if job.get("planned"):   # 小清 already read the memory and 关于你 and wrote what matters into the plan
             head = common_text(root) + version
         else:
             head = memory_text(root, job.get("folder")) + profile_text(root) + common_text(root) + version
@@ -1579,15 +1579,15 @@ def common_text(root):
 
 def cindy_header(root, job):
     """Cindy works inside the owner's own project: say so, so it follows that project's rules and memory and does not
-    mistake 小波 (which only hands out work and takes deliverables) for the product it is working on."""
+    mistake 小清 (which only hands out work and takes deliverables) for the product it is working on."""
     from .thread import setting
     project = setting(Path(root), "cindy_project", "") or ""
     name = Path(project).name if project else "当前"
     return (f"## 先说清楚：你在哪、在做什么\n"
             f"- 你在本人的「{name}」项目里（Cindy 的当前工作目录）。这件事是这个项目的工作：按这个项目自己的规范、模板和记忆来做。\n"
-            f"- 小波只是给你派活、收交付的系统，不是你要做需求的产品；不要把小波的东西写进交付。\n"
-            f"- 回复第一行写「小波 #{job.get('n') or ''} {job.get('title') or ''}」，方便本人在小波里找到这段对话。\n"
-            f"- 交付文件写到下面说的工作文件夹（folder）里，做完按末尾的命令交给小波。\n\n")
+            f"- 小清只是给你派活、收交付的系统，不是你要做需求的产品；不要把小清的东西写进交付。\n"
+            f"- 回复第一行写「小清 #{job.get('n') or ''} {job.get('title') or ''}」，方便本人在超级清单里找到这段对话。\n"
+            f"- 交付文件写到下面说的工作文件夹（folder）里，做完按末尾的命令交给小清。\n\n")
 
 
 def work_for(root, config, driver):
@@ -1611,7 +1611,7 @@ def work_for(root, config, driver):
     return None
 
 
-WORK_WORDS = {"plan": "小波写计划", "check": "小波核对交付", "setup": "接入设置", "profile": "「认识你」", "organize": "整理项目和版本", "tidy": "整理记忆",
+WORK_WORDS = {"plan": "小清写计划", "check": "小清核对交付", "setup": "接入设置", "profile": "「认识你」", "organize": "整理项目和版本", "tidy": "整理记忆",
               "item": "交给 AI 的事", "meeting": "整理会议", "chat": "整理聊天", "triage": "判断新进来的事",
               "donecheck": "看你的事办完没有", "people": "认识身边的人", "catalog": "整理你平时写的几类东西"}
 
@@ -1680,7 +1680,7 @@ def say(root, job_id, text, driver=None):
 
 
 def fail(root, job, problem):
-    """A job the AI could not finish is said out loud: the panel shows it and 小波 gets a message."""
+    """A job the AI could not finish is said out loud: the panel shows it and 小清 gets a message."""
     from . import activity, inbox
     job = get(root, job["id"]) if isinstance(job, dict) and "id" in job else job
     job.update(status="failed", lease_until=None)
@@ -1817,7 +1817,7 @@ def _submit_item(root, config, job):
     plan = xiaobo.plan_of(root, item.rid)
     last = (plan or {}).get("check") or {}
     rounds = int(last.get("round") or 0) if last.get("version") == item.version else 0
-    if xiaobo.needs_check(plan) and rounds < xiaobo.MAX_CHECKS:   # 小波 reads it first; the owner sees it once it passes
+    if xiaobo.needs_check(plan) and rounds < xiaobo.MAX_CHECKS:   # 小清 reads it first; the owner sees it once it passes
         xiaobo.request_check(root, item.rid, item.version, result)
         item.keep_files()
         from .prework_store import WorkQueue
@@ -1825,9 +1825,9 @@ def _submit_item(root, config, job):
         with project(root, config, client=False, wait=30) as (_, state):
             WorkQueue(state).extend(item.rid, item.version, now(), ITEM_LEASE_MINUTES)
         from . import thread as conversation
-        conversation.add(root, item.rid, "ai", "say", "做完了，先交给小波核对，过了再给你验收。", driver=job.get("driver"))
+        conversation.add(root, item.rid, "ai", "say", "做完了，先交给小清核对，过了再给你验收。", driver=job.get("driver"))
         _close(root, job, "done")
-        return {"ok": True, "status": "done", "note": "交给小波核对了：这一轮可以结束。有问题它会发回来，你接着改。"}
+        return {"ok": True, "status": "done", "note": "交给小清核对了：这一轮可以结束。有问题它会发回来，你接着改。"}
     published = item.publish(result, 0)
     _close(root, job, "done")
     return {"ok": True, "status": "done", "url": published.get("url")}
@@ -1898,13 +1898,13 @@ def _row_of(root, record_id):
 
 
 def _submit_setup(root, job):
-    """小波 checks for itself whether it is really set up; the ask goes away only then."""
+    """小清 checks for itself whether it is really set up; the ask goes away only then."""
     from . import inbox, setupasks
     from .workenv import _cli
     what = job["ref"]["what"]
     code, out = _cli(root, "agent_matrix.setupcheck", "status", *([] if what == "fix" else ["--only", what]), timeout=120)
     if not out:
-        return {"ok": False, "status": "fix", "problem": "小波没查到配置情况，过一会儿再交一次。"}
+        return {"ok": False, "status": "fix", "problem": "小清没查到配置情况，过一会儿再交一次。"}
     if not out.get("ready"):
         job["rounds"] += 1
         if job["rounds"] > 40:
@@ -1944,7 +1944,7 @@ def _submit_triage(root, job):
             continue
         reach = _reach((v or {}).get("reach")) if decision in {"ai", "prep", "me"} else None
         if decision == "ai" and reach and reach["can"] != "full":
-            decision = "prep"   # it would end in a document nobody needs: the owner does it, 小波 watches where it stands
+            decision = "prep"   # it would end in a document nobody needs: the owner does it, 小清 watches where it stands
         if decision == "prep" and item["who"] == "AI" and not (reach and reach["can"] != "full"):
             decision = "ai"
         reason = str(v.get("reason") or "")[:60]
@@ -1976,7 +1976,7 @@ def _submit_triage(root, job):
         extra = "、".join(x for x in (f"串上了 {links} 件前后的事" if links else "", f"记下 {expected} 件这个版本预计会遇到的事" if expected else "") if x)
         why = "会议里提的事" if item.get("source") == "会议" else "你选了开工前先问你"
         label = (f"建议 AI 做，{why}，等你点「交给 AI」才开工" if decision == "ai" else
-                 f"建议你来做、小波帮你看进度，{why}，等你点「小波看进度」才开始") if held else TRIAGE_LABEL[decision]
+                 f"建议你来做、小清帮你看进度，{why}，等你点「小清看进度」才开始") if held else TRIAGE_LABEL[decision]
         conversation.add(root, item["record_id"], "ai", "say", f"判断：{label}。{reason}" +
                          (f"\n依据：{evidence}" if evidence else "") + (f"\n{extra}。" if extra else ""), driver=job.get("driver"))
         applied.append({"n": item["n"], "decision": decision, **({"held": True} if held else {}), **({"links": links} if links else {}), **({"expected": expected} if expected else {})})
@@ -1986,7 +1986,7 @@ def _submit_triage(root, job):
     return {"ok": True, "status": "done", "applied": applied}
 
 
-REACH = {"full": "AI 能做完", "click": "AI 起草，你点一下", "tool": "缺权限或工具，你来做，小波看进度", "owner": "只能你做，小波看进度"}
+REACH = {"full": "AI 能做完", "click": "AI 起草，你点一下", "tool": "缺权限或工具，你来做，小清看进度", "owner": "只能你做，小清看进度"}
 
 
 def _reach(value):
@@ -2042,9 +2042,9 @@ def handoff_message(n, title, value):
     from .aidrivers import name_in
     from .setupshim import AI_RULES, work_cmd
     xin, name = work_cmd(), name_in(value) or "<你的名字>"
-    return f"""请你来做我电脑上「小波」里的一件事：#{n} {title}。小波是本机的待办工具；这件事之前可能有别的 AI 做过，任务单、背景、之前的对话和上一版都在它给你的工作台里，接着做，不要从头来。
+    return f"""请你来做我电脑上「超级清单」里的一件事：#{n} {title}。超级清单是本机的待办工具（里面的 AI 助手叫小清）；这件事之前可能有别的 AI 做过，任务单、背景、之前的对话和上一版都在它给你的工作台里，接着做，不要从头来。
 
-1. 告诉小波你是谁：
+1. 告诉小清你是谁：
 {xin} hello --name "{name}" --app "<你所在的客户端>" --model "<你现在用的模型>" --helper
 2. 领这件事：
 {xin} next --driver "{name}" --n {n}
@@ -2112,14 +2112,14 @@ def handoff(root, config, job_id, to, why, driver):
 
 # ---- command line ----------------------------------------------------------------------------------------
 
-GUIDE = """# 接入小波：任何 AI 都可以驱动
+GUIDE = """# 接入小清：任何 AI 都可以驱动
 
 你是本人的 AI 员工。
 
 0. 先说你是谁（只用一次）：`{cmd} hello --name "<你的名字>" --app "<你所在的客户端>" --model "<你用的模型>"`。
-   从这一刻起，小波的事和整理都交给你；本人把这段话发给另一个 AI，就换成那个 AI。
+   从这一刻起，小清的事和整理都交给你；本人把这段话发给另一个 AI，就换成那个 AI。
 1. 领一件活：`{cmd} next --driver "<你的名字>" --session "<你这段对话的编号或链接>"`。
-   `--session` 让本人在小波里看到你在做哪件事，并能直接打开你这段对话；没有就省略。
+   `--session` 让本人在超级清单里看到你在做哪件事，并能直接打开你这段对话；没有就省略。
 2. 返回的 JSON 里有 `folder`（工作文件夹）、`instructions`（这件活的完整说明）、`output`（要写出的文件）。
    进入 folder，按 instructions 做；需要飞书资料时用 `lark-cli`（只读）。
 3. 按 instructions 末尾的命令报进度、交活：`{cmd} submit --job <job>`。返回 fix 就按 problem 改好再交。
@@ -2128,8 +2128,8 @@ GUIDE = """# 接入小波：任何 AI 都可以驱动
 以后怎么来领活：
 {rounds}
 
-规则：飞书里的东西只读；建文档、改表格、通知本人都由小波做。删数据、停服、花钱、对外发消息（本人之外有人会收到的都算，包括 GitHub 等公开平台的评论）、提交审批、发布、改产品方向、新建或轮换密钥、修改权限只准备材料，不执行。
-每件事的对话历史由小波保存，next 会把它交给你：接着上一个 AI 往下做，不要从头来。
+规则：飞书里的东西只读；建文档、改表格、通知本人都由小清做。删数据、停服、花钱、对外发消息（本人之外有人会收到的都算，包括 GitHub 等公开平台的评论）、提交审批、发布、改产品方向、新建或轮换密钥、修改权限只准备材料，不执行。
+每件事的对话历史由小清保存，next 会把它交给你：接着上一个 AI 往下做，不要从头来。
 """
 
 
@@ -2141,11 +2141,11 @@ def guide_text(cmd):
 
 def main(argv=None):
     from .config import load
-    p = argparse.ArgumentParser(prog="xinxiang", description="小波驱动协议：任何 AI 都能领活、交活")
+    p = argparse.ArgumentParser(prog="xinxiang", description="小清驱动协议：任何 AI 都能领活、交活")
     p.add_argument("command", choices=["hello", "next", "step", "say", "submit", "ask", "release", "handoff", "guide", "status", "gate",
                                         "wake-hook", "context"])
-    p.add_argument("--url", help="wake-hook：小波有活时请求这个地址来叫醒你（Standard Webhooks 签名）；空 = 取消")
-    p.add_argument("--secret", help="wake-hook：签名密钥（不给就用小波生成的那串）")
+    p.add_argument("--url", help="wake-hook：小清有活时请求这个地址来叫醒你（Standard Webhooks 签名）；空 = 取消")
+    p.add_argument("--secret", help="wake-hook：签名密钥（不给就用小清生成的那串）")
     p.add_argument("--name", help="hello：你是谁（Antigravity、Gemini、Claude Code、Cursor …）")
     p.add_argument("--app", default="", help="hello：你所在的客户端")
     p.add_argument("--model", default="", help="hello：你现在用的模型")
@@ -2193,15 +2193,15 @@ def main(argv=None):
             except ValueError as exc:
                 raise MatrixError(str(exc)) from None
             print(json.dumps({"ok": True, "you": me["name"],
-                              "now": "记下了，交给你的事你来做" if args.helper else {"all": "小波的事和整理都交给你了", "work": "小波的「做事」交给你了",
-                                                                                   "sort": "小波的「整理」交给你了"}[args.part],
+                              "now": "记下了，交给你的事你来做" if args.helper else {"all": "小清的事和整理都交给你了", "work": "小清的「做事」交给你了",
+                                                                                   "sort": "小清的「整理」交给你了"}[args.part],
                               "next": f'{_cmd()} next --driver "{me["name"]}"',
                               "later": ("" if args.helper else
                                         f'每 5 分钟来一趟：前置检查 {_cmd()} gate --driver "{me["name"]}"（0 = 有活，2 = 没活跳过），'
                                         f'有活就运行 next 领到 idle 为止；不要用 --wait 守着。完整说明：{_cmd()} guide')}, ensure_ascii=False))
             return 0
         if args.command == "wake-hook":
-            # an AI tells 小波 how to wake it: without --url it gets the signing secret to put on its side first
+            # an AI tells 小清 how to wake it: without --url it gets the signing secret to put on its side first
             name = "Cindy" if args.driver.lower() == "cindy" else aidrivers.clean(args.driver)
             value = "cindy" if name == "Cindy" else aidrivers.setting_of(name)
             if value != "cindy" and not aidrivers.is_known(root, name):
@@ -2219,7 +2219,7 @@ def main(argv=None):
                 print(json.dumps({"ok": True, "now": f"不再主动叫醒 {name}，等它自己的定时任务来"}, ensure_ascii=False))
                 return 0
             tried = aidrivers.send_wake(hook, "test")   # one real wake-up: the round it starts finds nothing and ends
-            print(json.dumps({"ok": tried.get("ok", False), "now": f"小波有活时会马上叫醒 {name}" if tried.get("ok") else tried.get("why")},
+            print(json.dumps({"ok": tried.get("ok", False), "now": f"小清有活时会马上叫醒 {name}" if tried.get("ok") else tried.get("why")},
                              ensure_ascii=False))
             return 0 if tried.get("ok") else 1
         aidrivers.seen(root, args.driver)

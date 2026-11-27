@@ -124,7 +124,7 @@ IDLE_POLL_SECONDS = 15  # a free lane looks for new work this often while other 
 
 
 
-# ---- new items: the AI decides whether it can do them (owner's switch in 小波) -----------------------------
+# ---- new items: the AI decides whether it can do them (owner's switch in 小清) -----------------------------
 
 
 

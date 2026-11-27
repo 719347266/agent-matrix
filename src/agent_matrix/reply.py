@@ -135,7 +135,7 @@ class Applier:
         self.now = _now(config)
 
     def closed(self, row, how):
-        """Remember who closed it: the owner (小波, Feishu reply, Cindy) or the AI judging it already done."""
+        """Remember who closed it: the owner (小清, Feishu reply, Cindy) or the AI judging it already done."""
         if self.client is None:
             return
         try:
@@ -377,17 +377,17 @@ class Applier:
                 first = [x for x in self.state.get("work:first", []) if x != row["record_id"]]
                 self.state.set("work:first", [row["record_id"], *first] if op.verb == "first" else first)
             return f"#{n} {name} → " + ("AI 下一件就做 ✓" if op.verb == "first" else "AI 接着做 ✓")
-        if op.verb == "prep":   # the owner does it; 小波 finds the material they will hand in and says what is missing
+        if op.verb == "prep":   # the owner does it; 小清 finds the material they will hand in and says what is missing
             if ex != "我":
                 return f"#{n} {name} 不是你的事，不用 AI备。"
             if self.client is not None:
                 from .xiaobo import watch
                 watch(self.client.root, row["record_id"])
-            patch = {"进度": "小波在看进度"}
+            patch = {"进度": "小清在看进度"}
             if st == "卡住" and str(row.get("卡点") or "").startswith("等#"):   # was waiting on an old 备材料
                 patch.update({"状态": ["进行中"], "卡点": None})
             self.write(row, patch, op, n)
-            return f"#{n} {name} → 小波去看这件事做到哪了、还缺什么 ✓"
+            return f"#{n} {name} → 小清去看这件事做到哪了、还缺什么 ✓"
         return f"#{n} 没看懂要做什么。"
 
     def complete(self, row, op, n, name, st, *, no_file):

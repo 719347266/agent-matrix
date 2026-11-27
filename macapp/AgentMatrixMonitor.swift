@@ -6,7 +6,7 @@ import AppKit
 import WebKit
 import UserNotifications
 
-/// The 小波 main window: the local client served by the always-on listener (127.0.0.1 only).
+/// The 超级清单 main window: the local client served by the always-on listener (127.0.0.1 only).
 @MainActor
 /// The band at the top of the window: drag it to move the window, double-click it to zoom, like any title bar.
 final class DragStrip: NSView {
@@ -39,7 +39,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
         // item 0 opens the inbox (several new things at once); a positive number opens that item
         let target: String? = item.flatMap { $0 == 0 ? "inbox" : ($0 > 0 ? "item-\($0)" : nil) }
         if let target, !fresh, let web {
-            // already showing 小波: just jump there, no reload
+            // already showing 小清: just jump there, no reload
             web.evaluateJavaScript("location.hash='\(target)'", completionHandler: nil)
         }
         if let target, fresh, let base = clientURL,
@@ -61,7 +61,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
             web.uiDelegate = links
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 800),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.title = "小波"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
+            w.title = "超级清单"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
             let holder = NSView(frame: NSRect(x: 0, y: 0, width: 1180, height: 800))
             holder.addSubview(web)
             let strip = DragStrip(frame: NSRect(x: 0, y: 800 - DragStrip.height, width: 1180, height: DragStrip.height))
@@ -112,7 +112,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
         let url = clientURL?.absoluteString ?? "http://127.0.0.1:47865/"
         webView.loadHTMLString("""
         <meta name="viewport" content="width=device-width"><style>:root{color-scheme:light dark}body{font:16px -apple-system;padding:32px;line-height:1.8}a{color:inherit}</style>
-        <h2>正在重新连接小波</h2><p>你的事项保存在本机和飞书，正在恢复页面。</p><a href="\(url)">重新加载</a>
+        <h2>正在重新连接超级清单</h2><p>你的事项保存在本机和飞书，正在恢复页面。</p><a href="\(url)">重新加载</a>
         """, baseURL: nil)
         guard retries < 3 else { return }
         retries += 1
@@ -126,7 +126,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
 }
 
 /// Alerts: a macOS notification when the system allows this app to send one; otherwise (an app without a
-/// developer signature is often never registered) 小波 shows its own banner, which always works.
+/// developer signature is often never registered) 小清 shows its own banner, which always works.
 final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = Notifier()
     let root = Bundle.main.object(forInfoDictionaryKey: "AgentMatrixRoot") as? String ?? ""
@@ -166,7 +166,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
     }
 }
 
-/// 小波's own notification: a small card at the top right, with a sound; click opens the item.
+/// 小清's own notification: a small card at the top right, with a sound; click opens the item.
 @MainActor
 final class Banner {
     static let shared = Banner()
@@ -385,7 +385,7 @@ final class Monitor: ObservableObject {
         if a["quiet"] as? Bool ?? false { return }  // in a meeting: they wait, nothing is lost
         let fresh = items.filter { ($0["id"] as? Int ?? 0) > seen }
         if fresh.count == 1, let x = fresh.first {
-            Notifier.shared.post(x["title"] as? String ?? "小波", x["body"] as? String ?? "", item: x["n"] as? Int)
+            Notifier.shared.post(x["title"] as? String ?? "超级清单", x["body"] as? String ?? "", item: x["n"] as? Int)
         } else if fresh.count > 1 {
             let names = ["done": "AI 做完 %d 件，等你验收", "blocked": "AI 卡住 %d 件，要问你", "new": "%d 条新事项提醒", "updated": "%d 条事项背景更新",
                          "pending": "%d 件等的条件到了", "recall": "%d 个话题又出现了", "system": "%d 条要处理的提醒"]
@@ -393,7 +393,7 @@ final class Monitor: ObservableObject {
             for x in fresh { counts[x["kind"] as? String ?? "", default: 0] += 1 }
             let parts = ["blocked", "done", "new", "updated", "pending", "recall", "system"].compactMap { k in
                 counts[k].map { String(format: names[k] ?? "%d 条", $0) } }
-            Notifier.shared.post("小波 · \(fresh.count) 条新动态", parts.joined(separator: "；"), item: 0)
+            Notifier.shared.post("超级清单 · \(fresh.count) 条新动态", parts.joined(separator: "；"), item: 0)
         }
         if let last = fresh.last?["id"] as? Int { seen = last; UserDefaults.standard.set(seen, forKey: "lastAlertId") }
     }
@@ -494,7 +494,7 @@ struct Panel: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(m.focusTotal > 0 ? "\(m.focusTotal) 件等你" : "没有要你处理的 ✓").font(.system(size: 20, weight: .bold))
                         Spacer()
-                        Text("打开小波 →").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor)
+                        Text("打开超级清单 →").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor)
                     }
                     if m.focusTotal > 0 { Text(m.focusDetail).font(.system(size: 12)).foregroundStyle(.secondary) }
                 }
@@ -543,7 +543,7 @@ struct Panel: View {
                     Button("立即检查一次") { m.run("检查中…", ["agent_matrix.reply", "poll"]) }
                     Button("重启监听") { m.restartListener() }
                     Divider()
-                    Button("退出小波") { NSApp.terminate(nil) }
+                    Button("退出超级清单") { NSApp.terminate(nil) }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).fixedSize()
             }
@@ -553,7 +553,7 @@ struct Panel: View {
     }
 }
 
-/// Opening 小波 again (Spotlight, Launchpad, Dock) while it runs in the menu bar shows the main window.
+/// Opening 超级清单 again (Spotlight, Launchpad, Dock) while it runs in the menu bar shows the main window.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { @MainActor in CenterWindow.shared.show(Notifier.shared.root) }
@@ -565,25 +565,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// 小波's background program runs as a child of 小波.app (`--background <python> -u -m agent_matrix.listen`), so macOS
-/// counts what it does as 小波's: the owner allows 小波 once (完全磁盘访问权限, to read WeChat), not some Python.
+/// 超级清单's background program runs as a child of 超级清单.app (`--background <python> -u -m agent_matrix.listen`), so macOS
+/// counts what it does as 超级清单's: the owner allows 超级清单 once (完全磁盘访问权限, to read WeChat), not some Python.
 enum Background {
     static var child: pid_t = 0
 
     static func run(_ argv: [String]) -> Int32 {
         guard let path = argv.first else { return 64 }
-        setenv("XIAOBO_APP", Bundle.main.bundlePath, 1)   // the background program names 小波.app when it asks for permission
+        setenv("XIAOBO_APP", Bundle.main.bundlePath, 1)   // the background program names 超级清单.app when it asks for permission
         var cargs: [UnsafeMutablePointer<CChar>?] = argv.map { strdup($0) }
         cargs.append(nil)
         defer { cargs.forEach { free($0) } }
         var pid: pid_t = 0
         let rc = posix_spawn(&pid, path, nil, nil, cargs, environ)
         if rc != 0 {
-            fputs("小波后台起不来：\(String(cString: strerror(rc)))\n", stderr)
+            fputs("超级清单后台起不来：\(String(cString: strerror(rc)))\n", stderr)
             return 1
         }
         child = pid
-        for sig in [SIGTERM, SIGINT, SIGHUP] {   // stopping 小波's background stops the program it runs
+        for sig in [SIGTERM, SIGINT, SIGHUP] {   // stopping 小清's background stops the program it runs
             signal(sig) { s in if Background.child > 0 { kill(Background.child, s) } }
         }
         var status: Int32 = 0
@@ -618,7 +618,7 @@ struct AgentMatrixMonitorApp: App {
         .menuBarExtraStyle(.window)
         .commands {
             CommandGroup(after: .newItem) {
-                Button("刷新小波") { CenterWindow.shared.reload() }
+                Button("刷新超级清单") { CenterWindow.shared.reload() }
                     .keyboardShortcut("r", modifiers: .command)
             }
         }

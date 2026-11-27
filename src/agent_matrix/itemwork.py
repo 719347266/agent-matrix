@@ -30,7 +30,7 @@ SECTIONS_ALWAYS = ["用到的资料", "我做的假设"]
 TEMPLATE_HINT = {"调研报告": "结论 / 调研的问题和范围 / 发现（每条带证据） / 建议 / 局限", "需求文档": "要解决什么问题（或背景） / 需求（按功能分节，每条规则写清条件和结果） / 待确认", "周报": "本周完成 / 进行中 / 下周计划 / 风险", "数据汇总": "结论 / 数据表 / 口径",
                  "方案": "推荐 / 选项对比 / 需要你拍板", "会议材料": "议程 / 需要决策 / 背景数据",
                  "回复草稿": "草稿 / 需要你确认", "其他": "按完成标准逐条覆盖"}
-TRIAGE_LABEL = {"ai": "AI 能独立做，已接手", "prep": "需要你来做，小波帮你看进度、补缺口", "me": "需要你自己来",
+TRIAGE_LABEL = {"ai": "AI 能独立做，已接手", "prep": "需要你来做，小清帮你看进度、补缺口", "me": "需要你自己来",
                 "skip": "不用做，已放下", "done": "你已经办完了，已关掉"}
 
 
@@ -81,7 +81,7 @@ def check_result(workdir, row, root=None):
         from . import xiaobo
         rec = xiaobo.plan_of(root, Path(workdir).name) or {}
         planned = rec["plan"] if rec.get("state") == "ok" and isinstance(rec.get("plan"), dict) else None
-    if planned is not None:   # 小波's brief says what to hand in: no fixed headings, just a real deliverable and the plan answered
+    if planned is not None:   # 小清's brief says what to hand in: no fixed headings, just a real deliverable and the plan answered
         return result, _planned_problem(workdir, result, planned)
     template = result.get("template")
     own = []
@@ -124,7 +124,7 @@ def check_result(workdir, row, root=None):
     length = len(_plain(body))
     if length < 80:
         return result, "交付.md 正文太短，像没做完。"
-    if root is not None:   # 小波's plan: each of its 「做到这些才算完」 is answered, with where in the deliverable
+    if root is not None:   # 小清's plan: each of its 「做到这些才算完」 is answered, with where in the deliverable
         from . import xiaobo
         planned = xiaobo.plan_of(root, Path(workdir).name) or {}
         if planned.get("state") == "ok" and isinstance(planned.get("plan"), dict):
@@ -239,7 +239,7 @@ def _sections(text):
 
 
 def planned_prompt(root, row, plan_text, workdir):
-    """What the AI doing a planned item reads: 小波's brief and plan, how to work, what it must not do, what to hand in.
+    """What the AI doing a planned item reads: 小清's brief and plan, how to work, what it must not do, what to hand in.
     Short on purpose: the brief is what matters. The general ways of working (code, web research) wait in 做事须知.md."""
     from .background import _one
     from .promptfile import read as prompt_text
@@ -287,7 +287,7 @@ def pick_next(root, config, skip=(), allow=None):
     code, checked = _check(root, "agent_matrix.prework")
     ready = [r for r in checked.get("ready") or [] if r.get("status") in {"queued", "running", "prepared"}
              and r["record_id"] not in skip and (allow is None or allow(r["record_id"]))
-             and xiaobo.ready(root, r["record_id"], r.get("input_version"))]   # 小波 writes the plan first
+             and xiaobo.ready(root, r["record_id"], r.get("input_version"))]   # 小清 writes the plan first
     with project(root, config, client=False, wait=60) as (_, state):
         first = state.get("work:first", [])
     ready.sort(key=lambda r: (r["record_id"] not in first, first.index(r["record_id"]) if r["record_id"] in first else 0))
@@ -389,7 +389,7 @@ class Item:
             activity.swallowed(self.root, "itemwork.release", exc)
 
     def mirror_reply(self):
-        """What the AI said at the end of its turn goes into the item's conversation in 小波."""
+        """What the AI said at the end of its turn goes into the item's conversation in 小清."""
         try:
             text = (self.workdir / ".last.txt").read_text(encoding="utf-8").strip()
         except OSError:
@@ -452,7 +452,7 @@ class Item:
         left = " ".join(str(result.get("left") or "").split())[:60]
         if left:   # an action the AI could not do: what it prepared is above, what is left says so plainly
             conversation.add(self.root, self.rid, "ai", "say", f"还差：{left}", driver=os.environ.get("XINXIANG_DRIVER"))
-        if str(result.get("reply") or "").strip():   # waits in 小波 for the owner's 发送; never sent from here
+        if str(result.get("reply") or "").strip():   # waits in 小清 for the owner's 发送; never sent from here
             from . import replies
             replies.save(self.root, self.rid, result["reply"])
         if isinstance(result.get("notify"), dict):   # a group notice (e.g. PR is up): also waits for 发送

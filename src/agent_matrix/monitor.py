@@ -443,7 +443,7 @@ def alert_if_cindy_stalled(root, client, state, now):
     minutes = f"{int(beat)} 分钟" if beat else "很久"
     from . import inbox
     inbox.add(root, "cindy-stalled-" + now.strftime("%Y%m%d%H%M"),
-              f"⚠ AI 员工已经 {minutes}没检查会议和事项了。小波正在自动重启后台，本机 GPT 会先顶上。", kind="system")
+              f"⚠ AI 员工已经 {minutes}没检查会议和事项了。小清正在自动重启后台，本机 GPT 会先顶上。", kind="system")
     state.set("monitor:cindy-alert", now.isoformat())
     return "alerted"
 
@@ -517,7 +517,7 @@ def main(argv=None):
     p.add_argument("--write-html", action="store_true")
     p.add_argument("--test-send", action="store_true")
     p.add_argument("--test-card", action="store_true", help="发一张带按钮的测试卡片，点了原地变成「收到」")
-    p.add_argument("--refresh", action="store_true", help="马上从飞书重读事项，刷新本地快照（小波点完按钮后用）")
+    p.add_argument("--refresh", action="store_true", help="马上从飞书重读事项，刷新本地快照（小清点完按钮后用）")
     p.add_argument("--clear-resolved", action="store_true", help="清掉已经处理好的旧提示")
     args = p.parse_args(argv)
     root = args.config.resolve().parent

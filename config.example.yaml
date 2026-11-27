@@ -33,8 +33,8 @@ slack_token: ''
 # 开发模式要你批准时推到手机：飞书卡片 + Slack 按钮（Slack 需建一个 Socket Mode 的 App，见 slack-app-manifest.yaml）
 slack_bot_token: ''   # xoxb-，Bot User OAuth Token
 slack_app_token: ''   # xapp-，App-Level Token（connections:write）
-approval_notify: [feishu, slack]   # [] = 只在小波里提示
-# Jira Cloud：指派给你、没完成的单子同步成事项。地址 + 邮箱 + API Token（id.atlassian.com/manage-profile/security/api-tokens），也可以在小波「工具」页连接
+approval_notify: [feishu, slack]   # [] = 只在小清里提示
+# Jira Cloud：指派给你、没完成的单子同步成事项。地址 + 邮箱 + API Token（id.atlassian.com/manage-profile/security/api-tokens），也可以在小清「工具」页连接
 jira_site: ''
 jira_email: ''
 jira_token: ''
@@ -45,22 +45,22 @@ jira_title_fields: []
 # 会议标题里太常见、不能用来关联事项的词，例如公司名
 topic_stopwords: []
 
-# 小波：事项存在本机（点了立刻生效），飞书多维表格在后台做备份。改成 feishu 则直接读写飞书表格。
+# 小清：事项存在本机（点了立刻生效），飞书多维表格在后台做备份。改成 feishu 则直接读写飞书表格。
 item_store: local
-# 事项记在哪也可以选 notion（不需要飞书，在小波「系统 → 事项记在哪」连接）或 device（只存本机）
+# 事项记在哪也可以选 notion（不需要飞书，在小清「系统 → 事项记在哪」连接）或 device（只存本机）
 notion_token: ''
 notion_database_id: ''
 
 # 本机 Claude 干活时可用的 MCP 工具。["*"] = 你在 Claude 里已连上的全部 MCP（发送、发布、合并、删除类一律禁止）；[] = 不用。
 worker_mcp_tools: ["*"]
 # 发送类工具默认一律禁止；这里写上完整工具名的才放行（比如让 pr-notify 把 PR 通知发到 Slack 群）。
-# 开着开发模式时，每次发送都先停下来等你在小波里批准。
+# 开着开发模式时，每次发送都先停下来等你在小清里批准。
 worker_mcp_send: []
 
-# 别人找你的事怎么处理（也可以在小波「设置 → 消息来源」或首次引导里选）：
+# 别人找你的事怎么处理（也可以在小清「设置 → 消息来源」或首次引导里选）：
 #   all      全能模式：别人找你的事都接进来，AI 直接开始做
 #   accepted 全自动模式：你答应了（回了「好的」「我来」）才接进来，然后 AI 开始做
-#   manual   手动模式：什么都不自动接，要做的事在小波里自己新建
+#   manual   手动模式：什么都不自动接，要做的事在小清里自己新建
 intake_mode: all
-# 08:30 早报和 21:00 晚报：feishu = 同时发到飞书；local = 只在小波里。其余通知一直只在小波里。
+# 08:30 早报和 21:00 晚报：feishu = 同时发到飞书；local = 只在小清里。其余通知一直只在小清里。
 brief_channel: feishu

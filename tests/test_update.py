@@ -65,7 +65,7 @@ class UpdateTests(unittest.TestCase):
                     break
                 __import__("time").sleep(0.05)
             self.assertIn("安装包不完整", update.status(self.root)["failed"])
-        update._say(self.root, "正在安装，小波会自己重新打开…")
+        update._say(self.root, "正在安装，小清会自己重新打开…")
         with patch.object(update, "current", return_value="9.9.9"):
             update.check = update.check   # the newest release is the one now running
             update.settle(self.root)

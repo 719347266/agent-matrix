@@ -3,9 +3,9 @@
 set -e
 cd "$(dirname "$0")"
 root="$(cd .. && pwd)"
-app="$HOME/Applications/小波.app"
+app="$HOME/Applications/超级清单.app"
 app_port="$("$root/.venv/bin/python" -c 'import sys; from pathlib import Path; from agent_matrix.config import load; p=Path(sys.argv[1]); print(load(p).app_port if p.exists() else 47865)' "$root/config.yaml")"
-build="$(mktemp -d)/小波.app"
+build="$(mktemp -d)/超级清单.app"
 mkdir -p "$build/Contents/MacOS" "$build/Contents/Resources"
 cp AppIcon.icns "$build/Contents/Resources/AppIcon.icns"  # redraw with: python make_icon.py
 swiftc -O -parse-as-library -target arm64-apple-macos14 AgentMatrixMonitor.swift ClientLinks.swift -o "$build/Contents/MacOS/AgentMatrixMonitor"
@@ -14,8 +14,8 @@ cat > "$build/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>com.agent-matrix.monitor</string>
-  <key>CFBundleName</key><string>小波</string>
-  <key>CFBundleDisplayName</key><string>小波</string>
+  <key>CFBundleName</key><string>超级清单</string>
+  <key>CFBundleDisplayName</key><string>超级清单</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>CFBundleExecutable</key><string>AgentMatrixMonitor</string>
@@ -30,7 +30,7 @@ PLIST
 codesign --force --sign - "$build" >/dev/null
 pkill -x AgentMatrixMonitor 2>/dev/null || true
 mkdir -p "$HOME/Applications"
-rm -rf "$app" "$HOME/Applications/事项中心监控.app" "$HOME/Applications/心响.app" && mv "$build" "$app"   # 心响.app: the name before it became 小波
+rm -rf "$app" "$HOME/Applications/事项中心监控.app" "$HOME/Applications/心响.app" "$HOME/Applications/小波.app" && mv "$build" "$app"   # 心响.app, 小波.app: names before it became 超级清单
 agent="$HOME/Library/LaunchAgents/com.agent-matrix.monitor.plist"
 cat > "$agent" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -47,5 +47,5 @@ launchctl bootstrap "gui/$UID" "$agent" 2>/dev/null || true
 touch "$app"  # let Finder and the Dock pick up the icon
 open -a "$app" || { sleep 2; open -a "$app"; }
 echo "installed $app"
-# the background program is started through 小波.app from now on (macOS then asks about 小波 for its permissions)
+# the background program is started through 超级清单.app from now on (macOS then asks about 超级清单 for its permissions)
 zsh "$root/launchd/install-listen.sh"

@@ -1,9 +1,9 @@
-"""盲测：拿做过的事，抹掉本人后来说的话，只给小波当初拿得到的材料，看它的计划能不能提前想到本人后来的要求。
+"""盲测：拿做过的事，抹掉本人后来说的话，只给小清当初拿得到的材料，看它的计划能不能提前想到本人后来的要求。
 
-    python tools/blindtest.py --root <心响目录> 118 45 94       (按编号；用本机 Claude 跑小波的计划)
+    python tools/blindtest.py --root <心响目录> 118 45 94       (按编号；用本机 Claude 跑小清的计划)
 
-只读：不改事项、不写飞书、不动小波的计划和档案。结果写在 <心响目录>/state/xiaobo/盲测/ 下（本机，不进仓库）：
-每件一个文件夹（小波拿到的材料、它写的 计划.json），加一份 结果.json：每件的计划要点，和本人后来说的话放在一起对照。
+只读：不改事项、不写飞书、不动小清的计划和档案。结果写在 <心响目录>/state/xiaobo/盲测/ 下（本机，不进仓库）：
+每件一个文件夹（小清拿到的材料、它写的 计划.json），加一份 结果.json：每件的计划要点，和本人后来说的话放在一起对照。
 """
 import argparse
 from datetime import datetime
@@ -118,7 +118,7 @@ def main(argv=None):
             jobs.append((n, row, folder, prepare(root, config, client, rows, row, folder)))
     results = []
     for n, row, folder, prompt in jobs:
-        print(f"#{n} 小波在写计划…", flush=True)
+        print(f"#{n} 小清在写计划…", flush=True)
         run = run_class(args.engine)(config, folder, timeout_minutes=args.minutes, ephemeral=True).run(prompt)
         try:
             data = json.loads((folder / "计划.json").read_text(encoding="utf-8"))

@@ -1,4 +1,4 @@
-"""The 小波 driver protocol: any AI takes a job, works in its folder, submits; code checks and publishes."""
+"""The 小清 driver protocol: any AI takes a job, works in its folder, submits; code checks and publishes."""
 import json
 from pathlib import Path
 import tempfile

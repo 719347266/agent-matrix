@@ -1,4 +1,4 @@
-"""和小波说话：本人问，小波带着手上的事回答；本人明确要它办的，它去办，办了什么写在回复下面；同一天接着聊。"""
+"""和小清说话：本人问，小清带着手上的事回答；本人明确要它办的，它去办，办了什么写在回复下面；同一天接着聊。"""
 import json
 from pathlib import Path
 import tempfile
@@ -153,7 +153,7 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(msg["answers"], ["a"])
         self.assertEqual(sent, [{"kind": "cmd", "text": "118 + 不做原型，只写玩法说明"}])
         self.assertEqual([a["ok"] for a in msg["actions"]], [True, False], "a command without an item number is not run")
-        self.assertIn("小波", FakeRun.seen[0][1], "the first turn carries who 小波 is and how to answer")
+        self.assertIn("小清", FakeRun.seen[0][1], "the first turn carries who 小清 is and how to answer")
         self.assertIsNone(FakeRun.seen[0][0])
         FakeRun.actions = None
         xiaobo_chat.answer(self.root, Config(), [{"text": "那 52 呢"}], submit=sent.append, run=FakeRun)
@@ -232,13 +232,13 @@ class ChatTests(unittest.TestCase):
     def test_files_the_owner_adds_go_with_the_words(self):
         pic = xiaobo_chat.save_file(self.root, "../截图 1.png", b"\x89PNG")
         self.assertTrue(pic["image"])
-        self.assertEqual(Path(pic["path"]).parent.parent, (xiaobo.home(self.root) / "附件").resolve(), "kept under 小波's own 附件, the name made safe")
+        self.assertEqual(Path(pic["path"]).parent.parent, (xiaobo.home(self.root) / "附件").resolve(), "kept under 小清's own 附件, the name made safe")
         outside = self.root / "secret.txt"
         outside.write_text("x")
         with self.assertRaises(ValueError):
             xiaobo_chat.save_file(self.root, "a.txt", b"")
         msg = xiaobo_chat.ask(self.root, Config(), "", files=[pic["path"], str(outside)], run=FakeRun)
-        self.assertEqual([f["name"] for f in msg["files"]], ["截图 1.png"], "only files 小波 keeps itself; a picture alone is enough")
+        self.assertEqual([f["name"] for f in msg["files"]], ["截图 1.png"], "only files 小清 keeps itself; a picture alone is enough")
         self.assertTrue(wait(lambda: FakeRun.seen))
         self.assertIn(f"附图：截图 1.png　`{pic['path']}`", FakeRun.seen[0][1])
         self.assertTrue(wait(lambda: not xiaobo_chat.thinking(self.root)))
@@ -288,10 +288,10 @@ class ChatTests(unittest.TestCase):
         secret = self.root / "config.yaml"
         secret.write_text("key: x")
         self.assertEqual(call("GET", f"/api/xiaobo/file?p={quote(str(secret))}&t={quote(server.token)}")[0], 404,
-                         "only 小波's own 附件, nothing else on the computer")
+                         "only 小清's own 附件, nothing else on the computer")
         status, face = call("GET", "/xiaobo/thinking.svg")
         self.assertEqual(status, 200)
-        self.assertNotIn(b"prefers-reduced-motion", face, "小波 moves even when the system asks for less motion")
+        self.assertNotIn(b"prefers-reduced-motion", face, "小清 moves even when the system asks for less motion")
         self.assertEqual(call("GET", "/xiaobo/idle.png")[0], 200)
         self.assertEqual(call("GET", "/xiaobo/../app.py")[0], 404)
 

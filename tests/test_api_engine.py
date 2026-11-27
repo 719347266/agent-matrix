@@ -87,7 +87,7 @@ class ApiFormatTest(unittest.TestCase):
 
 
 class ApiSetupInTerminalTest(unittest.TestCase):
-    """「让小波来接」 with an API Key: the terminal runs 小波's own command, which opens that AI with the key in its
+    """「让小清来接」 with an API Key: the terminal runs 小清's own command, which opens that AI with the key in its
     environment; the key is never typed into the terminal."""
 
     def test_terminal_line_has_no_key(self):

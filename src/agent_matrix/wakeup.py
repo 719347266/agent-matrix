@@ -1,10 +1,10 @@
-"""小波 · 叫醒：有活时由小波主动去叫 AI，叫不醒就本机先顶上，并说清为什么没叫醒。
+"""小清 · 叫醒：有活时由小清主动去叫 AI，叫不醒就本机先顶上，并说清为什么没叫醒。
 
 Nobody waits on the line. Work for an AI that lives in another app (Cindy, or any AI that said hello) waits in the
 queue; this layer, run by the listener every two minutes, in code and without a model:
 
     1. is there work for that AI that nobody has taken?            drive.work_for (the same check as `gate`)
-    2. wake it, if it gave 小波 a way to: a signed webhook          send_wake (Standard Webhooks; Cindy supports it)
+    2. wake it, if it gave 小清 a way to: a signed webhook          send_wake (Standard Webhooks; Cindy supports it)
     3. still not taken after GRACE: say why, and stand in         diagnose + the built-in driver takes its work with
                                                                   the fallback AI (设置 → 叫不醒时谁来顶上)
     4. it comes back (takes work, or its schedule runs fine): the stand-in ends by itself
@@ -116,7 +116,7 @@ def diagnose(root, value, at=None, since=None):
         from .aidrivers import known
         here = next((d for d in known(root) if d["name"] == driver_of(value)), None)
         if not here:
-            return f"{driver_of(value)} 还没在小波报到过"
+            return f"{driver_of(value)} 还没在小清报到过"
         return f"{here['name']} 从 {here['seen'] or '很久以前'} 起没来领活（它那段对话结束了，或它的定时任务停了）"
     from .local_sessions import CINDY_APP, cindy_schedule
     if not CINDY_APP.is_dir():
@@ -228,7 +228,7 @@ def _kick(root, config):
 
 
 def status(root):
-    """For the settings page: per AI in another app, how 小波 wakes it and whether someone stands in for it now."""
+    """For the settings page: per AI in another app, how 小清 wakes it and whether someone stands in for it now."""
     from .aidrivers import HOOKS
     hooks, stood, state = _get(root, HOOKS), standing_in(root), _get(root, STATE)
     return {value: {"name": driver_of(value), "hook": bool((hooks.get(value) or {}).get("url")),

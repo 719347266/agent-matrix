@@ -1,10 +1,10 @@
-"""小波 · 事件简报：一件事交给 AI 时，先由代码把它写成一份独立、完整的简报，AI 拿到就能做，不用自己再去翻。
+"""小清 · 事件简报：一件事交给 AI 时，先由代码把它写成一份独立、完整的简报，AI 拿到就能做，不用自己再去翻。
 
 The brief stands on its own: what to do and by when, how it came up (who asked, in which meeting or chat), what
 was already settled there (the meeting's own decisions and requirements, each with who said it), the owner's later
 words (they win over the title), where the work stands (the last version, the AI's open question, the owner's
 answer) and what to do next. Raw material (the whole transcript, the earlier version) is listed at the end, only
-for checking. Built in code from what 小波 already keeps; no model call.
+for checking. Built in code from what 小清 already keeps; no model call.
 
     build(root, record_id)   the brief as Markdown; written to 事件.md and put first in every message to an AI
 """
@@ -203,7 +203,7 @@ def build(root, record_id, rows=None):
     raw_quote = _one(src.get("原话引用"))
     around = _seconds(raw_quote)
     lines = [f"# 事件 #{n} {title}", "",
-             f"小波整理好的简报：这件事要的东西都在下面，照它做，不用再去翻。「本人」指 {owner}，你替本人做这件事。", "",
+             f"小清整理好的简报：这件事要的东西都在下面，照它做，不用再去翻。「本人」指 {owner}，你替本人做这件事。", "",
              "## 要做什么"]
     lines.append(f"- {(_one(row.get('下一步动作')) or title).strip()}")
     for label, key in (("做到什么程度算完", "完成标准"), ("截止", "截止日")):
@@ -224,7 +224,7 @@ def build(root, record_id, rows=None):
         lines += ["", "## 事项背景与补充材料", extra]
     created = _one(row.get("创建时间"))[:16].replace("T", " ")
     if created:
-        lines.append(f"- 收进小波：{created}")
+        lines.append(f"- 收进小清：{created}")
     settled = _settled(root, meeting_id, around, f"{title} {_one(row.get('下一步动作'))}")
     if settled:
         lines += ["", "## 会上已经定下的（以这些为准，不要另起炉灶）", *settled]
@@ -244,7 +244,7 @@ def build(root, record_id, rows=None):
         lines += ["", "## 本人后来的要求（比上面都新，冲突时以这里为准）", *later]
     who = _people(root, raw_quote, f"{topic} {raw_quote}")
     if who:
-        lines += ["", "## 相关的人（小波对TA们的理解；「本人写的」为准。写给TA的东西照TA在意的写）", *who]
+        lines += ["", "## 相关的人（小清对TA们的理解；「本人写的」为准。写给TA的东西照TA在意的写）", *who]
     experience = _experience(root, topic)
     if experience:
         lines += ["", "## 你的经验里和这件事相关的（本人审过的做法，照着做；交付时在结果的 memory 里写用了哪几条）", *experience]
@@ -257,7 +257,7 @@ def build(root, record_id, rows=None):
 
 
 def _people(root, quote, text):
-    """What 小波 understands about the people this item is about: who said it first, then who is named."""
+    """What 小清 understands about the people this item is about: who said it first, then who is named."""
     from . import contacts
     try:
         speaker = re.match(r"^\[[^\]]*?\d{2}:\d{2}(?::\d{2})?\S*\s+([^\]]+)\]", str(quote or ""))

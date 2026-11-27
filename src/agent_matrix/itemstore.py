@@ -1,4 +1,4 @@
-"""小波 · 本地事项库：事项存在本机，点了立刻生效；飞书多维表格在后台做备份。
+"""小清 · 本地事项库：事项存在本机，点了立刻生效；飞书多维表格在后台做备份。
 
     rows      every item, in exactly the shape the Feishu table export gives, so callers do not change
     update    patch one item in one local transaction, then queue the change for backup

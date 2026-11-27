@@ -1,24 +1,24 @@
-"""小波：小波的管家。它不亲自做事，只把每件交给 AI 的事想清楚：归到哪个档案（项目 / 客户 / 例行）、背景在哪、
+"""小清：小清的管家。它不亲自做事，只把每件交给 AI 的事想清楚：归到哪个档案（项目 / 客户 / 例行）、背景在哪、
 本人要的是什么、给谁看、做到什么算完，写成一份计划交给执行的 AI；交回来先由它核对，再交本人验收。
 
-    home(root)                     小波的工作区 state/xiaobo：AGENTS.md（它的职责）、档案/、计划/
+    home(root)                     小清的工作区 state/xiaobo：AGENTS.md（它的职责）、档案/、计划/
     status / ready / needs         一件事的计划现在怎样：none（还没写）、stale（本人又补了要求，要重写）、
                                    waiting（先给本人看）、ok（可以做了）、skipped（写不出计划，照旧做）
-    validate(data, ...)            小波交来的计划，代码逐项检查（档位、验收条件、出处、文件夹、技能）
+    validate(data, ...)            小清交来的计划，代码逐项检查（档位、验收条件、出处、文件夹、技能）
     save / approve / skip          存计划；本人点「照这个做」；写不出就放行
     brief（计划的第一部分）        先像人一样讲清楚：为什么有这件事、要交什么（给谁、何时、什么形式、讲清哪几件事）、
                                    现在到哪了（本人或别人已经在做的那份材料）、还缺什么。执行的 AI 以它为准，页面先显示它
-    watch / watching / unwatch     本人自己做的事，小波只看进度、补缺口（替代原来另建一件「备材料」）：找到本人要交的那份材料，
+    watch / watching / unwatch     本人自己做的事，小清只看进度、补缺口（替代原来另建一件「备材料」）：找到本人要交的那份材料，
                                    对照要求列出还缺什么
     render(plan)                   计划写成 Markdown：执行的 AI 读它，页面也照它显示
     evidence_problem(plan, result) 执行的 AI 交来的「每条做到没有」，代码逐条对
-    request_check / checks_due     交付先等小波核对，不马上交本人；pending 的由小波去看
+    request_check / checks_due     交付先等小清核对，不马上交本人；pending 的由小清去看
     check_done / rework_text       核对过了交本人；没过发回原来的 AI 改（最多两轮），改的意见在这里
     dossiers / write_dossier       档案：每个项目 / 客户 / 例行一份 Markdown，改之前留一份旧的
     installed_skills()             本机已经装好的技能（Claude、Codex、Gemini、通用目录、Claude 插件里的），装过的直接用
-    access / set_access            新手引导里本人一次全部允许：小波可以只读这台电脑上的项目文件夹和本人与其它 AI 的对话
-    folders / set_folders          小波能看的项目文件夹（全部允许时是本机找到的全部项目，加上本人另外加的）
-    sessions / session_dirs        本人和其它 AI 的会话：最近的列出位置和第一句；按文件夹汇总，小波按主题去搜
+    access / set_access            新手引导里本人一次全部允许：小清可以只读这台电脑上的项目文件夹和本人与其它 AI 的对话
+    folders / set_folders          小清能看的项目文件夹（全部允许时是本机找到的全部项目，加上本人另外加的）
+    sessions / session_dirs        本人和其它 AI 的会话：最近的列出位置和第一句；按文件夹汇总，小清按主题去搜
 """
 from datetime import datetime
 import json
@@ -29,7 +29,7 @@ import shutil
 
 from .timeutil import TZ
 
-NAME = "小波"
+NAME = "小清"
 TIERS = ("直接做", "计划后直接做", "先给你看")
 KINDS = ("项目", "客户", "例行")
 SURE = ("高", "中", "低")
@@ -161,7 +161,7 @@ def _brief(data, problems):
 
 def validate(data, *, skills=(), folders_ok=None, owner=False):
     """(plan, problems). problems are said so the AI can fix them; the plan is only used when there are none.
-    owner: the owner does it themselves; 小波 only writes the brief (where it stands, what is missing), no steps for an AI."""
+    owner: the owner does it themselves; 小清 only writes the brief (where it stands, what is missing), no steps for an AI."""
     problems = []
     if not isinstance(data, dict):
         return None, ["计划.json 要是一个对象，格式见说明里的例子。"]
@@ -243,14 +243,14 @@ def render(plan, skills=()):
     out = brief_text(p.get("brief"))
     if p.get("owner"):
         return "\n".join(out)
-    out += [f"## 小波的计划（{p.get('tier')}）", "",
+    out += [f"## 小清的计划（{p.get('tier')}）", "",
            f"- **归属**：{pj.get('kind')}「{pj.get('name')}」（把握{pj.get('sure')}{'：' + pj['why'] if pj.get('why') else ''}）",
            f"- **要做成什么**：{p.get('goal')}", f"- **给谁看**：{p.get('reader')}", "", "### 做到这些才算完（交之前逐条对）"]
     out += [f"- [ ] {x}" for x in p.get("done_when") or []]
     if p.get("basis"):
         out += ["", "### 依据（照这些做，不另起炉灶）"] + [f"- {b['text']}（出处：{b['from']}）" for b in p["basis"]]
     if p.get("assumptions"):
-        out += ["", "### 小波的假设（拿不准的先这样定；交付里照写，本人一眼能改）"] + [f"- {x}" for x in p["assumptions"]]
+        out += ["", "### 小清的假设（拿不准的先这样定；交付里照写，本人一眼能改）"] + [f"- {x}" for x in p["assumptions"]]
     out += ["", "### 步骤"] + [f"{k + 1}. {x}" for k, x in enumerate(p.get("steps") or [])]
     if p.get("folders"):
         out += ["", "### 先看这些文件夹（只读；先读里面的 AGENTS.md / CLAUDE.md / README）"] + [f"- `{f}`" for f in p["folders"]]
@@ -259,7 +259,7 @@ def render(plan, skills=()):
     if p.get("links"):
         out += ["", "### 相关链接"] + [f"- {u}" for u in p["links"]]
     if p.get("question"):
-        out += ["", f"### 要本人定的一件事\n{p['question']}（没定之前，按小波的假设先做）"]
+        out += ["", f"### 要本人定的一件事\n{p['question']}（没定之前，按小清的假设先做）"]
     return "\n".join(out)
 
 
@@ -268,7 +268,7 @@ def brief_text(brief):
     b = brief if isinstance(brief, dict) else {}
     if not b.get("background"):
         return []
-    out = ["## 小波的简报（以它为准）", "", f"**背景**　{b['background']}", "", f"**要交什么**　{b.get('deliver')}", "",
+    out = ["## 小清的简报（以它为准）", "", f"**背景**　{b['background']}", "", f"**要交什么**　{b.get('deliver')}", "",
            f"**现在到哪了**　{b.get('status')}"]
     m = b.get("material") or {}
     if m.get("url"):
@@ -283,14 +283,14 @@ def brief_text(brief):
     return out + [""]
 
 
-# ---- 本人自己做的事：小波只看进度、补缺口 ----------------------------------------------------------------------
+# ---- 本人自己做的事：小清只看进度、补缺口 ----------------------------------------------------------------------
 
 def _watch_file(root):
     return home(root) / "看进度.json"
 
 
 def watching(root):
-    """{record_id: since} of the owner's own items 小波 keeps an eye on."""
+    """{record_id: since} of the owner's own items 小清 keeps an eye on."""
     try:
         data = json.loads(_watch_file(root).read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
@@ -347,7 +347,7 @@ EVIDENCE = ("做到", "没做到", "没法验证")
 
 
 def needs_check(plan_record):
-    """A planned item is checked by 小波 before the owner sees it, except the small ones (直接做)."""
+    """A planned item is checked by 小清 before the owner sees it, except the small ones (直接做)."""
     p = (plan_record or {}).get("plan") or {}
     return (plan_record or {}).get("state") == "ok" and p.get("tier") in ("计划后直接做", "先给你看")
 
@@ -381,7 +381,7 @@ def evidence_problem(plan, result):
 
 
 def request_check(root, rid, version, result):
-    """The deliverable waits for 小波 before the owner sees it. The result is kept here until it passes."""
+    """The deliverable waits for 小清 before the owner sees it. The result is kept here until it passes."""
     p = plan_of(root, rid)
     if not p:
         return None
@@ -417,14 +417,14 @@ def check_done(root, rid, state, summary="", problems=()):
 
 
 def rework_text(root, rid, version):
-    """What 小波 sent back, for the next round of the AI that did it; "" when nothing waits."""
+    """What 小清 sent back, for the next round of the AI that did it; "" when nothing waits."""
     c = (plan_of(root, rid) or {}).get("check") or {}
     if c.get("state") != "rework" or c.get("version") != version:
         return ""
     return "\n".join(f"- {x}" for x in c.get("problems") or [])
 
 
-# ---- 本人验收时的一键反馈：能直接用 / 还要改 / 去别处做了 —— 衡量小波和执行的 AI 做得怎样 --------------------------
+# ---- 本人验收时的一键反馈：能直接用 / 还要改 / 去别处做了 —— 衡量小清和执行的 AI 做得怎样 --------------------------
 
 VERDICTS = {"usable": "能直接用", "revise": "还要改", "elsewhere": "我去别处做了"}
 
@@ -568,10 +568,10 @@ def installed_skills_cached(seconds=300):
     return _CACHE["skills"]
 
 
-# ---- 本人允许小波看的项目文件夹，和那里的 AI 会话 ------------------------------------------------------------------
+# ---- 本人允许小清看的项目文件夹，和那里的 AI 会话 ------------------------------------------------------------------
 
 def access(root):
-    """Did the owner let 小波 read everything (the project folders here, their conversations with other AIs)?"""
+    """Did the owner let 小清 read everything (the project folders here, their conversations with other AIs)?"""
     from .thread import setting
     value = setting(Path(root), "xiaobo_access", None)
     return bool(isinstance(value, dict) and value.get("all"))
@@ -618,8 +618,8 @@ def set_folders(root, paths):
 
 
 def allowed(root, path, picked=None):
-    """Is this path inside a folder the owner let 小波 look at? With everything allowed: any folder of the owner's,
-    except private ones (system folders, credentials) and 小波's own work folders."""
+    """Is this path inside a folder the owner let 小清 look at? With everything allowed: any folder of the owner's,
+    except private ones (system folders, credentials) and 小清's own work folders."""
     if picked is None and access(root):
         from . import discover
         try:

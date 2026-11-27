@@ -1,4 +1,4 @@
-"""通讯录: everyone the owner deals with, found in the local records; what 小波 understands about each, written only
+"""通讯录: everyone the owner deals with, found in the local records; what 小清 understands about each, written only
 from what was said, kept, and brought into the work."""
 from datetime import datetime, timedelta
 import json

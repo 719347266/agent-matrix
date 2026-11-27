@@ -20,7 +20,7 @@
 |---|---|---|---|
 | `meeting_extract.md` | 从会议逐字稿提取待办、决定、需求、等条件的事 | `review.json` | `meeting_review` |
 | `chat_extract.md` | 从代码筛过的聊天候选里提取待办 | `review.json` | `chat_review` |
-| `triage.md` | 判断新进来的事：已办完 / 不用做 / AI 做 / 本人做、小波看进度 / 本人做 | `triage.json` | `drive._submit_triage` |
+| `triage.md` | 判断新进来的事：已办完 / 不用做 / AI 做 / 本人做、小清看进度 / 本人做 | `triage.json` | `drive._submit_triage` |
 | `worker.md` | 做一件事：怎么做、工作方式、改全与核实、改代码时、网页与调研、怎么交 | `交付.md` + `结果.json` | `itemwork` |
 | `learn.md` | 从评审和反馈里学经验，直接生效（可撤销） | `learned.json` | `drive._submit_learn` |
 | `donecheck.md` | 看本人手上开着的事是不是已经办完（只认抄得出原话或给得出链接的） | `donecheck.json` | `donecheck` |
@@ -30,7 +30,7 @@
 | `tidy.md` | 每天整理记忆，直接生效（可撤销） | `tidy.json` | `tidy` |
 | `profile_scan.md` | 第一次认识本人，写「关于你」草稿 | `画像.md` | `memory` |
 | `profile_update.md` | 核对「关于你」有没有变化 | `profile-updates.json` | `memory` |
-| `setup_wechat.md` | 接入微信的步骤（给驱动小波的 AI 看） | — | `setupcheck` |
+| `setup_wechat.md` | 接入微信的步骤（给驱动小清的 AI 看） | — | `setupcheck` |
 
 ## 写法
 

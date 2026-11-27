@@ -1,5 +1,5 @@
-"""运行时间: the owner chooses when 小波 works; the page says whether it runs now; after hours nothing is read and no
-AI is woken (or, if so chosen, only urgent chats), and when the owner is using 小波 it runs whatever the hours."""
+"""运行时间: the owner chooses when 小清 works; the page says whether it runs now; after hours nothing is read and no
+AI is woken (or, if so chosen, only urgent chats), and when the owner is using 小清 it runs whatever the hours."""
 from datetime import datetime
 import tempfile
 import unittest

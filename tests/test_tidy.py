@@ -128,7 +128,7 @@ class Tidy(unittest.TestCase):
             {"type": "memory", "mode": "remove", "name": library.GENERAL, "old_text": seeded, "why": "本人改主意了"},
             {"type": "stale_moment", "id": old, "by": new, "why": "改主意了"},
             {"type": "place_item", "n": 2, "project": "示例 App", "version": "2.3", "why": "会员页在 2.3"},
-            {"type": "place_item", "n": 3, "project": "小波", "why": "上线通知"},
+            {"type": "place_item", "n": 3, "project": "小清", "why": "上线通知"},
             {"type": "version_status", "project": "示例 App", "version": "2.2", "status": "已完成", "why": "上线了"},
             {"type": "profile", "old": "## 在做的事\n会员体系", "new": "## 在做的事\n会员体系改版，下一步年卡", "why": "最近都在谈年卡", "evidence": f"moment:{new}"},
             {"type": "profile", "old": "", "new": "## 常一起干活的人\n张三（设计）", "why": "会上常出现", "evidence": f"moment:{new}"},
@@ -227,7 +227,7 @@ class PlaceMatchesExisting(unittest.TestCase):
             (root / "state").mkdir()
             pid = projects.create(root, "示例 App")
             self.assertEqual(projects.find(root, "示例")["id"], pid)
-            self.assertIsNone(projects.find(root, "小波"))
+            self.assertIsNone(projects.find(root, "小清"))
             tidy._apply(root, "place_item", {"rid": "r1", "project": "示例", "version": ""})
             self.assertEqual(projects.chosen(root)["r1"], pid)
             self.assertEqual([p["name"] for p in projects.all(root)], ["示例 App"], "no second project")

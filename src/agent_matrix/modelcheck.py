@@ -2,8 +2,8 @@
 
 A model name typed by hand, or one that worked with last month's account, fails the moment it is used ("model not
 found"). So the names offered come from what this computer already uses (the owner's own Codex / Claude settings,
-the account's model list, 小波's own settings, a few common ones), and each one is asked one tiny question through the
-same route 小波 uses. Only those that answer are offered; the result is kept, with when it was checked.
+the account's model list, 小清's own settings, a few common ones), and each one is asked one tiny question through the
+same route 小清 uses. Only those that answer are offered; the result is kept, with when it was checked.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -80,7 +80,7 @@ def named(name, entry):
 
 
 def probe(root, config, name, model):
-    """Ask this model one tiny question the way 小波 would. {"ok", "real", "error", "seconds"}."""
+    """Ask this model one tiny question the way 小清 would. {"ok", "real", "error", "seconds"}."""
     from .engines import diagnose, failure_text, run_class
     from .workenv import scratch
     base = run_class(name)

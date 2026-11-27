@@ -112,7 +112,7 @@ def build(config, rows, events, target, edition, *, previous=None, catchup=False
         groups.append(('',[(short(notice['text'],65),[],key)]))
     board=board_url or config.base_url
     lines=[head]; included=set();included_notices=[]
-    def footer(ids):  # read-only: acting happens in 小波, not by replying
+    def footer(ids):  # read-only: acting happens in 小清, not by replying
         rest=len(active)-len(ids)
         return (f'其余{rest}件 · ' if rest else '')+f'[看板]({board})'
     # Keep a footer reserved throughout; sections share the same line/character budget.
@@ -225,7 +225,7 @@ def _clean_summary(value, limit=30):
 def describe(r, target, by_number):
     """Plain words for one item: (bold line, grey hint, hint colour, url-to-open).
 
-    Read-only: the hint says where the item stands, never what to reply. Acting happens in 小波."""
+    Read-only: the hint says where the item stands, never what to reply. Acting happens in 小清."""
     from .values import draft_url as _draft_url
     n = number(r['编号']); st = single(r['状态']); ex = single(r.get('执行方'))
     title = short(r.get('标题'), 22)
@@ -316,7 +316,7 @@ def _block(title, color, items, more=0, *, fill=None):
     return block
 
 
-FOOTER_ID = 'footer'  # the closing note is for the Feishu reader; the 小波 inbox copy leaves it out
+FOOTER_ID = 'footer'  # the closing note is for the Feishu reader; the 小清 inbox copy leaves it out
 
 
 def card(header, subtitle, template, blocks, footer_hint, board_url, *, tag=None, summary=''):
@@ -334,8 +334,8 @@ def card(header, subtitle, template, blocks, footer_hint, board_url, *, tag=None
                                      'vertical_spacing': '12px', 'elements': [*blocks, *footer]}}
 
 
-# Feishu only carries the report; every action is a button in 小波 (this brief is in its inbox too).
-READ_ONLY_HINT = '只读 · 要处理的事在小波收件箱里点开这份简报'
+# Feishu only carries the report; every action is a button in 小清 (this brief is in its inbox too).
+READ_ONLY_HINT = '只读 · 要处理的事在小清收件箱里点开这份简报'
 
 
 def build_card(config, rows, events, target, edition, *, catchup=False, rolls=(), board_url=None):

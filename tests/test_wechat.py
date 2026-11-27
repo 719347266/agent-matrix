@@ -177,7 +177,7 @@ class WechatDoctorStepsTests(unittest.TestCase):
         from pathlib import Path
         from unittest.mock import patch
         from agent_matrix import setupcheck
-        system = {"wechat": {"enabled": True, "installed": True, "status": {"ok": False, "error": "PermissionError", "fda": "/Users/me/Applications/小波.app"}}}
+        system = {"wechat": {"enabled": True, "installed": True, "status": {"ok": False, "error": "PermissionError", "fda": "/Users/me/Applications/超级清单.app"}}}
         with patch("agent_matrix.setupcheck._cmd", lambda root: "xs"):
             import inspect
             src = inspect.getsource(setupcheck)

@@ -1,6 +1,6 @@
 """Copy one release from the (private) code repository to the public one that only holds installers.
 
-The code stays private; 小波 checks for updates, and people download the installer, from the public repository. Run it
+The code stays private; 超级清单 checks for updates, and people download the installer, from the public repository. Run it
 after the tag's Windows build has attached the installer (it waits for that), with the owner's own `gh` login; no key
 is stored anywhere:
 
@@ -58,7 +58,7 @@ def main(argv=None):
         for name in files:
             gh("release", "download", a.tag, "--repo", CODE, "--pattern", name, "--dir", d, "--clobber")
         paths = [str(Path(d) / name) for name in files]
-        title = str(got.get("name") or a.tag).replace("心响", "小波")
+        title = str(got.get("name") or a.tag).replace("心响", "超级清单").replace("小波", "超级清单").replace("小清", "超级清单")
         notes = public_notes(got.get("body") or "")
         if release(PUBLIC, a.tag):
             gh("release", "upload", a.tag, *paths, "--repo", PUBLIC, "--clobber")

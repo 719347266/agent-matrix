@@ -1,4 +1,4 @@
-﻿# 构建小波的 Windows 客户端：自带 Python，不需要用户装任何东西。
+﻿# 构建超级清单的 Windows 客户端：自带 Python，不需要用户装任何东西。
 #   powershell -ExecutionPolicy Bypass -File windows\build.ps1 [-Version 0.3.0]
 # 产物：dist\Xinxiang\（可直接运行的文件夹）、dist\Xinxiang-Setup-<版本>.exe（装了 Inno Setup 时）
 param([string]$Version = "", [string]$PythonVersion = "3.12.8")
@@ -16,13 +16,13 @@ Invoke-WebRequest "https://www.python.org/ftp/python/$PythonVersion/python-$Pyth
 Expand-Archive $zip "$Out\python" -Force
 Get-ChildItem "$Out\python" -Filter "python*._pth" | Remove-Item
 
-# 2. 小波和它的依赖，装进这份 Python 的 site-packages（用同一个小版本的 Python 来装，二进制包才对得上）
+# 2. 超级清单和它的依赖，装进这份 Python 的 site-packages（用同一个小版本的 Python 来装，二进制包才对得上）
 $site = "$Out\python\Lib\site-packages"
 New-Item -ItemType Directory -Force $site | Out-Null
 python -m pip install --disable-pip-version-check --no-warn-script-location --target $site ".[windows,memory]"
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
-# 3. 这份 Python 真的能跑小波吗
+# 3. 这份 Python 真的能跑超级清单吗
 & "$Out\python\python.exe" -c "import sys, agent_matrix.winclient, agent_matrix.listen, agent_matrix.tray, pydantic, yaml; print('bundled python ok', sys.version.split()[0], sys.flags.utf8_mode)"
 if ($LASTEXITCODE -ne 0) { throw "bundled python cannot import agent_matrix" }
 
