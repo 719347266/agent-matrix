@@ -6,31 +6,22 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_t2_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_t2_steady {
-      0%, 100% { transform: rotate(3deg) translateY(0px); }
-      50% { transform: rotate(4.5deg) translateY(-5px); }
-    }
-    @keyframes sc_t2_spin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-    .sc_t2_w { transform-origin: 256px 394px; animation: sc_t2_steady 3.0s ease-in-out infinite; }
-    .sc_t2_sp { transform-origin: 386px 134px; animation: sc_t2_spin 3.6s linear infinite; }
-  </style>
-  <!-- Crisp minimalist focus timer ring gently orbiting at top-right -->
-  <circle cx="386" cy="134" r="28" stroke="#62C8FF" stroke-width="8" opacity="0.28"/>
-  <path class="sc_t2_sp" d="M 386 106 A 28 28 0 0 1 414 134" stroke="url(#sc_t2_a)" stroke-width="8" stroke-linecap="round"/>
-  <g class="sc_t2_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <circle cx="386" cy="134" r="28" stroke="#62C8FF" stroke-width="8" opacity="0.28"/>
+    <path d="M 386 106 A 28 28 0 0 1 414 134" stroke="url(#sc_t2_a)" stroke-width="8" stroke-linecap="round">
+      <animateTransform attributeName="transform" type="rotate" from="0 386 134" to="360 386 134" dur="3.6s" repeatCount="indefinite"/>
+    </path>
+    <g><animateTransform attributeName="transform" type="translate" values="0 0;0 -5;0 0" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="3.0s" begin="0s" repeatCount="indefinite"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="3 256 394;4.5 256 394;3 256 394" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="3.0s" begin="0s" repeatCount="indefinite"/>
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_t2_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_t2_f)"/>
-    <!-- Crisp determined slightly-focused eyes -->
-    <g fill="#FFFFFF">
-      <path d="M 202 256 L 232 262 L 232 298 C 232 308, 202 308, 202 298 Z"/>
-      <path d="M 260 264 L 288 260 L 288 296 C 288 306, 260 306, 260 296 Z"/>
+        <g fill="#FFFFFF">
+          <path d="M 202 256 L 232 262 L 232 298 C 232 308, 202 308, 202 298 Z"/>
+          <path d="M 260 264 L 288 260 L 288 296 C 288 306, 260 306, 260 296 Z"/>
+        </g>
+      </g>
     </g>
   </g>
 </svg>

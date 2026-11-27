@@ -6,25 +6,25 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_cur_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_cur_tl { 0%,100% { transform: rotate(-4deg) translateY(0px); } 50% { transform: rotate(-10deg) translateY(-6px); } }
-    @keyframes sc_cur_qm { 0%,100% { transform: translateY(4px) scale(0.92); opacity: 0.7; } 50% { transform: translateY(-6px) scale(1.08); opacity: 1; } }
-    .sc_cur_w { transform-origin: 256px 404px; animation: sc_cur_tl 2.6s ease-in-out infinite; }
-    .sc_cur_q { transform-origin: 390px 128px; animation: sc_cur_qm 2.2s ease-in-out infinite; }
-  </style>
-  <g class="sc_cur_q">
-    <path d="M 374 114 C 374 96, 406 96, 406 114 C 406 126, 390 128, 390 140" stroke="url(#sc_cur_a)" stroke-width="11" stroke-linecap="round"/>
-    <circle cx="390" cy="158" r="6.5" fill="url(#sc_cur_a)"/>
-  </g>
-  <g class="sc_cur_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g><animateTransform attributeName="transform" type="translate" values="0 4;0 -6;0 4" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.2s" begin="0s" repeatCount="indefinite"/>
+      <g>
+        <path d="M 374 114 C 374 96, 406 96, 406 114 C 406 126, 390 128, 390 140" stroke="url(#sc_cur_a)" stroke-width="11" stroke-linecap="round"/>
+        <circle cx="390" cy="158" r="6.5" fill="url(#sc_cur_a)"/>
+        <animate attributeName="opacity" values="0.7;1;0.7" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.2s" begin="0s" repeatCount="indefinite"/>
+      </g>
+    </g>
+    <g><animateTransform attributeName="transform" type="translate" values="0 0;0 -6;0 0" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.6s" begin="0s" repeatCount="indefinite"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="-4 256 404;-10 256 404;-4 256 404" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.6s" begin="0s" repeatCount="indefinite"/>
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_cur_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_cur_f)"/>
-    <g fill="#FFFFFF">
-      <rect x="202" y="242" width="26" height="70" rx="13"/>
-      <rect x="266" y="260" width="21" height="44" rx="10.5"/>
+        <g fill="#FFFFFF">
+          <rect x="202" y="242" width="26" height="70" rx="13"/>
+          <rect x="266" y="260" width="21" height="44" rx="10.5"/>
+        </g>
+      </g>
     </g>
   </g>
 </svg>

@@ -6,25 +6,13 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_jel_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_jel_jg {
-      0%,100% { transform: rotate(5deg) scale(1,1); }
-      20% { transform: rotate(5deg) scale(1.10,0.88); }
-      45% { transform: rotate(4deg) scale(0.91,1.10); }
-      65% { transform: rotate(6deg) scale(1.05,0.95); }
-      82% { transform: rotate(5deg) scale(0.98,1.02); }
-    }
-    .sc_jel_w { transform-origin: 256px 408px; animation: sc_jel_jg 1.8s ease-in-out infinite; }
-  </style>
-  <g class="sc_jel_w">
-    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_jel_b)"/>
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g><animateTransform attributeName="transform" type="rotate" values="5 256 408;5 256 408;4 256 408;6 256 408;5 256 408" keyTimes="0;0.2;0.45;0.7;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="1.8s" begin="0s" repeatCount="indefinite"/>
+      <g transform="translate(256 408)"><g><animateTransform attributeName="transform" type="scale" values="1 1;1.09 0.90;0.92 1.09;1.04 0.96;1 1" keyTimes="0;0.2;0.45;0.7;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="1.8s" begin="0s" repeatCount="indefinite"/><g transform="translate(-256 -408)">    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_jel_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_jel_f)"/>
-    <g fill="#FFFFFF">
-      <rect x="206" y="248" width="23" height="62" rx="11.5"/>
-      <rect x="264" y="256" width="23" height="50" rx="11.5"/>
+<g fill="#FFFFFF"><rect x="206" y="248" width="23" height="62" rx="11.5"/><rect x="264" y="256" width="23" height="50" rx="11.5"/></g></g></g></g>
     </g>
   </g>
 </svg>

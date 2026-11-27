@@ -6,25 +6,26 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_slp_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_slp_do { 0%,100% { transform: rotate(8deg) translateY(8px) scaleY(0.95); } 50% { transform: rotate(6deg) translateY(0px) scaleY(1); } }
-    @keyframes sc_slp_z1 { 0% { transform: translate(0,12px) scale(0.7); opacity:0; } 35%,70% { opacity:0.9; } 100% { transform: translate(12px,-22px) scale(1.1); opacity:0; } }
-    @keyframes sc_slp_z2 { 0% { transform: translate(0,12px) scale(0.6); opacity:0; } 35%,70% { opacity:0.75; } 100% { transform: translate(16px,-26px) scale(1); opacity:0; } }
-    .sc_slp_w { transform-origin: 256px 408px; animation: sc_slp_do 4.0s ease-in-out infinite; }
-    .sc_slp_z1 { animation: sc_slp_z1 2.8s ease-in-out infinite; }
-    .sc_slp_z2 { animation: sc_slp_z2 2.8s ease-in-out infinite 1.2s; }
-  </style>
-  <path class="sc_slp_z1" d="M 372 124 H 404 L 372 154 H 404" stroke="#7CC8FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  <path class="sc_slp_z2" d="M 412 88 H 436 L 412 110 H 436" stroke="#A6DDFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <g class="sc_slp_w">
+  <g transform="translate(256 266) scale(1.14) translate(-256 -279)">
+    <path d="M 372 124 H 404 L 372 154 H 404" stroke="#7CC8FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+      <animateTransform attributeName="transform" type="translate" values="0 10;12 -18" keyTimes="0;1" calcMode="spline" keySplines="0.42 0 0.58 1" dur="2.8s" begin="0s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0.9;0.9;0" keyTimes="0;0.35;0.7;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="2.8s" begin="0s" repeatCount="indefinite"/>
+    </path>
+    <path d="M 406 88 H 430 L 406 110 H 430" stroke="#A6DDFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+      <animateTransform attributeName="transform" type="translate" values="0 10;14 -20" keyTimes="0;1" calcMode="spline" keySplines="0.42 0 0.58 1" dur="2.8s" begin="1.2s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0.75;0.75;0" keyTimes="0;0.35;0.7;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="2.8s" begin="1.2s" repeatCount="indefinite"/>
+    </path>
+    <g><animateTransform attributeName="transform" type="translate" values="0 8;0 0;0 8" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="4.0s" begin="0s" repeatCount="indefinite"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="8 256 408;6 256 408;8 256 408" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="4.0s" begin="0s" repeatCount="indefinite"/>
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_slp_b)"/>
-    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#051E5C" opacity="0.22"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_slp_f)"/>
-    <g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round">
-      <path d="M 198 282 C 208 298, 228 298, 238 282"/>
-      <path d="M 258 286 C 266 300, 284 300, 292 286"/>
+        <g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round">
+          <path d="M 198 282 C 208 298, 228 298, 238 282"/>
+          <path d="M 258 286 C 266 300, 284 300, 292 286"/>
+        </g>
+      </g>
     </g>
   </g>
 </svg>

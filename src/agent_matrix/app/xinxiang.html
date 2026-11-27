@@ -209,8 +209,8 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .brand{display:flex;align-items:center;gap:6px;padding:0 0 12px}
 .brand-hit{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;padding:6px 8px 6px 4px;border-radius:var(--r-lg);color:var(--ink);text-align:left;cursor:pointer;font:inherit;transition:background .14s var(--ease)}
 .brand-hit:hover{background:var(--hover)}.brand-hit.on{background:var(--navsel)}
-.brand-xb{width:42px;height:42px;flex:none;display:block;object-fit:contain;transform:scale(1.22);transition:transform .24s var(--ease)}
-.brand-hit:hover .brand-xb{transform:scale(1.32)}
+.brand-xb{width:44px;height:44px;flex:none;display:block;object-fit:contain;transition:transform .24s var(--ease)}
+.brand-hit:hover .brand-xb{transform:scale(1.06)}
 .xb-live.pop{animation:xbpop .32s cubic-bezier(.3,1.6,.5,1)}@keyframes xbpop{0%{scale:.86}100%{scale:1}}
 .brand-name{font-size:20px;font-weight:700;letter-spacing:-.02em}
 .brand-st{font-size:12.5px;color:var(--ink3);margin-left:auto}
@@ -282,7 +282,7 @@ button:disabled{opacity:.44;cursor:not-allowed}
 
 /* ========== Pane 2: Floating Pure-White Rounded Center Sheet (Superlist / Linear Inset Canvas) ========== */
 .main{
-  display:flex;flex-direction:column;min-width:0;
+  position:relative;display:flex;flex-direction:column;min-width:0;
   margin:8px 8px 8px 0;border-radius:var(--r-xl);
   background:var(--sheet);box-shadow:var(--shadow-sheet);
   overflow-y:auto;overflow-x:hidden;container-type:inline-size;
@@ -331,7 +331,8 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .content{padding:4px 32px 84px;min-width:0;width:100%;max-width:1120px;margin:0 auto}
 .app[data-view="inbox"] .content,.app[data-view="mem"] .content{max-width:860px}
 .app.with-detail .content{max-width:none;padding:4px 26px 84px}
-.app[data-view="xiaobo"] .content{flex:1;display:flex;flex-direction:column;max-width:none;padding:0}
+.app[data-view="xiaobo"] .main{overflow:hidden}
+.app[data-view="xiaobo"] .content{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;max-width:none;padding:0}
 .app[data-view="sys"] .content{max-width:1000px;margin:0;padding:4px 26px 84px}
 .demo{font-size:13.5px;color:var(--ink);padding:8px 28px;background:var(--amber-soft);border-bottom:1px solid var(--line2)}
 .demo label{margin-left:14px;cursor:pointer}
@@ -348,11 +349,13 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .health i{width:6px;height:6px;border-radius:50%;background:var(--green-dot)}
 .health.amber{color:var(--amber)}.health.amber i{background:var(--amber-dot)}
 .health.red{color:var(--red);background:var(--red-soft);border-color:transparent}.health.red i{background:var(--red-dot)}
-.health-panel{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--inspector);padding:4px 0;margin:8px 0 16px}
-.health-panel .hl{display:flex;flex-direction:column;gap:3px;padding:11px 15px;border-top:1px solid var(--line2);overflow-wrap:anywhere}
-.health-panel .hl:first-child{border-top:0}.health-panel .hl b{font-size:14.5px;font-weight:600}.health-panel .hl span{font-size:13.5px;color:var(--ink3)}
-.hl-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.hl-acts .btn{height:28px;padding:0 11px;font-size:13px;border-radius:7px}
-.hl-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:8px 14px 6px;border-top:1px solid var(--line2)}
+.health-panel{position:absolute;top:62px;left:28px;z-index:45;width:400px;max-width:calc(100% - 40px);max-height:min(440px,65vh);overflow-y:auto;border:1px solid var(--line);border-radius:14px;background:var(--raise);box-shadow:var(--shadow-pop,0 12px 32px rgba(0,0,0,.14),0 2px 6px rgba(0,0,0,.06));padding:0;margin:0}
+.health-panel .hl{display:flex;flex-direction:column;gap:5px;padding:13px 16px;border-top:1px solid var(--line2);overflow-wrap:anywhere}
+.health-panel .hl:first-child{border-top:0}.health-panel .hl b{font-size:13.5px;font-weight:620;line-height:1.4;color:var(--ink)}.health-panel .hl span{font-size:12.5px;line-height:1.58;color:var(--ink2)}
+.hl-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hl-acts .btn{height:27px;padding:0 10px;font-size:12.5px;border-radius:7px}
+.hl-foot{display:flex;align-items:center;gap:6px;padding:9px 14px;border-top:1px solid var(--line2);background:color-mix(in srgb,var(--subtle) 55%,var(--raise))}
+.hl-foot .btn{height:28px;padding:0 11px;font-size:12.5px;border-radius:7px}
+.hl-foot .hl-all{margin-right:auto;padding:0 8px;color:var(--ink2)}
 
 /* ========== Buttons, Pills, Switches (3-Tier Control Scale) ========== */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);font-size:14px;font-weight:500;white-space:nowrap;transition:background .13s var(--ease),border-color .13s var(--ease),color .13s var(--ease),transform .1s var(--ease)}
@@ -691,16 +694,28 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 
 /* Calm Flat Next-Action Block */
 .nav-face{width:15px;height:15px;border-radius:4px;opacity:.95}
-/* 和小清说话：照 Cindy 的对话页——本人的话在右边的气泡里，小清的回答不带气泡；它做的每一步收在「正在工作 / 已工作」里 */
-.xc{display:flex;flex-direction:column;gap:18px;padding:22px 26px 28px;max-width:760px;width:100%;margin:0 auto;box-sizing:border-box;flex:1}
-.xc-row{display:flex;gap:10px;align-items:flex-start}.xc-row.me{justify-content:flex-end}
+/* 和小清说话：ChatGPT 底部上推对话流 + 底部统一思考展示区 + 放大灵动便签角色 */
+.xc-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.xc-scroll::-webkit-scrollbar{width:6px}
+.xc-scroll::-webkit-scrollbar-thumb{background:transparent;border-radius:99px}
+.xc-scroll:hover::-webkit-scrollbar-thumb{background:var(--line)}
+.xc{display:flex;flex-direction:column;justify-content:flex-end;gap:18px;padding:24px 26px 18px;max-width:780px;width:100%;margin:0 auto;box-sizing:border-box;flex:1 0 auto}
+.xc.empty-chat{justify-content:center;align-items:center}
+.xc-row{display:flex;gap:12px;align-items:flex-start}.xc-row.me{justify-content:flex-end}
+.xc-row.xb.xc-stage{align-items:flex-start;gap:14px;padding:6px 0 2px;background:transparent;border:0;box-shadow:none}
+.xc-work.live .xc-wh{gap:8px;min-height:22px;font-size:14px;font-weight:520}
+.xc-work.live .xc-wh>span:not(.xc-spin):not(.xc-time){background:linear-gradient(90deg,var(--ink3) 0%,var(--ink) 48%,var(--ink3) 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:xcshimmer 2.1s linear infinite}
+@keyframes xcshimmer{0%{background-position:120% 0}100%{background-position:-100% 0}}
+.xc-work.live .xc-time{margin-left:2px;font:12.5px var(--mono);color:var(--ink3);opacity:.78}
+.xc-work.live .xc-wl{margin:6px 0 4px 5px;padding-left:12px;border-left:1.5px solid var(--line);gap:2px}
+.xc-work.live .xc-act{font-size:13.5px;line-height:1.55;color:var(--ink3);padding:1px 0}
 .xc-mine{display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:78%}
 .xc-b{padding:9px 14px;border-radius:16px;font-size:16px;line-height:1.6;color:var(--ink);background:var(--subtle);word-break:break-word}
 .xc-row.me.queued .xc-b{opacity:.62}
 .xc-q{position:relative;font-size:13px;color:var(--ink3)}.xc-q .lnk{font-size:13px;color:var(--ink3)}
 .xc-qm{position:absolute;right:0;top:20px;z-index:5;display:flex;flex-direction:column;min-width:108px;padding:4px;border-radius:var(--r-lg);background:var(--raise);border:1px solid var(--line);box-shadow:var(--shadow-pop,0 8px 24px rgba(0,0,0,.12))}
 .xc-qm button{all:unset;cursor:pointer;padding:6px 10px;border-radius:7px;font-size:14px;color:var(--ink)}.xc-qm button:hover{background:var(--hover)}
-.xc-row.xb>.xb-face,.xc-row.xb>.xb-av,.xc-row.xb>.xb-mood{margin-top:1px}.xc-row.xb>.xb-face{width:26px;height:26px}
+.xc-row.xb>.xb-face,.xc-row.xb>.xb-av,.xc-row.xb>.xb-mood{margin-top:0}.xc-row.xb>.xb-face{width:36px;height:36px}
 .xc-turn{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
 .xc-text{font-size:16px;line-height:1.6;color:var(--ink);word-break:break-word}
 .xc-text code,.xc-b code{font:.88em var(--mono);padding:1px 5px;border-radius:5px;background:var(--subtle)}
@@ -731,9 +746,10 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .acct.on{border-color:var(--brand-line);background:var(--brand-soft)}.acct .lnk{font-size:13.5px}.acct .lnk:disabled{color:var(--ink);opacity:1;cursor:default}
 .acct i{font-style:normal;font-size:12.5px}.acct i.ok{color:var(--green)}.acct i.bad{color:var(--amber)}.acct .lnk.quiet{color:var(--ink3)}
 /* the box at the bottom (Cindy's composer): a card with the words, the files above them, 「+」 on the left, send on the right */
-.xc-foot{position:sticky;bottom:0;z-index:3;padding:0 26px 20px;background:linear-gradient(180deg,transparent,var(--sheet) 32px)}
-.xc-wrap{position:relative;max-width:780px;margin:0 auto;padding-top:32px}
-.xc-paused{max-width:780px;margin:0 auto -20px;padding-top:20px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;color:var(--ink2)}
+.xc-foot{flex:none;z-index:3;padding:0 26px 18px;background:var(--sheet)}
+.xc-wrap{position:relative;max-width:780px;margin:0 auto;padding-top:10px}
+.xc-paused{max-width:780px;margin:0 auto 4px;padding-top:6px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;color:var(--ink2)}
+.xc-paused .xb-av{width:28px;height:28px}
 .xc-card{position:relative;display:flex;flex-direction:column;gap:4px;padding:13px 14px 9px;border-radius:var(--r-xl);border:1px solid var(--line-strong);background:var(--sheet);box-shadow:var(--shadow-xs);transition:border-color .15s,box-shadow .15s}
 .xc-card:focus-within{border-color:var(--brand-line);box-shadow:0 0 0 3px var(--brand-soft)}
 .xc-card.drop::after{content:"放到这里，和这句话一起发给小清";position:absolute;inset:0;border-radius:var(--r-lg);border:2px dashed var(--brand-line);background:color-mix(in srgb,var(--brand-soft) 70%,var(--sheet));display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--brand);pointer-events:none}
@@ -772,8 +788,8 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-mi span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xc-mi i{font-style:normal;font-size:13px;color:var(--ink3)}
 .xc-mf{border-top:1px solid var(--line);margin-top:4px;padding:6px 10px 2px}.xc-mf .lnk{font-size:13px;color:var(--ink3)}
 /* 小清对话：顶部分割清晰 + 左侧会话严格双行对齐 */
-.xcl{display:grid;grid-template-columns:244px minmax(0,1fr);flex:1;min-height:100%;border-top:1px solid var(--line2)}
-.xc-side{position:sticky;top:0;align-self:start;height:calc(100vh - 88px);display:flex;flex-direction:column;gap:10px;padding:16px 12px;border-right:1px solid var(--line2);background:color-mix(in srgb,var(--inspector) 55%,var(--sheet));box-sizing:border-box}
+.xcl{display:grid;grid-template-columns:244px minmax(0,1fr);flex:1;min-height:0;height:100%;overflow:hidden;border-top:1px solid var(--line2)}
+.xc-side{height:100%;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:16px 12px;border-right:1px solid var(--line2);background:color-mix(in srgb,var(--inspector) 55%,var(--sheet));box-sizing:border-box}
 .xs-new{display:flex;align-items:center;justify-content:center;gap:6px;height:36px;border-radius:10px;font-weight:560}.xs-new svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .xs-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:3px;margin:0 -2px;padding:0 2px}
 .xs-item{all:unset;box-sizing:border-box;width:100%;text-align:left;display:flex;flex-direction:column;gap:5px;padding:9px 11px;border-radius:10px;cursor:pointer;transition:background .13s var(--ease)}
@@ -781,9 +797,9 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xs-item .t{font-size:14px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}.xs-item.on .t{font-weight:620}
 .xs-item > .m{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;width:100%;font-size:12px;color:var(--ink3)}.xs-item > .m i{font-style:normal;color:var(--brand);background:var(--brand-soft);padding:1px 7px;border-radius:99px;font-weight:520;max-width:132px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xs-item > .m .w{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
 .xs-empty{font-size:13.5px;color:var(--ink3);padding:10px 12px}
-.xc-main{display:flex;flex-direction:column;min-width:0}
+.xc-main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden}
 /* 对话顶上：标题、项目，与左侧「新对话」基线齐平 */
-.xh{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:760px;width:100%;margin:0 auto;padding:18px 28px 10px;box-sizing:border-box;background:linear-gradient(180deg,var(--sheet) 75%,transparent)}
+.xh{flex:none;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:780px;width:100%;margin:0 auto;padding:16px 26px 10px;box-sizing:border-box;background:var(--sheet);border-bottom:1px solid var(--line2)}
 .xh-l{position:relative;display:flex;align-items:center;gap:8px;min-width:0}
 .xh-t{max-width:420px;font-size:15px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xh-t span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xh-t:hover,.xh-t.on{background:var(--hover)}
@@ -806,21 +822,21 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-model .xc-mh{display:flex;align-items:center;gap:6px}.xc-mn{font-size:12px;font-weight:450;color:var(--ink3);margin-left:auto}.xc-mn.bad{color:var(--red)}
 .xc-mx{padding:2px 12px 8px;font-size:12.5px;color:var(--ink3);line-height:1.5}.xc-mi.out span{color:var(--ink3)}
 @keyframes xcdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
-.xc-hello{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:22px 4px}.xc-hello b{font-size:17px}.xc-hello p{margin:0;color:var(--ink2);font-size:14px;line-height:1.7;max-width:560px}
+.xc-hello{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:24px 12px;max-width:600px;width:100%}.xc-hello b{font-size:21px;font-weight:700;letter-spacing:-.02em;color:var(--ink)}.xc-hello p{margin:0;color:var(--ink2);font-size:14.5px;line-height:1.68;max-width:500px}.xc-hello .chips{justify-content:center;margin-top:6px}
 .chip .x{margin-left:6px;opacity:.55}.chip .age{font-style:normal;color:var(--ink3);margin-left:6px;font-size:12px}
 .ob-allow{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line2);border-radius:var(--r-lg);background:var(--sheet);margin:4px 0 12px}
-.ob-allow .xb-face,.ob-allow .xb-av{width:34px;height:34px}.ob-allow>div{flex:1}
+.ob-allow .xb-face,.ob-allow .xb-av{width:40px;height:40px}.ob-allow>div{flex:1}
 .plan-card{margin:14px 26px 0;padding:13px 16px;border-radius:var(--r-lg);border:1px solid var(--line2);background:var(--sheet)}
 .plan-card.wait{border-color:var(--amber-line,var(--line-strong));box-shadow:0 0 0 1px var(--amber-soft) inset}
 .plan-card.quiet{display:flex;align-items:center;gap:8px;padding:9px 14px}
 .pc-h{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;margin-bottom:6px;font-size:14px}
 .pc-h b,.ck-h b{white-space:nowrap;flex-shrink:0}
 .pc-proj{color:var(--ink2)}.pc-proj i{font-style:normal;color:var(--amber);margin-left:6px}
-.xb-face{width:20px;height:20px;background:url(/xiaobo/idle.png) center/122% no-repeat;flex:none}
-/* 小清 moving (motion kit): thinking while it works, happy when it did what was asked, oops when it could not, curious when it asks */
-.xb-av{width:26px;height:26px;flex:none;display:block;object-fit:contain;transform:scale(1.22)}
-.xb-av.big{width:72px;height:72px}.xb-av.nav-face{width:20px;height:20px}
-.xb-mood{position:relative;width:26px;height:26px;flex:none}.xb-mood>*{position:absolute;inset:0;width:26px;height:26px}
+.xb-face{width:20px;height:20px;background:url(/xiaobo/idle.png) center/100% no-repeat;flex:none}
+/* 小清 moving (pure SMIL motion kit): 1:1 clean framing with enlarged chat presence */
+.xb-av{width:36px;height:36px;flex:none;display:block;object-fit:contain}
+.xb-av.big{width:108px;height:108px}.xb-av.stage-av{width:56px;height:56px}.xb-av.nav-face{width:20px;height:20px}
+.xb-mood{position:relative;width:36px;height:36px;flex:none}.xb-mood>*{position:absolute;inset:0;width:36px;height:36px}
 .xb-mood .once{animation:xbonce .25s 3.2s forwards}@keyframes xbonce{to{opacity:0}}
 .pc-goal{font-size:15px;font-weight:600;color:var(--ink);line-height:1.55}.pc-reader{font-size:13px;color:var(--ink3);margin-top:2px}
 .pc-sec{margin-top:10px}.pc-t{font-size:13.5px;font-weight:600;color:var(--ink2)}
@@ -2348,7 +2364,7 @@ function healthPanel(){
   const onPage=down.length&&S.outageWait!==down[0].until;   // already at the top of the page: not said twice
   const rows=down.length?[...(onPage?[]:[`<div class="hl">${outageCard(true)}</div>`]),...(rest.length?[onPage?rest.join(""):`<details class="hl-more"><summary>其他 ${rest.length} 条</summary>${rest.join("")}</details>`]:[])]:rest;
   return `<div class="health-panel">${rows.join("")||`<div class="hl"><b>${TERM.health.ok}</b><span>消息同步、事项整理与 AI 执行均运行正常。</span></div>`}
-    <div class="hl-foot">${you.length?`<button class="btn pri" onclick="S.health=false;S.setTab=fixTab();go('sys')">前往配置</button>`:""}<button class="btn ghost" onclick="S.health=false;S.inboxTab='system';go('inbox')">全部系统消息</button><button class="btn ghost" onclick="S.health=false;render()">收起</button></div></div>`;
+    <div class="hl-foot"><button class="btn ghost hl-all" onclick="S.health=false;S.inboxTab='system';go('inbox')">全部系统消息</button><button class="btn ghost" onclick="S.health=false;render()">收起</button>${you.length?`<button class="btn pri" onclick="S.health=false;S.setTab=fixTab();go('sys')">前往配置</button>`:""}</div></div>`;
 }
 /* ---------- 事项：按项目看。项目是本人自己分的；没分的由系统猜，猜的会标出来 ---------- */
 const projOf = id => (D.projects||[]).find(p=>p.id===id);
@@ -4453,9 +4469,12 @@ function xbModelBtn(){
   return `<div class="xc-model"><button class="xc-mp${open?" on":""}" onmousedown="event.preventDefault()" onclick="S.xbModel=!S.xbModel;S.xbMenu=null;render()" title="选择模型。当前：${esc(u.label||"")}${u.effort?`，推理强度：${esc(EFFORT_ZH[u.effort]||u.effort)}`:""}"><b>${now}</b>${XI.down}</button>
     ${open?`<div class="xc-menu right">${effort}${rows||`<div class="xc-mh">本机暂无可用 AI 引擎</div>`}</div>`:""}</div>`;
 }
-document.addEventListener("mousedown",e=>{   // a click elsewhere closes the conversation list and the model menu
-  const t=e.target; if(!S.xbModel||!t||!t.closest) return;
-  if(!t.closest(".xc-model")){ S.xbModel=false; render(); }
+document.addEventListener("mousedown",e=>{   // a click elsewhere closes the conversation list, model menu, and health popover
+  const t=e.target; if(!t||!t.closest) return;
+  let dirty=false;
+  if(S.xbModel&&!t.closest(".xc-model")){ S.xbModel=false; dirty=true; }
+  if(S.health&&!t.closest(".health-panel")&&!t.closest("#health")){ S.health=false; dirty=true; }
+  if(dirty) render();
 });
 async function xbNew(){
   S.xbModel=false;
@@ -4474,8 +4493,8 @@ async function xbSetModel(engine,model,effort){
   if(!LIVE) return render();
   await xbOp({op:"model",engine,model,...(effort!==undefined?{effort}:{}),...xbCid()},"切换模型失败"); render(); if(effort===undefined) $("#xbbox")?.focus();
 }
-function xbNearEnd(){ const m=document.querySelector(".main"); return !m||m.scrollHeight-m.scrollTop-m.clientHeight<140; }
-function xbToEnd(){ const m=document.querySelector(".main"); if(m) m.scrollTop=m.scrollHeight; }
+function xbNearEnd(){ const m=document.querySelector(".xc-scroll")||document.querySelector(".main"); return !m||m.scrollHeight-m.scrollTop-m.clientHeight<140; }
+function xbToEnd(){ const m=document.querySelector(".xc-scroll")||document.querySelector(".main"); if(m) m.scrollTop=m.scrollHeight; }
 function chatText(t){   // plain words, with the bits of Markdown an AI writes: `code`, **bold**; #118 opens that item
   return linkify(t).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")
     .replace(/(^|[\s（(，,、：:；;])#(\d{1,5})/g,(m,pre,n)=>byN(+n)?`${pre}<button class="lnk" onclick="openItem(${n})">#${n}</button>`:m).replace(/\n/g,"<br>");
@@ -4546,9 +4565,7 @@ function xiaoboPage(){
   const ms=XB_CHAT.messages||[], now=new Set(((XB_CHAT.live||{}).answers)||[]), waiting=new Set((XB_CHAT.queued||[]).filter(id=>!now.has(id)&&(XB_CHAT.thinking||XB_CHAT.paused)));
   const hello=`<div class="xc-hello">${xbLive("xb-av big")}<b>你好，我是小清</b><p>交由 AI 的事项，我会先梳理背景并制定计划，完成后自动核对再交给你验收。你可以随时询问进度，或直接让我调整计划、新建事项、记录偏好规则。</p>
     <div class="chips">${XB_TRY.map(t=>`<button class="chip" onclick="xbTry(${esc(JSON.stringify(t))})">${esc(t)}</button>`).join("")}</div></div>`;
-  const liveBlocks=(XB_CHAT.live||{}).blocks||[], lastBl=liveBlocks[liveBlocks.length-1];
-  const thinkMood=!liveBlocks.length?"thinking":lastBl.k==="step"?"aiscan":"aigen";
-  const liveRow=XB_CHAT.thinking?`<div class="xc-row xb">${xbAv(thinkMood)}<div class="xc-turn" id="xc-live">${xbLiveInner()}</div></div>`:"";
+  const liveRow=XB_CHAT.thinking?`<div class="xc-row xb xc-stage">${xbAv("thinking","stage-av")}<div class="xc-turn" id="xc-live">${xbLiveInner()}</div></div>`:"";
   const newest=XB_CHAT.thinking?null:[...ms].reverse().find(m=>m.from==="xiaobo");
   const one=m=>m.from==="me"?xbMe(m,waiting.has(m.id)):xbHim(m,m===newest);
   // the words being answered come before the live turn; words sent since then wait below it
@@ -4560,7 +4577,8 @@ function xiaoboPage(){
   const menu=S.xbMenu?`<div class="xc-menu">${S.xbMenu.at?"":`<input id="xbq" data-draft="xb-q" placeholder="搜索事项" autocomplete="off" oninput="S.xbMenu.q=this.value;S.xbMenu.sel=0;putHTML('#xc-ml',xbMenuList())" onkeydown="xbMenuKey(event)">`}<div id="xc-ml">${xbMenuList()}</div></div>`:"";
   const edit=S.xbEdit?`<button class="xc-cancel" onmousedown="event.preventDefault()" onclick="xbEditCancel()" title="取消编辑（Esc）">×</button>`:"";
   const ph=ms.length?"继续对话…":"向小清提问或下达指令（输入 #编号 或 @ 关联事项）";
-  return `<div class="xcl">${xbSide()}<div class="xc-main">${xbHead()}<div class="xc">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):hello+liveRow}</div>
+  const empty=!ms.length&&!XB_CHAT.thinking;
+  return `<div class="xcl">${xbSide()}<div class="xc-main">${xbHead()}<div class="xc-scroll"><div class="xc${empty?" empty-chat":" has-msg"}">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):hello+liveRow}</div></div>
     <div class="xc-foot">${paused}<div class="xc-wrap">${menu}
       <div class="xc-card${XB_CHAT.thinking?" busy":""}${S.xbEdit?" editing":""}" ondragenter="xbDrag(event,1)" ondragover="event.preventDefault()" ondragleave="xbDrag(event,-1)" ondrop="xbDropFiles(event)" onclick="xbBlank(event)">
         ${files}<textarea id="xbbox" data-draft="xb-chat" rows="1" placeholder="${esc(ph)}" oninput="xbInput(this)" onkeydown="xbKey(event)" onpaste="xbPaste(event)"></textarea>
@@ -4986,7 +5004,7 @@ function xbPaint(){
   if(typeof document==="undefined"||!document.querySelectorAll) return;
   const m=xbMood();
   document.querySelectorAll("img.xb-live").forEach(el=>{ if(el.dataset.mood===m) return;
-    el.dataset.mood=m; el.src=`/xiaobo/${m}.svg`; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); });
+    el.dataset.mood=m; el.src=`/xiaobo/${m}.svg`; });
 }
 function xbAct(mood,ms){
   ms=ms||XB_MOVES[mood]||3000;
@@ -5001,15 +5019,15 @@ function xbReact(mood){   // something happened: wake up if dozing, and show it
 function xbLifeStart(){
   if(xbLifeStart.on||typeof document==="undefined"||!document.addEventListener) return; xbLifeStart.on=true;
   if(typeof Image==="function") for(const m of new Set([...XB_REST,...Object.keys(XB_MOVES),"sleepy","thinking","aiscan","aigen","aidone","morning","focus","noon","afternoon","evening","night","oops"])){ const i=new Image(); i.src=`/xiaobo/${m}.svg`; }   // no blank frame when it changes
-  const move=()=>{ setTimeout(()=>{   // a little move every so often
+  const move=()=>{ setTimeout(()=>{   // calm micro-motion every 24–40s so SMIL loops finish smoothly
       const busy=document.hidden||XB_CHAT.thinking||XB_LIFE.asleep||(XB_LIFE.act&&Date.now()<XB_LIFE.until);
       if(!busy){ const pool=Object.keys(XB_MOVES).filter(m=>m!==XB_LIFE.last&&m!=="hello"&&m!=="happy"); xbAct(pool[Math.floor(Math.random()*pool.length)]); }
-      move(); },5000+Math.random()*7000); };
-  const rest=()=>{ setTimeout(()=>{   // the way it rests follows the 24h time-of-day rhythm + micro-idle states
+      move(); },24000+Math.random()*16000); };
+  const rest=()=>{ setTimeout(()=>{   // follow 24h time-of-day rhythm without thrashing
       const tm=xbTimeMood();
       const base=xbNight()?["night","night","zen","sleepy"]:[tm,tm,tm,...XB_REST];
       const pool=base.filter(m=>m!==XB_LIFE.rest);
-      XB_LIFE.rest=pool[Math.floor(Math.random()*pool.length)]||tm; xbPaint(); rest(); },15000+Math.random()*15000); };
+      XB_LIFE.rest=pool[Math.floor(Math.random()*pool.length)]||tm; xbPaint(); rest(); },55000+Math.random()*35000); };
   move(); rest();
   setInterval(()=>{ if(!XB_LIFE.asleep&&!XB_CHAT.thinking&&Date.now()-XB_LIFE.seen>120000){ XB_LIFE.asleep=true; xbPaint(); } },10000);   // nobody around: it dozes
   const back=()=>{ const was=XB_LIFE.asleep; XB_LIFE.seen=Date.now(); if(was){ XB_LIFE.asleep=false; xbAct("hello"); } };
@@ -5184,6 +5202,13 @@ function render(){
   putHTML("#health",healthDot());
   const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
   let changed=putHTML("#main",healthPanel()+outageCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
+  const hp=document.querySelector(".health-panel"), hb=$("#health");
+  if(hp&&hb&&scroller&&hb.getBoundingClientRect&&scroller.getBoundingClientRect){
+    const hr=hb.getBoundingClientRect(), mr=scroller.getBoundingClientRect();
+    const top=Math.max(54,Math.round(hr.bottom-mr.top+scroller.scrollTop+8));
+    const left=Math.max(16,Math.min(Math.round(hr.left-mr.left),Math.max(16,Math.round(mr.width-416))));
+    hp.style.top=top+"px"; hp.style.left=left+"px";
+  }
   changed=putHTML("#detail",split?itemView(item):"")||changed;
   const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;

@@ -6,45 +6,19 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_hap_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_hap_pop {
-      0%, 100% { transform: rotate(5deg) translateY(0px) scale(1); }
-      14% { transform: rotate(5deg) translateY(10px) scaleX(1.06) scaleY(0.92); }
-      32% { transform: rotate(2deg) translateY(-26px) scaleX(0.94) scaleY(1.08); }
-      46% { transform: rotate(6deg) translateY(3px) scaleX(1.03) scaleY(0.97); }
-      58%, 84% { transform: rotate(5deg) translateY(0px) scale(1); }
-    }
-    @keyframes sc_hap_badge {
-      0%, 22% { transform: scale(0) rotate(-25deg); opacity: 0; }
-      38% { transform: scale(1.16) rotate(6deg); opacity: 1; }
-      48%, 82% { transform: scale(1) rotate(0deg); opacity: 1; }
-      94%, 100% { transform: scale(0.4); opacity: 0; }
-    }
-    @keyframes sc_hap_ring {
-      0%, 26% { transform: scale(0.6); opacity: 0; }
-      40% { opacity: 0.7; }
-      66%, 100% { transform: scale(1.55); opacity: 0; }
-    }
-    .sc_hap_w { transform-origin: 256px 408px; animation: sc_hap_pop 2.6s cubic-bezier(0.34, 1.5, 0.64, 1) infinite; }
-    .sc_hap_bg { transform-origin: 386px 132px; animation: sc_hap_badge 2.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
-    .sc_hap_rg { transform-origin: 386px 132px; animation: sc_hap_ring 2.6s ease-out infinite; }
-  </style>
-  <!-- Crisp pulsing completion ring + mini check badge popping off top-right -->
-  <circle class="sc_hap_rg" cx="386" cy="132" r="34" stroke="#42BEFF" stroke-width="8"/>
-  <g class="sc_hap_bg">
-    <circle cx="386" cy="132" r="30" fill="url(#sc_hap_a)"/>
-    <path d="M 372 133 L 382 143 L 402 121" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
-  <g class="sc_hap_w">
-    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_hap_b)"/>
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g transform="translate(382 134)"><g><animateTransform attributeName="transform" type="scale" values="0.82;1.12;1;1;0.82" keyTimes="0;0.32;0.52;0.84;1" calcMode="spline" keySplines="0.34 1.35 0.64 1;0.34 1.35 0.64 1;0.34 1.35 0.64 1;0.34 1.35 0.64 1" dur="2.4s" begin="0s" repeatCount="indefinite"/><g transform="translate(-382 -134)"><circle cx="382" cy="134" r="34" fill="#10B981"/><path d="M 366 135 L 377 146 L 399 122" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+    <g><animateTransform attributeName="transform" type="translate" values="0 0;0 8;0 -22;0 2;0 0;0 0" keyTimes="0;0.14;0.32;0.46;0.58;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="2.4s" begin="0s" repeatCount="indefinite"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="5 256 408;5 256 408;2 256 408;6 256 408;5 256 408;5 256 408" keyTimes="0;0.14;0.32;0.46;0.58;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="2.4s" begin="0s" repeatCount="indefinite"/>
+        <g transform="translate(256 408)"><g><animateTransform attributeName="transform" type="scale" values="1 1;1.06 0.92;0.94 1.07;1.03 0.97;1 1;1 1" keyTimes="0;0.14;0.32;0.46;0.58;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="2.4s" begin="0s" repeatCount="indefinite"/><g transform="translate(-256 -408)">    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_hap_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_hap_f)"/>
-    <!-- Joyful curved white happy eyes -->
-    <g stroke="#FFFFFF" stroke-width="18" stroke-linecap="round">
-      <path d="M 192 288 C 202 256, 230 256, 240 288"/>
-      <path d="M 258 292 C 266 264, 290 264, 298 292"/>
+        <g stroke="#FFFFFF" stroke-width="17" stroke-linecap="round">
+          <path d="M 196 286 C 206 260, 228 260, 238 286"/>
+          <path d="M 256 290 C 266 266, 286 266, 296 290"/>
+        </g></g></g></g>
+      </g>
     </g>
   </g>
 </svg>

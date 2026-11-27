@@ -6,17 +6,16 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_wnk_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_wnk_ln { 0%,100% { transform: rotate(5deg) translateY(0); } 45% { transform: rotate(10deg) translateY(-8px); } }
-    .sc_wnk_w { transform-origin: 256px 400px; animation: sc_wnk_ln 2.2s ease-in-out infinite; }
-  </style>
-  <g class="sc_wnk_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g><animateTransform attributeName="transform" type="translate" values="0 0;0 -8;0 0" keyTimes="0;0.45;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.2s" begin="0s" repeatCount="indefinite"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="5 256 400;10 256 400;5 256 400" keyTimes="0;0.45;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.2s" begin="0s" repeatCount="indefinite"/>
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_wnk_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_wnk_f)"/>
-    <rect x="206" y="246" width="23" height="64" rx="11.5" fill="#FFFFFF"/>
-    <path d="M 256 286 C 266 260, 290 260, 298 286" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round"/>
+        <rect x="206" y="246" width="23" height="64" rx="11.5" fill="#FFFFFF"/>
+        <path d="M 256 286 C 266 260, 290 260, 298 286" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round"/>
+      </g>
+    </g>
   </g>
 </svg>

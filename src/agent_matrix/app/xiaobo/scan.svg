@@ -6,25 +6,20 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_scn_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_scn_lr { 0%,100% { transform: translateX(-16px); } 50% { transform: translateX(16px); } }
-    @keyframes sc_scn_bm { 0%,100% { transform: translateX(-80px); opacity:0.2; } 50% { transform: translateX(80px); opacity:0.55; } }
-    .sc_scn_w { transform-origin: 256px 396px; transform: rotate(5deg); }
-    .sc_scn_e { animation: sc_scn_lr 2.6s ease-in-out infinite; }
-    .sc_scn_b { animation: sc_scn_bm 2.6s ease-in-out infinite; }
-  </style>
-  <g class="sc_scn_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g transform="rotate(5 256 396)">
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_scn_b)"/>
-    <g clip-path="url(#sc_scn_clip)">
-      <rect class="sc_scn_b" x="232" y="146" width="44" height="270" fill="#B8F0FF"/>
-    </g>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_scn_f)"/>
-    <g class="sc_scn_e" fill="#FFFFFF">
-      <rect x="206" y="250" width="22" height="58" rx="11"/>
-      <rect x="264" y="258" width="22" height="48" rx="11"/>
+      <rect x="234" y="168" width="44" height="224" rx="14" fill="#B8F0FF">
+        <animateTransform attributeName="transform" type="translate" values="-62 0;62 0;-62 0" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.6s" begin="0s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.18;0.46;0.18" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.6s" begin="0s" repeatCount="indefinite"/>
+      </rect>
+      <g fill="#FFFFFF"><animateTransform attributeName="transform" type="translate" values="-16 0;16 0;-16 0" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.6s" begin="0s" repeatCount="indefinite"/>
+        <rect x="206" y="250" width="22" height="58" rx="11"/>
+        <rect x="264" y="258" width="22" height="48" rx="11"/>
+      </g>
     </g>
   </g>
 </svg>

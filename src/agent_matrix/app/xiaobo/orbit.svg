@@ -6,26 +6,16 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_orb_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_orb_sw { 0%,100% { transform: rotate(4deg); } 50% { transform: rotate(7deg); } }
-    @keyframes sc_orb_ob {
-      0%,100% { transform: translate(0px,-10px); }
-      25% { transform: translate(12px,0px); }
-      50% { transform: translate(0px,10px); }
-      75% { transform: translate(-12px,0px); }
-    }
-    .sc_orb_w { transform-origin: 256px 396px; animation: sc_orb_sw 3.2s ease-in-out infinite; }
-    .sc_orb_e { animation: sc_orb_ob 2.8s ease-in-out infinite; }
-  </style>
-  <g class="sc_orb_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g><animateTransform attributeName="transform" type="rotate" values="4 256 396;7 256 396;4 256 396" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="3.2s" begin="0s" repeatCount="indefinite"/>
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_orb_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_orb_f)"/>
-    <g class="sc_orb_e" fill="#FFFFFF">
-      <rect x="206" y="250" width="22" height="58" rx="11"/>
-      <rect x="264" y="258" width="22" height="48" rx="11"/>
+      <g fill="#FFFFFF"><animateTransform attributeName="transform" type="translate" values="0 -10;12 0;0 10;-12 0;0 -10" keyTimes="0;0.25;0.5;0.75;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="2.8s" begin="0s" repeatCount="indefinite"/>
+        <rect x="206" y="250" width="22" height="58" rx="11"/>
+        <rect x="264" y="258" width="22" height="48" rx="11"/>
+      </g>
     </g>
   </g>
 </svg>

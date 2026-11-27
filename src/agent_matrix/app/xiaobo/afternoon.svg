@@ -6,29 +6,17 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_t4_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_t4_hop {
-      0%, 100% { transform: rotate(5deg) translateY(0px) scaleY(1); }
-      35% { transform: rotate(8deg) translateY(-16px) scaleX(0.96) scaleY(1.05); }
-      65% { transform: rotate(4deg) translateY(2px) scaleX(1.03) scaleY(0.97); }
-    }
-    @keyframes sc_t4_bolt {
-      0%, 100% { transform: scale(0.85) translateY(4px); opacity: 0.65; }
-      45% { transform: scale(1.12) translateY(-6px); opacity: 1; }
-    }
-    .sc_t4_w { transform-origin: 256px 404px; animation: sc_t4_hop 2.0s cubic-bezier(0.34, 1.45, 0.64, 1) infinite; }
-    .sc_t4_bt { transform-origin: 392px 136px; animation: sc_t4_bolt 2.0s ease-in-out infinite; }
-  </style>
-  <!-- Crisp energetic sky-cyan lightning spark (afternoon energy boost!) -->
-  <path class="sc_t4_bt" d="M 398 96 L 372 138 L 392 138 L 382 174 L 414 128 L 394 128 Z" fill="url(#sc_t4_a)"/>
-  <g class="sc_t4_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g transform="translate(392 136)"><g><animateTransform attributeName="transform" type="scale" values="0.86;1.12;0.86" keyTimes="0;0.45;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.0s" begin="0s" repeatCount="indefinite"/><g transform="translate(-392 -136)"><path d="M 398 96 L 372 138 L 392 138 L 382 174 L 414 128 L 394 128 Z" fill="url(#sc_t4_a)"><animate attributeName="opacity" values="0.65;1;0.65" keyTimes="0;0.45;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.0s" begin="0s" repeatCount="indefinite"/></path></g></g></g>
+    <g><animateTransform attributeName="transform" type="translate" values="0 0;0 -16;0 2;0 0" keyTimes="0;0.35;0.65;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="2.0s" begin="0s" repeatCount="indefinite"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="5 256 404;8 256 404;4 256 404;5 256 404" keyTimes="0;0.35;0.65;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="2.0s" begin="0s" repeatCount="indefinite"/>
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_t4_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_t4_f)"/>
-    <!-- Playful energizing wink -->
-    <rect x="206" y="248" width="22" height="62" rx="11" fill="#FFFFFF"/>
-    <path d="M 256 286 C 266 260, 290 260, 298 286" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round"/>
+        <rect x="206" y="248" width="22" height="62" rx="11" fill="#FFFFFF"/>
+        <path d="M 256 286 C 266 260, 290 260, 298 286" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round"/>
+      </g>
+    </g>
   </g>
 </svg>

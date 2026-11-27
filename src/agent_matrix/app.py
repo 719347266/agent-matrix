@@ -928,7 +928,7 @@ class Handler(BaseHTTPRequestHandler):
         if art:
             face = Path(__file__).resolve().parent / "app/xiaobo" / f"{art.group(1)}.{art.group(2)}"
             if face.is_file():
-                return self._send(200, face.read_bytes(), "image/svg+xml" if art.group(2) == "svg" else "image/png", cache=True)
+                return self._send(200, face.read_bytes(), "image/svg+xml" if art.group(2) == "svg" else "image/png", cache=False)
             return self._send(404, {"error": "no such face"})
         brand = re.fullmatch(r"/brands/([a-z0-9]+)\.(svg|png)", path)   # official brand icons for integrations and AI engines
         if brand:

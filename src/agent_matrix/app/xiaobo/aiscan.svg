@@ -6,51 +6,28 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_ai2_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
-  </defs>
-  <defs>
     <linearGradient id="sc_ai2_beam" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#A8F0FF" stop-opacity="0"/>
-      <stop offset="50%" stop-color="#D4FAFF" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#D4FAFF" stop-opacity="0.72"/>
       <stop offset="100%" stop-color="#A8F0FF" stop-opacity="0"/>
     </linearGradient>
   </defs>
-  <style>
-    @keyframes sc_ai2_hover {
-      0%, 100% { transform: rotate(5deg) translateY(0px); }
-      50% { transform: rotate(5deg) translateY(-7px); }
-    }
-    @keyframes sc_ai2_scan {
-      0%, 100% { transform: translateY(-100px); }
-      50% { transform: translateY(146px); }
-    }
-    @keyframes sc_ai2_track {
-      0%, 100% { transform: translateY(-12px); }
-      50% { transform: translateY(14px); }
-    }
-    @keyframes sc_ai2_star {
-      0%, 100% { transform: scale(0.7) rotate(0deg); opacity: 0.55; }
-      50% { transform: scale(1.15) rotate(24deg); opacity: 1; }
-    }
-    .sc_ai2_w { transform-origin: 256px 390px; animation: sc_ai2_hover 2.4s ease-in-out infinite; }
-    .sc_ai2_sc { animation: sc_ai2_scan 2.2s ease-in-out infinite; }
-    .sc_ai2_ey { animation: sc_ai2_track 2.2s ease-in-out infinite; }
-    .sc_ai2_st { transform-origin: 392px 136px; animation: sc_ai2_star 1.8s ease-in-out infinite; }
-  </style>
-  <path class="sc_ai2_st" d="M 392 112 Q 392 136 416 136 Q 392 136 392 160 Q 392 136 368 136 Q 392 136 392 112 Z" fill="url(#sc_ai2_a)"/>
-  <g class="sc_ai2_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g><animateTransform attributeName="transform" type="rotate" values="0 392 136;24 392 136;0 392 136" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="1.8s" begin="0s" repeatCount="indefinite"/><g transform="translate(392 136)"><g><animateTransform attributeName="transform" type="scale" values="0.78;1.14;0.78" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="1.8s" begin="0s" repeatCount="indefinite"/><g transform="translate(-392 -136)"><path d="M 392 112 Q 392 136 416 136 Q 392 136 392 160 Q 392 136 368 136 Q 392 136 392 112 Z" fill="url(#sc_ai2_a)"/></g></g></g></g>
+    <g><animateTransform attributeName="transform" type="translate" values="0 0;0 -7;0 0" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.4s" begin="0s" repeatCount="indefinite"/>
+      <g transform="rotate(5 256 390)">
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_ai2_b)"/>
-    <g clip-path="url(#sc_ai2_clip)">
-      <g class="sc_ai2_sc">
-        <rect x="136" y="218" width="240" height="72" fill="url(#sc_ai2_beam)"/>
-        <rect x="148" y="252" width="216" height="5" rx="2.5" fill="#FFFFFF" opacity="0.88"/>
-      </g>
-    </g>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_ai2_f)"/>
-    <g class="sc_ai2_ey" fill="#FFFFFF">
-      <rect x="206" y="248" width="22" height="62" rx="11"/>
-      <rect x="264" y="256" width="22" height="50" rx="11"/>
+        <g><animateTransform attributeName="transform" type="translate" values="0 -58;0 96;0 -58" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.2s" begin="0s" repeatCount="indefinite"/>
+          <rect x="164" y="226" width="184" height="58" rx="16" fill="url(#sc_ai2_beam)"/>
+          <rect x="168" y="252" width="176" height="5" rx="2.5" fill="#FFFFFF" opacity="0.88"/>
+        </g>
+        <g fill="#FFFFFF"><animateTransform attributeName="transform" type="translate" values="0 -12;0 14;0 -12" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="2.2s" begin="0s" repeatCount="indefinite"/>
+          <rect x="206" y="248" width="22" height="62" rx="11"/>
+          <rect x="264" y="256" width="22" height="50" rx="11"/>
+        </g>
+      </g>
     </g>
   </g>
 </svg>

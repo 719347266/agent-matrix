@@ -106,6 +106,24 @@ class ChatTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             xiaobo_chat.switch(self.root, "../../etc")
 
+    def test_thinking_is_shown_the_moment_a_message_is_sent(self):
+        # the reply to `say` must already say 「思考中」, set before the answer thread runs — otherwise the spinner
+        # flashes and vanishes and it looks like the message was not sent
+        started = []
+
+        class NoThread:
+            def __init__(self, *a, **k):
+                pass
+
+            def start(self):
+                started.append(True)   # do not actually answer: prove the status was set synchronously
+
+        with patch("agent_matrix.xiaobo_chat.threading.Thread", NoThread):
+            xiaobo_chat.ask(self.root, Config(), "写个长回答", run=FakeRun)
+        self.assertTrue(started, "the answer thread was scheduled")
+        self.assertTrue((xiaobo_chat.thinking(self.root, cid="") or {}).get("thinking"),
+                        "thinking is on at once, so the say response does not clear the spinner")
+
     def test_each_conversation_picks_its_ai_and_model(self):
         from agent_matrix.engines import ClaudeRun as Claude
         cid = xiaobo_chat.new(self.root)["id"]

@@ -6,21 +6,20 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_shy_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_shy_sh { 0%,100% { transform: rotate(1deg) translateY(4px); } 50% { transform: rotate(-5deg) translateY(10px) scaleY(0.96); } }
-    .sc_shy_w { transform-origin: 256px 408px; animation: sc_shy_sh 3.0s ease-in-out infinite; }
-  </style>
-  <g class="sc_shy_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g><animateTransform attributeName="transform" type="translate" values="0 4;0 10;0 4" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="3.0s" begin="0s" repeatCount="indefinite"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="1 256 408;-5 256 408;1 256 408" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="3.0s" begin="0s" repeatCount="indefinite"/>
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_shy_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_shy_f)"/>
-    <ellipse cx="186" cy="312" rx="20" ry="11" fill="#FF8FA3" opacity="0.72"/>
-    <ellipse cx="308" cy="316" rx="20" ry="11" fill="#FF8FA3" opacity="0.72"/>
-    <g fill="#FFFFFF">
-      <rect x="208" y="262" width="21" height="46" rx="10.5"/>
-      <rect x="264" y="268" width="21" height="40" rx="10.5"/>
+        <ellipse cx="186" cy="312" rx="20" ry="11" fill="#FF8FA3" opacity="0.72"/>
+        <ellipse cx="308" cy="316" rx="20" ry="11" fill="#FF8FA3" opacity="0.72"/>
+        <g fill="#FFFFFF">
+          <rect x="208" y="262" width="21" height="46" rx="10.5"/>
+          <rect x="264" y="268" width="21" height="40" rx="10.5"/>
+        </g>
+      </g>
     </g>
   </g>
 </svg>

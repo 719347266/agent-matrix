@@ -494,6 +494,9 @@ def _start(root, config, submit, run, cid=None):
         if _RUNNING.get(key):
             return False   # it is answering earlier words: these wait their turn
         _RUNNING[key] = True
+    # mark 「思考中」 before the thread starts, so the reply to `say` already shows it: otherwise the owner sees the
+    # spinner flash and vanish (the thread had not set it yet), and it looks like the message was not sent
+    _set_status(root, cid, thinking=True, since=_now())
     threading.Thread(target=_answer_all, args=(root, config, submit, run, cid), daemon=True, name="xiaobo-chat").start()
     return True
 

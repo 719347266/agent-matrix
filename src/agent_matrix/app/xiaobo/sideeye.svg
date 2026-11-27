@@ -6,20 +6,16 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_sid_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_sid_gl { 0%,18%,100% { transform: translateX(0px); } 30%,52% { transform: translateX(-18px); } 68%,88% { transform: translateX(18px); } }
-    .sc_sid_w { transform-origin: 256px 396px; transform: rotate(5deg); }
-    .sc_sid_e { animation: sc_sid_gl 4.0s ease-in-out infinite; }
-  </style>
-  <g class="sc_sid_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g transform="rotate(5 256 396)">
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_sid_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_sid_f)"/>
-    <g class="sc_sid_e" fill="#FFFFFF">
-      <rect x="206" y="248" width="22" height="60" rx="11"/>
-      <rect x="264" y="256" width="22" height="50" rx="11"/>
+      <g fill="#FFFFFF"><animateTransform attributeName="transform" type="translate" values="0 0;-18 0;-18 0;18 0;18 0;0 0" keyTimes="0;0.26;0.48;0.68;0.88;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="4.0s" begin="0s" repeatCount="indefinite"/>
+        <rect x="206" y="248" width="22" height="60" rx="11"/>
+        <rect x="264" y="256" width="22" height="50" rx="11"/>
+      </g>
     </g>
   </g>
 </svg>

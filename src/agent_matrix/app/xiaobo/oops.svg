@@ -6,25 +6,19 @@
       <stop offset="0%" stop-color="#60D4FF"/>
       <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <clipPath id="sc_oop_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
-  <style>
-    @keyframes sc_oop_wb { 0%,100% { transform: rotate(4deg); } 25% { transform: rotate(-5deg) translateX(-6px); } 75% { transform: rotate(10deg) translateX(6px); } }
-    @keyframes sc_oop_ex { 0%,100% { transform: scale(0.88); opacity: 0.75; } 50% { transform: scale(1.12); opacity: 1; } }
-    .sc_oop_w { transform-origin: 256px 404px; animation: sc_oop_wb 1.6s ease-in-out infinite; }
-    .sc_oop_x { transform-origin: 392px 132px; animation: sc_oop_ex 1.6s ease-in-out infinite; }
-  </style>
-  <g class="sc_oop_x">
-    <rect x="385" y="96" width="14" height="42" rx="7" fill="#FF6B6B"/>
-    <circle cx="392" cy="156" r="8" fill="#FF6B6B"/>
-  </g>
-  <g class="sc_oop_w">
+  <g transform="translate(256 266) scale(1.18) translate(-256 -279)">
+    <g transform="translate(392 132)"><g><animateTransform attributeName="transform" type="scale" values="0.9;1.12;0.9" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="1.6s" begin="0s" repeatCount="indefinite"/><g transform="translate(-392 -132)"><rect x="385" y="96" width="14" height="42" rx="7" fill="#FF6B6B"/><circle cx="392" cy="156" r="8" fill="#FF6B6B"/></g></g></g>
+    <g><animateTransform attributeName="transform" type="translate" values="0 0;-6 0;6 0;0 0" keyTimes="0;0.25;0.75;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="1.6s" begin="0s" repeatCount="indefinite"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="4 256 404;-5 256 404;10 256 404;4 256 404" keyTimes="0;0.25;0.75;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1" dur="1.6s" begin="0s" repeatCount="indefinite"/>
     <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_oop_b)"/>
     <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
     <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_oop_f)"/>
-    <g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round">
-      <path d="M 200 264 L 234 296 M 234 264 L 200 296"/>
-      <path d="M 260 270 L 290 298 M 290 270 L 260 298"/>
+        <g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round">
+          <path d="M 200 264 L 234 296 M 234 264 L 200 296"/>
+          <path d="M 260 270 L 290 298 M 290 270 L 260 298"/>
+        </g>
+      </g>
     </g>
   </g>
 </svg>
