@@ -250,7 +250,7 @@ def sync(config, client, state, now, *, api=call, translate=None):
         if _reopen(gateway, row, theirs):
             woken.append((key, row, "完成后又有新回复，已重新打开"))
         elif what := _parked(config, client, state, gateway, key, row, api):   # parked by the owner
-            woken.append((key, row, what + "，已解除受阻，待确认"))
+            woken.append((key, row, what + "，不用再等了，放回待确认"))
     # Rows this sync made and still open (``tracked`` above). Merged rows keep the owner's own judgment.
     closed_rows, edited = [], []
     for key, row in tracked.items():
@@ -293,7 +293,7 @@ def sync(config, client, state, now, *, api=call, translate=None):
             f"完成 {len(completed)} 件" if completed else "",
             f"{len(closed_rows)} 件不再是你的（改派或删除），已关掉" if closed_rows else "",
             f"{len(edited)} 件标题或截止日在 Jira 里改了，已跟上" if edited else "",
-            f"{len(woken)} 件受阻或已完成的有了新动静，已放回待确认（{'、'.join(k for k, _, _ in woken[:5])}）" if woken else ""] if x))
+            f"{len(woken)} 件在等或已完成的有了新动静，已放回待确认（{'、'.join(k for k, _, _ in woken[:5])}）" if woken else ""] if x))
     state.set("jira:last-sync", now.isoformat())
     return {"created": len(created), "merged": len(merged), "completed": len(completed),
             "closed": len(closed_rows), "edited": len(edited), "woken": len(woken)}

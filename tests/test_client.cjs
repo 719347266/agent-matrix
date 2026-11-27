@@ -314,7 +314,7 @@ function reset(item) {
     by_type:[{name:"方案",total:4,first:3,rate:75,few:false},{name:"报告<b>",total:1,first:1,rate:100,few:true}],by_ai:[{name:"Claude",total:5,first:4,rate:80,few:false}],by_project:[],
     reasons:[{kind:"太长/格式",count:3,example:"写得太长"},{kind:"方向不对",count:2,example:""},{kind:"缺数据/背景",count:1,example:"没数据"},{kind:"其他",count:1,example:""}]}`);
   let eff = evaluate("memPage()");
-  for (const label of ["最近 4 周一次通过率 80%","（前 4 周 50%）","<svg","11-16","按交付类型","方案","75%","样本太少","按 AI","Claude","通过前平均要改 0.6 轮","待答复 2 次","失败 1 次","太长/格式","比如「写得太长」","缺数据/背景"]) assert.ok(eff.includes(label), label);
+  for (const label of ["最近 4 周一次通过率 80%","（前 4 周 50%）","<svg","11-16","按交付类型","方案","75%","样本太少","按 AI","Claude","通过前平均要改 0.6 轮","等你回答 2 次","失败 1 次","太长/格式","比如「写得太长」","缺数据/背景"]) assert.ok(eff.includes(label), label);
   assert.ok(!eff.includes("报告<b>") && eff.includes("报告&lt;b&gt;"), "names are escaped");
   assert.doesNotMatch(eff,/其他 <span/, "only the top three reasons");
   assert.equal((eff.match(/<rect /g)||[]).length, 8, "one mark per week");
@@ -666,7 +666,8 @@ function reset(item) {
   let pv = evaluate("itemView(byN(118))");
   for (const label of ["plan-card wait","小波","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","做到这些才算完","出 3 屏原型","#118 退回意见","小波的假设","照计划做","改计划…","frontend-design"])
     assert.ok(pv.includes(label), label);
-  assert.ok(pv.indexOf("plan-card") < pv.indexOf('class="next'), "the plan comes before what to do now");
+  assert.ok(pv.indexOf('class="op"') < pv.indexOf("plan-card"), "where it stands and what to do come first, then the plan");
+  assert.equal(pv.split(">照计划做<").length - 1, 2, "照计划做 once in the panel (and once in the sticky head), not again in the plan");
   await evaluate("approvePlan(118)"); pv = evaluate("itemView(byN(118))");
   assert.ok(!evaluate("needsYou(byN(118))")); assert.match(pv, /看计划/); assert.doesNotMatch(pv, /做到这些才算完/, "an agreed plan stays folded");
   evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("itemView(byN(118))"), /这次没写出计划/);
@@ -804,10 +805,10 @@ function reset(item) {
     assert.ok(!hit, `事项·${all} 里出现了「${hit&&hit[0]}」`);
   }
   for (let n = 1; n <= 10; n++) { const view = evaluate(`itemView(byN(${n}))`); const hit = view.match(BANNED); assert.ok(!hit, `#${n} 的详情里出现了「${hit&&hit[0]}」`); }
-  assert.deepEqual(plain("D.items.map(i=>statusOf(i)[0])"), ["待分配","未开始","进行中","待答复","受阻","待验收","已完成","已取消","进行中","未开始"]);
+  assert.deepEqual(plain("D.items.map(i=>statusOf(i)[0])"), ["待分配","未开始","进行中","等你回答","在等","待验收","已完成","已取消","进行中","未开始"]);
   evaluate('D.items.push({n:49,title:"挂起",status:"卡住",who:"AI",progress:"本人挂起",blocker:"等客服回复"})');
-  assert.deepEqual(plain("detailButtons(byN(49)).map(b=>b[1])"), ["cont","date","done","cancel"], "parked by hand: 解除受阻, not the AI-question buttons");
-  assert.match(evaluate("sub(byN(49))"), /受阻：.*等客服回复/);
+  assert.deepEqual(plain("detailButtons(byN(49)).map(b=>b[1])"), ["cont","date","done","cancel"], "parked by hand: 不等了，接着做, not the AI-question buttons");
+  assert.match(evaluate("sub(byN(49))"), /在等：.*等客服回复/);
   evaluate("D.items.pop()");
   const labels = plain("D.items.flatMap(i=>[...rowButtons(i),...detailButtons(i)].map(b=>b[0]))"), acts = plain("Object.values(TERM.act)");
   for (const l of labels) assert.ok(acts.includes(l), `按钮「${l}」不在 TERM.act 里：新按钮先在术语表里起名`);

@@ -69,3 +69,29 @@ class RelayTests(unittest.TestCase):
             subs = app._subs_with_models(root, Config(), [{"name": "gemini", "installed": True, "state": "不清楚"}])
         self.assertEqual(subs[0]["state"], "用不了")
         self.assertIn("IneligibleTier", subs[0]["detail"])
+
+
+class ReleaseParentTests(unittest.TestCase):
+    def test_a_handed_in_prep_lets_the_owners_step_go_on(self):
+        from agent_matrix.prework import release_parent
+
+        class G:
+            def __init__(self, rows):
+                self.data, self.writes = {r["record_id"]: r for r in rows}, []
+
+            def rows(self):
+                return list(self.data.values())
+
+            def update(self, row, patch, key, source):
+                self.writes.append((row["record_id"], patch))
+                self.data[row["record_id"]].update(patch)
+
+        g = G([{"record_id": "p", "编号": 100, "状态": ["卡住"], "卡点": "等#135备材料"},
+               {"record_id": "c", "编号": 135, "状态": ["待验收"], "父事项": [{"id": "p"}]},
+               {"record_id": "o", "编号": 50, "状态": ["卡住"], "卡点": "等客服回复"}])
+        self.assertEqual(release_parent(g, g.data["c"]), 100)
+        self.assertEqual(g.data["p"]["状态"], ["进行中"])
+        self.assertIsNone(g.data["p"]["卡点"])
+        self.assertEqual(g.data["p"]["进度"], "材料备好了，看 #135")
+        self.assertEqual(g.data["o"]["状态"], ["卡住"], "an item waiting on someone else is left alone")
+        self.assertIsNone(release_parent(g, {"record_id": "x", "编号": 9}))

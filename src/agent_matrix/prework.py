@@ -503,11 +503,27 @@ def _hand_over(config, client, state, record_id, version, url, rel, data, result
     patch = {"状态": ["待验收"], "AI草稿链接": url, "交付物链接": url, "预做结果摘要": str(result.get("summary"))[:40],
              "预做凭据": version, "进度": "已交付", "卡点": None}
     gateway.update(row, patch, key + ":writeback-md", "worker:publish")
+    release_parent(gateway, row)
     published = {"record_id": record_id, "input_version": version, "title": str(title), "url": url,
                  "summary": str(result.get("summary"))[:40], "confirmation": str(result.get("confirmation") or "")[:30],
                  "limitations": [], "kind": "internal_result", "status": "awaiting_owner_confirmation"}
     state.set(key + ":published", published)
     return published
+
+
+def release_parent(gateway, row):
+    """An AI 备材料 was handed in: the owner's own step that waited for it goes on now (the material is there to look at,
+    no need to approve it first). Returns the parent's number, or None."""
+    one = lambda v: v[0] if isinstance(v, list) and v else v
+    n = row.get("编号")
+    for x in row.get("父事项") or []:
+        pid = x.get("id", x.get("record_id")) if isinstance(x, dict) else None
+        parent = next((r for r in gateway.rows() if r.get("record_id") == pid), None) if pid else None
+        if parent and one(parent.get("状态")) == "卡住" and f"#{n}" in str(parent.get("卡点") or ""):
+            gateway.update(parent, {"状态": ["进行中"], "卡点": None, "进度": f"材料备好了，看 #{n}"},
+                           f"release:{pid}:{row['record_id']}", "worker:publish")
+            return parent.get("编号")
+    return None
 
 
 def notify(config, client, state, max_items=3):
