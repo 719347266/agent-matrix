@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="sc_t2_b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient>
+    <linearGradient id="sc_t2_f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient>
+    <linearGradient id="sc_t2_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60D4FF"/>
+      <stop offset="100%" stop-color="#1778FF"/>
+    </linearGradient>
+    <clipPath id="sc_t2_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
+  </defs>
+  <style>
+    @keyframes sc_t2_steady {
+      0%, 100% { transform: rotate(3deg) translateY(0px); }
+      50% { transform: rotate(4.5deg) translateY(-5px); }
+    }
+    @keyframes sc_t2_spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .sc_t2_w { transform-origin: 256px 394px; animation: sc_t2_steady 3.0s ease-in-out infinite; }
+    .sc_t2_sp { transform-origin: 386px 134px; animation: sc_t2_spin 3.6s linear infinite; }
+  </style>
+  <!-- Crisp minimalist focus timer ring gently orbiting at top-right -->
+  <circle cx="386" cy="134" r="28" stroke="#62C8FF" stroke-width="8" opacity="0.28"/>
+  <path class="sc_t2_sp" d="M 386 106 A 28 28 0 0 1 414 134" stroke="url(#sc_t2_a)" stroke-width="8" stroke-linecap="round"/>
+  <g class="sc_t2_w">
+    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_t2_b)"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
+    <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_t2_f)"/>
+    <!-- Crisp determined slightly-focused eyes -->
+    <g fill="#FFFFFF">
+      <path d="M 202 256 L 232 262 L 232 298 C 232 308, 202 308, 202 298 Z"/>
+      <path d="M 260 264 L 288 260 L 288 296 C 288 306, 260 306, 260 296 Z"/>
+    </g>
+  </g>
+</svg>

@@ -1,54 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="xb_n8_m" x1="16%" y1="10%" x2="86%" y2="92%">
-      <stop offset="0%" stop-color="#4AC0FF"/>
-      <stop offset="48%" stop-color="#1778FF"/>
-      <stop offset="100%" stop-color="#0B52E4"/>
+    <linearGradient id="sc_zen_b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient>
+    <linearGradient id="sc_zen_f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient>
+    <linearGradient id="sc_zen_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60D4FF"/>
+      <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <linearGradient id="xb_n8_e" x1="14%" y1="16%" x2="86%" y2="88%">
-      <stop offset="0%" stop-color="#70D4FF"/>
-      <stop offset="100%" stop-color="#268BFF"/>
-    </linearGradient>
-    <linearGradient id="xb_n8_a" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#66D6FF"/>
-      <stop offset="100%" stop-color="#1C7EFF"/>
-    </linearGradient>
+    <clipPath id="sc_zen_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
   <style>
-    @keyframes xb_n8_zen {
-      0%, 100% { transform: translate(0px, 4px) rotate(-3deg); }
-      33% { transform: translate(8px, -16px) rotate(3.5deg); }
-      66% { transform: translate(-8px, -10px) rotate(-1deg); }
-    }
-    @keyframes xb_n8_e {
-      0%, 100% { transform: translate(0px, 6px) rotate(-4deg); opacity: 0.22; }
-      33% { transform: translate(10px, -20px) rotate(4.5deg); opacity: 0.30; }
-      66% { transform: translate(-10px, -12px) rotate(-2deg); opacity: 0.24; }
-    }
-    @keyframes xb_n8_p1 {
-      0%, 100% { transform: translate(0px, 0px); opacity: 0.45; }
-      50% { transform: translate(-10px, -16px); opacity: 0.9; }
-    }
-    @keyframes xb_n8_p2 {
-      0%, 100% { transform: translate(0px, 0px); opacity: 0.85; }
-      50% { transform: translate(12px, 14px); opacity: 0.35; }
-    }
-    .xb_n8_m { transform-origin: 256px 290px; animation: xb_n8_zen 5.4s ease-in-out infinite; }
-    .xb_n8_e { transform-origin: 256px 290px; animation: xb_n8_e 5.4s ease-in-out infinite 0.18s; }
-    .xb_n8_p1 { animation: xb_n8_p1 4.2s ease-in-out infinite; }
-    .xb_n8_p2 { animation: xb_n8_p2 4.8s ease-in-out infinite; }
-</style>
-  <!-- Ambient zero-gravity dust specks -->
-  <circle class="xb_n8_p1" cx="110" cy="180" r="7" fill="#5CCEFF"/>
-  <circle class="xb_n8_p2" cx="426" cy="154" r="6" fill="#2894FF"/>
-  <circle class="xb_n8_p1" cx="432" cy="408" r="5" fill="#70DCFF"/>
-  <g class="xb_n8_e"><path d="M 68 338 C 66 314 84 290 106 268 C 132 242 152 192 180 152 C 202 120 238 114 266 138 C 294 162 310 234 340 234 C 364 234 378 188 404 198 C 426 206 438 262 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z" fill="url(#xb_n8_e)"/></g>
-  <g class="xb_n8_m">
-    <path d="M 78 352 C 74 328 96 306 118 286 C 146 258 166 206 194 166 C 218 132 256 128 282 154 C 308 180 322 252 354 252 C 378 252 392 204 418 214 C 442 224 452 282 444 334 C 438 374 412 396 368 400 C 298 406 214 406 138 398 C 98 394 82 376 78 352 Z" fill="url(#xb_n8_m)"/>
-    <!-- Ultra-chill zen horizontal dash eyes (▬ ▬) -->
-    <g fill="#FFFFFF" transform="rotate(10 238 292)">
-      <rect x="180" y="282" width="44" height="16" rx="8"/>
-      <rect x="252" y="286" width="38" height="15" rx="7.5"/>
+    @keyframes sc_zen_lv { 0%,100% { transform: rotate(2deg) translateY(2px); } 50% { transform: rotate(2deg) translateY(-16px); } }
+    @keyframes sc_zen_au { 0%,100% { transform: scale(0.92); opacity: 0.25; } 50% { transform: scale(1.06); opacity: 0.55; } }
+    .sc_zen_w { transform-origin: 256px 396px; animation: sc_zen_lv 4.2s ease-in-out infinite; }
+    .sc_zen_a { transform-origin: 256px 436px; animation: sc_zen_au 4.2s ease-in-out infinite; }
+  </style>
+  <ellipse class="sc_zen_a" cx="256" cy="436" rx="88" ry="14" fill="#4CB8FF"/>
+  <g class="sc_zen_w">
+    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_zen_b)"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
+    <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_zen_f)"/>
+    <g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round">
+      <line x1="196" y1="280" x2="236" y2="280"/>
+      <line x1="258" y1="284" x2="294" y2="284"/>
     </g>
   </g>
 </svg>

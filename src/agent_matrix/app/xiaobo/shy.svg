@@ -1,50 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="xb_n4_m" x1="16%" y1="10%" x2="86%" y2="92%">
-      <stop offset="0%" stop-color="#4AC0FF"/>
-      <stop offset="48%" stop-color="#1778FF"/>
-      <stop offset="100%" stop-color="#0B52E4"/>
+    <linearGradient id="sc_shy_b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient>
+    <linearGradient id="sc_shy_f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient>
+    <linearGradient id="sc_shy_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60D4FF"/>
+      <stop offset="100%" stop-color="#1778FF"/>
     </linearGradient>
-    <linearGradient id="xb_n4_e" x1="14%" y1="16%" x2="86%" y2="88%">
-      <stop offset="0%" stop-color="#70D4FF"/>
-      <stop offset="100%" stop-color="#268BFF"/>
-    </linearGradient>
-    <linearGradient id="xb_n4_a" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#66D6FF"/>
-      <stop offset="100%" stop-color="#1C7EFF"/>
-    </linearGradient>
-  </defs>
-  <defs>
-    <filter id="xb_n4_blur" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="8"/>
-    </filter>
+    <clipPath id="sc_shy_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
   </defs>
   <style>
-    @keyframes xb_n4_shy {
-      0%, 100% { transform: rotate(0deg) scaleX(1) scaleY(1); }
-      28% { transform: rotate(-4deg) translateY(5px) scaleX(1.03) scaleY(0.96); }
-      66% { transform: rotate(4deg) translateY(5px) scaleX(1.03) scaleY(0.96); }
-    }
-    @keyframes xb_n4_glow {
-      0%, 100% { opacity: 0.35; transform: scale(0.92); }
-      50% { opacity: 0.82; transform: scale(1.1); }
-    }
-    .xb_n4_m { transform-origin: 256px 398px; animation: xb_n4_shy 3.6s ease-in-out infinite; }
-    .xb_n4_e { transform-origin: 256px 398px; animation: xb_n4_shy 3.6s ease-in-out infinite 0.12s; }
-    .xb_n4_bl { transform-origin: 236px 322px; animation: xb_n4_glow 3.6s ease-in-out infinite; }
-</style>
-  <g class="xb_n4_e"><path d="M 68 338 C 66 314 84 290 106 268 C 132 242 152 192 180 152 C 202 120 238 114 266 138 C 294 162 310 234 340 234 C 364 234 378 188 404 198 C 426 206 438 262 434 316 C 430 356 404 382 358 386 C 288 392 206 392 130 384 C 88 380 70 362 68 338 Z" fill="url(#xb_n4_e)" opacity="0.24"/></g>
-  <g class="xb_n4_m">
-    <path d="M 78 352 C 74 328 96 306 118 286 C 146 258 166 206 194 166 C 218 132 256 128 282 154 C 308 180 322 252 354 252 C 378 252 392 204 418 214 C 442 224 452 282 444 334 C 438 374 412 396 368 400 C 298 406 214 406 138 398 C 98 394 82 376 78 352 Z" fill="url(#xb_n4_m)"/>
-    <!-- Soft glowing rosy cheek blushes -->
-    <g class="xb_n4_bl" filter="url(#xb_n4_blur)">
-      <ellipse cx="164" cy="316" rx="26" ry="14" fill="#FF8AC6"/>
-      <ellipse cx="306" cy="322" rx="26" ry="14" fill="#FF8AC6"/>
-    </g>
-    <!-- Slightly closer, bashful plump white eyes looking gently down-inward -->
-    <g fill="#FFFFFF" transform="rotate(11 236 288)">
-      <rect x="198" y="258" width="22" height="58" rx="11"/>
-      <rect x="256" y="264" width="22" height="48" rx="11"/>
+    @keyframes sc_shy_sh { 0%,100% { transform: rotate(1deg) translateY(4px); } 50% { transform: rotate(-5deg) translateY(10px) scaleY(0.96); } }
+    .sc_shy_w { transform-origin: 256px 408px; animation: sc_shy_sh 3.0s ease-in-out infinite; }
+  </style>
+  <g class="sc_shy_w">
+    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_shy_b)"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
+    <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_shy_f)"/>
+    <ellipse cx="186" cy="312" rx="20" ry="11" fill="#FF8FA3" opacity="0.72"/>
+    <ellipse cx="308" cy="316" rx="20" ry="11" fill="#FF8FA3" opacity="0.72"/>
+    <g fill="#FFFFFF">
+      <rect x="208" y="262" width="21" height="46" rx="10.5"/>
+      <rect x="264" y="268" width="21" height="40" rx="10.5"/>
     </g>
   </g>
 </svg>

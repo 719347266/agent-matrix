@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="sc_t5_b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient>
+    <linearGradient id="sc_t5_f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient>
+    <linearGradient id="sc_t5_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60D4FF"/>
+      <stop offset="100%" stop-color="#1778FF"/>
+    </linearGradient>
+    <clipPath id="sc_t5_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
+  </defs>
+  <defs>
+    <radialGradient id="sc_t5_dusk" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FFB48A"/>
+      <stop offset="100%" stop-color="#FF7D6B"/>
+    </radialGradient>
+  </defs>
+  <style>
+    @keyframes sc_t5_float {
+      0%, 100% { transform: rotate(6deg) translateY(0px); }
+      50% { transform: rotate(4deg) translateY(-8px); }
+    }
+    @keyframes sc_t5_orb {
+      0%, 100% { transform: translateY(0px) scale(1); opacity: 0.92; }
+      50% { transform: translateY(8px) scale(0.96); opacity: 0.78; }
+    }
+    .sc_t5_w { transform-origin: 256px 396px; animation: sc_t5_float 4.0s ease-in-out infinite; }
+    .sc_t5_o { transform-origin: 376px 146px; animation: sc_t5_orb 4.0s ease-in-out infinite; }
+  </style>
+  <!-- Warm sunset coral twilight orb gently sinking behind corner -->
+  <circle class="sc_t5_o" cx="376" cy="146" r="36" fill="url(#sc_t5_dusk)"/>
+  <g class="sc_t5_w">
+    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_t5_b)"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
+    <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_t5_f)"/>
+    <!-- Calm, warm, slightly softer evening eyes -->
+    <g fill="#FFFFFF">
+      <rect x="206" y="256" width="22" height="52" rx="11"/>
+      <rect x="264" y="262" width="22" height="44" rx="11"/>
+    </g>
+  </g>
+</svg>

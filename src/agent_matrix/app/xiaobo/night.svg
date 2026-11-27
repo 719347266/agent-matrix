@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="sc_t6_b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3078EB"/><stop offset="50%" stop-color="#1A54C8"/><stop offset="100%" stop-color="#0E348C"/></linearGradient>
+    <linearGradient id="sc_t6_f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#78B8FF"/><stop offset="100%" stop-color="#448EFF"/></linearGradient>
+    <linearGradient id="sc_t6_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60D4FF"/>
+      <stop offset="100%" stop-color="#1778FF"/>
+    </linearGradient>
+    <clipPath id="sc_t6_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
+  </defs>
+  <style>
+    @keyframes sc_t6_sleep {
+      0%, 100% { transform: rotate(7deg) translateY(6px) scaleY(0.96); }
+      50% { transform: rotate(5deg) translateY(-2px) scaleY(1.0); }
+    }
+    @keyframes sc_t6_moon {
+      0%, 100% { transform: rotate(-6deg) translateY(0px); }
+      50% { transform: rotate(4deg) translateY(-7px); }
+    }
+    @keyframes sc_t6_tw {
+      0%, 100% { transform: scale(0.7); opacity: 0.4; }
+      50% { transform: scale(1.15); opacity: 1; }
+    }
+    .sc_t6_w { transform-origin: 256px 408px; animation: sc_t6_sleep 4.4s ease-in-out infinite; }
+    .sc_t6_mn { transform-origin: 386px 134px; animation: sc_t6_moon 4.4s ease-in-out infinite; }
+    .sc_t6_s1 { transform-origin: 122px 158px; animation: sc_t6_tw 2.8s ease-in-out infinite 0s; }
+    .sc_t6_s2 { transform-origin: 428px 206px; animation: sc_t6_tw 2.8s ease-in-out infinite 1.2s; }
+  </style>
+  <!-- Soft cream-gold crescent moon + two quiet twinkling night stars -->
+  <path class="sc_t6_mn" d="M 398 104 A 30 30 0 1 0 416 152 A 23 23 0 1 1 398 104 Z" fill="#FFE082"/>
+  <circle class="sc_t6_s1" cx="122" cy="158" r="7" fill="#FFE594"/>
+  <circle class="sc_t6_s2" cx="428" cy="206" r="5.5" fill="#9BD2FF"/>
+  <g class="sc_t6_w">
+    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_t6_b)"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#051E5C" opacity="0.22"/>
+    <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_t6_f)"/>
+    <!-- Peaceful closed sleeping curved eyes -->
+    <g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round">
+      <path d="M 198 282 C 208 298, 228 298, 238 282"/>
+      <path d="M 258 286 C 266 300, 284 300, 292 286"/>
+    </g>
+  </g>
+</svg>

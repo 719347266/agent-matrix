@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="sc_t4_b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient>
+    <linearGradient id="sc_t4_f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient>
+    <linearGradient id="sc_t4_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60D4FF"/>
+      <stop offset="100%" stop-color="#1778FF"/>
+    </linearGradient>
+    <clipPath id="sc_t4_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
+  </defs>
+  <style>
+    @keyframes sc_t4_hop {
+      0%, 100% { transform: rotate(5deg) translateY(0px) scaleY(1); }
+      35% { transform: rotate(8deg) translateY(-16px) scaleX(0.96) scaleY(1.05); }
+      65% { transform: rotate(4deg) translateY(2px) scaleX(1.03) scaleY(0.97); }
+    }
+    @keyframes sc_t4_bolt {
+      0%, 100% { transform: scale(0.85) translateY(4px); opacity: 0.65; }
+      45% { transform: scale(1.12) translateY(-6px); opacity: 1; }
+    }
+    .sc_t4_w { transform-origin: 256px 404px; animation: sc_t4_hop 2.0s cubic-bezier(0.34, 1.45, 0.64, 1) infinite; }
+    .sc_t4_bt { transform-origin: 392px 136px; animation: sc_t4_bolt 2.0s ease-in-out infinite; }
+  </style>
+  <!-- Crisp energetic sky-cyan lightning spark (afternoon energy boost!) -->
+  <path class="sc_t4_bt" d="M 398 96 L 372 138 L 392 138 L 382 174 L 414 128 L 394 128 Z" fill="url(#sc_t4_a)"/>
+  <g class="sc_t4_w">
+    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_t4_b)"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
+    <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_t4_f)"/>
+    <!-- Playful energizing wink -->
+    <rect x="206" y="248" width="22" height="62" rx="11" fill="#FFFFFF"/>
+    <path d="M 256 286 C 266 260, 290 260, 298 286" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round"/>
+  </g>
+</svg>

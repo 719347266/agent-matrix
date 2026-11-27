@@ -81,11 +81,12 @@ def wechat_loop(root, path, wake=None):
             state = State(root / "state/state.db")
             try:
                 seen = wechat.cursors(state)
+                missed = dict(state.get("wechat:missed") or {})   # chats not read while the keys were old
             finally:
                 state.close()
             now = datetime.now(TZ)
             try:
-                read = wechat.collect(config, seen, now)
+                read = wechat.collect(config, seen, now, missed=missed)
             except MatrixError as exc:
                 state = State(root / "state/state.db")
                 try:
@@ -522,8 +523,14 @@ class Listener:
         no_feishu = feishu_free(cfg)        # no Feishu table: briefs, meeting prep cards, weekly review are off
         no_source = not reads_feishu(cfg)   # Feishu / Lark meetings, chats and tasks need it; Slack does not
         lark = cfg.lark_brand == "lark"     # Lark's API quota is per company and small: read less often
-        from . import activity, worktime
-        run = worktime.state(self.root)
+        from . import activity, syncnow, worktime
+        forced = syncnow.ASKED.is_set()   # 立即同步: every source now, not on its own pace
+        if forced:
+            syncnow.ASKED.clear()
+            for name in ("minute", "chats", "slack", "jira", "tasks"):
+                self.last[name] = 0
+            log("sync", "立即同步")
+        run = worktime.state(self.root)   # the click marked the owner as here: after hours too it runs
         chats_on = run["on"] or bool(run.get("urgent"))   # 下班后只盯急事: chats are still read
         if self.every("run_state", 60):
             activity.beat(self.root, "运行时间", run["text"])
@@ -569,7 +576,7 @@ class Listener:
                 if not config.chat_watch_enabled or config.intake_mode == "manual":
                     return "off"
                 hour = datetime.now(TZ).strftime("%H:%M")
-                if hour < config.chat_extract_from or hour >= config.chat_extract_until:
+                if (hour < config.chat_extract_from or hour >= config.chat_extract_until) and not syncnow.active(state):
                     return "off_hours"
                 return chats.poll(config, client, state, datetime.now(TZ), skip_chat_ids=[state.get("inbox:chat_id")])
             jobs.append(("chats", chat_poll))
@@ -652,6 +659,8 @@ class Listener:
                 self.last[name] = 0  # try again on the next loop
             except Exception as exc:
                 self.trouble(name, f"{type(exc).__name__} {str(exc)[:300]}")
+        if forced:   # what was just read goes to the AI now (WeChat, 企业微信, 钉钉, mail wake it when they are done)
+            self.wake_worker(cfg, force=True)
 
     def run(self):
         if not self.only_copy():

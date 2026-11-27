@@ -85,6 +85,83 @@ def _run(cli, *args, timeout=150, tries=2):
         raise MatrixError("微信命令行返回的不是预期的格式。") from None
 
 
+# ---- the reading keys ------------------------------------------------------------------------------------
+# wechat-cli reads WeChat's encrypted files with keys taken once (`init`). WeChat opens a new message file now and
+# then (message_1.db, message_2.db …); its messages cannot be read until the keys are taken again. Then the chat
+# list still shows each chat's last message, but its history comes back empty: messages would be lost.
+
+def _cli_home():
+    return Path.home() / ".wechat-cli"
+
+
+def stale_keys(home=None):
+    """The message files WeChat writes that have no key: [] when all can be read, None when it cannot be told."""
+    home = Path(home) if home else _cli_home()
+    try:
+        db_dir = Path(json.loads((home / "config.json").read_text(encoding="utf-8")).get("db_dir") or "")
+        keys = json.loads((home / "all_keys.json").read_text(encoding="utf-8"))
+        files = sorted(f"message/{f.name}" for f in (db_dir / "message").glob("*.db")
+                       if re.fullmatch(r"(biz_)?message_\d+\.db", f.name))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    if not files:
+        return None
+    return [f for f in files if f not in keys]
+
+
+def renew(config, *, timeout=240):
+    """Take the reading keys again: macOS shows its own password box (the owner types the computer's password
+    there, never to 小清), Windows its 「以管理员身份运行」 prompt. WeChat must be open and signed in.
+    {"ok": True} or {"ok": False, "error", "cancelled"?}."""
+    import sys
+    cli = binary(config)
+    if not cli:
+        return {"ok": False, "error": "这台电脑上没有装微信命令行（wechat-cli）。"}
+    if sys.platform == "darwin":
+        if subprocess.run(["pgrep", "-x", "WeChat"], capture_output=True).returncode != 0:
+            return {"ok": False, "error": "请先打开微信并登录，再点「更新钥匙」。"}
+        import platform
+        pkg = Path(os.path.realpath(cli)).parent.parent   # …/@canghe_ai/wechat-cli: its native program runs under sudo
+        arch = "arm64" if platform.machine() == "arm64" else "x64"
+        native = pkg / "node_modules/@canghe_ai" / f"wechat-cli-darwin-{arch}" / "bin/wechat-cli"
+        program = str(native if native.exists() else cli)
+        home, uid, gid = str(Path.home()), os.getuid(), os.getgid()
+        q = lambda v: "'" + str(v).replace("'", "'\\''") + "'"
+        script = (f"env HOME={q(home)} {q(program)} init --force; rc=$?; "
+                  f"chown -R {uid}:{gid} {q(home + '/.wechat-cli')}; exit $rc")
+        apple = 'do shell script "{}" with administrator privileges with prompt "超级清单要更新微信的读取钥匙"'.format(
+            script.replace("\\", "\\\\").replace('"', '\\"'))
+        try:
+            done = subprocess.run(["osascript", "-e", apple], capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "更新钥匙太久没有完成，请再试一次。"}
+        if done.returncode != 0:
+            said = (done.stderr or done.stdout or "").strip()
+            if "-128" in said or "canceled" in said.lower() or "取消" in said:
+                return {"ok": False, "cancelled": True, "error": "已取消，没有更新。"}
+            return {"ok": False, "error": "更新钥匙没有完成：" + _why(said)}
+    elif os.name == "nt":
+        ps = f"$p = Start-Process -FilePath '{cli}' -ArgumentList 'init','--force' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"
+        try:
+            done = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=timeout, creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "更新钥匙太久没有完成，请再试一次。"}
+        if done.returncode != 0:
+            said = (done.stderr or done.stdout or "").strip()
+            if "canceled" in said.lower() or "取消" in said:
+                return {"ok": False, "cancelled": True, "error": "已取消，没有更新。"}
+            return {"ok": False, "error": "更新钥匙没有完成：" + _why(said)}
+    else:
+        return {"ok": False, "error": "这台电脑的系统不支持读微信。"}
+    left = stale_keys()
+    if left:
+        return {"ok": False, "error": f"钥匙更新了，但还有 {len(left)} 个消息文件读不了：请确认登录的是同一个微信号，再试一次。"}
+    NOW.set()   # read at once, and the chats missed while the keys were old
+    return {"ok": True}
+
+
 def cursors(state):
     """{chat id: timestamp of the last message already read}."""
     return {k[len("wechat:cursor:"):]: int(json.loads(v)) for k, v in
@@ -96,7 +173,7 @@ def _chat_ok(config, s):
     return bool(user and name) and not user.startswith(("gh_", "@")) and user not in NOT_PEOPLE and not skipped_chat(config, name)
 
 
-def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_PER_ROUND):
+def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_PER_ROUND, missed=None, stale=None):
     """Read what changed since `seen` ({chat id: timestamp}). Slow; no lock, no writes. Raises MatrixError when
     the command cannot list chats at all."""
     cli = binary(config)
@@ -106,20 +183,30 @@ def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_P
     sessions = run(cli, "sessions", "--limit", "40")
     changed = [(s, seen.get(s["username"], floor)) for s in sessions if isinstance(s, dict) and _chat_ok(config, s)]
     changed = sorted((x for x in changed if int(x[0].get("timestamp") or 0) > x[1]), key=lambda x: -int(x[0]["timestamp"]))
+    stale = stale_keys() if stale is None else stale
+    todo = changed[:max_chats]
+    if missed and stale == []:   # the keys are new again: read the chats that were missed, from where they stopped
+        by_user = {s["username"]: s for s in sessions if isinstance(s, dict) and s.get("username")}
+        again = [(by_user[u], int(t)) for u, t in sorted(missed.items(), key=lambda x: -int(x[1])) if u in by_user]
+        todo = [x for x in todo if x[0]["username"] not in missed] + again[:max_chats]
     chats, behind = [], 0
-    for s, since in changed[:max_chats]:
+    for s, since in todo:
         start = datetime.fromtimestamp(since, now.tzinfo).strftime("%Y-%m-%d %H:%M")
         try:
             lines = run(cli, "history", s["username"], "--start-time", start, "--limit", "80").get("messages") or []
         except MatrixError:
             lines = []   # a chat the command cannot open: do not ask again for the same message
+        missing = not lines and int(s.get("timestamp") or 0) > since
         if not lines:
             # The chat has a new message but its records cannot be read (the command's keys are older than WeChat's
-            # newest message store). The chat list still carries the last message: better that one than none.
+            # newest message store). The chat list still carries the last message: better that one than none; the
+            # chat is remembered (missed) and read again from here once the keys are new.
             behind += 1
             lines = _last_line(s, now)
-        chats.append({"id": s["username"], "name": s["chat"], "group": bool(s.get("is_group")), "upto": int(s["timestamp"]), "lines": lines})
-    return {"chats": chats, "waiting": max(0, len(changed) - len(chats)), "listed": len(sessions), "behind": behind}
+        chats.append({"id": s["username"], "name": s["chat"], "group": bool(s.get("is_group")), "upto": int(s["timestamp"]),
+                      "lines": lines, **({"missed_since": since} if missing else {})})
+    return {"chats": chats, "waiting": max(0, len(changed) - len(chats)), "listed": len(sessions), "behind": behind,
+            "stale": stale}
 
 
 def _last_line(s, now):
@@ -152,6 +239,7 @@ def store(config, root, state, now, read):
     names = owner_words(config)
     me = state.get("wechat:me") or ""
     kept = scanned = 0
+    missed = dict(state.get("wechat:missed") or {})
     # private chats first: they tell which name is the owner's, so the owner's own words in a group are known as theirs
     for chat in sorted(read["chats"], key=lambda c: bool(c["group"])):
         mode, cname = ("group" if chat["group"] else "p2p"), "微信 · " + chat["name"]
@@ -185,6 +273,12 @@ def store(config, root, state, now, read):
             history.append(f"{'我' if from_owner else sender}：{text[:120]}")
         state.set(history_key, history[-2:])
         state.set("wechat:cursor:" + chat["id"], chat["upto"])
+        if chat.get("missed_since") is not None:   # read again once the keys are new (kept no longer than 3 days)
+            missed.setdefault(chat["id"], chat["missed_since"])
+        else:
+            missed.pop(chat["id"], None)
+    floor = int((now - timedelta(days=3)).timestamp())
+    state.set("wechat:missed", {k: v for k, v in missed.items() if int(v) >= floor})
     state.db.commit()
     if kept:
         from .. import activity
@@ -194,7 +288,9 @@ def store(config, root, state, now, read):
     # behind: chats whose records could not be read this round, so only their last message was looked at
     behind = bool(read["chats"]) and read.get("behind", 0) == len(read["chats"])
     was = (state.get("wechat:status") or {}).get("behind", False)
-    state.set("wechat:status", {"ok": True, "at": now.strftime("%m-%d %H:%M"), "behind": behind if read["chats"] else was, **out})
+    stale = read.get("stale")
+    state.set("wechat:status", {"ok": True, "at": now.strftime("%m-%d %H:%M"), "behind": behind if read["chats"] else was, **out,
+                                "stale": len(stale) if stale else 0, "missed": len(state.get("wechat:missed") or {})})
     return out
 
 

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="sc_ai4_b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient>
+    <linearGradient id="sc_ai4_f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient>
+    <linearGradient id="sc_ai4_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60D4FF"/>
+      <stop offset="100%" stop-color="#1778FF"/>
+    </linearGradient>
+    <clipPath id="sc_ai4_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
+  </defs>
+  <style>
+    @keyframes sc_ai4_pop {
+      0%, 100% { transform: rotate(5deg) translateY(0px) scale(1); }
+      14% { transform: rotate(5deg) translateY(10px) scaleX(1.06) scaleY(0.92); }
+      32% { transform: rotate(2deg) translateY(-26px) scaleX(0.94) scaleY(1.08); }
+      46% { transform: rotate(6deg) translateY(3px) scaleX(1.03) scaleY(0.97); }
+      58%, 84% { transform: rotate(5deg) translateY(0px) scale(1); }
+    }
+    @keyframes sc_ai4_badge {
+      0%, 22% { transform: scale(0) rotate(-25deg); opacity: 0; }
+      38% { transform: scale(1.16) rotate(6deg); opacity: 1; }
+      48%, 82% { transform: scale(1) rotate(0deg); opacity: 1; }
+      94%, 100% { transform: scale(0.4); opacity: 0; }
+    }
+    @keyframes sc_ai4_ring {
+      0%, 26% { transform: scale(0.6); opacity: 0; }
+      40% { opacity: 0.7; }
+      66%, 100% { transform: scale(1.55); opacity: 0; }
+    }
+    .sc_ai4_w { transform-origin: 256px 408px; animation: sc_ai4_pop 2.6s cubic-bezier(0.34, 1.5, 0.64, 1) infinite; }
+    .sc_ai4_bg { transform-origin: 386px 132px; animation: sc_ai4_badge 2.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+    .sc_ai4_rg { transform-origin: 386px 132px; animation: sc_ai4_ring 2.6s ease-out infinite; }
+  </style>
+  <!-- Crisp pulsing completion ring + mini check badge popping off top-right -->
+  <circle class="sc_ai4_rg" cx="386" cy="132" r="34" stroke="#42BEFF" stroke-width="8"/>
+  <g class="sc_ai4_bg">
+    <circle cx="386" cy="132" r="30" fill="url(#sc_ai4_a)"/>
+    <path d="M 372 133 L 382 143 L 402 121" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g class="sc_ai4_w">
+    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_ai4_b)"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
+    <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_ai4_f)"/>
+    <!-- Joyful curved white happy eyes -->
+    <g stroke="#FFFFFF" stroke-width="18" stroke-linecap="round">
+      <path d="M 192 288 C 202 256, 230 256, 240 288"/>
+      <path d="M 258 292 C 266 264, 290 264, 298 292"/>
+    </g>
+  </g>
+</svg>

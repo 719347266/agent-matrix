@@ -126,7 +126,8 @@ def check(config, state, now):
     chats.expire_old(state, now)   # said days ago (a backlog, a first read): filed with the reason, not for the AI
     waiting = chats.pending(state)
     slot = due_slot(config, state, now)
-    why = ready(config, waiting, now, slot)
+    from . import syncnow
+    why = ready(config, waiting, now, slot) or (f"你点了立即同步，{len(waiting)} 条马上提取" if waiting and syncnow.active(state, now) else None)
     if why:
         return {"ok": True, "run_model": True, "reason": "batch_due", "why": why, "candidates": len(waiting), "slot": slot,
                 "instruction": "按 prompts/chat_extract.md 处理：先 chat_review prepare，再写 review.json，validate 后 publish。"}

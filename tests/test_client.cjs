@@ -207,8 +207,10 @@ function reset(item) {
   assert.match(pane("tool"),/setupAsk\('wechat'\)/);
   evaluate('D.settings.want_wechat=false; D.settings.me={name:"王小明"}; D.system.wechat={installed:true,enabled:true,status:{ok:true,at:"11-20 14:00",behind:true}}');
   let wx = pane("tool");
-  for (const label of ["读微信","setSetting('wechat_enabled',false)","上次读取 11-20 14:00","仅可获取每个会话的最新一条","wechatCheck()"]) assert.ok(wx.includes(label), label);
+  for (const label of ["读微信","setSetting('wechat_enabled',false)","上次读取 11-20 14:00","单轮最多同步 4 个会话","wechatCheck()"]) assert.ok(wx.includes(label), label);
   assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/已接入 微信/);
+  evaluate('D.system.wechat.stale=1'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["wechat-keys"]); assert.match(pane("tool"),/更新钥匙/);
+  evaluate('D.system.wechat.stale=0');
   assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/数据接入<\/span><span class="val">微信/);
   evaluate('D.system.wechat.status={ok:false,error:"微信没有打开",at:"11-20 14:02"}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["tools"]); assert.match(pane("tool"),/微信没有打开/);
@@ -974,5 +976,14 @@ function reset(item) {
   assert.match(evaluate('S.fdaCheck={error:"仍未获得权限"}; wxFdaRow("/x.app")'), /仍未获得权限/);
   evaluate('S.fdaCheck=null; S.fdaOpened=false');
   assert.ok(html.includes(".row-subline .s.kid{flex:none;margin-left:auto"), "AI 备材料的状态固定靠右");
+  // 立即同步：顶栏常驻一个按钮；同步中按钮转圈、不能重复点
+  assert.ok(html.includes('id="sync-btn" onclick="syncNow()"'), "立即同步 is in the top bar");
+  assert.ok(/<span>立即同步<\/span>/.test(html));
+  // 微信读取钥匙过期：一张卡说清是什么、影响什么，一个「更新钥匙」按钮；更新中按钮不消失
+  const keysCard = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:2,status:{missed:3}}})');
+  assert.match(keysCard, /读取钥匙需要更新/); assert.match(keysCard, /已记下 3 个聊天，更新后自动补读/); assert.match(keysCard, /onclick="wxRenew\(\)">更新钥匙/);
+  assert.match(evaluate('S.wxRenew={busy:true}; wxKeysRow({wechat:{enabled:true,stale:1,status:{}}})'), /更新中…[\s\S]*输入电脑密码/);
+  evaluate('S.wxRenew=null');
+  assert.ok(!evaluate('wxStale({wechat:{enabled:true,stale:0,status:{stale:0}}})'));
   console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");
 })().catch(e => { console.error(e); process.exitCode=1; });

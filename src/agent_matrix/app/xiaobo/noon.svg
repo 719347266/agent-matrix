@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="sc_t3_b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient>
+    <linearGradient id="sc_t3_f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient>
+    <linearGradient id="sc_t3_a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60D4FF"/>
+      <stop offset="100%" stop-color="#1778FF"/>
+    </linearGradient>
+    <clipPath id="sc_t3_clip"><path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z"/></clipPath>
+  </defs>
+  <style>
+    @keyframes sc_t3_rock {
+      0%, 100% { transform: rotate(2deg) translateY(2px); }
+      50% { transform: rotate(8deg) translateY(-4px); }
+    }
+    @keyframes sc_t3_steam1 {
+      0% { transform: translateY(12px); opacity: 0; }
+      35%, 70% { opacity: 0.85; }
+      100% { transform: translateY(-18px); opacity: 0; }
+    }
+    @keyframes sc_t3_steam2 {
+      0% { transform: translateY(12px); opacity: 0; }
+      35%, 70% { opacity: 0.7; }
+      100% { transform: translateY(-20px); opacity: 0; }
+    }
+    .sc_t3_w { transform-origin: 256px 404px; animation: sc_t3_rock 3.8s ease-in-out infinite; }
+    .sc_t3_s1 { animation: sc_t3_steam1 2.6s ease-in-out infinite; }
+    .sc_t3_s2 { animation: sc_t3_steam2 2.6s ease-in-out infinite 0.9s; }
+  </style>
+  <!-- Warm cozy rising steam wisps (lunch / tea break vibe!) -->
+  <path class="sc_t3_s1" d="M 224 118 C 216 104, 232 92, 224 78" stroke="#62CCFF" stroke-width="9" stroke-linecap="round"/>
+  <path class="sc_t3_s2" d="M 262 114 C 254 98, 270 86, 262 72" stroke="#94DEFF" stroke-width="8" stroke-linecap="round"/>
+  <g class="sc_t3_w">
+    <path d="M 148 192 C 148 166 168 146 194 146 L 294 146 L 364 216 L 364 366 C 364 392 344 412 318 412 L 194 412 C 168 412 148 392 148 366 Z" fill="url(#sc_t3_b)"/>
+    <path d="M 294 198 C 294 208 302 216 312 216 L 364 216 L 364 226 L 308 226 C 294 226 284 216 284 202 L 284 146 L 294 146 Z" fill="#083EA8" opacity="0.14"/>
+    <path d="M 294 146 L 294 198 C 294 208 302 216 312 216 L 364 216 Z" fill="url(#sc_t3_f)"/>
+    <!-- Cozy relaxed gentle resting smile-eyes -->
+    <g stroke="#FFFFFF" stroke-width="17" stroke-linecap="round">
+      <path d="M 196 286 C 206 266, 228 266, 238 286"/>
+      <path d="M 258 290 C 266 272, 286 272, 294 290"/>
+    </g>
+  </g>
+</svg>

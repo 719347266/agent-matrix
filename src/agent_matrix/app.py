@@ -776,6 +776,8 @@ def system_info(root):
     try:
         from .sources import wechat as wechat_source
         wechat = {"installed": bool(wechat_source.binary(config)), "enabled": bool(config.wechat_enabled), "status": wechat_status}
+        if wechat["installed"] and wechat["enabled"]:   # the reading keys older than WeChat's newest message files
+            wechat["stale"] = len(wechat_source.stale_keys() or [])
     except Exception:
         wechat = {"installed": False, "enabled": False, "status": None}
     try:   # 企业微信 / 钉钉 (their own commands) and the mailboxes: on or not, what was read last, a connection under way
@@ -1691,6 +1693,16 @@ class Handler(BaseHTTPRequestHandler):
                     from . import modelcheck
                     modelcheck.check_later(root, cfg, name)
                 return self._send(200, {"ok": True, **result})
+            if path == "/api/sync":   # 立即同步: read every source now and hand what is new to the AI at once
+                from . import syncnow
+                if body.get("view"):
+                    return self._send(200, {"ok": True, **syncnow.view(root)})
+                got = syncnow.ask(root)
+                if got.get("ok"):
+                    from .sources import outside, wechat
+                    wechat.NOW.set()
+                    outside.NOW.set()
+                return self._send(200, got)
             if path == "/api/connect":   # 连接企业微信 / 钉钉: install the command if missing, sign in by QR code, try reading
                 from .sources import connect
                 tool = str(body.get("tool") or "")
@@ -1716,6 +1728,18 @@ class Handler(BaseHTTPRequestHandler):
                 from .sources import wechat
                 wechat.NOW.set()
                 return self._send(200, {"ok": True})
+            if path == "/api/wechat/renew":   # 更新钥匙: the system's own password box; then read at once
+                from .config import load
+                from .sources import wechat
+                got = wechat.renew(load(root / "config.yaml"))
+                if got.get("ok"):
+                    from .workenv import State
+                    st = State(root / "state/state.db")
+                    try:
+                        st.set("wechat:status", {**(st.get("wechat:status") or {}), "stale": 0, "behind": False})
+                    finally:
+                        st.close()
+                return self._send(200, got)
             if path == "/api/wechat/fda":   # macOS keeps WeChat's files from 小清: open the settings page and show the program to add
                 import subprocess
                 from .workenv import State
