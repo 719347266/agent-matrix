@@ -47,3 +47,5 @@ launchctl bootstrap "gui/$UID" "$agent" 2>/dev/null || true
 touch "$app"  # let Finder and the Dock pick up the icon
 open -a "$app" || { sleep 2; open -a "$app"; }
 echo "installed $app"
+# the background program is started through 小波.app from now on (macOS then asks about 小波 for its permissions)
+zsh "$root/launchd/install-listen.sh"

@@ -34,6 +34,8 @@ def blocked_app(error):
     import sys
     if sys.platform != "darwin" or "Operation not permitted" not in str(error or ""):
         return ""
+    if os.environ.get("XIAOBO_APP"):   # started by 小波.app: that is what macOS asks about
+        return os.environ["XIAOBO_APP"]
     exe = Path(sys.executable).resolve()
     app = next((p for p in [exe, *exe.parents] if p.suffix == ".app"), None)
     if app is None and exe.parent.name == "bin" and (exe.parent.parent / "Resources" / "Python.app").is_dir():

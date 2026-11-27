@@ -565,7 +565,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// 小波's background program runs as a child of 小波.app (`--background <python> -u -m agent_matrix.listen`), so macOS
+/// counts what it does as 小波's: the owner allows 小波 once (完全磁盘访问权限, to read WeChat), not some Python.
+enum Background {
+    static var child: pid_t = 0
+
+    static func run(_ argv: [String]) -> Int32 {
+        guard let path = argv.first else { return 64 }
+        setenv("XIAOBO_APP", Bundle.main.bundlePath, 1)   // the background program names 小波.app when it asks for permission
+        var cargs: [UnsafeMutablePointer<CChar>?] = argv.map { strdup($0) }
+        cargs.append(nil)
+        defer { cargs.forEach { free($0) } }
+        var pid: pid_t = 0
+        let rc = posix_spawn(&pid, path, nil, nil, cargs, environ)
+        if rc != 0 {
+            fputs("小波后台起不来：\(String(cString: strerror(rc)))\n", stderr)
+            return 1
+        }
+        child = pid
+        for sig in [SIGTERM, SIGINT, SIGHUP] {   // stopping 小波's background stops the program it runs
+            signal(sig) { s in if Background.child > 0 { kill(Background.child, s) } }
+        }
+        var status: Int32 = 0
+        while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+        return (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
+    }
+}
+
 @main
+enum Entry {
+    static func main() {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--background"), i + 1 < args.count {
+            exit(Background.run(Array(args[(i + 1)...])))
+        }
+        AgentMatrixMonitorApp.main()
+    }
+}
+
 struct AgentMatrixMonitorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var monitor = Monitor()
