@@ -1087,10 +1087,11 @@ def _submit_plan(root, config, job):
     n = job.get("n")
     if saved["state"] == "waiting":
         ask = f"\n要你定：{plan['question']}" if plan.get("question") else ""
-        conversation.add(root, rid, "ai", "say", f"计划写好了，等你看一眼：{plan['goal']}{ask}", driver=xiaobo.NAME)
+        conversation.add(root, rid, "ai", "say", f"计划写好了，等你看一眼：{plan['goal'].rstrip('。')}。{ask}".rstrip(), driver=xiaobo.NAME)
         inbox.add(root, f"plan-{rid}-{str(version)[:8]}", f"小波 · #{n} 的计划写好了，等你看一眼\n{plan['goal']}{ask}", kind="plan")
     else:
-        conversation.add(root, rid, "ai", "say", f"计划：{plan['goal']}。做到这些算完：{'；'.join(plan['done_when'])}。交给 AI 去做了。",
+        bare = lambda t: str(t).rstrip("。；;. ")
+        conversation.add(root, rid, "ai", "say", f"计划：{bare(plan['goal'])}。做到这些算完：{'；'.join(bare(x) for x in plan['done_when'])}。交给 AI 去做了。",
                          driver=xiaobo.NAME)
     activity.log(root, "detect", f"小波给 #{n} 写了计划（{plan['tier']}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
     _close(root, job, "done")
