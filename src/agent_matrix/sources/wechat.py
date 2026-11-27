@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import threading
 
 from ..models import MatrixError
 from .chats import classify, muted_chat, owner_words, recent_lines, skipped_chat, skipped_text
@@ -26,6 +27,9 @@ LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\] (.*?): (.*)$", re
 NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)\]")
 NOT_PEOPLE = {"filehelper", "weixin", "notifymessage", "fmessage", "medianote", "floatbottle", "qmessage", "newsapp", "mphelper"}
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+NOW = threading.Event()   # 「开好了，马上试」: the reader in the background program reads at once
 
 
 def blocked_app(error):

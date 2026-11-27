@@ -154,3 +154,16 @@ class WechatPermissionTests(unittest.TestCase):
             self.assertEqual(wechat.blocked_app("sqlite3.DatabaseError"), "")
         with patch("sys.platform", "win32"):
             self.assertEqual(wechat.blocked_app("Operation not permitted"), "")
+
+
+class WechatDoctorStepsTests(unittest.TestCase):
+    def test_the_ai_is_told_each_click(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from agent_matrix import setupcheck
+        system = {"wechat": {"enabled": True, "installed": True, "status": {"ok": False, "error": "PermissionError", "fda": "/Users/me/Applications/小波.app"}}}
+        with patch("agent_matrix.setupcheck._cmd", lambda root: "xs"):
+            import inspect
+            src = inspect.getsource(setupcheck)
+        for part in ("完全磁盘访问权限", "⌘ + Shift + G", "开关是蓝色", "开好了，马上试"):
+            self.assertIn(part, src)

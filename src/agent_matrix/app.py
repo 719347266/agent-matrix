@@ -1506,6 +1506,10 @@ class Handler(BaseHTTPRequestHandler):
                     from . import modelcheck
                     modelcheck.check_later(root, cfg, name)
                 return self._send(200, {"ok": True, **result})
+            if path == "/api/wechat/retry":   # 「开好了，马上试」: the WeChat reader goes now
+                from .sources import wechat
+                wechat.NOW.set()
+                return self._send(200, {"ok": True})
             if path == "/api/wechat/fda":   # macOS keeps WeChat's files from 小波: open the settings page and show the program to add
                 import subprocess
                 from .workenv import State

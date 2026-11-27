@@ -62,7 +62,7 @@ npm install -g @canghe_ai/wechat-cli
 | `task_for_pid failed`（macOS） | 系统不让读微信内存 | 工具可能建议**重新签名微信**：这会改动微信应用、可能影响自动更新。先把这一点讲清楚，本人同意了再做；不同意就停在这里，告诉他可以先不接微信 |
 | 重新签名后微信打不开 | 签名权限不对 | 从官网重装微信即可恢复，不要自己加别的权限 |
 | 最近的消息读不出来、只看到每个聊天最后一条 | 微信换了数据库钥匙 | 微信开着时再 `init --force` 一次 |
-| 终端里 `sessions` 能读，小波里却显示 `PermissionError: Operation not permitted …xinWeChat…`（macOS） | 小波的后台程序没有「完全磁盘访问权限」（终端有，它没有） | 运行 `xinxiang-setup doctor --only wechat`，它会写出要加进「完全磁盘访问权限」的那个程序；请本人加进去、打开开关，等两分钟再看 |
+| 终端里 `sessions` 能读，小波里却显示 `PermissionError: Operation not permitted …xinWeChat…`（macOS） | 小波的后台程序没有「完全磁盘访问权限」（终端有，它没有） | 运行 `xinxiang-setup doctor --only wechat`，把它写的 ①–⑤ 步照原样一步步带本人做：点哪里、输密码、加「小波」、确认开关是蓝的、回小波点「开好了，马上试」 |
 
 ## 不要做
 

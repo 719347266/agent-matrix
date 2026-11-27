@@ -68,7 +68,8 @@ def wechat_loop(root, path, wake=None):
     is only held for the moment the result is filed."""
     from .sources import wechat
     while True:
-        time.sleep(120)
+        wechat.NOW.wait(120)   # or at once, when the owner just allowed 小波 to read WeChat
+        wechat.NOW.clear()
         try:
             config = load(path)
             if not config.wechat_enabled or config.intake_mode == "manual":

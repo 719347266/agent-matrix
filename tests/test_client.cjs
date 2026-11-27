@@ -265,6 +265,9 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/现在不在（上次来是 11-20 16:40）/);
   evaluate('D.settings={engine:"codex",intake_mode:"manual",me:{name:""},engine_tests:{},drivers:[]}');
   assert.match(evaluate("checkList()"),/不用装：把上面那段话发给你常用的 AI/);
+  // WeChat blocked by macOS: every click spelled out, and a way to try again at once
+  let wxGuide = evaluate('wxFdaGuide("/Users/me/Applications/小波.app")');
+  for (const label of ["打开系统设置","隐私与安全性","完全磁盘访问权限","最下面","＋","开机密码","⌘","Shift","~/Applications/小波.app","拖进这个列表","开关是蓝色","开好了，马上试","wxRetry()","openFda()"]) assert.ok(wxGuide.includes(label), label);
   // three local AIs and Cindy, for doing items and for sorting
   evaluate('D.settings={engine:"gemini",engine_sort:"cindy",engine_fallback:"gemini",intake_mode:"all",me:{name:"王小明"},engine_tests:{},cindy:{installed:true,ready:true,same_project:true,projects:[],schedule:{status:"active",hooked:true}}}; D.system={listener:"运行中",engines:{codex:true,claude:true,gemini:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac"}}');
   let ai = pane("ai");
