@@ -475,7 +475,9 @@ def folders(root):
 
 def set_folders(root, paths):
     from .thread import set_setting
-    clean = list(dict.fromkeys(str(Path(p).expanduser()) for p in paths or [] if str(p or "").strip()))[:30]
+    clean = list(dict.fromkeys(str(Path(str(p).strip().strip('"').strip("'")).expanduser()) for p in paths or []
+                               if str(p or "").strip()))
+    clean = [p for p in clean if Path(p).is_dir()][:30]   # only folders that are there
     set_setting(Path(root), "xiaobo_folders", clean)
     return clean
 

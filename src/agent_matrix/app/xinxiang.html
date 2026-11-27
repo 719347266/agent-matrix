@@ -1411,9 +1411,10 @@ function xiaoboPart(){
   const more=c?(c.length?`<div class="chips" style="margin-top:8px">${c.filter(x=>!picked.includes(x.path)).slice(0,24).map(x=>`<button class="chip" title="${esc(x.path)}" onclick="xbToggle(${esc(JSON.stringify(x.path))})">＋ ${esc(x.name)}${x.age?`<i class="age">${esc(x.age)}</i>`:""}</button>`).join("")}</div>`
       :`<span class="hint" style="margin:6px 0 0;display:block">这台电脑上没找到 AI 用过的项目文件夹。</span>`)
     :`<button class="btn" style="margin-top:8px" onclick="xbCandidates()">从这台电脑上选</button>`;
+  const typed=`<input class="xb-path" style="margin-top:8px;width:100%;max-width:420px" placeholder="也可以粘贴一个文件夹路径，回车添加" onkeydown="if(event.key==='Enter'&&this.value.trim()){xbToggle(this.value.trim());this.value=''}">`;
   const n=X.skills||0;
   return `<div class="set-sec"><div class="sec-h"><span class="xb-face" style="display:inline-block;vertical-align:-4px;margin-right:6px"></span>小波<span class="aside">每件交给 AI 的事，小波先归档、写计划，做完先核对再交你</span></div><div class="list">
-    ${setRow("能看的项目文件夹","只读。小波会看里面的说明文件、文档，以及你在 Claude Code、Codex 里对这些项目聊过的内容。",chosen,more)}
+    ${setRow("能看的项目文件夹","只读。小波会看里面的说明文件、文档，以及你在 Claude Code、Codex 里对这些项目聊过的内容。",chosen,more+typed)}
     ${setRow("已装的技能",n?`这台电脑上已经装了 ${n} 个，小波按事情挑着用，不会重新装。`:"这台电脑上还没装技能。",n?`<details><summary class="lnk">看看有哪些</summary><div class="hint" style="margin:6px 0 0;max-width:420px">${esc((X.skill_names||[]).join("、"))}</div></details>`:"")}
   </div></div>`;
 }
@@ -1426,7 +1427,8 @@ async function xbToggle(path){
   const X=(D.settings||{}).xiaobo||{}, cur=X.folders||[], next=cur.includes(path)?cur.filter(f=>f!==path):[...cur,path];
   D.settings={...(D.settings||{}),xiaobo:{...X,folders:next}}; render();
   if(!LIVE) return;
-  try{ await api("/api/xiaobo",{op:"set_folders",folders:next}); toast(cur.includes(path)?"小波不再看这个文件夹":"小波可以看这个文件夹了（只读）"); }
+  try{ const r=await api("/api/xiaobo",{op:"set_folders",folders:next});
+    toast(cur.includes(path)?"小波不再看这个文件夹":(r.folders||[]).includes(path)?"小波可以看这个文件夹了（只读）":"没找到这个文件夹，检查一下路径"); }
   catch(e){ toast(e.message||"没保存成功"); }
   load();
 }
