@@ -129,7 +129,9 @@ class ChatTests(unittest.TestCase):
         text = xiaobo_chat.context(self.root, [{"text": "接着说"}], xiaobo_chat.meta(self.root))
         self.assertIn("## 找背景的地方", text)
         self.assertIn("这段对话一直在说：「观己 App」", text)
-        self.assertIn("捞背景", (Path(xiaobo_chat.__file__).parent / "prompts" / "talk.md").read_text(encoding="utf-8"))
+        talk = (Path(xiaobo_chat.__file__).parent / "prompts" / "talk.md").read_text(encoding="utf-8")
+        self.assertIn("捞背景", talk)
+        self.assertIn("也不要写进回话", talk, "no 「memory：…」 line at the end of a reply")
 
     def test_it_knows_which_item_is_meant(self):
         self.assertEqual(xiaobo_chat.mentioned(ROWS, [{"text": "#118 现在怎样了？52 也看看，预算 300 元"}]), [118, 52])
