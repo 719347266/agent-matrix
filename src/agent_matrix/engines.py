@@ -726,13 +726,33 @@ def subscription(config, name, account=None):
             out.update(state="第三方中转", detail=f"你的 Claude Code 设置里指向了 {relay}，请求走那里、不走你的 Claude 订阅；那边的 Key 失效时会报 401")
     elif name == "codex":
         low = said.lower()
-        if "chatgpt" in low and "logged in" in low:
+        relay = _codex_relay()
+        if relay:   # the owner's Codex sends to another provider (a relay like CC Switch, or their own): no ChatGPT sign-in needed
+            out.update(state="第三方中转", detail=f"你的 Codex 设置指向「{relay}」，请求走那里、不走 ChatGPT 订阅；能用哪些模型由那边决定")
+        elif "chatgpt" in low and "logged in" in low:
             out.update(state="订阅", detail="已登录你的 ChatGPT 账号，用订阅额度")
         elif "api key" in low:
             out.update(state="API Key", detail="用的是 API Key，按量计费；想用 ChatGPT 订阅就点「登录」")
         else:
             out.update(state="没登录", detail="点「登录」，在打开的浏览器里登录你的 ChatGPT 账号")
     return out
+
+
+def _codex_relay():
+    """The provider the owner's own Codex sends to when it is not OpenAI itself: its name and address, or ""."""
+    import tomllib
+    from urllib.parse import urlparse
+    from .workenv import owner_codex_home
+    try:
+        data = tomllib.loads((owner_codex_home() / "config.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    name = str(data.get("model_provider") or "")
+    if not name or name == "openai":
+        return ""
+    table = (data.get("model_providers") or {}).get(name) or {}
+    host = urlparse(str(table.get("base_url") or "")).netloc
+    return f"{table.get('name') or name}" + (f"（{host}）" if host else "")
 
 
 def subscriptions(config):

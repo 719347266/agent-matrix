@@ -48,3 +48,24 @@ class MainAiTests(unittest.TestCase):
         self.assertIn("/x/claude", opened[0])
         for part in ("doctor --only wechat", "guide wechat", "wechat-cli", "不发任何消息"):
             self.assertIn(part, opened[0])
+
+
+class RelayTests(unittest.TestCase):
+    def test_codex_on_a_relay_is_not_called_signed_out(self):
+        from agent_matrix import engines
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            (home / "config.toml").write_text('model_provider = "custom"\n[model_providers.custom]\nname = "SWATO"\nbase_url = "http://127.0.0.1:15721/v1"\n', encoding="utf-8")
+            with patch("agent_matrix.workenv.owner_codex_home", lambda: home):
+                self.assertEqual(engines._codex_relay(), "SWATO（127.0.0.1:15721）")
+            (home / "config.toml").write_text('model = "gpt-5.5"\n', encoding="utf-8")
+            with patch("agent_matrix.workenv.owner_codex_home", lambda: home):
+                self.assertEqual(engines._codex_relay(), "")
+
+    def test_an_ai_where_nothing_answered_says_so(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            thread.set_setting(root, "models:gemini", {"at": "11-27 19:00", "sig": "不清楚||", "models": [], "failed": {"": "IneligibleTier"}})
+            subs = app._subs_with_models(root, Config(), [{"name": "gemini", "installed": True, "state": "不清楚"}])
+        self.assertEqual(subs[0]["state"], "用不了")
+        self.assertIn("IneligibleTier", subs[0]["detail"])

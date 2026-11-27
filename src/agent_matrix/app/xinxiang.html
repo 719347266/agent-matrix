@@ -3010,6 +3010,7 @@ function mainAiCards(){
   const card=x=>{ const on=main===x.name, ok=SUB_OK(x);
     const act=!x.installed?`<a class="btn" href="${SUB_HOW[x.name]||"#"}" target="_blank" rel="noopener">怎么装</a>`
       :x.state==="没登录"?`<button class="btn pri" onclick="subLogin('${x.name}','')">登录</button>`
+      :x.state==="用不了"?`<button class="btn" onclick="checkModels('${x.name}').then(()=>{S.subs=null;render()})">重新试</button>`
       :on?`<span class="eng-state ok">✓ 正在用</span>`:`<button class="btn ${ok?"pri":""}" onclick="useMainAi('${x.name}')">用它</button>`;
     return `<div class="sub-card ${on?"on":""}"><div class="sc-h"><b>${esc(x.label)}</b><span class="eng-state ${ok?"ok":x.installed?"bad":""}">${esc(x.state)}</span>${x.who?`<span class="hint" style="margin:0">${esc(x.who)}</span>`:""}<span style="flex:1"></span>${act}</div>
       <div class="d">${esc(x.detail||"")}</div>${on&&ok?mainModels(x):""}</div>`; };
