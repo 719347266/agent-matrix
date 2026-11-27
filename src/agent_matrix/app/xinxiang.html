@@ -2814,7 +2814,7 @@ function wxFdaGuide(app){
     `在「完全磁盘访问权限」的应用列表<b>最下面</b>，点 <b>＋</b>。Mac 会让你输一次<b>开机密码</b>或按<b>指纹</b>。`,
     `在弹出的选择窗口里，同时按 <span class="kbd">⌘</span> <span class="kbd">Shift</span> <span class="kbd">G</span>，粘贴 <code>${esc(where)}</code>，按回车，再点右下角 <b>打开</b>。<br><span class="hint" style="margin:0">更快的办法：直接把访达窗口里选中的「${esc(name.replace(/\.app$/,""))}」拖进这个列表。</span>`,
     `看列表里「${esc(name.replace(/\.app$/,""))}」右边的<b>开关是蓝色的</b>（打开）。是灰色就点一下。`,
-    `回到这里点 <b>开好了，马上试</b>。读得到会显示「微信已接入」；还不行，退出小波（菜单栏小波图标 → 退出）再打开一次。`];
+    `回到这里点 <b>开好了，马上试</b>。半分钟后这里变成「上次读取」就好了。还读不到：点屏幕右上角菜单栏里的小波图标 → <b>重启监听</b>，等一分钟再点一次「开好了，马上试」。`];
   return `<div class="wx-guide"><p>你电脑上的微信能读，只是 macOS 默认不让别的程序碰微信的聊天文件，要你允许一次「小波」。只在这台电脑上读，不上传。</p>
     <ol>${steps.map(s=>`<li>${s}</li>`).join("")}</ol>
     <div class="acts"><button class="btn pri" onclick="openFda()">打开系统设置</button><button class="btn" onclick="wxRetry()">开好了，马上试</button></div></div>`;
