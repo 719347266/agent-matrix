@@ -53,9 +53,18 @@ PRESETS = {
     "aliyun": {"name": "阿里企业邮", "host": "imap.qiye.aliyun.com", "domains": [],
                "code": "三方客户端密码", "help": "https://qiye.aliyun.com/",
                "steps": "网页版企业邮 →「设置」→「账户与安全」→ 开启「三方客户端安全密码」，生成后填进来（没开的话就用登录密码）。"},
+    "qiye163": {"name": "网易企业邮", "host": "imap.qiye.163.com", "domains": [],
+                "code": "客户端授权密码", "help": "https://qiye.163.com/",
+                "steps": "网页版企业邮 →「设置」→「客户端设置」→ 开启 IMAP，并在「客户端授权密码」里生成一个填进来。"},
     "other": {"name": "其他邮箱", "host": "", "domains": [], "code": "密码或授权码", "help": "",
               "steps": "填邮箱的 IMAP 服务器地址（在邮箱的「设置 → 客户端 / IMAP」里能找到，一般是 imap.你的域名），端口一般是 993。"},
 }
+# Microsoft stopped signing programs in with a password or app code (outlook.com since 2024-09; most companies on
+# Microsoft 365 too): it takes Microsoft's own sign-in, which this does not do.
+MICROSOFT = ["outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.cn", "live.cn"]
+BY_MX = [("google.com", "gmail"), ("googlemail.com", "gmail"), ("exmail.qq.com", "exmail"), ("qq.com", "qq"),
+         ("mxhichina.com", "aliyun"), ("aliyun.com", "aliyun"), ("qiye.163.com", "qiye163"), ("163.com", "163"),
+         ("icloud.com", "icloud"), ("me.com", "icloud")]
 NOT_PEOPLE = re.compile(r"no-?reply|do-?not-?reply|notification|notice|mailer-daemon|postmaster|bounce|newsletter|"
                         r"system|service|support|marketing|news@|info@|alert|digest|robot|bot@|admin@|team@|hello@", re.I)
 AUTO = re.compile(r"自动回复|auto[- ]?reply|out of office|不在办公室|退信|delivery status|undeliver", re.I)
@@ -94,6 +103,58 @@ def public(account):
             "host": host_of(account), "enabled": account.get("enabled", True) is not False}
 
 
+def mx(domain):
+    """The mail servers a domain hands its mail to (lowercase), or [] when that cannot be looked up."""
+    import subprocess
+    if not re.fullmatch(r"[a-z0-9.-]{3,120}", domain or ""):
+        return []
+    try:
+        done = subprocess.run(["nslookup", "-type=mx", domain], capture_output=True, text=True, timeout=8,
+                              encoding="utf-8", errors="replace", creationflags=outside.NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [m.rstrip(".").lower() for m in re.findall(r"mail exchanger\s*=\s*(?:\d+\s+)?(\S+)", done.stdout or "", re.I)]
+
+
+def reachable(host, port=993, timeout=8):
+    """An IMAP server answers there: its greeting, not just an open port (a proxy in TUN / fake-IP mode accepts any
+    connection, even to a server that does not exist)."""
+    try:
+        imap = imaplib.IMAP4_SSL(host, port, timeout=timeout)
+    except (OSError, imaplib.IMAP4.error, ValueError):
+        return False
+    ok = str(getattr(imap, "welcome", b"") or b"")[:20].find("OK") >= 0
+    _close(imap)
+    return ok
+
+
+def probe(address):
+    """Before any code is typed: can this mailbox be read at all, and where. {"ok", "provider", "name", "host", "why"?}.
+    ok False says why it cannot (Microsoft's sign-in, a server that does not answer)."""
+    address = str(address or "").strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+        return {"ok": False, "why": "邮箱地址不对。"}
+    domain = domain_of(address)
+    kind = preset_for(address)
+    servers = [] if kind != "other" else mx(domain)
+    if domain in MICROSOFT or any(m.endswith(("outlook.com", "office365.com", "outlook.cn")) for m in servers):
+        return {"ok": False, "provider": "other", "name": "微软邮箱（Outlook / Microsoft 365）", "host": "",
+                "why": "微软邮箱不再允许用密码或授权码给别的程序登录，要走微软自己的账号授权，超级清单现在还接不了。可以在 Outlook 里设置把邮件自动转发到一个 QQ / 163 邮箱，再接那个。"}
+    if kind == "other":
+        kind = next((k for suffix, k in BY_MX if any(m == suffix or m.endswith("." + suffix) for m in servers)), "other")
+    host = host_of({"address": address, "provider": kind}) if kind != "other" else f"imap.{domain}"
+    if not reachable(host):
+        if kind == "gmail":
+            return {"ok": False, "provider": kind, "name": PRESETS[kind]["name"], "host": host,
+                    "why": "这台电脑现在连不上 Gmail 的服务器（imap.gmail.com）。在国内要开代理，而且要是全局 / TUN 模式，普通的浏览器代理不管用。"}
+        if kind == "other":
+            return {"ok": None, "provider": kind, "name": PRESETS[kind]["name"], "host": "",
+                    "why": f"没找到这个邮箱的 IMAP 服务器（试过 {host}）。在邮箱的「设置 → 客户端 / IMAP」里找到服务器地址，填在下面。"}
+        return {"ok": False, "provider": kind, "name": PRESETS[kind]["name"], "host": host,
+                "why": f"这台电脑现在连不上 {host}：看看网络，或者公司网络是不是挡了 993 端口。"}
+    return {"ok": True, "provider": kind, "name": PRESETS[kind]["name"], "host": host}
+
+
 # ---- talking to the server --------------------------------------------------------------------------------
 
 def _say(exc):
@@ -122,6 +183,8 @@ def connect(account):
     try:
         imap = imaplib.IMAP4_SSL(host, port, timeout=TIMEOUT)
     except (OSError, socket.timeout, imaplib.IMAP4.error) as exc:
+        if host == "imap.gmail.com":
+            raise MatrixError("连不上 Gmail 的服务器：在国内要开代理，而且要是全局 / TUN 模式。") from None
         raise MatrixError(f"连不上邮箱服务器 {host}（{type(exc).__name__}）：看看网络，或者服务器地址对不对。") from None
     try:
         imap.login(account["address"], account["password"])

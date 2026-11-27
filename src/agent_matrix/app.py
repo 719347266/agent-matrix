@@ -656,6 +656,8 @@ def _mail_api(root, body):
     config = load_config(path)
     boxes = list(config.mail_accounts or [])
     find = lambda a: next((b for b in boxes if str(b.get("address", "")).strip().lower() == str(a or "").strip().lower()), None)
+    if body.get("probe"):   # typed an address: can it be read at all, and where
+        return mail.probe(body["probe"])
     if body.get("add"):
         new = body["add"]
         address = str(new.get("address") or "").strip()
@@ -665,6 +667,14 @@ def _mail_api(root, body):
         account = {"address": address, "password": str(new.get("password") or "").strip() or old.get("password", ""),
                    "provider": new.get("provider") if new.get("provider") in mail.PRESETS else mail.preset_for(address),
                    "host": str(new.get("host") or "").strip()[:120], "port": int(new.get("port") or 993), "enabled": True}
+        if not account["host"] and account["provider"] == "other" or not new.get("provider"):
+            seen = mail.probe(address)   # a company domain: find its server by where its mail goes
+            if seen.get("ok") is False and not account["host"]:
+                return {"ok": False, "reply": seen.get("why") or "这个邮箱接不了。"}
+            if seen.get("provider") and not new.get("provider"):
+                account["provider"] = seen["provider"]
+            if account["provider"] == "other" and not account["host"]:
+                account["host"] = seen.get("host") or ""
         if not account["password"]:
             return {"ok": False, "reply": f"还没填{mail.PRESETS[account['provider']]['code']}。"}
         got = mail.check(account)

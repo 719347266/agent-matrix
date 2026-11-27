@@ -251,5 +251,42 @@ class AgendaTests(Base):
         self.assertEqual({e["event_id"] for e in proactive._agenda(self.root)}, {"f1", "w1"})
 
 
+class CannotReadTests(unittest.TestCase):
+    """Said before the owner types a code or waits on a sign-in: why this one cannot be read."""
+
+    def test_microsoft_mail_is_said_up_front(self):
+        with unittest.mock.patch.object(mail, "reachable", lambda *a, **k: True):
+            got = mail.probe("me@outlook.com")
+            self.assertFalse(got["ok"])
+            self.assertIn("微软", got["why"])
+            with unittest.mock.patch.object(mail, "mx", lambda d: ["corp-com.mail.protection.outlook.com"]):
+                self.assertFalse(mail.probe("me@corp.com")["ok"], "a company on Microsoft 365")
+
+    def test_company_mail_found_by_where_its_mail_goes(self):
+        with unittest.mock.patch.object(mail, "reachable", lambda *a, **k: True):
+            for servers, kind in ((["aspmx.l.google.com"], "gmail"), (["mxbiz1.qq.com", "mx.exmail.qq.com"], "exmail"),
+                                  (["mx1.qiye.aliyun.com", "mxw.mxhichina.com"], "aliyun"), (["qiye163mx01.mxmail.netease.com", "mx.qiye.163.com"], "qiye163")):
+                with unittest.mock.patch.object(mail, "mx", lambda d, s=servers: s):
+                    self.assertEqual(mail.probe("me@corp.com")["provider"], kind, servers)
+
+    def test_a_server_that_does_not_answer(self):
+        with unittest.mock.patch.object(mail, "reachable", lambda *a, **k: False), unittest.mock.patch.object(mail, "mx", lambda d: []):
+            self.assertIn("代理", mail.probe("me@gmail.com")["why"])
+            unknown = mail.probe("me@corp.com")
+            self.assertIsNone(unknown["ok"], "not known: the owner can type the server")
+            self.assertIn("服务器地址", unknown["why"])
+            self.assertFalse(mail.probe("me@qq.com")["ok"])
+
+    def test_dingtalk_org_not_opened_is_the_reason_given(self):
+        from agent_matrix.sources import connect
+        connect._JOBS["dingtalk"] = {"state": "doing", "blocked": "org"}
+        self.assertIn("CLI 数据访问", connect._why_not("dingtalk"))
+        connect._JOBS["dingtalk"] = {"state": "doing", "blocked": "rejected"}
+        self.assertIn("没有同意", connect._why_not("dingtalk"))
+        connect._JOBS["dingtalk"] = {"state": "doing"}
+        self.assertIn("重新扫码", connect._why_not("dingtalk"))
+        connect._JOBS.pop("dingtalk")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -3514,17 +3514,25 @@ function mailRows(s){
   const chips=MAIL_ORDER.filter(k=>P[k]).map(k=>`<button class="chip ${kind===k?"on":""}" onclick="mailPick('${k}')">${esc(P[k].name)}</button>`).join("");
   const form=`<div class="mail-form">
     <div class="chips">${chips}</div>
-    <label class="ob-field"><span>邮箱地址</span><input id="mail-addr" value="${esc(f.address||"")}" placeholder="name@qq.com" oninput="S.mailForm.address=this.value" onchange="if(!S.mailForm.provider)render()"></label>
+    <label class="ob-field"><span>邮箱地址</span><input id="mail-addr" value="${esc(f.address||"")}" placeholder="name@qq.com" oninput="S.mailForm.address=this.value" onchange="mailProbe(this.value)"></label>
+    ${f.probe?`<div class="d" style="${f.probe.ok===false?"color:var(--red)":""}">${f.probe.busy?"正在看这个邮箱能不能接…":f.probe.ok?`能接：${esc(f.probe.name)}${f.probe.provider==="other"&&f.probe.host?`（${esc(f.probe.host)}）`:""}`:esc(f.probe.why||"")}</div>`:""}
     <label class="ob-field"><span>${esc(p.code||"授权码")}</span><input id="mail-pass" type="password" autocomplete="off" value="${esc(S.mailPass||"")}" placeholder="不是平时的登录密码" oninput="S.mailPass=this.value" onkeydown="if(event.key==='Enter')mailAdd()"></label>
-    ${kind==="other"?`<label class="ob-field"><span>IMAP 服务器</span><input id="mail-host" value="${esc(f.host||"")}" placeholder="imap.example.com" oninput="S.mailForm.host=this.value"></label>`:""}
+    ${kind==="other"&&!(f.probe&&f.probe.ok)?`<label class="ob-field"><span>IMAP 服务器</span><input id="mail-host" value="${esc(f.host||"")}" placeholder="imap.example.com" oninput="S.mailForm.host=this.value"></label>`:""}
     <div class="d"><b>怎么拿到${esc(p.code||"授权码")}：</b>${esc(p.steps||"")}${p.help?`　<a href="${esc(p.help)}" target="_blank" rel="noopener">打开邮箱网页</a>`:""}</div>
     <div class="d">只读：不会把邮件标成已读，也不会移动、删除；${esc(p.code||"授权码")}只存在这台电脑上。</div>
     ${f.error?`<div class="d" style="color:var(--red)">${esc(f.error)}</div>`:""}
-    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn pri" ${f.busy?"disabled":""} onclick="mailAdd()">${f.busy?"正在试…":"试一下并保存"}</button><button class="btn ghost" onclick="S.mailForm=null;S.mailPass='';render()">取消</button></div></div>`;
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn pri" ${f.busy||(f.probe&&f.probe.ok===false)?"disabled":""} onclick="mailAdd()">${f.busy?"正在试…":"试一下并保存"}</button><button class="btn ghost" onclick="S.mailForm=null;S.mailPass='';render()">取消</button></div></div>`;
   return rows+setRow("接入邮箱","","",form);
 }
+async function mailProbe(address){
+  address=String(address||"").trim(); if(!address.includes("@")||!LIVE) return;
+  S.mailForm={...(S.mailForm||{}),address,probe:{busy:true}}; render();
+  let r; try{ r=await api("/api/mail",{probe:address},30000); }catch(e){ r=null; }
+  if(!S.mailForm||S.mailForm.address!==address) return;
+  S.mailForm={...S.mailForm,probe:r||undefined,...(r&&r.provider&&!S.mailForm.picked?{provider:r.provider}:{}),...(r&&r.ok&&r.provider==="other"?{host:r.host}:{})}; render();
+}
 function guessMail(address,P){ const d=String(address||"").split("@")[1]||""; return Object.keys(P).find(k=>(P[k].domains||[]).includes(d.toLowerCase()))||(d?"other":"qq"); }
-function mailPick(k){ S.mailForm={...(S.mailForm||{}),provider:k,address:($("#mail-addr")||{}).value||(S.mailForm||{}).address}; render(); }
+function mailPick(k){ S.mailForm={...(S.mailForm||{}),provider:k,picked:true,address:($("#mail-addr")||{}).value||(S.mailForm||{}).address}; render(); }
 async function mailApi(body){
   if(!LIVE) return toast("原型里不能接");
   try{ const r=await api("/api/mail",body,90000); if(r.ok===false) throw new Error(r.reply||"没做成"); await load(); return r; }catch(e){ toast(e.message||"连不上本机服务"); }
@@ -3533,7 +3541,7 @@ async function mailAdd(){
   const f=S.mailForm||{}, address=(($("#mail-addr")||{}).value||"").trim(), password=(($("#mail-pass")||{}).value||"").trim();
   if(!address||!password) return toast("邮箱地址和授权码都要填");
   S.mailForm={...f,address,busy:true,error:""}; render();
-  let r; try{ r=await api("/api/mail",{add:{address,password,provider:f.provider||"",host:f.host||""}},90000); }catch(e){ r={ok:false,reply:"连不上本机服务"}; }
+  let r; try{ r=await api("/api/mail",{add:{address,password,provider:f.picked?f.provider:"",host:(($("#mail-host")||{}).value||f.host||"").trim()}},90000); }catch(e){ r={ok:false,reply:"连不上本机服务"}; }
   if(r.ok){ S.mailForm=null; S.mailPass=""; toast("邮箱接好了，马上读一次"); await load(); }
   else { S.mailForm={...S.mailForm,busy:false,error:r.reply||"读不到这个邮箱"}; render(); }
 }

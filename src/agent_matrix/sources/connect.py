@@ -122,12 +122,12 @@ def _run(root, tool, *, wait=3):
                 if proc.poll() is not None and not signed_in(config, tool):
                     time.sleep(wait)
                     if not signed_in(config, tool):
-                        raise MatrixError(f"{name}登录没完成。" + (_hint(tool) if tool == "dingtalk" else "再点一次「连接」重新扫码。"))
+                        raise MatrixError(_why_not(tool))
                 time.sleep(wait)
             if not signed_in(config, tool):
                 if proc.poll() is None:
                     proc.kill()
-                raise MatrixError(f"等了 {LOGIN_MINUTES} 分钟还没扫码，再点一次「连接」。")
+                raise MatrixError(BLOCKED["org"] if view(tool).get("blocked") == "org" else f"等了 {LOGIN_MINUTES} 分钟还没扫码，再点一次「连接」。")
         _set(tool, step="登录好了，正在试读")
         turn_on(root, tool)
         got = _module(tool).check(config)
@@ -141,8 +141,18 @@ def _run(root, tool, *, wait=3):
         _set(tool, state="bad", step="没接成", error=f"{type(exc).__name__}：{str(exc)[:100]}")
 
 
-def _hint(tool):
-    return "如果网页上说你们组织没开通，要管理员在钉钉开发者后台「CLI 访问管理」里打开，再点一次「连接」。"
+BLOCKED = {
+    "org": "你们组织还没开通钉钉的 CLI 数据访问，所以读不到。在登录网页上提交申请，或请管理员在钉钉开发者后台「CLI 访问管理」里打开，同意后再点一次「连接」。",
+    "rejected": "管理员没有同意钉钉的 CLI 数据访问申请，所以读不到。要接的话请管理员在钉钉开发者后台「CLI 访问管理」里打开。",
+}
+
+
+def _why_not(tool):
+    """Why the sign-in ended without being signed in: what the command said, else the plain case."""
+    blocked = view(tool).get("blocked")
+    if blocked in BLOCKED:
+        return BLOCKED[blocked]
+    return f"{TOOLS[tool]['name']}登录没完成：再点一次「连接」重新扫码。"
 
 
 def _watch_output(tool, proc):
@@ -153,6 +163,8 @@ def _watch_output(tool, proc):
             if found:
                 _set(tool, url=found.group(0).rstrip("。，,)"))
             if tool == "dingtalk" and re.search(r"尚未开启\s*CLI|未开通|提交授权申请", line or ""):
-                _set(tool, step="你们组织还没开通钉钉的 CLI 数据访问：在打开的网页里点「提交申请」，管理员同意后这里会自动接上")
+                _set(tool, blocked="org", step="你们组织还没开通钉钉的 CLI 数据访问：在打开的网页里点「提交申请」，管理员同意后这里会自动接上")
+            if tool == "dingtalk" and re.search(r"拒绝|驳回|rejected|denied", line or "", re.I):
+                _set(tool, blocked="rejected")
     except (OSError, ValueError):
         pass
