@@ -930,7 +930,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .ver-exp-h{font-size:12.5px;font-weight:600;color:var(--ink3);margin:10px 0 3px 4px}
 
 /* ========== Settings Page (设置) ========== */
-.set-grid{display:grid;grid-template-columns:196px minmax(0,1fr);gap:30px;align-items:start;margin-top:8px}
+.set-grid{display:grid;grid-template-columns:224px minmax(0,1fr);gap:30px;align-items:start;margin-top:8px}
 .set-menu{position:sticky;top:64px}
 .set-cap{margin:16px 10px 5px;font-size:12px;color:var(--ink3);font-weight:600;letter-spacing:.03em;text-transform:uppercase}.set-cap:first-child{margin-top:0}
 .set-menu .list{background:transparent;border:0;box-shadow:none;overflow:visible;display:flex;flex-direction:column;gap:2px}
@@ -942,7 +942,10 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .set-menu .cell .ic svg{width:15px;height:15px;stroke:var(--ink3);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .set-menu .cell:hover .ic svg{stroke:var(--ink)}
 .set-menu .cell.on .ic svg{stroke:var(--brand)}
-.set-menu .cell .val{max-width:74px;font-family:var(--font);font-size:12.5px}
+.set-menu .cell{align-items:flex-start;padding:8px 10px}.set-menu .cell .ic{margin-top:2px}
+.set-menu .cell .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.set-menu .cell .lab{white-space:normal;line-height:1.35}
+.set-menu .cell .val{max-width:none;font-family:var(--font);font-size:12.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .set-menu .cell .chev{display:none}
 
 .set-pane{container-type:inline-size;min-width:0}
@@ -2930,7 +2933,7 @@ const SET_PAGES={
 function sysPage(){ const s=D.system||{}, st=D.settings||{}, w=D.worker||{}, menu=setMenu(st,s);
   const want=SET_ALIAS[S.setTab]||S.setTab, tab=SET_PAGES[want]?want:"ai", [title,lead,body]=SET_PAGES[tab](st,s,w);
   return `<div class="set-grid"><div class="set-menu">${menu.map(([cap,rows])=>`${cap?`<div class="set-cap">${cap}</div>`:""}<div class="list">${rows.map(([k,ic,color,label,val])=>
-      `<button class="cell ${tab===k?"on":""}" aria-current="${tab===k}" onclick="S.setTab='${k}';render();document.querySelector('.main').scrollTop=0"><span class="ic" style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${SET_IC[ic]}</svg></span><span class="lab">${label}</span><span class="val">${esc(val)}</span><span class="chev">›</span></button>`).join("")}</div>`).join("")}</div>
+      `<button class="cell ${tab===k?"on":""}" aria-current="${tab===k}" onclick="S.setTab='${k}';render();document.querySelector('.main').scrollTop=0"><span class="ic" style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${SET_IC[ic]}</svg></span><span class="txt"><span class="lab">${label}</span>${val?`<span class="val">${esc(val)}</span>`:""}</span><span class="chev">›</span></button>`).join("")}</div>`).join("")}</div>
     <div class="set-pane"><h2 class="set-title">${title}</h2><p class="set-lead">${lead}</p>${body}</div></div>`;
 }
 const switchCtl=(on,call)=>`<div class="switch ${on?"on":""}" style="margin:0;padding:0;border:0;background:none" role="switch" aria-checked="${!!on}" tabindex="0" onclick="${call}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call}}"><div class="tr"></div></div>`;
