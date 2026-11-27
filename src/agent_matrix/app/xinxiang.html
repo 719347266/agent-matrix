@@ -751,7 +751,9 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-model{position:relative}
 .xc-mp{all:unset;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:999px;font-size:13.5px;color:var(--ink2);cursor:pointer;white-space:nowrap}
 .xc-mp b{font-weight:550;color:var(--ink)}.xc-mp:hover,.xc-mp.on{background:var(--hover)}
-.xc-menu.right{left:auto;right:-8px;bottom:calc(100% + 10px);width:250px}
+.xc-menu.right{left:auto;right:-8px;bottom:calc(100% + 10px);width:280px;max-height:min(460px,70vh);overflow-y:auto}
+.xc-model .xc-mh{display:flex;align-items:center;justify-content:space-between;gap:8px}.xc-mn{font-size:12px;font-weight:450;color:var(--ink3)}.xc-mn.bad{color:var(--red)}
+.xc-mx{padding:2px 12px 8px;font-size:12.5px;color:var(--ink3);line-height:1.5}.xc-mi.out span{color:var(--ink3)}
 @keyframes xcdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
 .xc-hello{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:22px 4px}.xc-hello b{font-size:17px}.xc-hello p{margin:0;color:var(--ink2);font-size:14px;line-height:1.7;max-width:560px}
 .chip .x{margin-left:6px;opacity:.55}.chip .age{font-style:normal;color:var(--ink3);margin-left:6px;font-size:12px}
@@ -3827,9 +3829,12 @@ function xbHead(){
 function xbModelBtn(){
   const u=XB_CHAT.using; if(!u) return "";
   const ch=XB_CHAT.choices||{}, c=XB_CHAT.conv||{}, open=S.xbModel;
-  const rows=Object.entries(ch).map(([e,info])=>`<div class="xc-mh">${esc(info.name)}${info.checking?" · 正在试哪些型号能用":""}</div>`+(info.models||[]).map(([v,l])=>{
+  // one group per AI on this computer, as Cindy lists them: its models under it; an AI that is out says so by its name
+  const rows=Object.entries(ch).map(([e,info])=>{ const dn=info.down, hm=dn&&String(dn.until||"").slice(11,16);
+    const note=dn?`<span class="xc-mn bad">${esc(TERM.health.down[dn.kind]||"用不了")}${hm?` · ${esc(hm)} 恢复`:""}</span>`:info.checking?`<span class="xc-mn">正在试哪些型号能用</span>`:"";
+    return `<div class="xc-mh"><span>${esc(info.name)}</span>${note}</div>`+((info.models||[]).length?"":dn?`<div class="xc-mx">${esc(dn.text)}</div>`:"")+(info.models||[]).map(([v,l])=>{
       const on=u.engine===e&&(u.model||"")===(v||info.default||"");
-      return `<button class="xc-mi${on?" on":""}" onmousedown="event.preventDefault()" onclick="xbSetModel('${esc(e)}','${esc(v)}')"><span>${esc(l)}</span>${on?`<i>✓</i>`:""}</button>`; }).join("")).join("");
+      return `<button class="xc-mi${on?" on":""}${dn?" out":""}" onmousedown="event.preventDefault()" onclick="xbSetModel('${esc(e)}','${esc(v)}')"><span>${esc(l)}</span>${on?`<i>✓</i>`:""}</button>`; }).join(""); }).join("");
   const follow=c.engine?`<div class="xc-mf"><button class="lnk" onmousedown="event.preventDefault()" onclick="xbSetModel('','')">跟设置走（${esc(((ch[u.engine]||{}).name)||"")}）</button></div>`:"";
   return `<div class="xc-model"><button class="xc-mp${open?" on":""}" onmousedown="event.preventDefault()" onclick="S.xbModel=!S.xbModel;S.xbMenu=null;render()" title="这段对话用的 AI 和型号">${esc(u.name)}<b>${esc(u.label||"")}</b>${XI.down}</button>
     ${open?`<div class="xc-menu right">${rows||`<div class="xc-mh">这台电脑上还没有能用的 AI</div>`}${follow}</div>`:""}</div>`;

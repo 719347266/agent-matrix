@@ -184,7 +184,7 @@ def _run_for(root, config, cid, run=None):
     return Base, config
 
 
-NAMES = {"claude": "Claude", "codex": "GPT（Codex）", "gemini": "Gemini", "api": "模型接口"}
+NAMES = {"claude": "Claude", "codex": "GPT（Codex）", "gemini": "Gemini", "api": "API Key"}
 
 
 def available(config, root=None):
@@ -205,6 +205,10 @@ def available(config, root=None):
             continue
         known = modelcheck.known(root, name) if root is not None else None
         own = getattr(config, modelcheck.FIELD[name], "") or ""
+        from . import aistatus
+        out_now = aistatus.down(root, name) if root is not None else None
+        if known and known.get("blocked") and not out_now and root is not None:
+            modelcheck.check_later(root, config, name)   # it was out when last tried: try again now that it is back
         if name == "api":   # the provider's own list for this key (fetched in settings), else the model filled in
             out_name = api_target(config)[0] or NAMES[name]
             own = api_target(config)[2]
@@ -215,9 +219,10 @@ def available(config, root=None):
                 out[name] = {"name": out_name, "default": own, "models": models, "checked": (known or {}).get("at", ""), "checking": False}
             continue
         out_name = NAMES[name]
+        blocked = (known or {}).get("blocked") or (out_now and {"kind": out_now["kind"], "text": out_now["text"]})
         if known:
             models = [[m["value"], m["label"]] for m in known.get("models") or []]
-            if not models:
+            if not models and not blocked:
                 continue   # checked: nothing answered (not signed in, key wrong …)
         else:
             models = [["", "账号默认"]] if name != "codex" else []
@@ -226,7 +231,8 @@ def available(config, root=None):
             if root is not None:
                 modelcheck.check_later(root, config, name)
         out[name] = {"name": out_name, "default": own, "models": models, "checked": (known or {}).get("at", ""),
-                     "checking": modelcheck.busy(name)}
+                     "checking": modelcheck.busy(name),
+                     **({"down": {**blocked, "until": (out_now or {}).get("until", "")}} if blocked and (out_now or blocked.get("kind") in ("login", "key", "balance")) else {})}
     return out
 
 

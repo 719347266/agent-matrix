@@ -481,6 +481,12 @@ function reset(item) {
   assert.doesNotMatch(plain("setupProblems().map(x=>x.key)").join(),/engine/, "set up fine, just out for now: not a setup step, said once");
   assert.doesNotMatch(hp,/需你处理：做事的 AI/);
   evaluate(`D.system.ai_down={codex:{kind:"quota",text:"x"}}`); assert.doesNotMatch(evaluate("healthDot(0)"),/额度用完/, "an AI not in use is not the owner's trouble");
+  // the chat's model picker: every AI's group, an AI that is out still listed with its models and saying so
+  evaluate(`XB_CHAT.using={engine:"claude",name:"Claude",model:"sonnet",label:"Sonnet"}; XB_CHAT.conv={}; S.xbModel=true;
+    XB_CHAT.choices={claude:{name:"Claude",models:[["","账号默认"],["sonnet","Sonnet"]],down:{kind:"quota",text:"本机 Claude 的额度用完了",until:"2026-11-27T21:30+08:00"}},codex:{name:"GPT（Codex）",models:[["gpt-5.5","gpt-5.5"]]}}`);
+  const picker = evaluate("xbModelBtn()");
+  assert.match(picker,/<span>Claude<\/span><span class="xc-mn bad">额度用完 · 21:30 恢复<\/span>/); assert.match(picker,/xbSetModel\('claude','sonnet'\)"><span>Sonnet<\/span><i>✓/);
+  assert.match(picker,/<span>GPT（Codex）<\/span>/); evaluate("S.xbModel=false");
   evaluate(`D.system.ai_down={}; D.system.errors=[]; D.settings.engine="codex"; delete D.settings.engine_sort`);
   // what only the owner can do comes with the way to do it, and can be put away
   evaluate(`D.inbox.push({id:88,at:TODAY+"T08:00:00",kind:"other",title:"会议妙记看不了】观己需求对齐会",text:"妙记属于别人，你的飞书账号没有查看权限",

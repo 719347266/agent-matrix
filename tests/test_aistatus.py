@@ -127,3 +127,33 @@ class FailuresTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelListTest(unittest.TestCase):
+    """A check made while the account is out (limit used up) learns nothing about the models: the list is kept, and the
+    picker still shows that AI, saying it is out and until when."""
+
+    def test_blocked_check_keeps_the_list(self):
+        from agent_matrix import modelcheck, xiaobo_chat
+        with Root() as root:
+            conversation.set_setting(root, "models:claude", {"at": "11-27 18:00", "models": [{"value": "opus", "label": "Opus 5.5", "id": "claude-opus-5-5"}]})
+            limit = {"ok": False, "real": "", "error": "本机 Claude 的额度用完了，21:30 恢复", "kind": "quota", "seconds": 1}
+            with mock.patch.object(modelcheck, "probe", return_value=limit):
+                out = modelcheck.check(root, Config(), "claude", models=None)
+            self.assertEqual([m["value"] for m in out["models"]], ["opus"])
+            self.assertEqual(out["blocked"]["kind"], "quota")
+            later = (datetime.now(TZ) + timedelta(minutes=20)).isoformat(timespec="minutes")
+            aistatus.mark(root, "claude", {"kind": "quota", "text": "本机 Claude 的额度用完了", "until": later})
+            with mock.patch("agent_matrix.workenv.claude_binary", return_value="/bin/claude"), \
+                    mock.patch("agent_matrix.workenv.codex_binary", return_value=""), mock.patch("agent_matrix.workenv.gemini_binary", return_value=""):
+                got = xiaobo_chat.available(Config(), root)
+            self.assertEqual(got["claude"]["models"], [["opus", "Opus 5.5"]])
+            self.assertEqual(got["claude"]["down"]["kind"], "quota")
+
+    def test_never_listed_and_out_gets_the_usual_names(self):
+        from agent_matrix import modelcheck
+        with Root() as root:
+            limit = {"ok": False, "real": "", "error": "x", "kind": "quota", "seconds": 1}
+            with mock.patch.object(modelcheck, "probe", return_value=limit):
+                out = modelcheck.check(root, Config(), "claude")
+            self.assertEqual([m["label"] for m in out["models"]], ["账号默认", "Opus", "Sonnet", "Haiku"])

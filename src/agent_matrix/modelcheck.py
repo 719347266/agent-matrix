@@ -70,12 +70,14 @@ def label(name, model, real=""):
     if name in ("claude", "api") and re.fullmatch(r"claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?", real or ""):
         fam, a, b = re.fullmatch(r"claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?", real).groups()
         return f"{fam.capitalize()} {a}.{b}"
+    if name == "claude" and model in ("opus", "sonnet", "haiku"):
+        return model.capitalize()
     return model
 
 
 def probe(root, config, name, model):
     """Ask this model one tiny question the way 小波 would. {"ok", "real", "error", "seconds"}."""
-    from .engines import failure_text, run_class
+    from .engines import diagnose, failure_text, run_class
     from .workenv import scratch
     base = run_class(name)
     cfg = config.model_copy(update={FIELD[name]: model}) if name in FIELD else config
@@ -96,10 +98,13 @@ def probe(root, config, name, model):
         seen = " ".join(run.raw)
         real = next(iter(re.findall(r'"model"\s*:\s*"(claude-[a-z]+-\d+-\d+(?:-\d{8})?)"', seen)), "")
         ok = "连通" in reply
-        error = "" if ok else failure_text(name, [reply] if reply else run.raw, run.timed_out, "2 分钟")
+        diag = None if ok else diagnose(name, getattr(run, "tail", None) or run.raw, run.timed_out, "2 分钟")
+        if diag and diag["kind"] == "other" and reply:
+            diag = {"kind": "other", "text": failure_text(name, [reply], run.timed_out, "2 分钟")}
+        error, kind = ("", "") if ok else (diag["text"], diag["kind"])
     except Exception as exc:
-        ok, real, error = False, "", str(exc)[:300]
-    return {"ok": ok, "real": real, "error": error[:300], "seconds": round(time.monotonic() - started, 1)}
+        ok, real, error, kind = False, "", str(exc)[:300], "other"
+    return {"ok": ok, "real": real, "error": error[:300], "kind": kind, "seconds": round(time.monotonic() - started, 1)}
 
 
 def check(root, config, name, models=None, sig=None):
@@ -118,6 +123,16 @@ def check(root, config, name, models=None, sig=None):
     out = {"at": datetime.now(TZ).strftime("%m-%d %H:%M"), "models": list(found.values()), **({"sig": sig} if sig else {}),
            "failed": {m: r["error"] for m, r in results if not r["ok"]}}
     old = known(root, name) or {}
+    from .aistatus import BLOCKING
+    if not found and results and all(r.get("kind") in BLOCKING for _, r in results):
+        # 额度用完 / 没登录: nothing was learnt about the models; keep what was known (or the usual names), say why
+        kind = results[0][1]["kind"]
+        keep = old.get("models") or ([] if kind in ("login", "key") else
+                                     [{"value": m, "label": label(name, m) if m else "账号默认", "id": m, "unverified": True}
+                                      for m in candidates(config, name)])
+        out.update(models=keep, blocked={"kind": kind, "text": results[0][1]["error"]}, at=old.get("at") or out["at"])
+        if old.get("sig") and not sig:
+            out["sig"] = old["sig"]
     if models:   # one name checked on its own (the owner typed it): add to what was found before
         keep = [m for m in old.get("models") or [] if m["value"] not in names]
         if old.get("sig"):
