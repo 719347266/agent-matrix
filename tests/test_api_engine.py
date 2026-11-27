@@ -95,6 +95,7 @@ class ApiSetupInTerminalTest(unittest.TestCase):
         cfg = Config(worker_api_provider="deepseek", worker_api_key="sk-secret")
         with tempfile.TemporaryDirectory() as d, mock.patch("agent_matrix.engines.claude_binary", return_value="/bin/claude"), \
                 mock.patch("agent_matrix.setupshim._cmd", return_value="/x/xinxiang-setup"), \
+                mock.patch("agent_matrix.local_sessions._windows", return_value=False), \
                 mock.patch("agent_matrix.sessions.open_terminal") as opened:
             local_sessions.setup_in_terminal(Path(d), cfg, "api", "wechat")
         line = opened.call_args[0][0]
@@ -126,10 +127,12 @@ class ApiSetupInTerminalTest(unittest.TestCase):
     def test_missing_key_is_said_before_a_terminal_opens(self):
         from agent_matrix import local_sessions
         from agent_matrix.models import MatrixError
-        with mock.patch("agent_matrix.sessions.open_terminal") as opened, tempfile.TemporaryDirectory() as d:
+        with mock.patch("agent_matrix.sessions.open_terminal") as opened, mock.patch("subprocess.Popen") as popen, \
+                tempfile.TemporaryDirectory() as d:
             with self.assertRaisesRegex(MatrixError, "API Key 还没填好"):
                 local_sessions.setup_in_terminal(Path(d), Config(worker_api_provider="deepseek"), "api", "feishu")
         opened.assert_not_called()
+        popen.assert_not_called()
 
 
 class ApiModelListTest(unittest.TestCase):
