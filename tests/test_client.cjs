@@ -245,6 +245,18 @@ function reset(item) {
   let any = pane("ai");
   for (const label of ["接入订阅（推荐）","做事","小波","自己搭（DIY）","copySetupPrompt()","Antigravity","gemini-3","在这儿","Claude Code（不在）","setSetting('engine','driver:Claude Code')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
   assert.ok(any.indexOf("接入订阅") < any.indexOf("谁来做") && any.indexOf("谁来做") < any.indexOf("自己搭（DIY）"), "subscriptions first, then who does what, then build your own");
+  // several accounts of one AI: the one in use is ticked, another can be picked, added (official login) or removed
+  evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",accounts:[
+    {id:"",label:"默认（终端里用的那个）",chosen:false,state:"订阅"},{id:"a2",label:"b@example.com",chosen:true,state:"订阅"},{id:"a3",label:"账号 3",chosen:false,state:"没登录"}]},
+    {name:"gemini",label:"Gemini",installed:false,state:"没装",detail:"这台电脑上没装"}]`);
+  const subs = evaluate("subsSection()");
+  assert.match(subs, /acct on"><button class="lnk" disabled[^>]*>✓ b@example.com/);
+  assert.match(subs, /subAccount\('choose_account','claude',''\)[^>]*>默认（终端里用的那个）/);
+  assert.match(subs, /账号 3<\/button><i class="bad">没登录<\/i><button class="lnk" onclick="subLogin\('claude','a3'\)">登录/);
+  assert.match(subs, /subAccount\('add_account','claude',''\)">＋ 再加一个账号/);
+  assert.match(subs, /subLogin\('claude','a2'\)">重新登录/, "signing in again is for the account in use");
+  assert.ok(!/subAccount\('remove_account','claude',''\)/.test(subs), "the usual one cannot be removed");
+  evaluate("S.subs=null");
   let guide = evaluate('S.ob={step:OB.findIndex(x=>x.key==="ai"),started:true}; obView()');
   for (const label of ["AI 接手","Antigravity 在这儿","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
   assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/驱动心响的 AI<\/span><span class="val">Antigravity</);

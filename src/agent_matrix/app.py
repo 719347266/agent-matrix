@@ -1013,11 +1013,20 @@ class Handler(BaseHTTPRequestHandler):
                 from .config import load as load_config
                 from .models import MatrixError
                 config = load_config(root / "config.yaml")
+                from . import accounts
+                op, name, acc = body.get("op"), str(body.get("name") or ""), str(body.get("account") or "")
                 try:
-                    if body.get("op") == "login":
-                        return self._send(200, {"ok": True, **engines.login(config, str(body.get("name") or ""))})
+                    if op == "login":
+                        return self._send(200, {"ok": True, **engines.login(config, name, acc)})
+                    if op == "add_account":   # another account of this AI: made, then its official login opens
+                        acc = accounts.add(name)
+                        return self._send(200, {"ok": True, "account": acc, **engines.login(config, name, acc)})
+                    if op == "choose_account":
+                        accounts.choose(name, acc)
+                    elif op == "remove_account":
+                        accounts.remove(name, acc)
                     return self._send(200, {"ok": True, "subs": engines.subscriptions(config)})
-                except MatrixError as exc:
+                except (MatrixError, ValueError) as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/plan":   # 小波's plan: the owner says 「照计划做」
                 from . import thread, xiaobo

@@ -677,6 +677,10 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-bar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .xc-meta{font-size:12px;color:var(--ink3)}
 .xb-face.big{width:44px;height:44px;border-radius:12px}
+.acct-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px}
+.acct{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:13px;border:1px solid var(--line);font-size:12.5px}
+.acct.on{border-color:var(--brand-line);background:var(--brand-soft)}.acct .lnk{font-size:12.5px}.acct .lnk:disabled{color:var(--ink);opacity:1;cursor:default}
+.acct i{font-style:normal;font-size:11.5px}.acct i.ok{color:var(--green)}.acct i.bad{color:var(--amber)}.acct .lnk.quiet{color:var(--ink3)}
 /* the box at the bottom (Cindy's composer): a card with the words, the files above them, 「+」 on the left, send on the right */
 .xc-foot{position:sticky;bottom:0;z-index:3;padding:0 26px 20px;background:linear-gradient(180deg,transparent,var(--sheet) 32px)}
 .xc-wrap{position:relative;max-width:780px;margin:0 auto;padding-top:32px}
@@ -2927,16 +2931,28 @@ function subsSection(){
   const X=S.subs;
   if(!X){ if(!S.subsLoading){ S.subsLoading=true; setTimeout(loadSubs,0); } return setSec("subs","接入订阅（推荐）","",`<div class="set-row"><div><div class="d">正在看这台电脑上装了哪些 AI、登录没有…</div></div></div>`); }
   const ok=x=>["订阅","API Key"].includes(x.state), tested=t=>t?(t.ok?`<span class="eng-state ok">测过，能用</span>`:`<span class="eng-state bad">测过，不能用</span>`):"";
-  const row=x=>setRow(x.label,esc(x.detail),
+  // several accounts of one AI: pick the one to use now; another one signs in through the official login
+  const accts=x=>(x.accounts||[]).length?`<div class="acct-row">${x.accounts.map(a=>`<span class="acct${a.chosen?" on":""}"><button class="lnk" ${a.chosen?"disabled":""} onclick="subAccount('choose_account','${x.name}','${esc(a.id)}')" title="${esc(a.detail||"")}">${a.chosen?"✓ ":""}${esc(a.label)}</button><i class="${ok(a)?"ok":"bad"}">${esc(a.state)}</i>${a.id?`${a.state==="没登录"?`<button class="lnk" onclick="subLogin('${x.name}','${esc(a.id)}')">登录</button>`:""}<button class="lnk quiet" onclick="subAccount('remove_account','${x.name}','${esc(a.id)}')">删除</button>`:""}</span>`).join("")}<button class="lnk" onclick="subAccount('add_account','${x.name}','')">＋ 再加一个账号</button></div>`:"";
+  const row=x=>setRow(x.label,esc(x.detail)+accts(x),
     `<span class="eng-state ${ok(x)?"ok":x.installed?"bad":""}">${esc(x.state)}</span>${tested(((D.settings||{}).engine_tests||{})[x.name])}`
-    +(x.installed?`<button class="btn" onclick="subLogin('${x.name}')">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn ghost" ${(S.testing||{})[x.name]?"disabled":""} onclick="testEngine('${x.name}')">${(S.testing||{})[x.name]?"测试中…":"测试"}</button>`:""));
-  return setSec("subs","接入订阅（推荐）","直接用你已经登录的 Claude Code、Codex 订阅，不另外花钱买接口。心响只问它们的官方命令行，不读你的密码和登录凭证。",
+    +(x.installed?`<button class="btn" onclick="subLogin('${x.name}','${esc(((x.accounts||[]).find(a=>a.chosen)||{}).id||"")}')">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn ghost" ${(S.testing||{})[x.name]?"disabled":""} onclick="testEngine('${x.name}')">${(S.testing||{})[x.name]?"测试中…":"测试"}</button>`:""));
+  return setSec("subs","接入订阅（推荐）","直接用你已经登录的 Claude Code、Codex 订阅，不另外花钱买接口。有几个账号可以都登上，在这里换着用。心响只问它们的官方命令行，不读你的密码和登录凭证。",
     X.map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="S.subs=null;render();return false">重新看一遍</a></div></div></div>`);
 }
-async function subLogin(name){
+async function subLogin(name,account){
   if(!LIVE) return toast("原型里不能登录");
-  try{ await api("/api/subs",{op:"login",name}); toast("已打开终端，照提示登录；登好了回来点「重新看一遍」"); }
+  try{ await api("/api/subs",{op:"login",name,account:account||""}); toast("已打开终端，照提示登录；登好了回来点「重新看一遍」"); }
   catch(e){ toast(e.message||"没打开"); }
+}
+async function subAccount(op,name,account){
+  if(!LIVE) return toast("原型里不能换账号");
+  if(op==="remove_account"&&!confirm("删掉这个账号？只是心响不再用它，你的账号本身不受影响。")) return;
+  try{
+    const r=await api("/api/subs",{op,name,account},60000);
+    if(op==="add_account"){ toast("已打开终端，登录新账号；登好了回来点「重新看一遍」"); S.subs=null; }
+    else { S.subs=r.subs||S.subs; toast(op==="choose_account"?"换好了，接下来的事用这个账号做":"删掉了"); }
+  }catch(e){ toast(e.message||"没办成"); }
+  render();
 }
 function copyPart(part){
   const t=((D.settings||{}).part_prompts||{})[part]; if(!t) return toast("还读不到，稍后再试");

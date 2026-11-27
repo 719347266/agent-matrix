@@ -667,10 +667,29 @@ def _claude_relay():
     return url.split("/")[2] if "://" in url and "anthropic.com" not in url else ""
 
 
-def subscription(config, name):
+def _account_env(config, name, account):
+    """The environment for asking one account of this AI: "" is the usual one, None the one chosen in 驱动心响."""
+    from . import accounts
+    from .workenv import _env, worker_codex_home
+    env = _env(config)
+    if account is None or name not in accounts.NAMES:
+        return env
+    var = accounts.VAR[name]
+    if account:
+        env.update(accounts.env(name, account))
+    elif name == "codex" and worker_codex_home():
+        env[var] = str(worker_codex_home())
+    elif os.environ.get(var):
+        env[var] = os.environ[var]
+    else:
+        env.pop(var, None)
+    return env
+
+
+def subscription(config, name, account=None):
     """{name, label, installed, state, detail}: is this AI on this computer, and is it signed in with a subscription,
     an API key, or not at all. Asks the official command line only; never reads the owner's credentials."""
-    from .workenv import _env, claude_binary, codex_binary, gemini_binary
+    from .workenv import claude_binary, codex_binary, gemini_binary
     label, status_args, _ = SUBS[name]
     binary = {"claude": claude_binary, "codex": codex_binary, "gemini": gemini_binary}[name](config)
     out = {"name": name, "label": label, "installed": bool(binary), "state": "没装", "detail": "这台电脑上没装"}
@@ -681,7 +700,7 @@ def subscription(config, name):
         return out
     try:
         run = subprocess.run([binary, *status_args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             timeout=20, env=_env(config))
+                             timeout=20, env=_account_env(config, name, account))
         said = (run.stdout or "") + (run.stderr or "")
     except (OSError, subprocess.SubprocessError):
         out.update(state="不清楚", detail="没问到登录状态；点「测试」看能不能用")
@@ -698,6 +717,8 @@ def subscription(config, name):
             out.update(state="API Key", detail="用的是 API Key，按量计费")
         else:
             out.update(state="订阅", detail="已登录你的 Claude 账号，用订阅额度")
+        if data.get("loggedIn") and data.get("email"):
+            out["who"] = str(data["email"])
         relay = _claude_relay()
         if relay:
             out.update(state="第三方中转", detail=f"你的 Claude Code 设置里指向了 {relay}，请求走那里、不走你的 Claude 订阅；那边的 Key 失效时会报 401")
@@ -713,12 +734,31 @@ def subscription(config, name):
 
 
 def subscriptions(config):
-    return [subscription(config, name) for name in SUBS]
+    """Each AI as it is used now (the chosen account), with its accounts when more than one can be signed in."""
+    from . import accounts
+    out = []
+    for name in SUBS:
+        if name not in accounts.NAMES or not accounts.supported():
+            out.append(subscription(config, name))
+            continue
+        listed = []
+        for a in accounts.listing(name):
+            sub = subscription(config, name, a["id"])
+            if a["id"] and sub.get("who") and a["label"] != sub["who"]:
+                accounts.rename(name, a["id"], sub["who"])   # named after who signed in
+                a["label"] = sub["who"]
+            listed.append({**a, "state": sub["state"], "detail": sub["detail"], "installed": sub["installed"]})
+        now = next(a for a in listed if a["chosen"])
+        base = subscription(config, name, "") if not now["id"] else {**subscription(config, name, now["id"])}
+        out.append({**base, "accounts": listed if base.get("installed") else []})
+    return out
 
 
-def login(config, name):
-    """Open a terminal running the official login of this AI; the owner signs in there (心响 never sees it)."""
+def login(config, name, account=""):
+    """Open a terminal running the official login of this AI (for one of its accounts); the owner signs in there
+    (心响 never sees it)."""
     import shlex
+    from . import accounts
     from .sessions import open_terminal
     from .workenv import claude_binary, codex_binary, gemini_binary
     if name not in SUBS:
@@ -726,27 +766,9 @@ def login(config, name):
     binary = {"claude": claude_binary, "codex": codex_binary, "gemini": gemini_binary}[name](config)
     if not binary:
         raise MatrixError(f"这台电脑上没装 {SUBS[name][0]}。")
-    open_terminal(shlex.join([binary, *SUBS[name][2]]))
+    where = [f"{k}={v}" for k, v in accounts.env(name, account).items()] if account else []
+    open_terminal(shlex.join([*(["env", *where] if where else []), binary, *SUBS[name][2]]))
     return {"opened": True}
-
-
-def failure_text(name, lines, timed_out=False, limit=""):
-    """Why a run gave no answer, in words the owner can act on, from what the program printed."""
-    if timed_out:
-        return f"超时了（{limit}没回）" if limit else "超时了"
-    said = [str(l).strip() for l in lines if str(l).strip()]
-    errors = [l for l in said if any(w in l.lower() for w in ("error", "failed", "unauthorized", "401", "403", "not found", "invalid"))]
-    problem = (errors or said or ["没有回复"])[-1][:300]
-    low = problem.lower()
-    if "no longer supported" in problem or "IneligibleTier" in problem or "GEMINI_API_KEY" in problem:
-        return "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到下面的「API Key」里再测。"
-    if name == "api" and any(w in low for w in ("401", "unauthorized", "invalid api key", "authentication")):
-        return "API Key 不对或已失效：到服务商后台重新复制一个填进来。"
-    if name == "api" and any(w in low for w in ("402", "insufficient", "balance", "quota")):
-        return "账户余额或额度不够了：到服务商后台充值后再测。"
-    if "login" in low or "logged in" in low or "unauthorized" in low or "401" in problem:
-        return problem + "（没登录：在终端运行一次这个命令行并登录）"
-    return problem
 
 
 def test_engine(root, config, name):

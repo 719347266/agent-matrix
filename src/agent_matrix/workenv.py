@@ -109,6 +109,9 @@ def _env(config):
     own = worker_codex_home()
     if own is not None:
         env["CODEX_HOME"] = str(own)
+    from .accounts import env as account_env
+    for name in ("codex", "claude"):   # 驱动心响 → 换了个订阅账号: that account's own folder
+        env.update(account_env(name))
     env.pop("VIRTUAL_ENV", None)
     node = working_node_dir()
     extra = [node] if node else []   # first, so a broken Homebrew node (a library upgraded under it) is not the one picked up
