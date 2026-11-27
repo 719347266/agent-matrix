@@ -727,7 +727,7 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 
 .solo{background:var(--sheet);display:flex;flex-direction:column}
 .solo .d-head{position:static;padding-left:0;padding-right:0;background:transparent}
-.solo .next,.solo .flow-card,.solo .d-more,.solo .callout{margin-left:0;margin-right:0}
+.solo .next,.solo .d-more,.solo .callout{margin-left:0;margin-right:0}
 .solo .tabs,.solo .d-body,.solo .composer{padding-left:0;padding-right:0;background:transparent}
 
 /* Engine badges & chain links */
@@ -743,26 +743,7 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .chain-item .x{border:0;background:none;color:var(--ink3);padding:0 4px;font-size:14px;line-height:1}.chain-item .x:hover{color:var(--red)}
 .chain-item.maybe{border-style:dashed}.chain-pick{padding:0;margin:0;background:none;gap:6px;flex-wrap:wrap}.chain-pick select{height:28px}.chain-pick input{flex:1;min-width:160px}
 
-/* Workflow cards */
-.flow-card{margin:12px 22px 0;padding:13px 15px;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--sheet)}
-.mem-body .flow-card{margin:10px 0 0}
-.flow-card.suggest{border-color:var(--brand-line);background:var(--brand-soft)}
-.flow-card .fc-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.flow-card .fc-h b{font-size:13.5px;font-weight:600}
-.flow-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
-.flow-steps li{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2)}.flow-steps li b{font-weight:500;color:var(--ink)}
-.flow-steps li .no{color:var(--ink3);width:16px;font-size:12px}.flow-steps li.done{opacity:.5}.flow-steps li.cur b{font-weight:650;color:var(--brand)}
-.flow-steps .fw{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--subtle);color:var(--ink2)}
-.flow-steps .fw.你{background:var(--amber-soft);color:var(--amber)}
-.flow-steps .fw.AI起草{background:var(--blue-soft);color:var(--blue)}
-.flow-steps .dl{font-size:11.5px;color:var(--ink3)}
-.flow-card.edit .fe-name{font-weight:600;font-size:13.5px;width:200px}
-.fe-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}.fe-row .no{color:var(--ink3);width:16px}
-.fe-step{flex:1;min-width:140px}.fe-dl{width:140px}.fe-who{margin:0}.fe-who button{padding:3px 8px;font-size:11.5px}.fe-x{height:26px;padding:0 8px}
-.flow-role{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.flow-role .chips{margin:0}
-.flow-card.on{padding:11px 15px}.flow-card.on .fc-h{margin-bottom:6px}
-.flow-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:12px;color:var(--ink3)}
-.flow-line .done{opacity:.55}.flow-line .cur{color:var(--brand);font-weight:600}.flow-line i{font-style:normal;color:var(--ink3);opacity:.5}
-.ob-roles{margin:0 0 6px}.ob-flow{margin:12px 0 0}
+
 
 .outline-card{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--sheet);padding:12px 14px}
 .md{font-size:13px;line-height:1.7;overflow-wrap:anywhere}.md .md-h{font-weight:650;margin:8px 0 2px}.md .md-h:first-child{margin-top:0}
@@ -2060,10 +2041,10 @@ const noteLine=(tag,cls,title,sub,acts,quote="")=>`<div class="row flat mem"><sp
    open or decided is a matter like any other, and lives with the items (事项 → 在等的 / 会上的结论). */
 /* ---------- 记忆：AI 做事前会读的东西。大部分由 AI 自己记、自己更新（最近记下的，可以撤销）；
    不用你确认，你改过的 AI 不会覆盖。下面分页签看：关于你 / 身边的人 / 经验库 / 交付规格 / 项目与版本 ---------- */
-const MEM_TABS=[["about","关于你"],["spec","我的交付物"],["flow","工作流"],["lib","经验"],["people","身边的人"],["proj","项目与版本"]];
+const MEM_TABS=[["about","关于你"],["spec","我的交付物"],["lib","经验"],["people","身边的人"],["proj","项目与版本"]];
 function memPage(){
   const tab=MEM_TABS.some(([k])=>k===S.memTab)?S.memTab:"about";
-  const body={about:aboutView,people:memPeopleView,lib:()=>libView()+effectView(),spec:specsView,flow:flowsView,proj:versionsView}[tab]();
+  const body={about:aboutView,people:memPeopleView,lib:()=>libView()+effectView(),spec:specsView,proj:versionsView}[tab]();
   return `<p class="hint">AI 做事前会读这些。都由 AI 自己记、自己更新，不用你确认；不对就撤销，也可以直接改，你改过的 AI 不会覆盖。</p>`
     +updatesView()
     +`<div class="seg mem-tabs" role="tablist">${MEM_TABS.map(([k,l])=>`<button class="${tab===k?"on":""}" role="tab" aria-selected="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`
@@ -2125,8 +2106,15 @@ function aboutView(){
   const body=!editing&&!P.text?"":editing?`<div class="list" style="padding:12px 14px"><textarea id="prof" data-draft="prof" rows="14" style="width:100%" placeholder="${esc(PROFILE_HINT)}">${esc(P.text||"")}</textarea>
       <div class="acts" style="margin-top:8px;justify-content:flex-end">${P.text?`<button class="btn" onclick="S.profEdit=false;render()">取消</button>`:""}<button class="btn pri" onclick="saveProfile()">保存</button></div></div>`
     :`<div class="list mem-doc">${mdBlock(P.text)}</div>`;
-  return head+body+scanView(P)+(P.text&&P.draft?`<details style="margin-top:10px"><summary>查看旧版草稿</summary><div class="prof-text">${esc(P.draft.text)}</div></details>`:"");
+  return positionRow()+head+body+scanView(P)+(P.text&&P.draft?`<details style="margin-top:10px"><summary>查看旧版草稿</summary><div class="prof-text">${esc(P.draft.text)}</div></details>`:"");
 }
+/* 你主要做什么：一句自己的话，小波推荐技能、安排做法都从它开始 */
+function positionRow(){
+  const P=(D.settings||{}).positioning||{};
+  return `<div class="list" style="margin-bottom:12px">${setRow("你主要做什么",P.by==="AI"?"小波从你写过的东西里猜的，不对就改。":"小波推荐技能、安排做法都从这句开始。",
+    `<input id="pos-line" maxlength="60" style="width:260px" value="${esc(P.text||"")}" placeholder="比如：做产品，负责会员和增长" onchange="savePosition(this.value)">`)}</div>`;
+}
+async function savePosition(text){ await obRole(text); toast("已保存"); render(); }
 /* 身边的人：AI 对每个人的理解，在通讯录里能看全、能补充 */
 function memPeopleView(){
   const P=(D.people||[]).filter(p=>p.text||p.note);
@@ -2401,6 +2389,7 @@ async function obSaveMe(){
 }
 async function obGo(d){
   if(OB[S.ob.step].key==="me") await obSaveMe();
+  if(OB[S.ob.step].key==="role"&&S.ob.role!=null) await obRole(S.ob.role);   // typed and went on without leaving the box
   S.ob.step=Math.max(0,Math.min(OB.length-1,S.ob.step+d));
   if(OB[S.ob.step].key==="ai") await obStart();
   render();
@@ -2460,15 +2449,10 @@ const OB=[
     return pickList(S.ob.scan,"obScan",obCanScan)
       +`<label class="scan-pick" style="margin-top:6px;border-top:1px solid var(--line2);padding-top:12px"><input type="checkbox" ${S.ob.organize?"checked":""} onchange="S.ob.organize=!S.ob.organize;render()"><span><b>整理项目和版本</b>　从你的需求池、排期表里把事归到版本，补上谁先谁后</span></label>`
       +`<p class="hint" style="margin:10px 2px 0">只整理成摘要存在这台电脑上，不保存聊天原文和文档内容；你随时能改、能撤销。</p>`; }},
-  {key:"role",title:"你主要做什么",sub:"选一个最贴近你的角色，心响按这个角色的做法帮你做事。下面是这个角色最常做的一类事，看看你和 AI 怎么分工。",body:st=>{
-    const W=st.workflows||{}, all=W.all||[], cur=S.ob.role||W.role||"", r=all.find(x=>x.name===cur), f=r&&r.flows[0];
-    const taken=f&&(W.mine||[]).some(m=>m.from===f.ref);
-    const flow=!f?`<p class="hint" style="margin:12px 2px 0">选一个角色，看看 AI 会怎么帮你。</p>`
-      :S.flowEdit&&S.flowEdit.ob?flowEditor("obUseFlow(true)","S.flowEdit=null;render()")
-      :`<div class="flow-card ob-flow"><div class="fc-h"><b>${esc(cur)}最常做的：「${esc(f.name)}」</b><span class="hint" style="margin:0">${esc(f.when)}</span></div>${flowSteps(f)}
-        <p class="hint" style="margin:8px 0 10px">标「AI 做」的步骤 AI 做完交给你；「AI 起草，你点一下」的，AI 写好你点发送；「你来」的留给你。以后遇到这类事就这样分工；遇到别的没做过的事，会先给你看做法。</p>
-        <div class="acts">${taken?`<span class="eng-state ok">已按这个做</span>`:`<button class="btn pri" onclick="obUseFlow(false)">按这个做</button><button class="btn" onclick="obEditFlow()">改一改</button>`}</div></div>`;
-    return `<div class="chips ob-roles">${all.map(x=>`<button class="chip ${x.name===cur?"on":""}" onclick="obRole('${esc(x.name)}')">${esc(x.name)}</button>`).join("")}</div>${flow}`; }},
+  {key:"role",title:"你主要做什么",sub:"用你自己的话写一句。小波按这句和你平时做的事，给你推荐合适的技能、安排怎么做。",body:st=>{
+    const P=st.positioning||{}, v=S.ob.role??(P.text||"");
+    return `<label class="ob-field"><span>一句话</span><input id="ob-role" maxlength="60" value="${esc(v)}" placeholder="比如：做产品，负责会员和增长" oninput="S.ob.role=this.value" onchange="obRole(this.value)"></label>
+      <p class="hint" style="margin:8px 2px 0">${P.by==="AI"&&!S.ob.role?"这句是小波从你写过的东西里猜的，不对就直接改。":"随便写，不用选固定的角色；以后可以在设置里改。"}</p>`; }},
   {key:"ai",title:"交给你常用的 AI",sub:"复制这段话，发给你平时用的 AI。它会按你刚才选的一件件做好，每一步这里都看得到。",body:st=>{ const d=obDriver(st);
     const list=setupSteps(), done=obReady(list);
     const tip=done?"都配好了，可以开始用了。":!d?(S.ob.copied?"粘贴到你的 AI 里发出去，它接手后「AI 接手」会打勾。":"先复制这段话，发给你常用的 AI。它把这些配好，心响才能开始用。"):"AI 正在一项项配，配好就能开始用。";
@@ -2476,19 +2460,10 @@ const OB=[
       <details class="ob-peek"><summary>看看这段话</summary><pre>${esc(st.setup_prompt||"")}</pre></details>${progressBoard(list)}
       <p class="ob-tip ${done?"ok":""}">${tip}</p>`; }},
 ];
-function obFlow(){ const W=(D.settings||{}).workflows||{}, cur=S.ob.role||W.role||"", r=(W.all||[]).find(x=>x.name===cur); return r&&r.flows[0]; }
-async function obRole(name){
-  S.ob.role=name; S.flowEdit=null; D.settings={...(D.settings||{}),workflows:{...((D.settings||{}).workflows||{}),role:name}}; render();
-  if(LIVE){ try{ await api("/api/workflow",{op:"role",role:name}); load(); }catch(e){ toast(e.message||"角色没保存成功"); } }
-}
-function obEditFlow(){ const f=obFlow(); if(!f) return; S.flowEdit={ob:true,ref:f.ref,name:f.name,steps:f.steps.map(s=>({name:s.name,who:s.who,deliver:s.deliver||""}))}; render(); }
-async function obUseFlow(edited){
-  const f=obFlow(); if(!f) return;
-  const body={op:"save",ref:f.ref,...(edited?{steps:editedSteps(),name:S.flowEdit.name}:{})};
-  if(edited&&!body.steps.length) return toast("至少留一步");
-  const W=(D.settings||{}).workflows||{};
-  D.settings.workflows={...W,mine:[...(W.mine||[]),{ref:"mine:new",name:body.name||f.name,from:f.ref,steps:edited?body.steps:f.steps}]}; S.flowEdit=null; render();
-  if(LIVE){ try{ await api("/api/workflow",body); toast("以后这类事就这样分工"); load(); }catch(e){ toast(e.message||"没保存成功"); } }
+async function obRole(text){
+  text=String(text||"").replace(/\s+/g," ").trim().slice(0,60); if(!text) return;
+  D.settings={...(D.settings||{}),positioning:{text,by:"本人"}}; S.ob.role=text;
+  if(LIVE){ try{ await api("/api/positioning",{text}); }catch(e){ toast(e.message||"没保存成功"); } }
 }
 function obScan(k,all){ S.ob.scan=pickToggle(S.ob.scan,k,all); render(); }
 const obReady=list=>list.every(x=>x.state==="ok"||x.state==="bad");   // everything set up (or the AI said why it could not)
@@ -2509,7 +2484,7 @@ function newsView(){
   return `<div class="ob-mask" onclick="if(event.target===this)newsClose()"><div class="ob" role="dialog" aria-modal="true" aria-label="心响新增了什么" style="width:min(520px,100%)">
     <h2 style="margin-top:0">心响新增了这些</h2><ul class="news">${WHATS_NEW.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
     <p class="hint" style="margin:10px 2px 0">AI 做的事和你想的不太一样？可以重新走一遍新手引导，让它重新认识你。</p>
-    <div class="ob-foot"><button class="btn ghost" onclick="newsClose();obOpen(true)">重新走一遍</button><button class="btn" onclick="newsClose();obOpen(true);S.ob.step=OB.findIndex(x=>x.key==='role');render()">选角色和做法</button><span style="flex:1"></span><button class="btn pri" onclick="newsClose()">知道了</button></div></div></div>`;
+    <div class="ob-foot"><button class="btn ghost" onclick="newsClose();obOpen(true)">重新走一遍</button><button class="btn" onclick="newsClose();obOpen(true);S.ob.step=OB.findIndex(x=>x.key==='role');render()">改「你主要做什么」</button><span style="flex:1"></span><button class="btn pri" onclick="newsClose()">知道了</button></div></div></div>`;
 }
 async function newsClose(){ S.news=false; render(); await guideSeen(); }
 /* ---------- 设置: AI / 消息来源 / 数据 / 通用 ---------- */
@@ -3197,70 +3172,6 @@ function sourceTab(i){
     ${kids.length?`<div><span class="k">关联</span>AI 在帮你备材料：${kids.map(k=>`<a href="#" onclick="openItem(${k.n});return false">#${k.n}</a>`).join("、")}</div>`:""}
     ${pastOf(i)}</div>`;
 }
-/* ---------- 工作流：每一类事按什么步骤做。遇到没做过的一类事，先给你看建议的做法，能改；确认了以后同类都照它做 ---------- */
-const WHO_OPTS=[["AI","AI 做"],["AI起草","AI 起草，你点一下"],["你","你来"],["别人","别人做"]], WHO_L=Object.fromEntries(WHO_OPTS), NUMS="①②③④⑤⑥⑦⑧";
-function flowSteps(f,cur){
-  return `<ol class="flow-steps">${f.steps.map((s,k)=>`<li class="${cur===undefined?"":k<cur?"done":k===cur?"cur":""}"><span class="no">${NUMS[k]}</span><b>${esc(s.name)}</b><span class="fw ${esc(s.who)}">${esc(s.who_label||WHO_L[s.who]||"")}</span>${s.deliver?`<span class="dl">交 ${esc(s.deliver)}</span>`:""}</li>`).join("")}</ol>`;
-}
-function flowEditor(save,cancel){
-  const ed=S.flowEdit;
-  return `<div class="flow-card edit"><div class="fc-h"><input class="fe-name" value="${esc(ed.name)}" maxlength="16" aria-label="流程叫什么" oninput="S.flowEdit.name=this.value"></div>
-    ${ed.steps.map((s,k)=>`<div class="fe-row"><span class="no">${NUMS[k]}</span><input class="fe-step" value="${esc(s.name)}" maxlength="24" placeholder="这一步做什么" aria-label="第 ${k+1} 步" oninput="S.flowEdit.steps[${k}].name=this.value">
-      <div class="seg fe-who">${WHO_OPTS.map(([v,l])=>`<button class="${s.who===v?"on":""}" onclick="S.flowEdit.steps[${k}].who='${v}';render()">${l}</button>`).join("")}</div>
-      <input class="fe-dl" value="${esc(s.deliver||"")}" maxlength="20" placeholder="交什么（可不填）" aria-label="第 ${k+1} 步交什么" oninput="S.flowEdit.steps[${k}].deliver=this.value">
-      <button class="btn ghost fe-x" onclick="S.flowEdit.steps.splice(${k},1);render()" aria-label="删掉第 ${k+1} 步">×</button></div>`).join("")}
-    ${ed.steps.length<8?`<a href="#" class="quiet-link" style="margin:6px 0 0;display:inline-block" onclick="S.flowEdit.steps.push({name:'',who:'AI',deliver:''});render();return false">＋ 加一步</a>`:""}
-    <div class="acts" style="margin-top:12px"><button class="btn pri" onclick="${save}">保存</button><button class="btn ghost" onclick="${cancel}">取消</button></div></div>`;
-}
-const editedSteps = () => S.flowEdit.steps.filter(s=>String(s.name||"").trim()).map(s=>({name:s.name.trim(),who:s.who,deliver:String(s.deliver||"").trim()}));
-function flowCard(i){
-  const f=(i.work||{}).flow; if(!f||f.state==="none") return "";
-  if(f.state==="suggest"){
-    if(S.flowEdit&&S.flowEdit.n===i.n) return flowEditor(`useFlow(${i.n},true)`,"S.flowEdit=null;render()");
-    return `<div class="flow-card suggest"><div class="fc-h"><b>这类事以前没做过，建议按「${esc(f.name)}」来做</b>${f.role?`<span class="hint" style="margin:0">${esc(f.role)}常这样做</span>`:""}</div>${flowSteps(f)}
-      <p class="hint" style="margin:8px 0 10px">确认后，以后同类的事都按这个做；可以先改一改。</p>
-      <div class="acts"><button class="btn pri" onclick="useFlow(${i.n})">按这个做</button><button class="btn" onclick="editFlow(${i.n})">改一改</button><button class="btn ghost" onclick="noFlow(${i.n})">这件不用流程</button></div></div>`;
-  }
-  const next=f.steps[f.step+1], done=["待验收","完成"].includes(i.status);
-  return `<div class="flow-card on"><div class="fc-h"><b>「${esc(f.name)}」第 ${f.step+1}/${f.steps.length} 步</b><span style="flex:1"></span>${done&&next?`<button class="btn" onclick="nextStep(${i.n})">下一步「${esc(next.name)}」记成事项</button>`:""}</div>
-    <div class="flow-line">${f.steps.map((s,k)=>`<span class="${k<f.step?"done":k===f.step?"cur":""}" title="${esc((s.who_label||WHO_L[s.who]||"")+(s.deliver?"，交 "+s.deliver:""))}">${NUMS[k]} ${esc(s.name)}</span>`).join('<i>›</i>')}</div></div>`;
-}
-function editFlow(n){ const f=byN(n).work.flow; S.flowEdit={n,name:f.name,steps:f.steps.map(s=>({name:s.name,who:s.who,deliver:s.deliver||""}))}; render(); }
-async function flowApi(body,done){
-  if(!LIVE){ toast("原型里不能改"); return null; }
-  try{ const r=await api("/api/workflow",body,40000); if(done) toast(typeof done==="function"?done(r):done); await load(); return r; }
-  catch(e){ toast(e.message||"没保存成功"); return null; }
-}
-async function useFlow(n,edited){
-  const i=byN(n), body={rid:i.rid,op:"use",...(edited?{steps:editedSteps(),name:S.flowEdit.name}:{})};
-  if(edited&&!body.steps.length) return toast("至少留一步");
-  const r=await flowApi(body,"以后同类的事都按这个做"); if(!r) return;
-  S.flowEdit=null;
-  if(["ai","prep"].includes(r.decision)) apply(n,r.decision);   // it was waiting only for the way: now it starts
-  render();
-}
-const noFlow = n => flowApi({rid:byN(n).rid,op:"none"},"这件不按流程，照常做");
-const nextStep = n => flowApi({rid:byN(n).rid,op:"next",title:byN(n).title},r=>`记成了 #${r.n}，接在这件后面`);
-/* 记忆 → 工作流：你的角色、你确认过的做法、这个角色常用的做法 */
-function flowsView(){
-  const W=(D.settings||{}).workflows||{}, ed=S.flowEdit&&S.flowEdit.ref?S.flowEdit:null;
-  const roleRow=`<div class="flow-role"><span class="hint" style="margin:0">你的角色</span><div class="chips">${(W.roles||[]).map(r=>`<button class="chip ${W.role===r?"on":""}" onclick="setRole('${esc(r)}')">${esc(r)}</button>`).join("")}</div></div>`;
-  const card=(f,mine)=>ed&&ed.ref===f.ref?flowEditor("saveFlow()","S.flowEdit=null;render()"):`<div class="flow-card"><div class="fc-h"><b>${esc(f.name)}</b>${f.own?`<span class="hint" style="margin:0">你改过的</span>`:""}<span class="hint" style="margin:0">${esc(f.when)}</span><span style="flex:1"></span>
-      ${mine?`<button class="btn ghost" onclick="libEditFlow('${esc(f.ref)}')">改</button><button class="btn ghost" onclick="removeFlow('${esc(f.ref)}')">不用了</button>`:`<button class="btn" onclick="adoptFlow('${esc(f.ref)}')">用这条</button><button class="btn ghost" onclick="libEditFlow('${esc(f.ref)}')">改了再用</button>`}</div>${flowSteps(f)}</div>`;
-  const mine=(W.mine||[]), lib=(W.library||[]);
-  return roleRow
-    +`<div class="sec-h">你的做法<span class="n">${mine.length}</span><span class="aside">遇到没做过的一类事时确认的；同类的事都照它做</span></div>`
-    +(mine.length?mine.map(f=>card(f,true)).join(""):`<div class="list"><div class="empty">还没有。遇到没做过的一类事时，AI 会先给你看建议的做法。</div></div>`)
-    +(lib.length?`<div class="sec-h">${esc(W.role||"")}常用的做法<span class="aside">可以先拿来用</span></div>`+lib.map(f=>card(f,false)).join(""):"")
-    +((W.tips||[]).length?`<div class="sec-h">${esc(W.role)}这个角色的做法<span class="aside">AI 做事时会对照</span></div><div class="list mem-doc">${W.tips.map(t=>`<div class="md-li">${esc(t)}</div>`).join("")}</div>`:"");
-}
-function libEditFlow(ref){ const W=(D.settings||{}).workflows||{}, f=[...(W.mine||[]),...(W.library||[])].find(x=>x.ref===ref); if(!f) return;
-  S.flowEdit={ref,name:f.name,steps:f.steps.map(s=>({name:s.name,who:s.who,deliver:s.deliver||""}))}; render(); }
-async function saveFlow(){ const steps=editedSteps(); if(!steps.length) return toast("至少留一步");
-  if(await flowApi({op:"save",ref:S.flowEdit.ref,steps,name:S.flowEdit.name},"保存好了，以后同类的事照这个做")) { S.flowEdit=null; render(); } }
-const adoptFlow = ref => flowApi({op:"save",ref},"用上了，以后同类的事照这个做");
-const removeFlow = ref => { if(confirm("这条做法不用了？以后遇到同类的事会重新给你建议。")) flowApi({op:"remove",ref},"不用了"); };
-const setRole = r => flowApi({op:"role",role:r},`角色：${r}`);
 /* ---------- 事项详情 ----------
    上面：这件事是什么（标题、一行信息）；接着是唯一的「下一步」卡：交付（打开文档）、待你确认、要你点的按钮都在这一张里。
    不常用的（哪个 AI、做事方式、项目、串起来、交付链接）收进「更多」。下面是对话，最底下一个输入框：发给 AI，或只记备注。 */
@@ -3350,7 +3261,7 @@ function itemView(i){
       ${originalChat(i)}
       <button class="btn ghost" onclick="S.more=S.more===${i.n}?null:${i.n};render()" aria-expanded="${S.more===i.n}">${S.more===i.n?"收起":"更多"}</button></div>
     <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div></div>
-    ${moreView(i)}${aiPickView(i)}${flowCard(i)}${outlineCard(i)}${nextCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
+    ${moreView(i)}${aiPickView(i)}${outlineCard(i)}${nextCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
     <div class="d-body">${cur==="sessions"?sessionsTab(i):cur==="source"?sourceTab(i):cur==="prompt"?promptTab(i):thread(i)+replyState(i)}</div><div class="spacer"></div>
     ${cur==="talk"?composer(i):""}`;

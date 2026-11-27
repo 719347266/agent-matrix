@@ -1,12 +1,12 @@
 """交付规格: for each kind of deliverable (需求文档, 方案, 周报 …), how this owner's ones are done well, and how sure we are.
 
     state(root, kind)      还没有 / 草稿 / 试用中 / 稳定 / 待复核, worked out from the owner's verdicts (memory.outcomes)
-    plan(root, rid, kind)  what this round does: stop at an outline first, review in a round of its own, bring the expert view
+    plan(root, rid, kind)  what this round does: stop at an outline first, review in a round of its own
     form / propose / save  the AI forms a first draft; a spec under review gets a proposed revision the owner accepts;
                            the owner's own edit is saved as is
 
-The expert view (prompts/specs/<kind>.md, built in, the same for every user) is brought only when a spec is first
-formed, when it is due for review, and in 仔细 mode: once a kind is stable, work just follows the owner's own spec.
+There is no built-in expert text: a spec is the owner's own, formed from what they wrote and what they passed or sent
+back. Expert ways of working come from skills the owner installs (skills.py), not from prompts written here.
 Nothing here is about one particular owner: their spec lives in their own state/specs.
 """
 from datetime import datetime, timedelta
@@ -18,8 +18,6 @@ from .timeutil import TZ
 
 TYPES = ("需求文档", "方案", "调研报告", "周报", "会议材料", "回复草稿", "数据汇总")
 BIG = ("需求文档", "方案", "调研报告")          # worth an outline the owner looks at first
-ROLE = {"需求文档": "产品经理", "方案": "方案负责人", "调研报告": "研究员", "周报": "项目负责人", "会议材料": "会议组织者",
-        "回复草稿": "沟通顾问", "数据汇总": "数据分析师"}
 LABELS = {"none": "还没有", "draft": "草稿", "trial": "试用中", "stable": "稳定", "review": "待复核"}
 MODES = {"fast": "快速", "auto": "平衡", "careful": "仔细"}
 # 做事方式 is three choices put together; the three named ways are ready-made mixes, any other mix is 自定义
@@ -70,12 +68,8 @@ def kinds(root):
 
 
 def like(root, kind):
-    """The built-in kind this one is closest to (its starter structure, expert view and role), or ""."""
+    """The built-in kind this one is closest to (used to judge whether it deserves an outline first), or ""."""
     return kind if kind in TYPES else (_meta(root, kind).get("like") or "")
-
-
-def role_of(root, kind, default=""):
-    return ROLE.get(like(root, kind), default)
 
 
 def own_kind(root, *texts):
@@ -95,19 +89,6 @@ def proposed(root, kind):
     try:
         return _path(root, kind, ".proposed.md").read_text(encoding="utf-8").strip()
     except (OSError, ValueError):
-        return ""
-
-
-def expert(root, kind):
-    """What a seasoned person in this field includes and checks. Built in, the same for every user; an owner's own kind
-    uses the built-in one it is like."""
-    from . import promptfile
-    base = like(root, kind)
-    if base not in TYPES:
-        return ""
-    try:
-        return promptfile.read(root, f"specs/{base}.md").strip()
-    except OSError:
         return ""
 
 
@@ -267,7 +248,7 @@ def set_mode(root, value, rid=None):
 
 def plan(root, rid, kind, outline_done=False):
     """What this round does. outline: stop at 调研 + 提纲 and wait for the owner; review: a round of its own after the draft
-    (else a check against the list in the same round); expert: bring the built-in expert view; form / revise: write the
+    (else a check against the list in the same round); form / revise: write the
     spec (first time) or a proposed revision (under review)."""
     how, st = mode(root, rid), item_style(root, rid)
     s = state(root, kind) if kind else {"state": "none", "label": LABELS["none"]}
@@ -276,7 +257,6 @@ def plan(root, rid, kind, outline_done=False):
     review = st["review"] == "always" or (st["review"] == "new" and bool(kind) and s["state"] != "stable")
     return {"mode": how, "mode_label": MODES.get(how, "自定义"), "kind": kind, "state": s["state"], "state_label": s["label"],
             "outline": outline and not outline_done, "review": review, "check": True,
-            "expert": bool(kind) and (s["state"] in ("none", "review") or st["review"] == "always"),
             "form": bool(kind) and s["state"] == "none", "revise": bool(kind) and s["state"] == "review", "root": str(root)}
 
 
@@ -379,23 +359,9 @@ def save(root, kind, body):
 
 
 def checklist(body):
-    """The lines under 「## 检查清单」 of a spec (or the expert view)."""
+    """The lines under 「## 检查清单」 of a spec."""
     m = re.search(r"^##\s*检查清单\s*\n(.*?)(?=^##\s|\Z)", str(body or ""), re.M | re.S)
     return [re.sub(r"^[-*\d.、)\s]+", "", ln).strip() for ln in (m.group(1).splitlines() if m else []) if ln.strip().lstrip("-*0123456789.、) ")]
-
-
-WRITING = "写作自审.md"
-
-
-def writing_check(root, workdir):
-    """The Chinese writing checklist (built in, from an open-source project: specs/LICENSES.md), put in the folder for
-    the review: it is long, so the AI reads it when it reviews instead of carrying it in every prompt."""
-    from . import promptfile
-    try:
-        (Path(workdir) / WRITING).write_text(promptfile.read(root, f"specs/{WRITING}"), encoding="utf-8")
-        return True
-    except OSError:
-        return False
 
 
 def keep_plan(workdir, p):
@@ -416,7 +382,7 @@ SPEC_FORMAT = "格式：`## 结构`（分哪几节、每节写什么）/ `## 写
 
 def work_text(root, p):
     """The section of the instructions that says how this round goes (p: plan())."""
-    kind, role = p.get("kind") or "", role_of(p.get("root") or ".", p.get("kind") or "")
+    kind = p.get("kind") or ""
     head = (f"## 这件事怎么做（做事方式：{p['mode_label']}；类型：{kind}；这一类的交付规格：{p['state_label']}）" if kind else
             f"## 这件事怎么做（做事方式：{p['mode_label']}；类型：程序没认出来，按完成标准写，结果里 template 写最贴近的一类或「其他」）")
     out = [head]
@@ -432,15 +398,13 @@ def work_text(root, p):
                 *[f"- {x['title']}　{x.get('url') or x.get('path')}" for x in m["examples"]]]
     if m.get("where") or m.get("audience"):
         out.append("- " + "；".join(x for x in (f"通常放在：{m['where']}" if m.get("where") else "", f"给谁看：{m['audience']}" if m.get("audience") else "") if x))
-    if p.get("expert") and kind:
-        out += ["", f"### 资深{role}会怎么做（产品内置的专家视角；和上面的规格冲突时以规格为准）", expert(root, kind)]
     out += ["", "### 这一轮要交什么"]
     if p.get("outline"):
         out += ["先调研、列提纲，这一轮不写正文，交给本人看过再写：",
-                f"1. 调研：读完这件事的材料；找本人团队写过的同类文档（照「本人是谁」和经验库里记的地方找，找不到按关键词搜）；想清楚资深{role or '的人'}做这件事会抓住哪几点。",
+                "1. 调研：读完这件事的材料；找本人团队写过的同类文档（照「本人是谁」和经验库里记的地方找，找不到按关键词搜）；想清楚这件事要抓住哪几点、读者最关心什么。",
                 "2. 写 `提纲.md`：`## 调研`（找到的同类文档和资料，每条带链接；这件事要抓住的几点）、`## 提纲`（每一节写什么，一两句话）、`## 要你定的`（缺的信息和你的建议；没有就写「无」）。"]
         if p.get("form"):
-            out.append(f"3. 同时写 `规格.md`：这一类交付以后都照着做的规格。从上面的专家视角出发，按本人团队同类文档的实际写法改；只写通用的做法，不写这一件事的内容。{SPEC_FORMAT}。")
+            out.append(f"3. 同时写 `规格.md`：这一类交付以后都照着做的规格。按本人团队同类文档的实际写法写；只写通用的做法，不写这一件事的内容。{SPEC_FORMAT}。")
         if p.get("revise"):
             out.append(f"3. 这一类的规格到了复核的时候：同时写 `规格.md`，整份写出修订后的规格（结合这一类最近被退回的原因、本人的新要求、同类文档现在的写法），本人确认后才生效。{SPEC_FORMAT}。")
         out.append('4. `结果.json` 写 `{"outcome": "outline", "summary": "40字内：提纲要点", "question": "28字内：要本人先定的一件事；没有就写「按这个提纲写吗？」"}`，然后结束。')
@@ -455,18 +419,17 @@ def work_text(root, p):
     if p.get("review"):
         out.append("写完先交；程序会请你换一个人的眼光单独再审一轮，审完改好再交。")
     elif p.get("check"):
-        out.append(f"交之前对照检查清单逐条自查，语言按 `{WRITING}` 查一遍，把结论写进 `自审.md`：`## 自审`，每条一行，写「✓」或改了什么。")
+        out.append("交之前对照检查清单逐条自查，把结论写进 `自审.md`：`## 自审`，每条一行，写「✓」或改了什么。")
     return "\n".join(out)
 
 
 def review_request(p):
-    """The round of its own after the draft: the same AI, now reading it as a seasoned person who did not write it."""
-    role = role_of(p.get("root") or ".", p.get("kind") or "", "同行")
+    """The round of its own after the draft: the same AI, now reading it as its reader, who did not write it."""
     items = p.get("checklist") or []
     lines = "\n".join(f"- {x}" for x in items) or "- 会上定下的、本人说过的要求都写进去了\n- 没有凭空编的内容\n- 没参加会的人读完能看懂、能用"
-    return (f"现在换一个人来审：你是资深{role}，第一次读这份 交付.md，挑它的毛病。逐条检查：\n{lines}\n"
+    return (f"现在换一个人来审：你是这份交付的读者（简报里写的给谁看；没写就是本人），第一次读这份 交付.md，挑它的毛病。逐条检查：\n{lines}\n"
             "- 对照简报：会上定下的、本人后来的要求，有没有漏的\n- 有没有没依据的规则、数字、例子\n"
-            f"- 语言：按当前文件夹的 {WRITING}（中文写作检查表）查一遍，去掉空话、套话和模板化表达，不增加没有的事实\n"
+            "- 语言：去掉空话、套话和模板化表达，不增加没有的事实\n"
             "把每一条的结论写进 自审.md（`## 自审`，每条一行：「✓」或「改了：……」），按审出的问题改好 交付.md 和 结果.json，再交。")
 
 

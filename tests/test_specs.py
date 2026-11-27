@@ -1,6 +1,6 @@
 """交付规格: each kind of deliverable has a spec that grows from a draft to stable by the owner's verdicts, and work uses it
-as far as it is settled: the expert view only when forming or reviewing a spec; an outline first and a review round of
-its own while the spec is new or shaky; 快速 / 仔细 override."""
+as far as it is settled: an outline first and a review round of its own while the spec is new or shaky; 快速 / 仔细
+override. Nothing is written by 心响 as an expert: a spec is the owner's own."""
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
@@ -52,13 +52,14 @@ class Maturity(unittest.TestCase):
 
     def test_what_a_round_does_follows_how_settled_the_spec_is_and_the_mode(self):
         p = specs.plan(self.root, "r1", "需求文档")
-        self.assertEqual((p["outline"], p["review"], p["expert"], p["form"]), (True, True, True, True), "nothing yet: research, outline, review, form")
+        self.assertEqual((p["outline"], p["review"], p["form"]), (True, True, True), "nothing yet: research, outline, review, form")
+        self.assertNotIn("expert", p, "no built-in expert view")
         specs.form(self.root, "需求文档", SPEC)
         p = specs.plan(self.root, "r1", "需求文档")
-        self.assertEqual((p["outline"], p["review"], p["expert"]), (True, True, False), "a draft: no expert view any more")
+        self.assertEqual((p["outline"], p["review"], p["form"]), (True, True, False), "a draft: outline and review, no new spec")
         with patch("agent_matrix.specs.state", return_value={"state": "stable", "label": "稳定"}):
             p = specs.plan(self.root, "r1", "需求文档")
-            self.assertEqual((p["outline"], p["review"], p["check"], p["expert"]), (False, False, True, False), "stable: write, check, hand in")
+            self.assertEqual((p["outline"], p["review"], p["check"]), (False, False, True), "stable: write, check, hand in")
         self.assertFalse(specs.plan(self.root, "r1", "回复草稿")["outline"], "a small thing never waits for an outline in 自动")
         self.assertFalse(specs.plan(self.root, "r1", "需求文档", outline_done=True)["outline"], "the outline is asked for once")
         specs.set_mode(self.root, "fast")
@@ -133,8 +134,7 @@ class Maturity(unittest.TestCase):
         self.assertEqual(kept, ["渠道复盘表"]); self.assertEqual(len(problems), 2)
         self.assertEqual(specs.kinds(self.root)[0], "渠道复盘表", "the owner's own kinds come first")
         self.assertIn("需求文档", specs.kinds(self.root), "the built-in ones stay as a starter kit")
-        self.assertEqual((specs.like(self.root, "渠道复盘表"), specs.role_of(self.root, "渠道复盘表")), ("数据汇总", "数据分析师"))
-        self.assertTrue(specs.expert(self.root, "渠道复盘表"), "uses the built-in expert view it is like")
+        self.assertEqual(specs.like(self.root, "渠道复盘表"), "数据汇总")
         self.assertEqual(specs.own_kind(self.root, "整理本周渠道复盘表"), "渠道复盘表")
         text = specs.work_text(self.root, specs.plan(self.root, "r1", "渠道复盘表"))
         for part in ("本人这一类交付的规格", "本人写过的同类", "11 月第 3 周渠道复盘　https://x.feishu.cn/sheets/a", "通常放在：飞书「观己运营盘点」", "给谁看：老板和运营"):
@@ -147,8 +147,6 @@ class Maturity(unittest.TestCase):
         self.assertEqual(specs.guess("调研洞察卡新牌型"), "调研报告")
         self.assertEqual(specs.guess("告诉实习生 12 月安排"), "回复草稿")
         self.assertEqual(specs.checklist(SPEC), ["每条规则写了边界", "有验收标准"])
-        for kind in specs.TYPES:
-            self.assertTrue(specs.checklist(specs.expert(".", kind)), f"{kind} has a built-in expert view with a checklist")
 
 
 class TheRound(unittest.TestCase):
@@ -178,7 +176,7 @@ class TheRound(unittest.TestCase):
         (self.dir / "交付.md").write_text("# 需求\n## 要解决什么问题\n" + "会员只能用默认模型。" * 20 + "\n## 需求\n1. 会员可切换\n## 用到的资料\n- 会议\n## 我做的假设\n无\n", encoding="utf-8")
         self.result(outcome="done", template="需求文档", summary="切换模型需求", sources=["会议"], memory=[])
         problem = itemwork.check_result(self.dir, {})[1]
-        self.assertIn("资深产品经理", problem)
+        self.assertIn("你是这份交付的读者", problem)
         self.assertIn("有验收标准", problem)
         (self.dir / "自审.md").write_text("## 自审\n- ✓ 有验收标准\n- 改了：补了次数用完的情况", encoding="utf-8")
         self.assertIsNone(itemwork.check_result(self.dir, {})[1])
@@ -187,32 +185,22 @@ class TheRound(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "state").mkdir()
             text = specs.work_text(d, specs.plan(d, "r", "需求文档"))
-            for line in ("这一轮不写正文", "提纲.md", "规格.md", "资深产品经理会怎么做", '"outcome": "outline"'):
+            for line in ("这一轮不写正文", "提纲.md", "规格.md", '"outcome": "outline"'):
                 self.assertIn(line, text)
             specs.form(d, "需求文档", SPEC)
             text = specs.work_text(d, {**specs.plan(d, "r", "需求文档", outline_done=True), "workdir": d})
             self.assertIn("本人这一类交付的规格", text)
-            self.assertNotIn("资深产品经理会怎么做", text, "the expert view is not brought every time")
+            self.assertNotIn("资深", text, "no built-in expert view")
 
 
-class BuiltIn(unittest.TestCase):
-    def test_the_community_expert_prompts_ship_with_their_licences(self):
+class NoBuiltInExperts(unittest.TestCase):
+    def test_no_expert_prompts_or_roles_ship_with_xinxiang(self):
         from agent_matrix import promptfile
         with tempfile.TemporaryDirectory() as d:
-            for kind in ("需求文档", "周报", "数据汇总"):
-                text = promptfile.read(d, f"specs/{kind}.md")
-                self.assertIn("## 参考：社区里的专家提示词（原文）", text, kind)
-                self.assertIn("在心响里用时", text, kind)
-            licences = promptfile.read(d, "specs/LICENSES.md")
-            for name in ("snarktank/ai-dev-tasks", "anthropics/skills", "wshobson/agents", "op7418/Humanizer-zh", "Apache License"):
-                self.assertIn(name, licences)
-
-    def test_the_review_brings_the_writing_checklist_into_the_folder(self):
-        with tempfile.TemporaryDirectory() as d:
-            work = Path(d, "w"); work.mkdir()
-            self.assertTrue(specs.writing_check(d, work))
-            self.assertIn("AI", (work / specs.WRITING).read_text(encoding="utf-8"))
-            self.assertIn(specs.WRITING, specs.review_request({"kind": "方案", "checklist": []}))
+            for name in ("specs/需求文档.md", "specs/写作自审.md", "roles.json"):
+                with self.assertRaises(OSError, msg=name):
+                    promptfile.read(d, name)
+            self.assertNotIn("写作自审", specs.review_request({"kind": "方案", "checklist": []}))
 
 if __name__ == "__main__":
     unittest.main()

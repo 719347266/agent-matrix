@@ -163,16 +163,13 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(judged["r62"]["deliverable"], "需求文档", "which of the owner's kinds it is, kept for the work")
         self.assertTrue((Path(job["folder"]) / "deliverables.json").is_file() or True)
 
-    def test_a_kind_of_work_not_done_before_waits_for_the_owner_to_pick_the_way(self):
-        from agent_matrix import drive, workflows
-        workflows.adopt(self.root, "builtin:运营/review")
-        items = [{"n": 71, "record_id": "r71", "who": "我", "title": "写会员需求"}, {"n": 72, "record_id": "r72", "who": "我", "title": "本周渠道复盘"},
-                 {"n": 73, "record_id": "r73", "who": "我", "title": "回一句话"}]
+    def test_a_new_kind_of_work_does_not_wait_for_the_owner_to_pick_a_way(self):
+        from agent_matrix import drive
+        items = [{"n": 71, "record_id": "r71", "who": "我", "title": "写会员需求"}, {"n": 73, "record_id": "r73", "who": "我", "title": "回一句话"}]
         job, folder = self.open_job("triage", ref={"items": items})
-        flows = json.loads((Path(job["folder"]) / "flows.json").read_text(encoding="utf-8")) if (Path(job["folder"]) / "flows.json").is_file() else None
+        self.assertFalse((Path(job["folder"]) / "flows.json").exists(), "no built-in workflows are handed to the judge")
         (folder / "triage.json").write_text(json.dumps([
             {"n": 71, "decision": "ai", "reason": "写需求", "reach": {"can": "full", "does": "写需求"}, "flow": {"ref": "builtin:产品/requirement", "step": 1}},
-            {"n": 72, "decision": "ai", "reason": "复盘", "reach": {"can": "full", "does": "复盘"}, "flow": {"ref": "builtin:运营/review", "step": 0}},
             {"n": 73, "decision": "ai", "reason": "回复", "reach": {"can": "full", "does": "回复"}}], ensure_ascii=False))
         commands = []
 
@@ -180,10 +177,7 @@ class DriveTests(unittest.TestCase):
             stdout = "✓"
         with patch("agent_matrix.drive.subprocess.run", lambda argv, **k: commands.append(argv[argv.index("--text") + 1]) or Done()):
             drive.submit(self.root, self.config, job["id"])
-        self.assertEqual(commands, ["72 AI做", "73 AI做"], "a new kind of work waits; a confirmed one and a one-off go ahead")
-        self.assertEqual((workflows.of_item(self.root, "r71")["state"], workflows.of_item(self.root, "r71")["step"]), ("suggest", 1))
-        self.assertEqual(workflows.of_item(self.root, "r72")["ref"], "mine:运营-review", "the library one the owner took is theirs")
-        self.assertIsNone(workflows.of_item(self.root, "r73"))
+        self.assertEqual(commands, ["71 AI做", "73 AI做"], "an old 「flow」 in the verdict is ignored; nothing waits for picking a way")
 
     def test_ask_me_first_holds_what_the_ai_judged_it_can_do(self):
         from agent_matrix import drive, specs, thread

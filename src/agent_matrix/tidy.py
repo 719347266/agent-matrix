@@ -253,7 +253,7 @@ def _same_spot(db, d):
 
 def asks(kind, data):
     """Nothing in the memory waits for the owner any more: the AI decides, every change can be undone, and what the
-    owner writes by hand is never overwritten (undo checks the file is as the AI left it). Only workflows are confirmed."""
+    owner writes by hand is never overwritten (undo checks the file is as the AI left it)."""
     return False
 
 

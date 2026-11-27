@@ -162,16 +162,13 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/你想接飞书/);
   evaluate('D.settings.want_feishu=false');
   assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","ai"], "who you are, where work comes from, what the AI may look at, your role and its way of working, then one message to your AI");
-  // the guide walks through one workflow of the owner's role: who does which step, and it can be taken or changed
-  evaluate(`D.settings.workflows={role:"",roles:[],mine:[],all:[{name:"运营",flows:[{ref:"builtin:运营/campaign",name:"活动",when:"要策划一个活动",
-    steps:[{name:"写活动方案",who:"AI",who_label:"AI 做",deliver:"方案"},{name:"确认预算和分工",who:"你",who_label:"你来",deliver:""}]}]},{name:"产品",flows:[]}]};
-    S.ob={step:OB.findIndex(x=>x.key==="role")}`);
+  // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小波 says so
+  evaluate(`D.settings.positioning={text:"产品",by:"AI"}; S.ob={step:OB.findIndex(x=>x.key==="role")}`);
   let rolePg = evaluate("obView()");
-  for (const label of ["你主要做什么","运营","产品","选一个角色，看看 AI 会怎么帮你"]) assert.ok(rolePg.includes(label), label);
-  await evaluate("obRole('运营')"); rolePg = evaluate("obView()");
-  for (const label of ["运营最常做的：「活动」","写活动方案","你来","按这个做","改一改","遇到别的没做过的事，会先给你看做法"]) assert.ok(rolePg.includes(label), label);
-  evaluate("obEditFlow()"); assert.match(evaluate("obView()"), /class="fe-name" value="活动"/); evaluate("S.flowEdit=null");
-  await evaluate("obUseFlow(false)"); assert.match(evaluate("obView()"), /已按这个做/);
+  for (const label of ["你主要做什么","比如：做产品，负责会员和增长",'value="产品"',"小波从你写过的东西里猜的"]) assert.ok(rolePg.includes(label), label);
+  assert.doesNotMatch(rolePg, /chip|角色的做法|按这个做|运营/, "no list of built-in roles, no walk through a role's workflow");
+  await evaluate("obRole('  做产品，负责 会员和增长 ')"); assert.deepEqual(plain("D.settings.positioning"), {text:"做产品，负责 会员和增长",by:"本人"});
+  assert.match(evaluate('S.memTab="about"; memPage()'), /你主要做什么[\s\S]*value="做产品，负责 会员和增长"/, "and it can be changed later, in 关于你");
   evaluate("S.ob=null");
   // a newer version: one button, and a mark in the sidebar; a copy under development says why it does not update itself
   evaluate('D.system.update={current:"0.4.0",latest:"0.4.1",newer:true,can:true,kind:"client",checked:"11-20 12:00"}');
@@ -639,24 +636,9 @@ function reset(item) {
   assert.deepEqual(plain('listButtons({n:97,title:"完",status:"完成",who:"我"})'), []);
   assert.match(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /has-acts[\s\S]*act\(98,'cancel'[^>]*>不做</);
   assert.doesNotMatch(outline, /## 提纲/, "the outline reads as headings, not as # marks");
-  // 工作流: a kind of work not done before shows the suggested way, which can be changed; on one, the item shows its step
-  const STEPS='[{name:"调研和对齐目标",who:"AI",who_label:"AI 做",deliver:"调研报告"},{name:"写需求文档",who:"AI",who_label:"AI 做",deliver:"需求文档"},{name:"需求评审",who:"你",who_label:"你来",deliver:""}]';
-  evaluate(`D.items.push({n:81,rid:"rec81",title:"写会员需求",status:"待确认",who:"AI",work:{flow:{ref:"builtin:产品/requirement",state:"suggest",step:1,name:"需求",role:"产品",steps:${STEPS}}}})`);
-  let fl = evaluate("itemView(byN(81))");
-  for (const label of ["这类事以前没做过，建议按「需求」来做","产品常这样做","①</span>","调研和对齐目标","你来","交 需求文档","按这个做","改一改","这件不用流程"]) assert.ok(fl.includes(label), label);
-  assert.ok(fl.indexOf("建议按") < fl.indexOf('class="next'), "the way comes before what to do now");
-  evaluate("editFlow(81)"); fl = evaluate("itemView(byN(81))");
-  assert.match(fl, /class="fe-name" value="需求"/); assert.match(fl, /＋ 加一步/); assert.doesNotMatch(fl, /<select/, "who does it is picked with buttons, not a dropdown");
-  evaluate("S.flowEdit.steps[2].name=''"); assert.equal(plain("editedSteps().length"), 2, "an empty step is left out");
-  evaluate(`S.flowEdit=null; byN(81).status="待验收"; byN(81).work.flow={ref:"mine:产品-requirement",state:"on",step:1,name:"需求",steps:${STEPS}}`);
-  fl = evaluate("itemView(byN(81))");
-  assert.match(fl, /「需求」第 2\/3 步/); assert.match(fl, /class="cur"[^>]*>② 写需求文档</); assert.match(fl, /下一步「需求评审」记成事项/);
-  evaluate(`D.settings.workflows={role:"产品",roles:["产品","运营","设计","研发","项目管理","销售","客户成功"],tips:["验收标准写成能逐条打勾的句子"],
-    mine:[{ref:"mine:产品-requirement",name:"需求",when:"要做新功能",own:true,steps:${STEPS}}],library:[{ref:"builtin:产品/version",role:"产品",name:"版本发布",when:"要发版",steps:${STEPS}}]}; S.memTab="flow"`);
-  const fv = evaluate("memPage()");
-  for (const label of ["你的角色","客户成功","你的做法","你改过的","不用了","产品常用的做法","版本发布","用这条","改了再用","产品这个角色的做法","验收标准写成能逐条打勾的句子"]) assert.ok(fv.includes(label), label);
-  assert.match(fv, /class="chip on" onclick="setRole\('产品'\)"/);
-  evaluate('S.memTab=null; D.items=D.items.filter(i=>i.n!==81)');
+  // no built-in workflows any more: no 「建议按…来做」 card on an item, no 工作流 tab in the memory
+  assert.doesNotMatch(evaluate("itemView(byN(71))"), /flow-card|建议按|这类事以前没做过/);
+  assert.doesNotMatch(evaluate('S.memTab=null; memPage()'), /工作流/); evaluate("S.memTab=null");
   const specCards = evaluate("specsView()");
   for (const label of ["需求文档","试用中","最近 3 次里一次通过 2 次","还没做过：","周报","过去 3 个月写的东西","现在就去看"]) assert.ok(specCards.includes(label), label);
   // 我的交付物: the owner's own kinds, found in what they wrote, with the examples and where they live

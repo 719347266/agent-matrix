@@ -1,7 +1,7 @@
 """检索增强 (optional): Tencent Hunyuan's Hy Memory (https://github.com/Tencent-Hunyuan/Hy-Memory, Apache-2.0) as better
 search over the owner's history — not a second memory.
 
-心响's memory (关于你, 我的交付物, 经验, 身边的人, workflows) lives only in 心响 and works without this. When the owner
+心响's memory (关于你, 我的交付物, 经验, 身边的人) lives only in 心响 and works without this. When the owner
 switches this on and fills in an OpenAI-compatible endpoint and key of their own (DeepSeek, 通义, 硅基流动, OpenAI …), the
 history — meeting outcomes, deliverables, verdicts — is indexed in Hy Memory, and before an AI works on an item what it
 finds by meaning is put into the item's background as related history, for reference only (the brief wins).
