@@ -71,7 +71,7 @@ def _subs_with_models(root, config, subs):
             if known.get("sig") != sig:
                 modelcheck.check_later(root, config, name, sig=sig)
                 known = {}
-            x["models"] = [{"value": m["value"], "label": m["label"]} for m in known.get("models") or []]
+            x["models"] = [{"value": m["value"], "label": modelcheck.named(x["name"], m)} for m in known.get("models") or []]
             if known.get("at") and not x["models"]:   # tried for this sign-in, and nothing answered: say so, not 「不清楚」
                 why = next(iter((known.get("failed") or {}).values()), "")
                 x["state"], x["detail"] = "用不了", "每个模型都试过，没有一个答上来" + (f"：{str(why)[:140]}" if why else "")

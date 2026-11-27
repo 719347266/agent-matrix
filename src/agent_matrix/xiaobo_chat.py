@@ -231,7 +231,7 @@ def available(config, root=None):
         out_name = NAMES[name]
         blocked = (known or {}).get("blocked") or (out_now and {"kind": out_now["kind"], "text": out_now["text"]})
         if known:
-            models = [[m["value"], m["label"]] for m in known.get("models") or []]
+            models = [[m["value"], modelcheck.named(name, m)] for m in known.get("models") or []]
             if not models and not blocked:
                 continue   # checked: nothing answered (not signed in, key wrong …)
         else:

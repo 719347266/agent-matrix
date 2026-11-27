@@ -71,6 +71,12 @@ def label(name, model, real=""):
     return display(model, real)
 
 
+def named(name, entry):
+    """A kept model's name as it is shown now (lists kept before the names were tidied still read well)."""
+    real = entry.get("id") if entry.get("id") and entry.get("id") != entry.get("value") else ""
+    return label(name, entry.get("value") or "", real) if entry.get("value") or real else (entry.get("label") or "账号默认")
+
+
 def probe(root, config, name, model):
     """Ask this model one tiny question the way 小波 would. {"ok", "real", "error", "seconds"}."""
     from .engines import diagnose, failure_text, run_class
