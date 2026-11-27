@@ -5,6 +5,7 @@ Best effort by design: logging must never break the real work.
 """
 from datetime import datetime, timedelta
 import json
+import re
 from pathlib import Path
 
 from . import db as database
@@ -107,6 +108,9 @@ def failures(root, hours=3):
         for word in ("：没做成", "出错", "没成功"):   # 「提取聊天待办：没做成」 → the step that failed
             key = key.split(word)[0] if word in key else key
         key = key.strip()
+        if re.search(r"（(?:timeout|transport|network)）|网络不稳", str(detail or "")):
+            key = "飞书暂时连不上"   # a network blip in any step is one thing for the owner, not one line per step
+            detail = "网络不稳，读飞书时连接断了；每一轮会自动再试，网络恢复后自己就好。"
         if status == "failed":
             e = out.setdefault(key, {"what": key, "count": 0})
             e.update(why=str(detail or "")[:300], last=at, count=e["count"] + 1)

@@ -49,11 +49,34 @@ class FeishuError(MatrixError):
         # safe to show: which permissions are missing, or which local proxy is down.
         self.detail = " ".join(str(detail or "").split())[:400]
         proxy, scopes = proxy_down(self.detail), missing_scopes(self)
-        hint = f"（代理 {proxy} 没开）" if proxy else f"（少了权限：{'、'.join(scopes)}）" if self.code == "missing_scope" and scopes else ""
+        hint = (f"（代理 {proxy} 没开）" if proxy else f"（少了权限：{'、'.join(scopes)}）" if self.code == "missing_scope" and scopes
+                else "（网络不稳，下一轮自动再试）" if self.code in TRANSIENT else "")
         super().__init__(f"飞书调用失败（{self.code}）{hint}；已停止，不自动重放写操作。")
 
 
 SCOPE = re.compile(r"\b[a-z][a-z_]*(?::[a-z_.]+){1,3}\b")
+TRANSIENT = {"timeout", "transport", "network"}   # the network, not the sign-in or the request: worth another try
+NETWORK = re.compile(r"dial tcp|connection (?:refused|reset)|TLS handshake|i/o timeout|no such host|unexpected EOF|\bEOF\b|"
+                     r"context deadline|network is unreachable|proxyconnect|timeout|timed out|server misbehaving", re.I)
+READ_VERB = re.compile(r"(?:list|search|get|detail|fetch|agenda|mget|transcript|view|query)$")
+RETRY_DELAYS = (2, 6)       # a network blip is usually over within seconds
+LAST_GOOD_SECONDS = 30 * 60  # a sign-in verified this recently still holds when only the network failed since
+
+
+def network_blip(text):
+    return bool(NETWORK.search(str(text or "")))
+
+
+def retryable(args):
+    """A request that only reads (or a dry run): sending it again changes nothing. Writes and sends are never repeated."""
+    if "--dry-run" in args:
+        return True
+    if "--yes" in args:
+        return False
+    words = [a for a in args[:3] if not str(a).startswith("--")]
+    if words[:1] == ["api"]:
+        return len(words) > 1 and str(words[1]).upper() == "GET"
+    return bool(words) and bool(READ_VERB.search(str(words[-1])))
 
 
 def missing_scopes(exc):
@@ -123,6 +146,7 @@ def _entry_errors(data):
 
 AUTH_KEEP_SECONDS = 45
 _AUTH = {}   # (command, project) → (when, answer): the last good sign-in check
+_GOOD = {}   # the same, kept longer: used only when a later check failed because of the network
 
 
 class Feishu:
@@ -142,6 +166,19 @@ class Feishu:
         return itemstore.feishu_free(self.config)
 
     def _exec(self, args, *, auth=False, manifest=False):
+        """One lark-cli call. A read that fails because of the network (timeout, connection cut) is tried again a couple
+        of times a few seconds apart; a write or a send is not (it may have gone through)."""
+        delays = getattr(self, "retry_delays", RETRY_DELAYS if self.runner is subprocess.run else ())
+        tries = len(delays) + 1 if retryable(args) or auth else 1
+        for attempt in range(tries):
+            try:
+                return self._exec_once(args, auth=auth, manifest=manifest)
+            except FeishuError as exc:
+                if exc.code not in TRANSIENT or attempt == tries - 1:
+                    raise
+                time.sleep(delays[attempt])
+
+    def _exec_once(self, args, *, auth=False, manifest=False):
         from . import itemstore
         if not itemstore.reads_feishu(self.config):
             raise MatrixError("没接飞书：事项记在 Notion 或本机，这一步要用飞书，已跳过。")
@@ -203,17 +240,32 @@ class Feishu:
         for kind in ("user", "bot"):
             v = ids.get(kind, {})
             result[kind] = {k: v.get(k) for k in ("status", "available", "verified", "openId", "userName", "tokenStatus")}
-        if self.runner is subprocess.run and all(result[k].get("verified") and result[k].get("status") == "ready" for k in ("user", "bot")):
+            result[kind]["message"] = str(v.get("message") or "")[:300]
+        good = all(result[k].get("verified") and result[k].get("status") == "ready" for k in ("user", "bot"))
+        blip = not good and any(network_blip(result[k]["message"]) for k in ("user", "bot") if not result[k].get("verified"))
+        if good:
+            _GOOD[key] = (time.monotonic(), json.dumps(result))
+        if self.runner is subprocess.run and good:
             _AUTH[key] = (time.monotonic(), json.dumps(result))
         else:
             _AUTH.pop(key, None)
+        if blip:   # the network, not the sign-in: what was verified a little while ago still holds
+            kept = _GOOD.get(key)
+            if kept and time.monotonic() - kept[0] < LAST_GOOD_SECONDS:
+                return json.loads(kept[1])
+            if _retry and self.runner is subprocess.run:   # nothing verified to fall back on: ask once more in a moment
+                time.sleep(3)
+                return self.auth(_retry=False)
+            result["network"] = True
         return result
 
     def verify_owner(self, status, *, require_user=True):
         self.authorized_scopes.discard("identity:user")
         user, bot = status["user"], status["bot"]
         if not bot.get("verified") or not bot.get("available"):
-            raise MatrixError("飞书机器人授权不可用。")
+            if status.get("network") or network_blip(bot.get("message")):   # not the sign-in: the network was down
+                raise FeishuError("network", detail=bot.get("message") or "")
+            raise MatrixError("飞书机器人授权不可用。" + (f"（{bot['message'][:80]}）" if bot.get("message") else ""))
         if self.config.app_id and self.config.app_id != status.get("app_id"):
             raise MatrixError("飞书应用与已绑定应用不同，已阻止操作。")
         if self.config.owner_open_id and user.get("openId") and self.config.owner_open_id != user.get("openId"):
