@@ -2442,8 +2442,11 @@ async function addSubmit(){
 }
 /* ---------- 新手引导：第一次打开时走一遍，之后在 设置 → 通用 里能再打开 ---------- */
 /* 新手引导：你是谁 → 在哪收到工作 → 让 AI 认识你 → 交给你的 AI，然后看着它一步步配好（第几步、还剩几步、大约多久） */
-const GUIDE_VERSION=4;   // bump when the guide asks for something new: everyone who went through an older one is told
-const WHATS_NEW=["AI 照你常写的几类东西来做（从你过去写的东西里整理的，附你的范例），按你确认过的工作流分工；没做过的一类事先给你看做法，能改","记忆全部自动，不用你确认；AI 做不完的事只备材料，写清还差什么","整理项目和版本：AI 从你的需求池、排期表里把事归到「项目 → 版本」，补上前后关系和预计会遇到的事","AI 做每件事都带上它所在的版本、前面那几件的成果，和你通过过的同类交付当范例","你每次点通过、退回、要改都会被记住，学成分项目、分交付类型的规矩，并记下每条规矩的战绩","AI 每天空闲时整理一次记忆，改动攒成「记忆更新」等你点「用」；「效果」里看一次通过率"];
+const GUIDE_VERSION=5;   // bump when the guide asks for something new: everyone who went through an older one is told
+const WHATS_NEW=["新来了管家「小波」：交给 AI 的事先由它归到项目、找齐背景、写计划（要做成什么、给谁看、做到什么算完），大事先给你看一眼",
+  "做完先由小波对着计划核对，过了才交你验收；没过它会发回去改。验收时点「能直接用」「让 AI 修改」或「我去别处做了」，小波据此改进",
+  "去掉了内置的岗位角色和工作流；「你主要做什么」改成用自己的话写一句。小波用你电脑上已经装好的技能，不会重新装",
+  "在「设置 → AI 做事 → 小波」里选它能看的项目文件夹：它会参考你在 Claude Code、Codex 里对这些项目聊过的内容"];
 function obOpen(again){ S.ob={step:0,again:!!again}; S.news=false; render(); }
 async function obSaveMe(){
   const name=$("#ob-name"), alias=$("#ob-alias"); if(!name) return;

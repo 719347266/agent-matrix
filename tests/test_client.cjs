@@ -461,7 +461,7 @@ function reset(item) {
   evaluate('D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}; D.settings.want_feishu=false; D.memory.profile={text:"x"}');
   assert.doesNotMatch(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/pg-card/, "nothing going on: no progress card");
   // who sees the guide: a new owner; an owner from an older guide who was never got to know; the rest only hear what is new
-  for (const [st, known, ob, news] of [[{onboarded:false},false,true,false],[{onboarded:true,guide_version:1},false,true,false],[{onboarded:true,guide_version:1},true,false,true],[{onboarded:true,guide_version:4},true,false,false],[{onboarded:true,guide_version:2},true,false,true]]) {
+  for (const [st, known, ob, news] of [[{onboarded:false},false,true,false],[{onboarded:true,guide_version:1},false,true,false],[{onboarded:true,guide_version:1},true,false,true],[{onboarded:true,guide_version:5},true,false,false],[{onboarded:true,guide_version:4},true,false,true],[{onboarded:true,guide_version:2},true,false,true]]) {
     const g = plain(`guideFor(${JSON.stringify(st)}, ${known?'{text:"岗位"}':'{text:""}'})`);
     assert.deepEqual([g.ob, g.news], [ob, news], JSON.stringify(st)+known);
   }
