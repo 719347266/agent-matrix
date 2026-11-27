@@ -640,6 +640,21 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .d-more .chain{margin:4px 0 0}
 
 /* Calm Flat Next-Action Block */
+.nav-face{width:15px;height:15px;border-radius:4px;opacity:.95}
+.xc{display:flex;flex-direction:column;gap:12px;padding:18px 26px 24px;max-width:780px;margin:0 auto}
+.xc-row{display:flex;gap:9px;align-items:flex-start}.xc-row.me{justify-content:flex-end}
+.xc-b{max-width:80%;padding:9px 13px;border-radius:14px;font-size:13.5px;line-height:1.65;color:var(--ink);background:var(--sheet);border:1px solid var(--line2);word-break:break-word}
+.xc-row.me .xc-b{background:var(--brand-soft);border-color:transparent;border-bottom-right-radius:5px}.xc-row.xb .xc-b{border-top-left-radius:5px}
+.xc-acts{list-style:none;margin:8px 0 0;padding:7px 0 0;border-top:1px dashed var(--line2);font-size:12.5px;color:var(--green)}.xc-acts li.bad{color:var(--amber)}
+.xc-at{font-size:11px;color:var(--ink3);margin-top:5px}
+.xc-think{display:flex;align-items:center;gap:4px;color:var(--ink3)}.xc-think span{margin-left:6px}
+.xc-think i{width:5px;height:5px;border-radius:50%;background:var(--ink3);animation:xcdot 1.2s infinite ease-in-out}.xc-think i:nth-child(2){animation-delay:.15s}.xc-think i:nth-child(3){animation-delay:.3s}
+@keyframes xcdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+.xc-hello{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:22px 4px}.xc-hello b{font-size:16px}.xc-hello p{margin:0;color:var(--ink2);font-size:13px;line-height:1.7;max-width:560px}
+.xb-face.big{width:44px;height:44px;border-radius:12px}
+.xc-input{position:sticky;bottom:0;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;max-width:780px;margin:0 auto;padding:12px 26px 18px;background:linear-gradient(180deg,transparent,var(--bg,var(--sheet)) 30%)}
+.xc-input textarea{flex:1;min-width:260px;resize:vertical;border-radius:12px;padding:10px 12px;font:inherit;font-size:13.5px}
+.xc-input .pill .lnk{margin-left:4px}
 .chip .x{margin-left:6px;opacity:.55}.chip .age{font-style:normal;color:var(--ink3);margin-left:6px;font-size:11px}
 .plan-card{margin:14px 26px 0;padding:13px 16px;border-radius:var(--r-lg);border:1px solid var(--line2);background:var(--sheet)}
 .plan-card.wait{border-color:var(--amber-line,var(--line-strong));box-shadow:0 0 0 1px var(--amber-soft) inset}
@@ -3312,6 +3327,38 @@ function nextCard(i){
       ${dvTags(i)}${last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:""}`:"";
   return `<div class="next ${tone}">${dv}${checkView(i)}<div class="what">${what}</div>${reachLine(i)}${lessonLine(i)}<div class="acts">${detailButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i)}${dvVersions(i,list)}</div>`;
 }
+/* 和小波说话：问事情的进展，或者让它办事（改计划、记一件事、记一条以后都照做的规矩）。它做了什么写在回复下面 */
+let XB_CHAT={messages:[],thinking:false,loaded:false};
+const XB_TRY=["今天有什么要我处理的？","哪些事卡住了，卡在哪？","帮我记一件事：","以后给老板看的文档，开头先讲这份文档是干什么的"];
+async function loadChat(){
+  XB_CHAT.loaded=true;
+  if(LIVE){ try{ const r=await api("/api/xiaobo",{op:"messages"}); XB_CHAT={...XB_CHAT,messages:r.messages||[],thinking:!!r.thinking}; }catch(e){} }
+  render();
+  clearTimeout(loadChat.h); if(XB_CHAT.thinking) loadChat.h=setTimeout(loadChat,1500);
+}
+function chatText(t){ return linkify(t).replace(/(^|[\s（(，,、：:；;])#(\d{1,5})/g,(m,pre,n)=>byN(+n)?`${pre}<button class="lnk" onclick="openItem(${n})">#${n}</button>`:m).replace(/\n/g,"<br>"); }
+function xiaoboPage(){
+  if(!XB_CHAT.loaded) setTimeout(loadChat,0);
+  const ms=XB_CHAT.messages||[];
+  const bubble=m=>m.from==="me"?`<div class="xc-row me"><div class="xc-b">${chatText(m.text)}</div></div>`
+    :`<div class="xc-row xb"><span class="xb-face"></span><div class="xc-b">${chatText(m.text)}${(m.actions||[]).length?`<ul class="xc-acts">${m.actions.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}</li>`).join("")}</ul>`:""}<div class="xc-at">${esc(String(m.at||"").slice(5,16).replace("T"," "))}</div></div></div>`;
+  const hello=`<div class="xc-hello"><span class="xb-face big"></span><b>我是小波，你的管家</b><p>交给 AI 的事，我先想清楚、写好计划，做完先核对再交给你。你可以问我事情做到哪了，也可以直接让我办：改计划、记一件事、记一条以后都照做的规矩。</p>
+    <div class="chips">${XB_TRY.map(t=>`<button class="chip" onclick="xbTry(${esc(JSON.stringify(t))})">${esc(t)}</button>`).join("")}</div></div>`;
+  const think=XB_CHAT.thinking?`<div class="xc-row xb"><span class="xb-face"></span><div class="xc-b xc-think"><i></i><i></i><i></i><span>小波在想…</span></div></div>`:"";
+  return `<div class="xc">${ms.length?ms.map(bubble).join(""):hello}${think}</div>
+    <div class="xc-input">${S.xbN?`<span class="pill">带着 #${S.xbN}<button class="lnk" onclick="S.xbN=null;render()" aria-label="不带这件事">×</button></span>`:""}<textarea id="xbbox" data-draft="xb-chat" rows="2" placeholder="问小波，或者让它办事。写 #编号 指某件事，⌘↩ 发送" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();xbSend()}"></textarea><button class="btn pri" onclick="xbSend()">发送</button></div>`;
+}
+function xbTry(t){ drafts.set("xb-chat",t); render(); const b=$("#xbbox"); if(b){ b.value=t; b.focus(); } }
+function askXiaobo(n){ S.xbN=n; if(!wide()) S.item=null; drafts.set("xb-chat",""); go("xiaobo"); setTimeout(()=>$("#xbbox")?.focus(),50); }
+async function xbSend(){
+  const box=$("#xbbox"), text=(box?.value||"").trim(); if(!text) return box?.focus();
+  const n=S.xbN; box.value=""; drafts.delete("xb-chat"); S.xbN=null;
+  XB_CHAT.messages=[...(XB_CHAT.messages||[]),{from:"me",text,at:new Date().toISOString()}]; XB_CHAT.thinking=true; render();
+  if(!LIVE){ setTimeout(()=>{ XB_CHAT.messages.push({from:"xiaobo",text:"（原型）收到。接上本机服务后，我会照你说的回答或去办。",actions:[]}); XB_CHAT.thinking=false; render(); },600); return; }
+  try{ const r=await api("/api/xiaobo",{op:"say",text,...(n?{n}:{})}); XB_CHAT={...XB_CHAT,messages:r.messages||XB_CHAT.messages,thinking:true}; }
+  catch(e){ XB_CHAT.thinking=false; toast(e.message||"没发出去，连不上本机服务"); }
+  render(); clearTimeout(loadChat.h); loadChat.h=setTimeout(loadChat,1500);
+}
 /* 小波的计划：归到哪、要做成什么、给谁看、做到什么算完、依据和假设。先给你看的，点「照计划做」才开工 */
 const XB = () => `<span class="xb-face" aria-hidden="true"></span><b>小波</b>`;
 function planCard(i){
@@ -3358,6 +3405,7 @@ function itemView(i){
   const cur=tabs.some(([k])=>k===tab)?tab:"talk";
   return `<div class="d-head"><div class="d-top">${wide()?`<button class="d-close" onclick="closeItem()" aria-label="关闭详情" title="关闭 (Esc)">×</button>`:`<button class="btn ghost" onclick="closeItem()" aria-label="关闭详情">← 返回</button>`}<span class="num">#${i.n}</span>${pill(i)}<span style="flex:1"></span>
       ${originalChat(i)}
+      <button class="btn ghost" onclick="askXiaobo(${i.n})" title="带上这件事问小波">问小波</button>
       <button class="btn ghost" onclick="S.more=S.more===${i.n}?null:${i.n};render()" aria-expanded="${S.more===i.n}">${S.more===i.n?"收起":"更多"}</button></div>
     <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div></div>
     ${moreView(i)}${aiPickView(i)}${planCard(i)}${outlineCard(i)}${nextCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
@@ -3558,7 +3606,7 @@ function sessCard(s){
 }
 function sideHTML(){
   const v=D.items.filter(live), todo=v.filter(needsYou).length, doing=v.filter(i=>(active(i)&&!blockedAI(i))||isWorking(i)).length, unread=unreadCount();
-  const nav=[["all","事项",needCount(),"hot"],["calendar","日程",0,""],["inbox","消息",0,""],null,["mem","记忆",((D.memory||{}).updates||[]).length+(D.memory?.profile?.draft&&!D.memory.profile.text?1:0),"need"],["sys","设置",0,""]];
+  const nav=[["all","事项",needCount(),"hot"],["xiaobo","小波",0,""],["calendar","日程",0,""],["inbox","消息",0,""],null,["mem","记忆",((D.memory||{}).updates||[]).length+(D.memory?.profile?.draft&&!D.memory.profile.text?1:0),"need"],["sys","设置",0,""]];
   const w=D.worker||{}, run=LIVE?[...(Array.isArray(D.running)?D.running:[]),...(D.local_sessions||[])]:doingList().map(d=>({...d,engine:"gpt",driver:"本机 GPT",job:"demo",can_open:false,status:"open"}));
   const now=run.filter(replyingNow), replying=now.length;  // finished conversations leave the list; they stay on their item
   const idle=w.last&&w.last.n?`<button class="l" onclick="openItem(${w.last.n})">上一件 #${w.last.n} ${esc(w.last.outcome||"")}</button>`:`<div class="l">有新的事会自动开始</div>`;
@@ -3566,7 +3614,7 @@ function sideHTML(){
   const updBtn=upd.newer&&upd.can?`<button class="pill red" style="margin-left:auto;border:0;cursor:pointer" onclick="S.setTab='update';go('sys')" title="有新版本 ${esc(upd.latest)}">更新</button>`:"";
   const aiOpen=!!(S.aiOpen||S.bindKey);
   const aiSvg=`<svg class="ai-wave" viewBox="0 0 36 16" aria-hidden="true"><path class="track" d="M1 9 L10 9 L13 5 L16 13 L19 3 L22 13 L25 9 L35 9"/><path class="pulse" pathLength="60" d="M1 9 L10 9 L13 5 L16 13 L19 3 L22 13 L25 9 L35 9"/></svg>`;
-  return `<div class="brand"><i></i><span>心响</span><svg class="brand-wave" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h4l2-4 3 8 2-4h7"/></svg>${updBtn}</div>`+nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q?"on":""}" onclick="go('${x[0]}')"><svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>${x[1]}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>`:`<div class="sep"></div>`).join("")+
+  return `<div class="brand"><i></i><span>心响</span><svg class="brand-wave" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h4l2-4 3 8 2-4h7"/></svg>${updBtn}</div>`+nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q?"on":""}" onclick="go('${x[0]}')">${x[0]==="xiaobo"?`<span class="xb-face nav-face" aria-hidden="true"></span>`:`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">在想</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>`:`<div class="sep"></div>`).join("")+
     `<button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button>`+
     `<div class="aicard ${replying?"busy":""} ${aiOpen?"open":""}"><button class="ai-trigger" onclick="S.aiOpen=!S.aiOpen;render()" aria-expanded="${aiOpen}">${aiSvg}<span class="ai-lbl">${replying?`AI 正在回复 ${replying}`:"AI 空闲"}</span><span class="ai-chev">${aiOpen?"▾":"▴"}</span></button><div class="ai-pop" role="dialog" aria-label="AI 会话"><div class="ai-pop-h"><b>${replying?`AI 正在回复（${replying}）`:"AI 会话"}</b><button class="btn ghost" style="height:22px;padding:0 6px;font-size:11.5px" onclick="S.aiOpen=false;S.bindKey=null;render()">收起</button></div><div class="ai-pop-b">${replying?now.map(sessCard).join(""):idle}</div></div></div>`;
 }
@@ -3650,9 +3698,9 @@ function drawTranscript(scroll){
     <div class="mb">${body}</div><div class="mf">${foot}</div></div></div>`;
   const mb=box.querySelector(".mb"); if(mb&&(scroll&&atEnd||!old)) mb.scrollTop=mb.scrollHeight;
 }
-function go(view){ S.view=view; S.q=""; $("#q").value=""; $("#search-box")?.classList?.remove("has-q"); S.inline=null; S.openMsg=null; if(!wide()) S.item=null; render(); document.querySelector(".main").scrollTop=0; }
+function go(view){ if(view==="xiaobo") XB_CHAT.loaded=false; S.view=view; S.q=""; $("#q").value=""; $("#search-box")?.classList?.remove("has-q"); S.inline=null; S.openMsg=null; if(!wide()) S.item=null; render(); document.querySelector(".main").scrollTop=0; }
 const NAV_OF={};   // pages that are reached from another one
-const TITLES={calendar:"日程",inbox:"消息",all:"事项",mem:"记忆",sys:"设置"};
+const TITLES={calendar:"日程",inbox:"消息",all:"事项",xiaobo:"小波",mem:"记忆",sys:"设置"};
 function searchKey(e){ if(e.key==="Escape"){ e.target.value=""; S.q=""; $("#search-box")?.classList?.remove("has-q"); e.target.blur(); render(); } }
 /* 开发模式: steps the AI is waiting on you for, shown above every page */
 function approvalView(){
@@ -3711,8 +3759,8 @@ function render(){
   const title=solo?`#${item.n}`:S.q?`搜索：${S.q}`:TITLES[S.view];
   const dateTag=!S.q&&!solo&&S.view==="all"&&/^\d{4}-\d{2}-\d{2}$/.test(TODAY)?`<span class="today-date">${Number(TODAY.slice(5,7))}月${Number(TODAY.slice(8,10))}日</span>`:"";
   putHTML("#ttl",esc(title)+dateTag);
-  if(!["all","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
-  const page=S.q?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,mem:memPage,sys:sysPage}[S.view];
+  if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
+  const page=S.q?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];
   putHTML("#health",healthDot());
   let changed=putHTML("#main",healthPanel()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
   changed=putHTML("#detail",split?itemView(item):"")||changed;

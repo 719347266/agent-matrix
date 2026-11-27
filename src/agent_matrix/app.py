@@ -1007,6 +1007,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if path == "/api/xiaobo":   # 小波 may read these folders (only these), and which ones there are to pick from
                 from . import xiaobo
+                if body.get("op") in ("say", "messages"):   # talking with 小波
+                    from . import xiaobo_chat
+                    if body.get("op") == "say":
+                        from .config import load as load_config
+                        try:
+                            xiaobo_chat.ask(root, load_config(root / "config.yaml"), body.get("text"), n=body.get("n"),
+                                            submit=self.server.commands.submit)
+                        except ValueError as exc:
+                            return self._send(400, {"ok": False, "reply": str(exc)})
+                    return self._send(200, {"ok": True, "messages": xiaobo_chat.messages(root),
+                                            "thinking": bool(xiaobo_chat.thinking(root))})
                 if body.get("op") == "set_folders" and isinstance(body.get("folders"), list):
                     return self._send(200, {"ok": True, "folders": xiaobo.set_folders(root, body["folders"])})
                 if body.get("op") == "candidates":

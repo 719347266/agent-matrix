@@ -649,6 +649,18 @@ function reset(item) {
   evaluate('D.settings.xiaobo={folders:["/x/01 项目"],skills:143,skill_names:["writing-prds","pptx"]}');
   const xb = evaluate('S.setTab="work"; sysPage()');
   for (const label of ["小波","能看的项目文件夹","01 项目","已经装了 143 个","不会重新装","从这台电脑上选"]) assert.ok(xb.includes(label), label);
+  // talking with 小波: a page of its own, from the sidebar and from an item
+  assert.match(evaluate("sideHTML()"), /xb-face nav-face[\s\S]*小波/);
+  evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; S.view="xiaobo"');
+  let xc = evaluate("xiaoboPage()");
+  for (const label of ["我是小波，你的管家","今天有什么要我处理的？","以后给老板看的文档","问小波，或者让它办事","发送"]) assert.ok(xc.includes(label), label);
+  evaluate('XB_CHAT={loaded:true,thinking:true,messages:[{from:"me",text:"#118 先别做原型",at:"2026-11-27T15:00"},{from:"xiaobo",text:"好，#118 只写玩法说明。",at:"2026-11-27T15:01",actions:[{ok:true,text:"已照办：118 + 不做原型"},{ok:false,text:"没办成（command）：x"}]}]}');
+  xc = evaluate("xiaoboPage()");
+  assert.match(xc, /xc-row me[\s\S]*先别做原型/); assert.match(xc, /onclick="openItem\(118\)">#118</, "an item named in the talk opens with one click");
+  assert.match(xc, /✓ 已照办：118 \+ 不做原型/); assert.match(xc, /class="bad">! 没办成/); assert.match(xc, /小波在想…/);
+  assert.match(evaluate("itemView(byN(118))"), /askXiaobo\(118\)[^>]*>问小波</);
+  evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /带着 #118/);
+  evaluate('S.xbN=null; S.view="all"');
   // the acceptance card: what 小波's check found, each point of the plan, and which of the owner's earlier words were followed
   evaluate(`byN(118).plan=${PLAN}; byN(118).plan.state="ok"; byN(118).status="待验收"; D.deliverables[118]=[{v:1,summary:"原型三屏",url:"https://x/d"}];
     byN(118).plan.basis.push({text:"给老板看的先讲用途",from:"#45 退回意见"});
