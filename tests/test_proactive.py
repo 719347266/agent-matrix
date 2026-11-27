@@ -29,7 +29,7 @@ class ProactiveTests(unittest.TestCase):
         inbox.add(self.root, "e", "⚠ 会议提取没做成\n原因：……", kind="system")
         items = proactive.alerts(self.root)["items"]
         self.assertEqual([(i["title"], i["n"]) for i in items],
-                         [("AI 做完了，等你验收", 61), ("收到新事项", 59), ("⚠ 会议提取没做成", None)])
+                         [("交付已完成，待验收", 61), ("收到新事项", 59), ("⚠ 会议提取没做成", None)])
         self.assertEqual(proactive.recent(self.root, 2)[0]["title"], "⚠ 会议提取没做成")
 
     def test_synced_tasks_and_merged_context_alert_once_and_link_to_the_items(self):

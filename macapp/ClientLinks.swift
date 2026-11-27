@@ -44,20 +44,33 @@ final class ClientLinks: NSObject, WKUIDelegate {
         return nil
     }
 
-    // The page's alert() / confirm() / prompt(): without these WKWebView answers "cancel" silently,
-    // so a button that asks first (断开 Slack, 只存本机 …) looks like it does nothing.
+    // The page's alert() / confirm() / prompt() fallback: split title/body cleanly like native macOS sheets.
+    private func splitAlertText(_ message: String) -> (String, String) {
+        if let range = message.range(of: "\n") {
+            return (String(message[..<range.lowerBound]), String(message[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let range = message.range(of: "？"), range.upperBound < message.endIndex {
+            return (String(message[..<range.upperBound]), String(message[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return (message, "")
+    }
+
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = NSAlert()
-        alert.messageText = message
-        alert.addButton(withTitle: "好")
+        let (title, body) = splitAlertText(message)
+        alert.messageText = title
+        alert.informativeText = body
+        alert.addButton(withTitle: "知道了")
         present(alert, in: webView) { _ in completionHandler() }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let alert = NSAlert()
-        alert.messageText = message
+        let (title, body) = splitAlertText(message)
+        alert.messageText = title
+        alert.informativeText = body
         alert.addButton(withTitle: "确定")
         alert.addButton(withTitle: "取消")
         present(alert, in: webView) { completionHandler($0 == .alertFirstButtonReturn) }
@@ -66,8 +79,10 @@ final class ClientLinks: NSObject, WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
         let alert = NSAlert()
-        alert.messageText = prompt
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        let (title, body) = splitAlertText(prompt)
+        alert.messageText = title
+        alert.informativeText = body
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 26))
         field.stringValue = defaultText ?? ""
         alert.accessoryView = field
         alert.addButton(withTitle: "确定")

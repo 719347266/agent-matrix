@@ -106,13 +106,13 @@ def _run(root, tool, *, wait=3):
     try:
         config = load(root / "config.yaml")
         if not _module(tool).binary(config):
-            _set(tool, step=f"正在安装{name}命令行，大约一分钟")
+            _set(tool, step=f"正在安装{name}命令行工具，约 1 分钟")
             install(tool)
         cli = _module(tool).binary(config)
         if not cli:
             raise MatrixError(f"{name}命令行装好了但找不到，重新打开超级清单再试。")
         if not signed_in(config, tool):
-            _set(tool, step=f"在打开的网页里用{name}扫码登录")
+            _set(tool, step=f"请在打开的网页中使用{name} App 扫码登录")
             proc = subprocess.Popen([cli, *TOOLS[tool]["login"]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding="utf-8", errors="replace", creationflags=outside.NO_WINDOW)
             _set(tool, proc=proc)
@@ -127,18 +127,18 @@ def _run(root, tool, *, wait=3):
             if not signed_in(config, tool):
                 if proc.poll() is None:
                     proc.kill()
-                raise MatrixError(BLOCKED["org"] if view(tool).get("blocked") == "org" else f"等了 {LOGIN_MINUTES} 分钟还没扫码，再点一次「连接」。")
-        _set(tool, step="登录好了，正在试读")
+                raise MatrixError(BLOCKED["org"] if view(tool).get("blocked") == "org" else f"等待 {LOGIN_MINUTES} 分钟仍未完成扫码，请点击「重试」。")
+        _set(tool, step="登录成功，正在检测读取")
         turn_on(root, tool)
         got = _module(tool).check(config)
         if not got.get("ok"):
             raise MatrixError(got.get("error") or f"{name}登录了，但读不到。")
         can = "、".join(k for k, v in (got.get("can") or {}).items() if v is True)
-        _set(tool, state="ok", step=f"接好了" + (f"：能读{can}" if can else ""), me=got.get("me") or "", can=got.get("can") or {})
+        _set(tool, state="ok", step="已接入" + (f"：可读取{can}" if can else ""), me=got.get("me") or "", can=got.get("can") or {})
     except MatrixError as exc:
-        _set(tool, state="bad", step="没接成", error=str(exc))
+        _set(tool, state="bad", step="接入失败", error=str(exc))
     except Exception as exc:   # never leave the page waiting
-        _set(tool, state="bad", step="没接成", error=f"{type(exc).__name__}：{str(exc)[:100]}")
+        _set(tool, state="bad", step="接入失败", error=f"{type(exc).__name__}：{str(exc)[:100]}")
 
 
 BLOCKED = {
@@ -152,7 +152,7 @@ def _why_not(tool):
     blocked = view(tool).get("blocked")
     if blocked in BLOCKED:
         return BLOCKED[blocked]
-    return f"{TOOLS[tool]['name']}登录没完成：再点一次「连接」重新扫码。"
+    return f"{TOOLS[tool]['name']}登录未完成，请点击「重试」重新扫码。"
 
 
 def _watch_output(tool, proc):
@@ -163,7 +163,7 @@ def _watch_output(tool, proc):
             if found:
                 _set(tool, url=found.group(0).rstrip("。，,)"))
             if tool == "dingtalk" and re.search(r"尚未开启\s*CLI|未开通|提交授权申请", line or ""):
-                _set(tool, blocked="org", step="你们组织还没开通钉钉的 CLI 数据访问：在打开的网页里点「提交申请」，管理员同意后这里会自动接上")
+                _set(tool, blocked="org", step="你所在的组织尚未开通钉钉 CLI 数据访问：请在登录页提交申请，管理员审批通过后将自动完成接入")
             if tool == "dingtalk" and re.search(r"拒绝|驳回|rejected|denied", line or "", re.I):
                 _set(tool, blocked="rejected")
     except (OSError, ValueError):
