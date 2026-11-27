@@ -954,6 +954,35 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "not found"})
             import mimetypes
             return self._send(200, Path(found[0]["path"]).read_bytes(), mimetypes.guess_type(found[0]["path"])[0] or "application/octet-stream")
+        if path == "/api/runlog":   # 运行日志: the background program's own log file (every timer run, worker step, detection, error)
+            if not self._authorized():
+                return self._send(403, {"error": "forbidden"})
+            from urllib.parse import parse_qs
+            q = parse_qs(urlparse(self.path).query)
+            try:
+                after = int((q.get("after") or ["0"])[0])
+            except ValueError:
+                after = 0
+            log_path = Path(self.server.root) / "logs/listen.log"
+            try:
+                size = log_path.stat().st_size
+                with open(log_path, "rb") as f:
+                    if after <= 0 or after > size:   # first look, or the file was cleared / rotated: send the tail
+                        start = max(0, size - 60000)
+                        f.seek(start)
+                        if start:
+                            f.readline()   # skip a partial first line
+                    else:
+                        f.seek(after)
+                    data = f.read(200000)   # cap one response
+                    offset = f.tell()
+                text = data.decode("utf-8", "replace")
+                lines = [ln for ln in text.split("\n") if ln.strip()]
+                return self._send(200, {"ok": True, "offset": offset, "size": size, "lines": lines[-500:]})
+            except FileNotFoundError:
+                return self._send(200, {"ok": True, "offset": 0, "size": 0, "lines": []})
+            except OSError as exc:
+                return self._send(200, {"ok": False, "error": str(exc)[:160], "offset": after})
         if path == "/api/state":
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})

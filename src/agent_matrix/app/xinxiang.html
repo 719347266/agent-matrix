@@ -1066,6 +1066,14 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .sub-other>:last-child{margin-bottom:16px}
 
 .set-row{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,auto);gap:8px 24px;align-items:center;padding:15px 18px;border-top:1px solid var(--line2)}
+.rl-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px}
+.rl-tip{font-size:12.5px;color:var(--ink3)}
+.rl-wrap{height:min(62vh,560px);overflow:auto;background:var(--inspector);border-top:1px solid var(--line2);padding:8px 0}
+.rl-body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.65}
+.rl-line{padding:1px 16px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2);border-left:2px solid transparent}
+.rl-line.rl-act{color:var(--ink)}
+.rl-line.rl-err{color:var(--red);border-left-color:var(--red)}
+.rl-empty{padding:28px 16px;color:var(--ink3);font-size:13.5px;text-align:center}
 .set-row:first-child{border-top:0}
 .set-row>div:first-child{min-width:0}
 .set-row .k{font-weight:600;font-size:15.5px;overflow-wrap:anywhere}
@@ -3291,7 +3299,7 @@ function setMenu(st,s){ const r=s.record||{};
       ["run","clock","#34c759","运行时间",runSummary(st.run)],
       ["work","work","#af52de","AI 执行",(isDev()?"开发模式 · ":"")+modeName(wsNow().preset)],
       ["data","db","#00c7be","数据与通知",STORE_NAME[r.mode||"feishu"]||""]]],
-    ["通用",[["bugs","bug","#ff9500","问题反馈",waiting?`${waiting} 条待提交`:""],["update","update",upd.newer&&upd.can?"#ff3b30":"#007aff","版本与更新",upd.newer?`有新版 ${upd.latest}`:(upd.current||"")],
+    ["通用",[["runlog","clock","#8e8e93","运行日志",""],["bugs","bug","#ff9500","问题反馈",waiting?`${waiting} 条待提交`:""],["update","update",upd.newer&&upd.can?"#ff3b30":"#007aff","版本与更新",upd.newer?`有新版 ${upd.latest}`:(upd.current||"")],
       ["more","adv","#636366","更多",""]]]];
 }
 const SET_ALIAS={check:"ai",mode:"work",store:"data",notify:"data",look:"more",guide:"more",adv:"more",talk:"more"};   // older links land on the page that holds them now
@@ -3562,6 +3570,7 @@ const SET_PAGES={
   data:(st,s,w)=>["数据与通知","",dataSection(s)+boostSection(st)+setSec("notify","通知","",setRow("超级清单内","待验收、待答复、待分配等重要事项提醒。",`<span class="eng-state ok">始终开启</span>`)+notifyRow(s))],
   chatlog:(st,s,w)=>["聊天判断","查看每条聊天消息的处理结果：已建事项、已并入现有事项、AI 判定无需建单或被过滤规则拦截（附详细原因）。",chatlogPage()],
   bugs:(st,s,w)=>["问题反馈","遇到异常时可随时记录并统一提交。提交时仅附带版本号与系统错误日志，不包含事项与聊天内容。",bugsPage()],
+  runlog:(st,s,w)=>["运行日志","后台每一步的实时记录：定时任务、AI 执行、各来源同步与系统错误，便于定位问题。",runlogPage()],
   update:(st,s,w)=>["版本与更新","",updatePage(s.update||{})],
   more:(st,s,w)=>["更多","",setSec("all","配置检查","",`<details ${S.checkOpen?"open":""} ontoggle="S.checkOpen=this.open"><summary class="set-sum">各项服务运行与配置状态${setupProblems().length?`<span class="eng-state bad" style="margin-left:8px">待配置 ${setupProblems().length} 项</span>`:`<span class="eng-state ok" style="margin-left:8px">配置完成</span>`}</summary><div style="padding:12px 14px">${checkList()}</div></details>`)+setSec("look","","",setRow("外观","",`<div class="chips">${Object.entries(THEME_NAME).map(([k,l])=>`<button class="chip ${savedTheme()===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}</div>`)
       +setRow("新手引导","重新配置称呼、工作来源、读取权限与核心职责。",`<button class="btn" onclick="obOpen()">打开引导</button>`)
@@ -3570,6 +3579,49 @@ const SET_PAGES={
         xbAllowed()?`<button class="btn ghost" onclick="confirmRevokeXb()">收回权限</button>`:`<button class="btn pri" onclick="xbAllow(true)">全部授权</button>`))
     +talkSection(st)+`<div class="set-sec"><div class="sec-h">高级</div>${advancedSection(st,s,w)}</div>`],
 };
+/* 运行日志：直接读后台 logs/listen.log，每 2 秒增量追加、自动滚动；独立于 60 秒的主刷新，离开本页自动停 */
+function runlogLineClass(t){
+  if(/failed|error|出错|失败|Error|Exception|Traceback|not permitted|额度/.test(t)) return "rl-err";
+  if(/→|detect|发现|timer|worker|同步|全量导入|立即同步/.test(t)) return "rl-act";
+  return "";
+}
+function runlogBodyHTML(){
+  const L=(S.runlog&&S.runlog.lines)||[];
+  if(!L.length) return `<div class="rl-empty">${S.runlog&&S.runlog.err?esc(S.runlog.err):"暂无日志（后台刚启动或日志为空）"}</div>`;
+  return L.map(t=>`<div class="rl-line ${runlogLineClass(t)}">${esc(t)}</div>`).join("");
+}
+function runlogPage(){
+  if(!S.runlog) S.runlog={lines:[],offset:0,paused:false,timer:null,atBottom:true};
+  if(LIVE&&!S.runlog.timer) runlogPoll();   // start the independent poller while this page is open
+  const p=S.runlog.paused;
+  return setSec("runlog","",
+    `<div class="rl-bar"><button class="btn" onclick="S.runlog.paused=!S.runlog.paused;render()">${p?"继续":"暂停"}</button>
+      <button class="btn ghost" onclick="S.runlog.lines=[];render()">清空视图</button>
+      <span class="rl-tip">${p?"已暂停":"实时更新中"} · 每 2 秒 · 完整日志在数据目录 logs/listen.log</span></div>
+    <div class="rl-wrap" id="runlog-wrap" onscroll="runlogScroll(this)"><div class="rl-body" id="runlog-body">${runlogBodyHTML()}</div></div>`);
+}
+function runlogScroll(el){ if(S.runlog) S.runlog.atBottom = el.scrollHeight-el.scrollTop-el.clientHeight < 40; }
+function runlogDraw(){
+  const body=$("#runlog-body"), wrap=$("#runlog-wrap"); if(!body||!wrap) return;
+  body.innerHTML=runlogBodyHTML();
+  if(S.runlog.atBottom) wrap.scrollTop=wrap.scrollHeight;
+}
+async function runlogPoll(){
+  if(S.view!=="sys"||(SET_ALIAS[S.setTab]||S.setTab||"ai")!=="runlog"){ if(S.runlog) S.runlog.timer=null; return; }  // left the page: stop
+  S.runlog.timer=1;
+  if(!S.runlog.paused){
+    try{
+      const r=await api("/api/runlog"+(S.runlog.offset?("?after="+S.runlog.offset):""),null,8000);
+      if(r&&r.ok){
+        const reset=r.offset<S.runlog.offset||!S.runlog.offset;   // first look, or the file was cleared/rotated
+        S.runlog.lines=(reset?[]:S.runlog.lines).concat(r.lines||[]).slice(-1200);
+        S.runlog.offset=r.offset; S.runlog.err=null; runlogDraw();
+      } else if(r){ S.runlog.err=r.error||"读日志失败"; }
+    }catch(e){ S.runlog.err="连不上本地服务"; }
+  }
+  if(S.view==="sys"&&(SET_ALIAS[S.setTab]||S.setTab||"ai")==="runlog") S.runlog.timer=setTimeout(runlogPoll,2000);
+  else S.runlog.timer=null;
+}
 function sysPage(){ const s=D.system||{}, st=D.settings||{}, w=D.worker||{}, menu=setMenu(st,s);
   const want=SET_ALIAS[S.setTab]||S.setTab, tab=SET_PAGES[want]?want:"ai", [title,lead,body]=SET_PAGES[tab](st,s,w);
   return `<div class="set-grid"><div class="set-menu">${menu.map(([cap,rows])=>`${cap?`<div class="set-cap">${cap}</div>`:""}<div class="list">${rows.map(([k,ic,color,label,val])=>
