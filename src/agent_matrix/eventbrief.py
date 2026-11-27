@@ -235,6 +235,10 @@ def build(root, record_id, rows=None):
     quote = said_lines(raw_quote)
     if quote:
         lines += ["", "## 原话（谁说的都保留）", quote]
+    jira_said = [f"- {m['at']} {m.get('driver') or 'Jira'}：{' '.join(str(m['text']).split())[:600]}"
+                 for m in history.get("messages", []) if m.get("from") == "jira"][-10:]
+    if jira_said:
+        lines += ["", "## Jira 上的评论（最近 10 条，客服和同事在单子下面说的）", *jira_said]
     later = _later_words(row, history.get("messages", []))
     if later:
         lines += ["", "## 本人后来的要求（比上面都新，冲突时以这里为准）", *later]

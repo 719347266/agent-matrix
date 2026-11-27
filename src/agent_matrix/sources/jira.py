@@ -6,6 +6,11 @@
   waiting for the owner's yes. "Taken" is 经办人, or the field set in config.jira_owner_field (e.g. Issue Owner).
 - The issue moves to a Done status in Jira → the row becomes 完成.
 - The issue's description, translated into Chinese (translator passed in by the caller), goes into 原话引用 (shown under 来源).
+- A row the owner set to 卡住 (受阻): the first round after that remembers the issue's status and the last comment
+  someone else left; when either changes, the row goes back to 待确认 and the owner is told.
+- The issue's comments go into the item's conversation (「Sherm · Jira」), read again only when the issue changed.
+- A row the owner finished (完成) while the issue is still open in Jira: someone else's comment written after that
+  reopens it (待确认) and the owner is told. 取消 rows stay closed.
 - Read only: nothing is ever written back to Jira.
 Auth: Jira Cloud site + account email + API token (id.atlassian.com/manage-profile/security/api-tokens).
 """
@@ -20,7 +25,7 @@ from .. import activity
 from ..models import MatrixError, intake
 
 OPEN_JQL = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
-FIELDS = ["summary", "duedate", "status", "assignee", "project", "description"]
+FIELDS = ["summary", "duedate", "status", "assignee", "project", "description", "updated"]
 
 
 def _owner_field(config):
@@ -206,7 +211,7 @@ def sync(config, client, state, now, *, api=call, translate=None):
     rows = gateway.rows()
     by_key = {str(r.get("去重键") or "")[5:]: r for r in rows if str(r.get("去重键") or "").startswith("jira:")}
     others = [r for r in rows if not str(r.get("去重键") or "").startswith("jira:")]   # two issues are never one thing
-    created, merged, completed, created_ids = [], [], [], []
+    created, merged, completed, created_ids, woken = [], [], [], [], []
     open_issues = {i["key"]: i for i in search(config, open_jql(config), api=api)}
     tracked = {k: r for k, r in by_key.items()
                if single(r.get("状态")) not in {"完成", "取消"} and single(r.get("执行方")) in {"我", "别人"}}
@@ -238,6 +243,14 @@ def sync(config, client, state, now, *, api=call, translate=None):
             from ..thread import judge
             judge(client.root, rid, "ask", "Jira 里还没人领的单子，待确认是否接下" if nobody
                   else "他人在 Jira 里指派给你")
+    for key, row in by_key.items():   # whoever does it (an AI's item too)
+        if key not in open_issues:
+            continue
+        theirs = _comments(config, client, state, key, row, open_issues[key], api)
+        if _reopen(gateway, row, theirs):
+            woken.append((key, row, "完成后又有新回复，已重新打开"))
+        elif what := _parked(config, client, state, gateway, key, row, api):   # parked by the owner
+            woken.append((key, row, what + "，已解除受阻，待确认"))
     # Rows this sync made and still open (``tracked`` above). Merged rows keep the owner's own judgment.
     closed_rows, edited = [], []
     for key, row in tracked.items():
@@ -271,16 +284,137 @@ def sync(config, client, state, now, *, api=call, translate=None):
             activity.swallowed(client.root, "sources.jira.sync", exc)
     if created:
         _announce(client, state, gateway, created_ids)
-    if created or merged or completed or closed_rows or edited:
+    for key, row, what in woken:
+        _woke(client, state, key, row, what)
+    if created or merged or completed or closed_rows or edited or woken:
         activity.log(client.root, "detect", "Jira：" + "，".join(x for x in [
             f"新增 {len(created)} 件（{'、'.join(created[:5])}）" if created else "",
             f"{len(merged)} 件是已有的事，已关联" if merged else "",
             f"完成 {len(completed)} 件" if completed else "",
             f"{len(closed_rows)} 件不再是你的（改派或删除），已关掉" if closed_rows else "",
-            f"{len(edited)} 件标题或截止日在 Jira 里改了，已跟上" if edited else ""] if x))
+            f"{len(edited)} 件标题或截止日在 Jira 里改了，已跟上" if edited else "",
+            f"{len(woken)} 件受阻或已完成的有了新动静，已放回待确认（{'、'.join(k for k, _, _ in woken[:5])}）" if woken else ""] if x))
     state.set("jira:last-sync", now.isoformat())
     return {"created": len(created), "merged": len(merged), "completed": len(completed),
-            "closed": len(closed_rows), "edited": len(edited)}
+            "closed": len(closed_rows), "edited": len(edited), "woken": len(woken)}
+
+
+def _when(text):
+    """Jira's time (2026-11-27T14:44:00.000+0800) → the conversation's (local, seconds)."""
+    from datetime import datetime
+    from ..timeutil import TZ
+    try:
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S.%f%z").astimezone(TZ).isoformat(timespec="seconds")
+    except (TypeError, ValueError):
+        return None
+
+
+def _comments(config, client, state, key, row, issue, api):
+    """New comments on the issue → the item's conversation, at the time they were written; once each (the comment id).
+    Asked only when the issue's 更新时间 moved since the last look, so a quiet issue costs nothing.
+    Returns when the newest comment someone other than the owner wrote in this batch was written (None: none)."""
+    updated = (issue.get("fields") or {}).get("updated") or ""
+    mark = f"jira:updated:{key}"
+    if not updated or state.get(mark) == updated:
+        return None
+    theirs = None
+    try:
+        # ponytail: the newest 50; a thread that grows by more than that between two rounds loses the oldest of them
+        got = api(config, "GET", f"/rest/api/3/issue/{key}/comment?orderBy=-created&maxResults=50") or {}
+        me = _me(config, state, api)
+        from ..thread import add
+        for c in reversed(got.get("comments") or []):
+            author = c.get("author") or {}
+            text = "\n".join(line.rstrip() for line in plain(c.get("body")).splitlines() if line.strip())
+            mine = bool(me) and author.get("accountId") == me
+            who = "你" if mine else author.get("displayName") or "Jira"
+            if not mine and (at := _moment(_when(c.get("created")))):
+                theirs = max(theirs, at) if theirs else at
+            add(client.root, row["record_id"], "jira", "say", text, driver=f"{who} · Jira", at=_when(c.get("created")),
+                url=f"{site_url(config.jira_site)}/browse/{key}?focusedCommentId={c.get('id')}", dedupe=f"jira-comment:{c.get('id')}")
+        state.set(mark, updated)
+        return theirs
+    except Exception as exc:   # comments are extra: a failure never stops the sync, the next round tries again
+        activity.swallowed(client.root, f"sources.jira.comments {key}", exc)
+        return None
+
+
+def _moment(value):
+    """A time from the table (ISO text, or Feishu's epoch milliseconds) → an aware datetime, or None."""
+    from datetime import datetime
+    from ..timeutil import TZ
+    try:
+        if isinstance(value, (int, float)):
+            return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, TZ)
+        at = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return at if at.tzinfo else at.replace(tzinfo=TZ)
+    except (TypeError, ValueError, OSError):
+        return None
+
+
+def _reopen(gateway, row, theirs):
+    """完成 in 心响, still open in Jira, and someone else wrote after it was finished → back to 待确认."""
+    from ..brief_migration import single
+    done = _moment(row.get("完成时间"))
+    if single(row.get("状态")) != "完成" or not theirs or not done or theirs <= done:
+        return False
+    gateway.update(row, {"状态": ["待确认"], "进度": "0/1 待确认", "完成时间": None, "交付情况": None, "验收结果": None},
+                   f"jira-reopen:{row['record_id']}:{theirs.isoformat()}", "jira")
+    return True
+
+
+def _snapshot(config, state, key, api):
+    """A parked issue as it is now: its status and the id of the last comment someone other than the owner left."""
+    # ponytail: the issue's own comment list (Jira may cap it on very long threads); use /comment?orderBy=-created if that bites
+    f = api(config, "GET", f"/rest/api/3/issue/{key}?fields=status,comment").get("fields") or {}
+    me = _me(config, state, api)
+    theirs = [c for c in (f.get("comment") or {}).get("comments") or [] if (c.get("author") or {}).get("accountId") != me]
+    return {"status": (f.get("status") or {}).get("name") or "", "comment": str(theirs[-1].get("id") or "") if theirs else ""}
+
+
+def _parked(config, client, state, gateway, key, row, api):
+    """A row the owner set to 卡住: remember the issue the first time, then compare each round. Something changed →
+    the row goes back to 待确认 and the words for the notice come back; else None. Only the owner's own 卡住
+    (进度 本人挂起): an AI stuck on a question, or a step waiting on an AI child, is left alone."""
+    from ..brief_migration import single
+    from ..reply import PARKED
+    hold = "jira:hold:" + key
+    if single(row.get("状态")) != "卡住" or row.get("进度") != PARKED:
+        if state.get(hold):
+            state.set(hold, None)   # unblocked by hand: the next block takes a fresh look
+        return None
+    try:
+        seen = _snapshot(config, state, key, api)
+    except MatrixError as exc:
+        activity.swallowed(client.root, f"sources.jira.parked {key}", exc)
+        return None
+    before = state.get(hold)
+    if not before:
+        state.set(hold, seen)
+        return None
+    if seen == before:
+        return None
+    what = f"状态变成了「{seen['status']}」" if seen["status"] != before.get("status") else "有新回复"   # caller adds the outcome
+    tag = sha1(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:10]
+    gateway.update(row, {"状态": ["待确认"], "进度": "0/1 待确认", "卡点": None}, f"jira-wake:{row['record_id']}:{tag}", "jira")
+    state.set(hold, None)
+    return what
+
+
+def _woke(client, state, key, row, what):
+    """「Jira · #12 LL-1 有新回复，已解除受阻，待确认」, once per change; and the reason shows on the item."""
+    from ..brief_migration import number
+    from ..delivery import send_once
+    try:
+        from ..thread import judge
+        judge(client.root, row["record_id"], "ask", f"Jira {what}")
+        n = number(row["编号"]) if row.get("编号") is not None else None
+        text = f"Jira · {f'#{n} ' if n else ''}{key} {what}" + (f"\n回复：展开 {n} 看单子" if n else "")
+        tag = "jira-wake-" + sha1(f"{row['record_id']}:{what}:{state.get('jira:last-sync')}".encode()).hexdigest()[:24]
+        if hasattr(client, "send_self"):
+            send_once(state, tag, lambda: client.send_self(text, tag))
+    except Exception as exc:
+        activity.swallowed(client.root, "sources.jira.woke", exc)
 
 
 def _announce(client, state, gateway, record_ids):

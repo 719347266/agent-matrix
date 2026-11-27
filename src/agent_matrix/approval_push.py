@@ -163,7 +163,7 @@ def attention(rows):
             continue
         if r.get("排除本人提醒") or not r.get("record_id"):
             continue
-        if (status == "待确认" and who != "别人") or (status == "卡住" and who == "AI") or status == "待验收":
+        if (status == "待确认" and who != "别人") or (status == "卡住" and who == "AI" and r.get("进度") != "本人挂起") or status == "待验收":
             out[r["record_id"]] = r
     return out
 

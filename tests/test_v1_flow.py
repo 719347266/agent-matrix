@@ -107,6 +107,22 @@ class ApplyTests(unittest.TestCase):
         self.assertIn("找不到", self.run_text(a, "77 过")[0])
         self.assertEqual(a.gateway.writes, [])
 
+    def test_owner_blocks_an_item_by_hand_and_resumes_it(self):
+        self.assertEqual(parse("12 卡住 等客服在 Jira 回复", TODAY)[0][0].verb, "block")
+        self.assertEqual(parse("12 挂起", TODAY)[0][0].verb, "block")
+        a = applier([row(12, "未开始", "我")])
+        self.assertIn("卡住", self.run_text(a, "12 卡住 等客服在 Jira 回复")[0])
+        r = a.gateway.data["rec12"]
+        self.assertEqual((r["状态"], r["卡点"]), (["卡住"], "等客服在 Jira 回复"))
+        self.assertIn("不卡了", self.run_text(a, "12 继续")[0])
+        r = a.gateway.data["rec12"]
+        self.assertEqual((r["状态"], r["卡点"]), (["未开始"], None))
+        self.assertIn("已经是完成", self.run_text(applier([row(5, "完成", "我")]), "5 卡住")[0])
+        a = applier([row(49, "待验收", "AI")])               # an AI's delivered item, parked while support answers
+        self.run_text(a, "49 卡住 等客服回复")
+        self.assertEqual((a.gateway.data["rec49"]["状态"], a.gateway.data["rec49"]["进度"]), (["卡住"], "本人挂起"))
+        self.assertIn("回到待确认", self.run_text(a, "49 继续")[0])
+
     def test_prep_means_xiaobo_watches_the_owners_own_work_not_a_new_item(self):
         a = applier([row(18, "卡住", "我", 卡点="等#99备材料")])
         reply = self.run_text(a, "18 AI备")[0]

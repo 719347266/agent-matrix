@@ -618,6 +618,7 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .app.with-detail .detail{display:flex}
 
 .d-head{padding:20px 26px 14px;position:sticky;top:0;background:var(--inspector);z-index:4;border-bottom:1px solid var(--line2)}
+.d-quick{display:none;margin-top:10px}.d-head.quick .d-quick{display:flex}
 .d-top{display:flex;align-items:center;gap:8px;color:var(--ink3);font-size:12px}
 .d-top .num{font-size:12px;font-weight:500;color:var(--ink3)}
 /* Circular close button */
@@ -1378,7 +1379,7 @@ const TERM={
   owner:{"我":"我负责","AI":"AI 负责","别人":"他人负责"},
   sec:{mine:"待我处理",assign:"待分配",maybe:"疑似已完成",me:"我负责",ai:"AI 负责",other:"他人负责",remind:"提醒",closed:"AI 已关闭"},
   act:{me:"我负责",ai:"交给 AI",prep:"小波看进度",done:"标为完成",cancel:"不做",restore:"撤销",approve:"验收通过",focus:"让 AI 修改",answer:"答复…",
-       cont:"按现有资料继续",first:"优先处理",date:"改截止日…",notdone:"未完成",evidence:"查看依据",
+       cont:"按现有资料继续",block:"标为受阻…",unblock:"解除受阻",first:"优先处理",date:"改截止日…",notdone:"未完成",evidence:"查看依据",
        allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部不做",outlineOk:"按提纲写",outlineEdit:"修改提纲…",planOk:"照计划做",planEdit:"改计划…",usable:"能直接用",elsewhere:"我去别处做了"},
   mode:{fast:"快速",auto:"平衡",careful:"仔细"},
   health:{ok:"运行正常",fixing:"自动修复中",you:n=>`需你处理 ${n} 项`},
@@ -1389,7 +1390,8 @@ const doingList = () => LIVE ? ((D.worker && D.worker.doing) || []).filter(d => 
 const jobOf = i => doingList().find(d => d.n === i.n);
 const isWorking = i => !["完成","取消","待确认"].includes(i.status) && !!jobOf(i);
 const stepIndex = c => { const m=String(c&&c.step||"").match(/(\d)\s*\/\s*4/); return m ? Math.min(4,+m[1]) : 1; };
-const blockedAI = i => i.who==="AI" && i.status==="卡住";
+const parked = i => i.status==="卡住" && i.progress==="本人挂起";   // the owner set it by hand (reply.PARKED)
+const blockedAI = i => i.who==="AI" && i.status==="卡住" && !parked(i);
 const planWaits = i => !!(i.plan&&i.plan.state==="waiting") && !["完成","取消","待确认"].includes(i.status);
 const needsYou = i => live(i) && (blockedAI(i) || planWaits(i) || (i.status==="待验收"&&!isWorking(i)) || (i.status==="待确认"&&i.who!=="别人"));
 function addDays(d,k){ const x=new Date(d); x.setDate(x.getDate()+k); return x.toISOString().slice(0,10); }
@@ -1421,7 +1423,7 @@ const avatar = i => `<span class="who ${i.who==="AI"?"ai":i.who==="我"?"me":""}
 
 /* ---------- actions ---------- */
 const CMD={usable:n=>`${n} 过`,elsewhere:n=>`${n} 完成`,restore:n=>`${n} 恢复`,approve:n=>`${n} 过`,reject:(n,t)=>`${n} 退 ${t}`,revise:(n,t)=>`${n} 改 ${t}`,add:(n,t)=>`${n} + ${t}`,me:n=>`${n} 我来`,ai:n=>`${n} AI做`,prep:n=>`${n} AI备`,cancel:n=>`${n} 不做`,
-  done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,answer:(n,t)=>`${n} + ${t}`};
+  done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,block:(n,t)=>`${n} 卡住 ${t}`,answer:(n,t)=>`${n} + ${t}`};
 /* one row, at most two quiet actions; everything else is in the detail panel */
 function rowButtons(i){
   const A=TERM.act;
@@ -1438,19 +1440,20 @@ function listButtons(i){
   return ["完成","取消"].includes(i.status)?b:[...b,[TERM.act.cancel,"cancel","ghost"]];
 }
 function detailButtons(i){
-  const A=TERM.act, date=[A.date,"date","","例如：周五 / 11-20"];
+  const A=TERM.act, date=[A.date,"date","","例如：周五 / 11-20"], block=[A.block,"block","ghost","卡在哪、等谁，比如：等客服在 Jira 回复"];
   if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"],[A.outlineEdit,"answer","","告诉 AI 提纲要怎么改"],[A.cancel,"cancel","ghost"]];
   if(planWaits(i)) return [[A.planOk,"plan_ok","pri"],[A.planEdit,"add","","告诉小波要怎么改，它会重写计划"],[A.cancel,"cancel","ghost"]];
   if(blockedAI(i)) return [[A.cont,"cont","pri"],[A.me,"me",""],[A.cancel,"cancel","ghost"]];
-  if(isWorking(i)) return [[A.cancel,"cancel",""],[A.done,"done",""]];
+  if(isWorking(i)) return [[A.cancel,"cancel",""],[A.done,"done",""],block];
   if(i.status==="待验收"&&i.plan&&i.plan.state!=="skipped") return [[A.usable,"usable","pri"],[A.focus,"focus",""],[A.elsewhere,"elsewhere","ghost"]];
-  if(i.status==="待验收") return [[A.approve,"approve","pri"],[A.focus,"focus",""],[A.cancel,"cancel","ghost"]];
-  if(i.status==="待确认") return [[A.me,"me",""],[A.prep,"prep",""],[A.ai,"ai","pri"],date,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
+  if(i.status==="待验收") return [[A.approve,"approve","pri"],[A.focus,"focus",""],block,[A.cancel,"cancel","ghost"]];
+  if(i.status==="待确认") return [[A.me,"me",""],[A.prep,"prep",""],[A.ai,"ai","pri"],date,block,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
   if(i.status==="完成") return [[A.focus,"focus","pri"],[A.restore,"restore","ghost"]];
   if(i.status==="取消") return [[A.restore,"restore",""]];
-  if(i.who==="AI") return [[A.first,"first","pri"],date,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
-  if(i.who==="我") return [[A.done,"done","pri"],...(i.plan&&i.plan.owner?[]:[[A.prep,"prep",""]]),[A.ai,"ai",""],date,[A.cancel,"cancel","ghost"]];
-  return [date,[A.cancel,"cancel","ghost"]];
+  if(i.status==="卡住") return [[A.unblock,"cont","pri"],date,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
+  if(i.who==="AI") return [[A.first,"first","pri"],date,block,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
+  if(i.who==="我") return [[A.done,"done","pri"],...(i.plan&&i.plan.owner?[]:[[A.prep,"prep",""]]),[A.ai,"ai",""],date,block,[A.cancel,"cancel","ghost"]];
+  return [date,block,[A.cancel,"cancel","ghost"]];
 }
 const waitsOutline = i => !!(i.work&&i.work.waiting_outline);
 /* ---------- 做事方式：自动（按这一类交付的成熟度）/ 快速 / 仔细。全局一个，单件可以不同 ---------- */
@@ -1566,12 +1569,15 @@ async function apply(n,k,arg){
     return;
   }
   const i=byN(n);
-  const words={usable:"能直接用",elsewhere:"我去别处做了",restore:"撤销",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日改为 "+arg,link:"交付链接换成 "+arg,first:"优先处理",cont:"按现有资料继续"}[k];
+  const words={usable:"能直接用",elsewhere:"我去别处做了",restore:"撤销",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日改为 "+arg,link:"交付链接换成 "+arg,first:"优先处理",cont:"按现有资料继续",block:"标为受阻："+arg}[k];
   say(n,"me","feedback",words);
   if(k==="restore"){ i.status="待确认"; i.finished=null; i.blocker=null; if(D.judgments) delete D.judgments[n]; }
   if(["cancel","done","approve"].includes(k) && n===DEMO_N){ S.working=false; clearInterval(demoWork.h); }
   if(["approve","done","usable","elsewhere"].includes(k)) { i.status="完成"; i.finished=TODAY; }
-  if(["reject","revise","add","answer","cont"].includes(k)){ i.status="进行中"; if(k==="revise") i.who="AI"; i.blocker=null; setTimeout(()=>{ say(n,"ai","say", k==="revise"||k==="reject"?"收到，在上一版基础上改，改好出新版本。":"收到，接着这件事往下做，不从头来。"); render(); }, 900); }
+  if(k==="block"){ i.status="卡住"; i.blocker=arg; i.progress="本人挂起"; }
+  const unblock=k==="cont"&&i.status==="卡住"&&(i.who!=="AI"||parked(i));
+  if(unblock){ i.status=i.who==="AI"?"待确认":"未开始"; i.blocker=null; i.progress=""; }
+  if(!unblock&&["reject","revise","add","answer","cont"].includes(k)){ i.status="进行中"; if(k==="revise") i.who="AI"; i.blocker=null; setTimeout(()=>{ say(n,"ai","say", k==="revise"||k==="reject"?"收到，在上一版基础上改，改好出新版本。":"收到，接着这件事往下做，不从头来。"); render(); }, 900); }
   if(k==="me"){ i.who="我"; if(["待确认","卡住"].includes(i.status)) i.status="未开始"; }
   if(k==="ai"){ i.who="AI"; if(i.status==="待确认") i.status="未开始"; }
   if(k==="cancel") i.status="取消";
@@ -3263,7 +3269,8 @@ function thread(i){
     let body=`<div class="bub">${linkify(m.text)}</div>`;
     if(m.kind==="deliver"){ const v=dv[k]||{v:k+1,summary:m.text,url:m.url}; k++;
       body=`<div class="dv-line"><b>交付 v${v.v}</b><span>${linkify(v.summary||"")}</span>${(v.url||m.url)?`<a href="${esc(v.url||m.url)}" target="_blank" rel="noopener">打开 ↗</a>`:""}</div>`; }
-    out.push(`<div class="m ${m.from==="me"?"me":""} ${m.kind==="ask"?"ask":""}"><div class="who-line"><b>${esc(who)}</b>${esc(m.at)}</div>${body}</div>`);
+    const orig=m.from==="jira"&&m.url?` <a href="${esc(m.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">原评论 ↗</a>`:"";
+    out.push(`<div class="m ${m.from==="me"?"me":""} ${m.kind==="ask"?"ask":""}"><div class="who-line"><b>${esc(who)}</b>${esc(m.at)}${orig}</div>${body}</div>`);
   }
   flush();
   if(isWorking(i)){ const c=jobOf(i); out.push(`<div class="m"><div class="who-line"><b>${esc(c.driver||"AI")}</b>现在</div><div class="steps">${esc(c.step||"在做")}…</div></div>`); }
@@ -3718,6 +3725,10 @@ function checkView(i){
   const mem=used.length?`<div class="ck-mem">这次照你以前的要求做了：${used.map(b=>`${esc(b.text)}<span class="src">（${esc(b.from)}）</span>`).join("；")}</div>`:"";
   return head+ev+mem;
 }
+function quickDoc(i){   // the latest deliverable, for the sticky head once the card has scrolled away
+  const list=D.deliverables[i.n]||[], last=list[list.length-1];
+  return last&&last.url?`<a class="btn" href="${esc(last.url)}" target="_blank" rel="noopener" title="${esc(last.summary||"")}">打开 v${last.v} ↗</a>`:"";
+}
 function composer(i){
   const n=i.n, busy=pendingFor(n), cancelled=i.status==="取消", v=(D.deliverables[n]||[]).length;
   const what=cancelled?"这件事已取消，点「恢复」后才能交给 AI"
@@ -3736,7 +3747,8 @@ function itemView(i){
       ${originalChat(i)}
       <button class="btn ghost" onclick="askXiaobo(${i.n})" title="带上这件事问小波">问小波</button>
       <button class="btn ghost" onclick="S.more=S.more===${i.n}?null:${i.n};render()" aria-expanded="${S.more===i.n}">${S.more===i.n?"收起":"更多"}</button></div>
-    <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div></div>
+    <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div>
+    <div class="d-quick acts">${quickDoc(i)}${detailButtons(i).map(b=>btn(i,b)).join("")}</div></div>
     ${moreView(i)}${aiPickView(i)}${planCard(i)}${outlineCard(i)}${nextCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
     <div class="d-body">${cur==="sessions"?sessionsTab(i):cur==="source"?sourceTab(i):cur==="prompt"?promptTab(i):thread(i)+replyState(i)}</div><div class="spacer"></div>
@@ -4097,6 +4109,7 @@ function render(){
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
   changed=putHTML("#adder",S.adding?addView():S.moving?moveView():S.bugging?bugView():"")||changed;
   if(changed) alignRows();
+  syncQuick();
   if(changed){
     for(const field of document.querySelectorAll("#main [data-draft], #detail [data-draft], #onboard [data-draft], #adder [data-draft]")){
       if(drafts.has(field.dataset.draft))field.value=drafts.get(field.dataset.draft);
@@ -4108,6 +4121,19 @@ function render(){
     if(S.view==="xiaobo"&&!S.q) xbAfter();
   }
 }
+/* 操作按钮在「下一步」卡片里，往下翻就看不到：卡片的按钮滚到标题栏底下后，标题栏里出现同一排按钮，翻回去又收起 */
+function syncQuick(){
+  try{
+    for(const head of document.querySelectorAll(".d-head")){
+      const acts=head.parentElement&&head.parentElement.querySelector(".next .acts");
+      const out=!!acts&&acts.getBoundingClientRect().bottom<head.getBoundingClientRect().bottom;
+      if(head.classList.contains("quick")===out) continue;
+      head.classList.toggle("quick",out);
+      const pane=head.closest("#detail"); if(pane) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");
+    }
+  }catch(e){}
+}
+if(typeof document!=="undefined"&&document.addEventListener) document.addEventListener("scroll",syncQuick,true);
 // "#item-61" (a notification, the menu or a link) opens that item; "#inbox" opens the inbox.
 function openFromHash(){
   const h=location.hash;
