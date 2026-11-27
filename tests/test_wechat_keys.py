@@ -72,5 +72,56 @@ class MissedChatTests(unittest.TestCase):
         self.assertEqual(state.get("wechat:status")["stale"], 0)
 
 
+class FullImportTests(unittest.TestCase):
+    """The first pass reads every readable chat at once, not four at a time, so nothing has to be added by hand."""
+
+    def test_no_cap_reads_all_changed_chats_and_passes_the_sessions_limit(self):
+        asked = {}
+
+        def run(cli, *args, timeout=60):
+            if args[0] == "sessions":
+                asked["limit"] = args[-1]
+                return [{"chat": f"群{i}", "username": f"u{i}", "is_group": True, "unread": 1, "last_message": "在吗",
+                         "msg_type": "文本", "sender": "李雷", "timestamp": T - i} for i in range(30)]
+            return {"messages": [f"[2026-11-28 09:3{args[1][-1]}] 李雷: @王小明 看一下"]}
+
+        config = Config(owner_name="王小明")
+        few = wechat.collect(config, {}, NOW, run=run, max_chats=4, stale=[], sessions_limit=40)
+        self.assertEqual(len(few["chats"]), 4, "an ordinary round reads only a few")
+        self.assertEqual(asked["limit"], "40")
+        allc = wechat.collect(config, {}, NOW, run=run, since_hours=24 * 7, max_chats=200, stale=[], sessions_limit=200)
+        self.assertEqual(len(allc["chats"]), 30, "the full import reads them all")
+        self.assertEqual(asked["limit"], "200")
+
+
+class BlockedTests(unittest.TestCase):
+    """A WeChat that forbids reading its memory: say so, never make the owner type a password for a doomed try."""
+
+    def test_renew_returns_blocked_without_a_password_prompt(self):
+        import unittest.mock as mock
+        prompted = []
+        with mock.patch.object(wechat, "binary", lambda c: "wechat-cli"), \
+             mock.patch.object(wechat, "blocked_by_wechat", lambda: True), \
+             mock.patch.object(wechat.subprocess, "run", lambda *a, **k: prompted.append(a) or None):
+            import sys
+            if sys.platform != "darwin":
+                self.skipTest("macOS only")
+            got = wechat.renew(Config(wechat_binary="wechat-cli"))
+        self.assertTrue(got.get("blocked"))
+        self.assertIn("微信", got["error"])
+        self.assertEqual(prompted, [], "no osascript / sudo was run: nothing a password could do")
+
+    def test_store_marks_blocked_when_stale_and_forbidden(self):
+        import unittest.mock as mock
+        root = Path(tempfile.mkdtemp())
+        (root / "state").mkdir()
+        state = State(root / "state/state.db")
+        self.addCleanup(state.close)
+        read = {"chats": [], "waiting": 0, "listed": 0, "behind": 0, "stale": ["message/message_1.db"]}
+        with mock.patch.object(wechat, "blocked_by_wechat", lambda: True):
+            wechat.store(Config(owner_name="王小明"), root, state, NOW, read)
+        self.assertTrue(state.get("wechat:status")["blocked"])
+
+
 if __name__ == "__main__":
     unittest.main()

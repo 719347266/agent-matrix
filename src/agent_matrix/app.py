@@ -930,6 +930,12 @@ class Handler(BaseHTTPRequestHandler):
             if face.is_file():
                 return self._send(200, face.read_bytes(), "image/svg+xml" if art.group(2) == "svg" else "image/png", cache=True)
             return self._send(404, {"error": "no such face"})
+        brand = re.fullmatch(r"/brands/([a-z0-9]+)\.(svg|png)", path)   # official brand icons for integrations and AI engines
+        if brand:
+            logo = Path(__file__).resolve().parent / "app/brands" / f"{brand.group(1)}.{brand.group(2)}"
+            if logo.is_file():
+                return self._send(200, logo.read_bytes(), "image/svg+xml" if brand.group(2) == "svg" else "image/png", cache=True)
+            return self._send(404, {"error": "no such brand"})
         if path == "/icon.png":  # the app icon doubles as the page logo
             icon = Path(__file__).resolve().parent / "app/icon.png"   # travels with the program, on every system
             if icon.is_file():

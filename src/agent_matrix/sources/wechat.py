@@ -109,17 +109,57 @@ def stale_keys(home=None):
     return [f for f in files if f not in keys]
 
 
+def _wechat_app():
+    """Where WeChat.app is, or None. Common spots first, then Spotlight."""
+    for p in ("/Applications/WeChat.app", str(Path.home() / "Applications/WeChat.app")):
+        if os.path.isdir(p):
+            return p
+    try:
+        out = subprocess.run(["mdfind", "kMDItemCFBundleIdentifier == 'com.tencent.xinWeChat'"],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return next((ln for ln in out.splitlines() if ln.strip().endswith("WeChat.app")), None)
+
+
+def blocked_by_wechat():
+    """True when this WeChat forbids other programs from reading its memory, so the reading keys cannot be taken
+    again at all (macOS hardened runtime without a debug entitlement; 微信 4.x on current macOS). None when it
+    cannot be told (not macOS, or WeChat not found). The only known workaround is re-signing WeChat itself, which
+    超级清单 does not do: it modifies 微信, breaks after every 微信 update, and is against 微信's terms."""
+    import sys
+    if sys.platform != "darwin":
+        return None
+    app = _wechat_app()
+    if not app:
+        return None
+    try:
+        sig = subprocess.run(["codesign", "-dv", "--verbose=2", app], capture_output=True, text=True, timeout=15)
+        ent = subprocess.run(["codesign", "-d", "--entitlements", ":-", app], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    info = (sig.stderr or "") + (sig.stdout or "")
+    hardened = "(runtime)" in info or bool(re.search(r"flags=0x[0-9a-f]*", info) and "runtime" in info)
+    can_debug = "get-task-allow" in (ent.stdout or "") + (ent.stderr or "")
+    return bool(hardened and not can_debug)
+
+
 def renew(config, *, timeout=240):
-    """Take the reading keys again: macOS shows its own password box (the owner types the computer's password
-    there, never to 小清), Windows its 「以管理员身份运行」 prompt. WeChat must be open and signed in.
-    {"ok": True} or {"ok": False, "error", "cancelled"?}."""
+    """Take the reading keys again, so WeChat's newest messages can be read. macOS shows its own password box (the
+    owner types the computer's password there, never to 小清), Windows its 「以管理员身份运行」 prompt. WeChat must
+    be open and signed in. {"ok": True} or {"ok": False, "error", "cancelled"?, "blocked"?}.
+    When this WeChat forbids reading its memory, returns blocked at once without asking for a password: there is
+    nothing a password could do, so the owner is not made to try."""
     import sys
     cli = binary(config)
     if not cli:
         return {"ok": False, "error": "这台电脑上没有装微信命令行（wechat-cli）。"}
     if sys.platform == "darwin":
+        if blocked_by_wechat():
+            return {"ok": False, "blocked": True,
+                    "error": "你的微信版本不允许其他程序读取聊天记录，所以读不到最新的消息。这是微信自身的安全限制，不是权限没给够；为了不改动你的微信，超级清单不会绕过它。"}
         if subprocess.run(["pgrep", "-x", "WeChat"], capture_output=True).returncode != 0:
-            return {"ok": False, "error": "请先打开微信并登录，再点「更新钥匙」。"}
+            return {"ok": False, "error": "请先打开微信并登录，再试一次。"}
         import platform
         pkg = Path(os.path.realpath(cli)).parent.parent   # …/@canghe_ai/wechat-cli: its native program runs under sudo
         arch = "arm64" if platform.machine() == "arm64" else "x64"
@@ -127,8 +167,9 @@ def renew(config, *, timeout=240):
         program = str(native if native.exists() else cli)
         home, uid, gid = str(Path.home()), os.getuid(), os.getgid()
         q = lambda v: "'" + str(v).replace("'", "'\\''") + "'"
-        script = (f"env HOME={q(home)} {q(program)} init --force; rc=$?; "
-                  f"chown -R {uid}:{gid} {q(home + '/.wechat-cli')}; exit $rc")
+        # absolute paths: `do shell script with administrator privileges` runs with a bare PATH where chown/env are not found
+        script = (f"/usr/bin/env HOME={q(home)} {q(program)} init --force; rc=$?; "
+                  f"/usr/sbin/chown -R {uid}:{gid} {q(home + '/.wechat-cli')} 2>/dev/null; exit $rc")
         apple = 'do shell script "{}" with administrator privileges with prompt "超级清单要更新微信的读取钥匙"'.format(
             script.replace("\\", "\\\\").replace('"', '\\"'))
         try:
@@ -140,6 +181,9 @@ def renew(config, *, timeout=240):
             said = (done.stderr or done.stdout or "").strip()
             if "-128" in said or "canceled" in said.lower() or "取消" in said:
                 return {"ok": False, "cancelled": True, "error": "已取消，没有更新。"}
+            if "task_for_pid" in said or "重新签名" in said or "重签" in said:   # the block showed up only on trying
+                return {"ok": False, "blocked": True,
+                        "error": "你的微信版本不允许其他程序读取聊天记录，这是微信自身的安全限制。超级清单不会改动你的微信去绕过它。"}
             return {"ok": False, "error": "更新钥匙没有完成：" + _why(said)}
     elif os.name == "nt":
         ps = f"$p = Start-Process -FilePath '{cli}' -ArgumentList 'init','--force' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"
@@ -173,14 +217,14 @@ def _chat_ok(config, s):
     return bool(user and name) and not user.startswith(("gh_", "@")) and user not in NOT_PEOPLE and not skipped_chat(config, name)
 
 
-def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_PER_ROUND, missed=None, stale=None):
+def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_PER_ROUND, missed=None, stale=None, sessions_limit=40):
     """Read what changed since `seen` ({chat id: timestamp}). Slow; no lock, no writes. Raises MatrixError when
     the command cannot list chats at all."""
     cli = binary(config)
     if not cli:
         raise MatrixError("这台电脑上没有装微信命令行（wechat-cli）。")
     floor = int((now - timedelta(hours=since_hours)).timestamp())
-    sessions = run(cli, "sessions", "--limit", "40")
+    sessions = run(cli, "sessions", "--limit", str(sessions_limit))
     changed = [(s, seen.get(s["username"], floor)) for s in sessions if isinstance(s, dict) and _chat_ok(config, s)]
     changed = sorted((x for x in changed if int(x[0].get("timestamp") or 0) > x[1]), key=lambda x: -int(x[0]["timestamp"]))
     stale = stale_keys() if stale is None else stale
@@ -289,8 +333,9 @@ def store(config, root, state, now, read):
     behind = bool(read["chats"]) and read.get("behind", 0) == len(read["chats"])
     was = (state.get("wechat:status") or {}).get("behind", False)
     stale = read.get("stale")
+    blocked = bool(stale) and bool(blocked_by_wechat())   # stale and WeChat forbids reading its memory: no fix possible
     state.set("wechat:status", {"ok": True, "at": now.strftime("%m-%d %H:%M"), "behind": behind if read["chats"] else was, **out,
-                                "stale": len(stale) if stale else 0, "missed": len(state.get("wechat:missed") or {})})
+                                "stale": len(stale) if stale else 0, "missed": len(state.get("wechat:missed") or {}), "blocked": blocked})
     return out
 
 

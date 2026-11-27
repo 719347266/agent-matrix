@@ -981,8 +981,13 @@ function reset(item) {
   assert.ok(/<span>立即同步<\/span>/.test(html));
   // 微信读取钥匙过期：一张卡说清是什么、影响什么，一个「更新钥匙」按钮；更新中按钮不消失
   const keysCard = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:2,status:{missed:3}}})');
-  assert.match(keysCard, /读取钥匙需要更新/); assert.match(keysCard, /已记下 3 个聊天，更新后自动补读/); assert.match(keysCard, /onclick="wxRenew\(\)">更新钥匙/);
+  assert.match(keysCard, /读取钥匙需要更新/); assert.match(keysCard, /已记下 3 个会话，更新后自动补读/); assert.match(keysCard, /onclick="wxRenew\(\)">更新钥匙/);
   assert.match(evaluate('S.wxRenew={busy:true}; wxKeysRow({wechat:{enabled:true,stale:1,status:{}}})'), /更新中…[\s\S]*输入电脑密码/);
+  // 微信本身禁止读取：只说明是微信的限制，不给会失败的按钮，也不进「待处理」
+  const blocked = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:4,status:{blocked:true}}})');
+  assert.match(blocked, /微信自身的安全限制/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button");
+  evaluate('D.system.wechat={installed:true,enabled:true,stale:4,status:{blocked:true,stale:4}}');
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)").filter(k=>k==="wechat-keys"),[],"blocked is not an actionable problem");
   evaluate('S.wxRenew=null');
   assert.ok(!evaluate('wxStale({wechat:{enabled:true,stale:0,status:{stale:0}}})'));
   console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");

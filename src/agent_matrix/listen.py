@@ -82,11 +82,17 @@ def wechat_loop(root, path, wake=None):
             try:
                 seen = wechat.cursors(state)
                 missed = dict(state.get("wechat:missed") or {})   # chats not read while the keys were old
+                full = not state.get("wechat:backfilled")   # first time WeChat is on here: read all readable history once
             finally:
                 state.close()
             now = datetime.now(TZ)
             try:
-                read = wechat.collect(config, seen, now, missed=missed)
+                # a full import reads every readable chat of the last week in one pass (no 4-per-round trickle);
+                # after that, ordinary rounds keep up with what is new
+                read = wechat.collect(config, seen, now, missed=missed,
+                                      since_hours=24 * 7 if full else 2,
+                                      max_chats=200 if full else wechat.MAX_CHATS_PER_ROUND,
+                                      sessions_limit=200 if full else 40)
             except MatrixError as exc:
                 state = State(root / "state/state.db")
                 try:
@@ -109,6 +115,13 @@ def wechat_loop(root, path, wake=None):
                     time.sleep(3)
             else:
                 continue
+            if full:   # the one-time full import ran: do not do it again on this computer
+                state = State(root / "state/state.db")
+                try:
+                    state.set("wechat:backfilled", now.isoformat())
+                finally:
+                    state.close()
+                log("wechat", "首次全量导入完成", json.dumps(out, ensure_ascii=False))
             if out["chats"] or out["candidates"]:
                 log("timer", "wechat", "→", json.dumps(out, ensure_ascii=False))
             if out["candidates"] and wake:
