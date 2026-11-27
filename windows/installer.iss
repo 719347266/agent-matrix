@@ -40,6 +40,10 @@ Name: "autostart"; Description: "开机自动启动（只进托盘，不弹窗�
 [InstallDelete]
 ; 覆盖安装前把旧版本的程序文件清干净（数据不在这里），否则旧版本的文件和版本记录会留下来
 Type: filesandordirs; Name: "{app}\python"
+; 改名前（心响）的快捷方式
+Type: files; Name: "{autoprograms}\心响.lnk"
+Type: files; Name: "{autodesktop}\心响.lnk"
+Type: files; Name: "{userstartup}\心响.lnk"
 
 [Files]
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion

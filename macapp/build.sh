@@ -30,7 +30,7 @@ PLIST
 codesign --force --sign - "$build" >/dev/null
 pkill -x AgentMatrixMonitor 2>/dev/null || true
 mkdir -p "$HOME/Applications"
-rm -rf "$app" "$HOME/Applications/事项中心监控.app" && mv "$build" "$app"
+rm -rf "$app" "$HOME/Applications/事项中心监控.app" "$HOME/Applications/心响.app" && mv "$build" "$app"   # 心响.app: the name before it became 小波
 agent="$HOME/Library/LaunchAgents/com.agent-matrix.monitor.plist"
 cat > "$agent" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
