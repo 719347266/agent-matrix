@@ -56,7 +56,8 @@ class FakeJira:
                 return not v["done"] and (v["assignee"] in {"me"} | quoted or by_owner and v.get("owner") in {"me"} | quoted
                                           or not taken and k.split("-")[0] in quoted)
             return {"isLast": True, "issues": [{"key": k, "fields": self.fields(k, v) | {"summary": v["summary"], "duedate": v["duedate"],
-                                                                                    "description": v.get("description")}}
+                                                                                    "description": v.get("description"),
+                                                                                    "updated": str(len(v.get("comments", [])))}}
                                                for k, v in self.issues.items() if wanted(k, v)]}
         if path == "/rest/api/3/field":
             return [{"id": "summary", "name": "Summary"}, {"id": "customfield_9", "name": "Issue Owner"},
@@ -65,6 +66,13 @@ class FakeJira:
             if path.endswith("/LGS"):
                 return {"key": "LGS"}
             raise jira.JiraHTTPError("Jira 失败：HTTP 404", 404)
+        if path.endswith("orderBy=-created&maxResults=50"):
+            self.comment_reads = getattr(self, "comment_reads", 0) + 1
+            v = self.issues[path.split("/issue/")[1].split("/")[0]]
+            return {"comments": [{"id": str(i), "author": {"accountId": who, "displayName": who.title()},
+                                  "created": f"2026-11-27T14:{40 + i:02d}:00.000+0800",
+                                  "body": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": f"回复{i}"}]}]}}
+                                 for i, who in reversed(list(enumerate(v.get("comments", []))))]}
         key = path.split("/issue/")[1].split("?")[0]
         if key in self.broken:
             raise jira.JiraHTTPError("Jira 失败：HTTP 500", 500)
@@ -75,7 +83,8 @@ class FakeJira:
 
     def fields(self, key, v):
         user = lambda a: a and {"accountId": a, "displayName": a}
-        return {"status": {"statusCategory": {"key": "done" if v["done"] else "indeterminate"}},
+        return {"status": {"name": v.get("status", "In Progress"), "statusCategory": {"key": "done" if v["done"] else "indeterminate"}},
+                "comment": {"comments": [{"id": str(i), "author": {"accountId": who}} for i, who in enumerate(v.get("comments", []))]},
                 "project": {"key": key.split("-")[0]}, "assignee": user(v["assignee"]), "customfield_9": user(v.get("owner")),
                 "customfield_7": v.get("plan"), "customfield_8": v.get("plan_option") and {"value": v["plan_option"]}}
 
@@ -139,6 +148,59 @@ class JiraSyncTests(unittest.TestCase):
         self.assertTrue(sent[0].startswith("Jira · 新增 2 件：你 #1 #2"), sent[0])   # 「新增」+「你 #」: a 新事项 that alerts
         from agent_matrix import inbox
         self.assertEqual(inbox.kind_of(sent[0].splitlines()[0], sent[0]), "new")
+
+    def test_a_parked_row_wakes_when_jira_moves_but_not_on_the_owners_own_comment(self):
+        self.sync()
+        row = self.made("LL-1")
+        row.update({"状态": ["卡住"], "卡点": "等客服回复", "进度": "本人挂起", "执行方": ["AI"]})   # an AI's item, parked by hand
+        self.jira.issues["LL-1"]["comments"] = ["sherm"]
+        self.assertEqual(self.sync()["woken"], 0)            # first look: remembered
+        self.jira.issues["LL-1"]["comments"] = ["sherm", "me"]
+        self.assertEqual(self.sync()["woken"], 0)            # the owner's own reply is not news
+        self.jira.issues["LL-1"]["comments"] = ["sherm", "me", "sherm"]
+        self.assertEqual(self.sync()["woken"], 1)
+        self.assertEqual((row["状态"], row["卡点"]), (["待确认"], None))
+
+        row.update({"状态": ["卡住"], "进度": "本人挂起"})
+        self.sync()
+        self.jira.issues["LL-1"]["status"] = "Waiting for Dev"
+        self.assertEqual(self.sync()["woken"], 1)            # a status change in Jira wakes it too
+        row.update({"状态": ["卡住"], "进度": "AI 问：要哪个版本？"})   # the AI's own question: left alone
+        self.jira.issues["LL-1"]["comments"].append("sherm")
+        self.sync(); self.assertEqual(self.sync()["woken"], 0)
+        self.assertEqual(row["状态"], ["卡住"])
+
+    def test_comments_land_in_the_conversation_once_and_only_when_the_issue_changed(self):
+        from agent_matrix import thread
+        self.jira.issues["LL-1"]["comments"] = ["sherm", "me"]
+        self.sync(); self.sync()                              # the row is made in the first round, read in the next
+        rid = self.made("LL-1")["record_id"]
+        said = lambda: [(m["driver"], m["text"], m["at"]) for m in thread.history(self.client.root, [rid])[rid]["messages"] if m["from"] == "jira"]
+        self.assertEqual(said(), [("Sherm · Jira", "回复0", "11-27 14:40"), ("你 · Jira", "回复1", "11-27 14:41")])
+        reads = self.jira.comment_reads
+        self.sync()                                           # nothing changed in Jira: not asked again
+        self.assertEqual(self.jira.comment_reads, reads)
+        self.jira.issues["LL-1"]["comments"].append("sherm")
+        self.sync()
+        self.assertEqual([t for _, t, _ in said()], ["回复0", "回复1", "回复2"])   # the new one, no repeats
+
+    def test_a_finished_row_reopens_on_someone_elses_later_comment_while_jira_is_open(self):
+        sent = []
+        self.client.send_self = lambda text, key: sent.append(text) or {"message_id": f"m{len(sent)}"}
+        self.sync()
+        row = self.made("LL-1")
+        row.update({"状态": ["完成"], "完成时间": "2026-11-27T14:40:30+08:00", "交付情况": ["有交付"]})
+        self.jira.issues["LL-1"]["comments"] = ["sherm", "me"]     # 14:40 before it was finished, 14:41 the owner's
+        self.assertEqual(self.sync()["woken"], 0)
+        self.assertEqual(row["状态"], ["完成"])
+        self.jira.issues["LL-1"]["comments"].append("purva")          # 14:42, someone else, after
+        self.assertEqual(self.sync()["woken"], 1)
+        self.assertEqual((row["状态"], row["完成时间"], row["交付情况"]), (["待确认"], None, None))
+        self.assertIn("LL-1 完成后又有新回复，已重新打开", sent[-1])
+        cancelled = self.made("LL-2")
+        cancelled.update({"状态": ["取消"]})
+        self.jira.issues["LL-2"]["comments"] = ["purva"]
+        self.sync(); self.assertEqual(cancelled["状态"], ["取消"])   # 不做 stays 不做
 
     def test_follows_a_new_title_and_due_date(self):
         self.sync()

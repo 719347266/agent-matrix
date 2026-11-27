@@ -35,7 +35,7 @@ function reset(item) {
   evaluate('delete byN(45).dates; D.appointments=[]; S.calUndated=true');
   assert.match(evaluate("calendarPage()"),/截止未定/);
   evaluate('S.calUndated=false;S.calDay=null');
-  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["me","ai","date","done","cancel"]);
+  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["me","ai","date","block","done","cancel"]);
   assert.match(evaluate("itemView(byN(45))"), /标为完成/);
   const background=evaluate('itemBackground({extra:"11-27 并入（会议）：评审\\n• 私聊截图打码\\n原话 [00:32] <匿名>"})');
   assert.match(background,/私聊截图打码/);
@@ -43,7 +43,7 @@ function reset(item) {
   assert.match(background,/&lt;匿名&gt;/);
   assert.equal(evaluate('hasBody({kind:"updated",refs:[45,46]})'),true);
   evaluate('byN(45).status="进行中"; S.working=true');
-  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["cancel","done"]);
+  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["cancel","done","block"]);
   await evaluate('apply(45,"cancel",null)');
   assert.equal(evaluate("byN(45).status"), "取消");
   assert.equal(evaluate("isWorking(byN(45))"), false);
@@ -632,15 +632,18 @@ function reset(item) {
   assert.deepEqual(plain("rowButtons(byN(71)).map(b=>b[0])"), ["按提纲写"]);
   evaluate("S.more=72"); const done = evaluate("itemView(byN(72))");
   for (const label of ["周报","规格：草稿","做事方式：仔细","v1","本周周报","待你确认","下周计划要不要加评审","自审 2 项，改了 1 处","打开文档 ↗","验收通过","让 AI 修改"]) assert.ok(done.includes(label), label);
-  assert.ok(done.indexOf("打开文档 ↗") < done.indexOf(">验收通过<") && done.indexOf(">验收通过<") < done.indexOf('class="tabs"'), "the delivery and what to do with it are one card, above the conversation");
+  const cardAt = done.indexOf(">验收通过<", done.indexOf("打开文档 ↗"));
+  assert.ok(done.indexOf("打开文档 ↗") > 0 && cardAt > 0 && cardAt < done.indexOf('class="tabs"'), "the delivery and what to do with it are one card, above the conversation");
+  assert.match(done, /class="d-quick acts"><a class="btn" href="[^"]+"[^>]*>打开 v1 ↗<\/a>[^]*>验收通过</, "the latest document and the same buttons wait in the sticky head for when the card scrolls away");
   evaluate("S.more=null"); const plainView = evaluate("itemView(byN(72))");
   assert.doesNotMatch(plainView, /做事方式<\/span>|跟着你的|哪个 AI/, "the rarely used settings stay in 更多");
   assert.match(plainView, />更多</);
-  assert.equal((done.match(/>验收通过</g)||[]).length, 1, "deciding on it is in one place");
+  const shown = h => h.replace(/<div class="d-quick acts">[^]*?<\/div>/, "");   // the head copy shows only once the card has scrolled away
+  assert.equal((shown(done).match(/>验收通过</g)||[]).length, 1, "deciding on it is in one place");
   assert.match(done, /aria-checked="true" onclick="event.stopPropagation\(\);setWorkMode\('careful'/, "this item's own mode is shown as chosen");
   assert.match(done, /先问我 · 每件先给提纲 · 每件多审一轮/, "and what it means");
   evaluate("S.more=71"); assert.match(evaluate("itemView(byN(71))"), /跟着你的/); evaluate("S.more=null");
-  assert.equal((outline.match(/按提纲写/g)||[]).length, 1, "one place for each button");
+  assert.equal((shown(outline).match(/按提纲写/g)||[]).length, 1, "one place for each button");
   assert.match(evaluate('row({n:99,title:"交付",status:"待验收",who:"AI",url:"https://x.test/d"})'), /class="doc-link" href="https:\/\/x.test\/d"[^>]*>文档 ↗</, "the deliverable opens straight from the row");
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
   // 小波's plan: one to look at first waits for the owner, shows what it will make, for whom, and when it is done
@@ -762,6 +765,10 @@ function reset(item) {
   }
   for (let n = 1; n <= 10; n++) { const view = evaluate(`itemView(byN(${n}))`); const hit = view.match(BANNED); assert.ok(!hit, `#${n} 的详情里出现了「${hit&&hit[0]}」`); }
   assert.deepEqual(plain("D.items.map(i=>statusOf(i)[0])"), ["待分配","未开始","进行中","待答复","受阻","待验收","已完成","已取消","进行中","未开始"]);
+  evaluate('D.items.push({n:49,title:"挂起",status:"卡住",who:"AI",progress:"本人挂起",blocker:"等客服回复"})');
+  assert.deepEqual(plain("detailButtons(byN(49)).map(b=>b[1])"), ["cont","date","done","cancel"], "parked by hand: 解除受阻, not the AI-question buttons");
+  assert.match(evaluate("sub(byN(49))"), /受阻：.*等客服回复/);
+  evaluate("D.items.pop()");
   const labels = plain("D.items.flatMap(i=>[...rowButtons(i),...detailButtons(i)].map(b=>b[0]))"), acts = plain("Object.values(TERM.act)");
   for (const l of labels) assert.ok(acts.includes(l), `按钮「${l}」不在 TERM.act 里：新按钮先在术语表里起名`);
   for (const html of [evaluate("healthDot(1)"), evaluate("healthDot(0)"), evaluate("sideHTML()")]) assert.doesNotMatch(html, BANNED);

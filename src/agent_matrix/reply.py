@@ -1,6 +1,6 @@
 """One parser for owner replies, from the Cindy chat and from the Feishu private chat.
 
-    #15 过 · 19 退 少了定价 · 8 周五 · 8 11-20 · 8 不做 · 12 完成 · 12 我来
+    #15 过 · 19 退 少了定价 · 8 周五 · 8 11-20 · 8 不做 · 12 完成 · 12 我来 · 12 卡住 等客服回复
     12 AI做 · 12 给张三 · 18 AI备 · 24 A · 20 + 上周数据 · 展开 12 · 15 19 过
 
 Every change is written through Gateway (re-read, patch, read back). Only after the
@@ -32,6 +32,9 @@ from .state import State, exclusive_lock
 
 
 
+PARKED = "本人挂起"   # 进度 of an item the owner set to 卡住 by hand (the AI's own 卡住 carries its question)
+
+
 @dataclass
 class Op:
     numbers: list
@@ -57,7 +60,8 @@ VERBS = [
     (r"(AI备|ai备|AI准备|ai准备)", "prep"),
     (r"(先做|优先|优先处理|插队|先做这个)", "first"),
     (r"(恢复|捞回来|撤销|撤回)", "restore"),
-    (r"(继续|接着做|继续做|往下做)", "resume"),
+    (r"(继续|接着做|继续做|往下做|取消挂起|解除卡住)", "resume"),
+    (r"(?:卡住|挂起)\s*[:：]?\s*(.*)", "block"),   # the owner parks an item: "12 卡住 等客服在 Jira 回复"
     (r"给\s*(\S{1,12})", "delegate"),
     (r"([A-Da-d])", "option"),
     (r"(?:交付链接|换链接)\s*[:：]?\s*(\S+)", "link"),   # the owner points the deliverable at a new link
@@ -92,7 +96,7 @@ def parse(text, today):
         for pattern, verb in VERBS:
             found = re.fullmatch(pattern, rest)
             if found:
-                arg = found.group(found.lastindex) if verb in {"reject", "revise", "delegate", "option", "material", "merge", "link"} else ""
+                arg = found.group(found.lastindex) if verb in {"reject", "revise", "delegate", "option", "material", "merge", "link", "block"} else ""
                 if verb == "reject" and not arg.strip():
                     problems.append(f"#{numbers[0]} 退回的话，要改哪里？例如：{numbers[0]} 退 少了定价")
                     break
@@ -101,7 +105,7 @@ def parse(text, today):
         else:
             # "3个会都开完了" is chat; only a #-prefixed or short reply gets a question back.
             if hashed or len(rest) <= 6:
-                problems.append(f"没看懂「{raw}」。可回：过 / 退 意见 / 改 要求 / 完成 / 周五 / 不做 / 我来 / AI做 / AI备 / 先做 / 继续 / 展开")
+                problems.append(f"没看懂「{raw}」。可回：过 / 退 意见 / 改 要求 / 完成 / 周五 / 不做 / 我来 / AI做 / AI备 / 先做 / 卡住 原因 / 继续 / 展开")
     return ops, problems
 
 
@@ -181,7 +185,7 @@ class Applier:
     def write(self, row, patch, op, n):
         receipt = self.gateway.update(row, patch, self.key(op, n), f"reply:{self.source}:{self.ref}")
         # What the owner says about an item goes into its notebook, so whoever works on it next sees it.
-        said = {"reject": "本人退回：", "revise": "本人要改：", "material": "本人补充：", "reschedule": "本人改期到 ", "delegate": "本人交给 ", "link": "本人把交付链接换成："}.get(op.verb)
+        said = {"reject": "本人退回：", "revise": "本人要改：", "material": "本人补充：", "reschedule": "本人改期到 ", "delegate": "本人交给 ", "link": "本人把交付链接换成：", "block": "本人挂起："}.get(op.verb)
         if said and self.client is not None:
             try:
                 from .prework import add_note
@@ -350,6 +354,17 @@ class Applier:
             if self.state:
                 self.state.set("merge:distinct", sorted(set(marked) | set(keys)))
             return f"#{n} {name} → 记下了，不是重复，以后不再提示 ✓"
+        if op.verb == "block":
+            why = op.arg or "挂起，等新回复"
+            if st == "卡住" and row.get("卡点") == why:
+                return f"#{n} {name} 已经是卡住 ✓"
+            self.write(row, {"状态": ["卡住"], "卡点": why[:200], "进度": PARKED}, op, n)
+            return f"#{n} {name} → 卡住：{why[:30]}（好了回「{n} 继续」）✓" + self.stop_ai(row)
+        if op.verb == "resume" and st == "卡住" and (ex != "AI" or row.get("进度") == PARKED):   # parked by the owner
+            back = "待确认" if ex == "AI" else "未开始"   # the AI's: the owner decides again what happens next
+            self.write(row, {"状态": [back], "卡点": None, "进度": {"待确认": "0/1 待确认", "未开始": "0/1 等对方" if ex == "别人" else "0/1 未开始"}[back],
+                             "补充材料": _append(row.get("补充材料"), f"{self.now:%m-%d} 本人：不卡了，继续")}, op, n)
+            return f"#{n} {name} → 不卡了，回到{back} ✓"
         if op.verb in {"first", "resume"}:
             if ex != "AI":
                 return f"#{n} {name} 不是 AI 在做。要交给 AI，回「{n} AI做」。"

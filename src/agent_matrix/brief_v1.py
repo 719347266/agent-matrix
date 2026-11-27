@@ -250,7 +250,7 @@ def describe(r, target, by_number):
         if wait and ex == '我':
             m = int(wait.group(1))
             hint = f'等你先看 AI 备好的 #{m}' + (f' · {when}' if when else '')
-        elif ex == 'AI':
+        elif ex == 'AI' and r.get('进度') != '本人挂起':
             hint, color = f'AI 卡住：{short(blocker, 18)}，等你补材料', 'orange'
         else:
             hint = f'卡住：{short(blocker, 20)}' + (f' · {when}' if when else '')
