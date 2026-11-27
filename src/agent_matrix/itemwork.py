@@ -30,7 +30,7 @@ SECTIONS_ALWAYS = ["用到的资料", "我做的假设"]
 TEMPLATE_HINT = {"调研报告": "结论 / 调研的问题和范围 / 发现（每条带证据） / 建议 / 局限", "需求文档": "要解决什么问题（或背景） / 需求（按功能分节，每条规则写清条件和结果） / 待确认", "周报": "本周完成 / 进行中 / 下周计划 / 风险", "数据汇总": "结论 / 数据表 / 口径",
                  "方案": "推荐 / 选项对比 / 需要你拍板", "会议材料": "议程 / 需要决策 / 背景数据",
                  "回复草稿": "草稿 / 需要你确认", "其他": "按完成标准逐条覆盖"}
-TRIAGE_LABEL = {"ai": "AI 能独立做，已接手", "prep": "需要你来做，AI 先备材料", "me": "需要你自己来",
+TRIAGE_LABEL = {"ai": "AI 能独立做，已接手", "prep": "需要你来做，小波帮你看进度、补缺口", "me": "需要你自己来",
                 "skip": "不用做，已放下", "done": "你已经办完了，已关掉"}
 
 
@@ -76,6 +76,13 @@ def check_result(workdir, row, root=None):
         return result, None
     if plan.get("outline"):
         return result, "这一轮只交提纲：写 提纲.md，结果.json 的 outcome 写 outline。"
+    planned = None
+    if root is not None:
+        from . import xiaobo
+        rec = xiaobo.plan_of(root, Path(workdir).name) or {}
+        planned = rec["plan"] if rec.get("state") == "ok" and isinstance(rec.get("plan"), dict) else None
+    if planned is not None:   # 小波's brief says what to hand in: no fixed headings, just a real deliverable and the plan answered
+        return result, _planned_problem(workdir, result, planned)
     template = result.get("template")
     own = []
     if root is not None:
@@ -194,6 +201,26 @@ def first_prompt(root, row):
     return template.format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", templates=hints)
 
 
+def _planned_problem(workdir, result, plan):
+    from .prework import PLACEHOLDERS
+    from . import xiaobo
+    summary = str(result.get("summary") or "").strip()
+    if not summary or len(summary) > 40:
+        return "summary 要有，且不超过 40 字。"
+    if result.get("reply") is not None and (not isinstance(result["reply"], str) or len(result["reply"]) > 2000):
+        return "reply 是要发给对方的原话，文字，不超过 2000 字；不用回复就不写这一项。"
+    try:
+        doc = (Path(workdir) / "交付.md").read_text(encoding="utf-8")
+    except OSError:
+        return "没有找到 交付.md。"
+    found = [w for w in PLACEHOLDERS if w in doc]
+    if found:
+        return "交付.md 里还有占位文字：" + "、".join(found) + "。换成真实内容。"
+    if len(_plain(doc)) < 80:
+        return "交付.md 正文太短，像没做完。"
+    return xiaobo.evidence_problem(plan, result)
+
+
 GUIDE_SECTIONS = ("工作方式", "改全与核实", "改代码时", "网页与联网调研", "发现值得补的经验")
 GUIDE_FILE = "做事须知.md"
 
@@ -212,36 +239,24 @@ def _sections(text):
 
 
 def planned_prompt(root, row, plan_text, workdir):
-    """What the AI doing a planned item reads: 小波's plan first, then only how to hand in. The general ways of working
-    go to 做事须知.md in its folder, read when the work calls for them, instead of filling half of every message."""
+    """What the AI doing a planned item reads: 小波's brief and plan, how to work, what it must not do, what to hand in.
+    Short on purpose: the brief is what matters. The general ways of working (code, web research) wait in 做事须知.md."""
     from .background import _one
     from .promptfile import read as prompt_text
-    template = prompt_text(root, "worker.md")
-    hints = "；".join(f"{k}：{v}" for k, v in TEMPLATE_HINT.items())
-    text = template.format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", templates=hints)
-    keep, guide = [], ["# 做事须知（和这件事有关的部分要照做）"]
-    for head, body in _sections(text):
-        (guide if head.startswith(GUIDE_SECTIONS) else keep).append(body)
+    guide = ["# 做事须知（和这件事有关的部分要照做）"]
+    template = prompt_text(root, "worker.md").format(item="", templates="")
+    guide += [body for head, body in _sections(template) if head.startswith(GUIDE_SECTIONS)]
     (Path(workdir) / GUIDE_FILE).write_text("\n\n".join(guide), encoding="utf-8")
     (Path(workdir) / "计划.md").write_text(plan_text, encoding="utf-8")
-    first, *rest = keep
-    first = first.replace("上面的「事件」简报写了要什么、会上定了什么、本人后来说了什么、做到哪了、接下来做什么，以它为准。",
-                          "小波（心响的管家）已经把这件事想清楚了：下面的计划写了要做成什么、给谁看、做到什么算完、依据和步骤，以它为准。"
-                          f"`事件.md`、`背景.md`、`任务单.md` 是原始材料，核对时再看；改代码、上网调研、补经验前读一遍 `{GUIDE_FILE}`。")
-    body = "\n\n".join(rest).replace("1. **方向照简报定，记忆照着用**：", "1. **方向照小波的计划定**：计划里的依据直接用，不另起炉灶；计划没写到的，")
-    evidence = ("## 交之前：对着计划逐条说做到没有\n\n`结果.json` 另外写 `done_when`：计划里「做到这些才算完」每条一项，照抄原文——\n"
-                '`[{"item": "照抄那一条", "status": "做到", "where": "交付.md 哪一节或链接"}, '
-                '{"item": "…", "status": "没做到", "why": "为什么"}]`。status 只能是 做到、没做到、没法验证。\n'
-                "交了以后小波会对着计划再看一遍，过了才交本人；有问题它会发回来，你在这次对话里接着改。")
-    return first + "\n\n" + plan_text + "\n\n" + body + "\n\n" + evidence
+    return prompt_text(root, "do.md").format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", plan=plan_text)
 
 
 def resume_prompt(changes, timed_out):
     if changes:
         lines = "\n".join("- " + c for c in changes)
         return ("本人有新的要求，事件.md 和任务单.md 已更新：\n" + lines +
-                "\n\n在上一版（上一版.md）基础上改，逐条改到；每一条都用同样的办法把同类全部复查，一次补齐。规则不变：先补背景，写 step.txt，"
-                "最后重写 交付.md 和 结果.json 再结束。")
+                "\n\n先判断本人是嫌方向不对，还是只要改细节。方向不对（嫌无聊、看不明白、不是他要的）：回到原始出处重新弄清他要什么，"
+                "重新做，不在上一版上修补；只改细节：在上一版（上一版.md）上改到。规则不变：写 step.txt，最后重写 交付.md 和 结果.json 再结束。")
     if timed_out:
         return "上一轮时间到了，没做完。接着做，不要从头来；最后写好 交付.md 和 结果.json 再结束。"
     return "接着上次往下做，最后写好 交付.md 和 结果.json 再结束。"

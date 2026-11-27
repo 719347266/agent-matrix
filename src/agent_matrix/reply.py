@@ -362,21 +362,17 @@ class Applier:
                 first = [x for x in self.state.get("work:first", []) if x != row["record_id"]]
                 self.state.set("work:first", [row["record_id"], *first] if op.verb == "first" else first)
             return f"#{n} {name} → " + ("AI 下一件就做 ✓" if op.verb == "first" else "AI 接着做 ✓")
-        if op.verb == "prep":
+        if op.verb == "prep":   # the owner does it; 小波 finds the material they will hand in and says what is missing
             if ex != "我":
                 return f"#{n} {name} 不是你的事，不用 AI备。"
-            child = self.gateway.create({
-                "标题": ("备材料：" + str(row.get("标题")))[:60], "执行方": ["AI"], "状态": ["未开始"],
-                "进度": "0/1 未开始", "负责人": owner, "父事项": [{"id": row["record_id"]}],
-                "截止日": (row.get("截止日") and self._before(row["截止日"])) or (self.now.date() + timedelta(days=1)).strftime("%Y-%m-%d 00:00"),
-                "完成标准": ("能直接用于：" + str(row.get("标题")))[:60], "来源": row.get("来源") or ["手动"], "类型": ["临时"],  # 备材料 comes from where its parent came from
-            }, "prep:" + row["record_id"], f"reply:{self.source}:{self.ref}")
-            child_id = child["record_id_list"][0]
-            child_row = next(r for r in self.rows() if r["record_id"] == child_id)
-            m = number(child_row["编号"])
-            fresh = self.find(n)
-            self.write(fresh, {"状态": ["卡住"], "卡点": f"等#{m}备材料", "进度": "0/1 等AI备材料"}, op, n)
-            return f"#{n} {name} → AI 先备材料（#{m}），备好你验收后再开始 ✓"
+            if self.client is not None:
+                from .xiaobo import watch
+                watch(self.client.root, row["record_id"])
+            patch = {"进度": "小波在看进度"}
+            if st == "卡住" and str(row.get("卡点") or "").startswith("等#"):   # was waiting on an old 备材料
+                patch.update({"状态": ["进行中"], "卡点": None})
+            self.write(row, patch, op, n)
+            return f"#{n} {name} → 小波去看这件事做到哪了、还缺什么 ✓"
         return f"#{n} 没看懂要做什么。"
 
     def complete(self, row, op, n, name, st, *, no_file):

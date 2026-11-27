@@ -107,12 +107,13 @@ class ApplyTests(unittest.TestCase):
         self.assertIn("找不到", self.run_text(a, "77 过")[0])
         self.assertEqual(a.gateway.writes, [])
 
-    def test_prep_creates_ai_child_and_blocks_owner_step(self):
-        a = applier([row(18, "未开始", "我")])
+    def test_prep_means_xiaobo_watches_the_owners_own_work_not_a_new_item(self):
+        a = applier([row(18, "卡住", "我", 卡点="等#99备材料")])
         reply = self.run_text(a, "18 AI备")[0]
-        self.assertIn("#99", reply)
-        self.assertEqual(a.gateway.data["rec_new"]["执行方"], ["AI"])
-        self.assertEqual(a.gateway.data["rec18"]["状态"], ["卡住"])
+        self.assertIn("小波去看这件事做到哪了", reply)
+        self.assertNotIn("rec_new", a.gateway.data, "no 备材料 item any more")
+        self.assertEqual(a.gateway.data["rec18"]["状态"], ["进行中"], "no longer waiting on an old 备材料")
+        self.assertEqual(a.gateway.data["rec18"]["进度"], "小波在看进度")
 
 
 class MeetingTaskTests(unittest.TestCase):

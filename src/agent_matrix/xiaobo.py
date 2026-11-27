@@ -6,6 +6,10 @@
                                    waiting（先给本人看）、ok（可以做了）、skipped（写不出计划，照旧做）
     validate(data, ...)            小波交来的计划，代码逐项检查（档位、验收条件、出处、文件夹、技能）
     save / approve / skip          存计划；本人点「照这个做」；写不出就放行
+    brief（计划的第一部分）        先像人一样讲清楚：为什么有这件事、要交什么（给谁、何时、什么形式、讲清哪几件事）、
+                                   现在到哪了（本人或别人已经在做的那份材料）、还缺什么。执行的 AI 以它为准，页面先显示它
+    watch / watching / unwatch     本人自己做的事，小波只看进度、补缺口（替代原来另建一件「备材料」）：找到本人要交的那份材料，
+                                   对照要求列出还缺什么
     render(plan)                   计划写成 Markdown：执行的 AI 读它，页面也照它显示
     evidence_problem(plan, result) 执行的 AI 交来的「每条做到没有」，代码逐条对
     request_check / checks_due     交付先等小波核对，不马上交本人；pending 的由小波去看
@@ -29,7 +33,7 @@ NAME = "小波"
 TIERS = ("直接做", "计划后直接做", "先给你看")
 KINDS = ("项目", "客户", "例行")
 SURE = ("高", "中", "低")
-MAX_DONE_WHEN, MAX_STEPS, MAX_SKILLS = 6, 8, 3
+MAX_DONE_WHEN, MAX_STEPS, MAX_SKILLS, MAX_GAPS = 6, 8, 3, 5
 STATES = ("waiting", "ok", "skipped")
 
 
@@ -94,7 +98,7 @@ def needs(root, rid, version):
 
 def save(root, rid, version, plan):
     """waiting while the owner should look first (先给你看, or a question only they can answer), else ok."""
-    waiting = plan["tier"] == "先给你看" or bool(plan.get("question"))
+    waiting = not plan.get("owner") and (plan["tier"] == "先给你看" or bool(plan.get("question")))
     old = plan_of(root, rid) or {}
     data = {"version": version, "state": "waiting" if waiting else "ok", "at": _now(), "plan": plan,
             "rounds": int(old.get("rounds") or 0) + 1}
@@ -123,11 +127,40 @@ def _text(value, limit):
     return " ".join(str(value or "").split())[:limit]
 
 
-def validate(data, *, skills=(), folders_ok=None):
-    """(plan, problems). problems are said so the AI can fix them; the plan is only used when there are none."""
+def _brief(data, problems):
+    """The part the owner reads first and the AI doing it goes by: why, what to hand in, where it stands, what is missing."""
+    b = data.get("brief") if isinstance(data.get("brief"), dict) else {}
+    brief = {"background": str(b.get("background") or "").strip()[:900], "deliver": _text(b.get("deliver"), 260),
+             "status": str(b.get("status") or "").strip()[:600]}
+    if not brief["background"]:
+        problems.append("brief.background 没写：为什么有这件事——谁、在哪、怎么说的，原话前后在讨论什么（带链接）。")
+    if not brief["deliver"]:
+        problems.append("brief.deliver 没写：要交什么——给谁、什么时候用、什么形式、要讲清哪几件事。")
+    if not brief["status"]:
+        problems.append("brief.status 没写：现在到哪了——本人或别人已经做了什么、那份材料在哪；还没人动就写还没开始。")
+    m = b.get("material") if isinstance(b.get("material"), dict) else {}
+    url = str(m.get("url") or "").strip()
+    if url and not url.startswith("http"):
+        problems.append("brief.material.url 要是链接；本机文件写进 status 里。")
+    brief["material"] = {"url": url, "title": _text(m.get("title"), 60), "who": _text(m.get("who"), 30)} if url.startswith("http") else None
+    gaps = b.get("gaps") if isinstance(b.get("gaps"), list) else []
+    brief["gaps"] = [_text(x, 120) for x in gaps if _text(x, 120)][:MAX_GAPS]
+    return brief
+
+
+def validate(data, *, skills=(), folders_ok=None, owner=False):
+    """(plan, problems). problems are said so the AI can fix them; the plan is only used when there are none.
+    owner: the owner does it themselves; 小波 only writes the brief (where it stands, what is missing), no steps for an AI."""
     problems = []
     if not isinstance(data, dict):
         return None, ["计划.json 要是一个对象，格式见说明里的例子。"]
+    brief = _brief(data, problems)
+    if owner:
+        proj = data.get("project") if isinstance(data.get("project"), dict) else {}
+        project = {"name": _text(proj.get("name"), 30), "kind": proj.get("kind") if proj.get("kind") in KINDS else "", "sure": "", "why": ""}
+        links = [str(x) for x in data.get("links") or [] if str(x or "").startswith("http")] if isinstance(data.get("links"), list) else []
+        return {"owner": True, "brief": brief, "project": project, "tier": "", "goal": "", "reader": "", "done_when": [],
+                "basis": [], "assumptions": [], "steps": [], "skills": [], "folders": [], "links": links[:10], "question": ""}, problems
     proj = data.get("project") if isinstance(data.get("project"), dict) else {}
     project = {"name": _text(proj.get("name"), 30), "kind": proj.get("kind"), "sure": proj.get("sure"), "why": _text(proj.get("why"), 80)}
     if not project["name"]:
@@ -182,7 +215,7 @@ def validate(data, *, skills=(), folders_ok=None):
     dossier = str(data.get("dossier") or "").strip()
     if dossier and len(dossier) > 6000:
         problems.append("dossier 太长：档案只写项目是什么、资料在哪、定过什么、读者是谁，6000 字以内。")
-    plan = {"project": project, "tier": tier, "goal": goal, "reader": reader, "done_when": done_when[:MAX_DONE_WHEN],
+    plan = {"brief": brief, "project": project, "tier": tier, "goal": goal, "reader": reader, "done_when": done_when[:MAX_DONE_WHEN],
             "basis": basis[:10], "assumptions": assumptions[:8], "steps": steps[:MAX_STEPS], "skills": chosen[:MAX_SKILLS],
             "folders": folders[:6], "links": links[:10], "question": question}
     return plan, problems
@@ -196,7 +229,10 @@ def render(plan, skills=()):
     """The plan as Markdown: what the AI doing the item reads first, and what the page shows."""
     where = {s["name"]: s.get("path") for s in skills}
     p, pj = plan, plan.get("project") or {}
-    out = [f"## 小波的计划（{p.get('tier')}）", "",
+    out = brief_text(p.get("brief"))
+    if p.get("owner"):
+        return "\n".join(out)
+    out += [f"## 小波的计划（{p.get('tier')}）", "",
            f"- **归属**：{pj.get('kind')}「{pj.get('name')}」（把握{pj.get('sure')}{'：' + pj['why'] if pj.get('why') else ''}）",
            f"- **要做成什么**：{p.get('goal')}", f"- **给谁看**：{p.get('reader')}", "", "### 做到这些才算完（交之前逐条对）"]
     out += [f"- [ ] {x}" for x in p.get("done_when") or []]
@@ -214,6 +250,56 @@ def render(plan, skills=()):
     if p.get("question"):
         out += ["", f"### 要本人定的一件事\n{p['question']}（没定之前，按小波的假设先做）"]
     return "\n".join(out)
+
+
+def brief_text(brief):
+    """The brief as Markdown lines, the way the owner would be told it."""
+    b = brief if isinstance(brief, dict) else {}
+    if not b.get("background"):
+        return []
+    out = ["## 小波的简报（以它为准）", "", f"**背景**　{b['background']}", "", f"**要交什么**　{b.get('deliver')}", "",
+           f"**现在到哪了**　{b.get('status')}"]
+    m = b.get("material") or {}
+    if m.get("url"):
+        out += ["", f"**要交的那份材料**　[{m.get('title') or m['url']}]({m['url']})" + (f"（{m['who']}）" if m.get("who") else "")]
+    if b.get("gaps"):
+        out += ["", "**还缺**"] + [f"- {g}" for g in b["gaps"]]
+    return out + [""]
+
+
+# ---- 本人自己做的事：小波只看进度、补缺口 ----------------------------------------------------------------------
+
+def _watch_file(root):
+    return home(root) / "看进度.json"
+
+
+def watching(root):
+    """{record_id: since} of the owner's own items 小波 keeps an eye on."""
+    try:
+        data = json.loads(_watch_file(root).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def watch(root, rid):
+    _plan_file(root, rid)   # checks the id
+    data = watching(root)
+    data.setdefault(rid, _now())
+    _write(_watch_file(root), json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def unwatch(root, rid):
+    data = watching(root)
+    if data.pop(rid, None) is not None:
+        _write(_watch_file(root), json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def owner_version(row):
+    """What the owner's own item is about, as a fingerprint: a new one means the brief is looked at again."""
+    from hashlib import sha256
+    keys = ("标题", "完成标准", "补充材料", "退回意见", "截止日")
+    return sha256(json.dumps([str(row.get(k) or "") for k in keys], ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def view(root, rid, version=None):

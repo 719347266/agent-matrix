@@ -10,8 +10,12 @@ from agent_matrix import xiaobo
 from agent_matrix.models import Config
 
 
+BRIEF = {"background": "11-26 例会上田沐说第三阶段直接做项目太难，可以先做思想实验，交给小麦和奕菲开开脑洞。",
+         "deliver": "本周带一个能讲清的玩法想法去讨论，不用原型。", "status": "还没开始。", "gaps": ["还没有想法"]}
+
+
 def good_plan(**over):
-    plan = {"project": {"name": "人生模拟器", "kind": "项目", "sure": "高", "why": ""}, "tier": "计划后直接做",
+    plan = {"brief": dict(BRIEF), "project": {"name": "人生模拟器", "kind": "项目", "sure": "高", "why": ""}, "tier": "计划后直接做",
             "goal": "定下第三阶段玩法", "reader": "本人和设计同事", "done_when": ["写清第三阶段为什么做", "出 3 屏原型"],
             "basis": [{"text": "要用前两阶段的经历", "from": "#118 退回意见 11-27"}], "assumptions": ["原型做成本地 HTML"],
             "steps": ["读项目文件夹的 README", "写玩法说明", "对照 done_when 自查"], "skills": [], "folders": [], "links": [], "question": ""}
@@ -34,6 +38,34 @@ class PlanTests(unittest.TestCase):
         text = "；".join(problems)
         for part in ("project.name", "project.kind", "为什么拿不准", "tier", "goal", "reader", "done_when", "steps", "没写出处"):
             self.assertIn(part, text)
+
+    def test_the_brief_comes_first_and_says_why_what_where_and_what_is_missing(self):
+        _, problems = xiaobo.validate(good_plan(brief={"background": "", "deliver": "", "status": ""}))
+        text = "；".join(problems)
+        for part in ("brief.background", "brief.deliver", "brief.status"):
+            self.assertIn(part, text)
+        plan, problems = xiaobo.validate(good_plan(brief={**BRIEF, "material": {"url": "https://x.feishu.cn/docx/a", "title": "我的草稿", "who": "本人"}}))
+        self.assertEqual(problems, [])
+        text = xiaobo.render(plan)
+        self.assertLess(text.index("小波的简报"), text.index("小波的计划"), "the brief before the plan")
+        for part in ("**背景**", "**要交什么**　本周带一个", "**现在到哪了**", "[我的草稿](https://x.feishu.cn/docx/a)（本人）", "**还缺**\n- 还没有想法"):
+            self.assertIn(part, text)
+        _, problems = xiaobo.validate(good_plan(brief={**BRIEF, "material": {"url": "~/a.md"}}))
+        self.assertTrue(any("material.url" in p for p in problems))
+
+    def test_the_owners_own_item_gets_only_a_brief(self):
+        plan, problems = xiaobo.validate({"brief": BRIEF, "project": {"name": "人生模拟器", "kind": "项目"}}, owner=True)
+        self.assertEqual(problems, [])
+        self.assertTrue(plan["owner"])
+        self.assertNotIn("小波的计划", xiaobo.render(plan))
+        self.assertEqual(xiaobo.save(self.root, "r9", "v1", plan)["state"], "ok", "nothing to approve: the owner does it")
+        xiaobo.watch(self.root, "r9")
+        self.assertIn("r9", xiaobo.watching(self.root))
+        a, b = xiaobo.owner_version({"标题": "x", "进度": "1"}), xiaobo.owner_version({"标题": "x", "进度": "2", "交付物链接": "https://a"})
+        self.assertEqual(a, b, "our own writes (progress, the deliverable link) do not make it look again")
+        self.assertNotEqual(a, xiaobo.owner_version({"标题": "x", "退回意见": "不对"}))
+        xiaobo.unwatch(self.root, "r9")
+        self.assertEqual(xiaobo.watching(self.root), {})
 
     def test_only_installed_skills_and_allowed_folders(self):
         skills = [{"name": "writing-prds", "path": "/x/SKILL.md"}]
@@ -167,12 +199,12 @@ class PlanJobTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
 
-    def open_plan(self, rid="r9"):
+    def open_plan(self, rid="r9", **ref):
         from agent_matrix import drive
         folder = self.root / "work" / "plan"
         folder.mkdir(parents=True, exist_ok=True)
         job = {"id": "plan-1", "kind": "plan", "title": "小波写计划", "n": 9, "folder": str(folder), "lease_until": drive._lease(30),
-               "instructions": "写计划", "output": ["计划.json"], "ref": {"record_id": rid, "version": "v1"}}
+               "instructions": "写计划", "output": ["计划.json"], "ref": {"record_id": rid, "version": "v1", **ref}}
         return drive._open(self.root, job, "Claude Code"), folder
 
     def submit(self, job, plan):
@@ -200,6 +232,31 @@ class PlanJobTests(unittest.TestCase):
         self.assertTrue(out.get("skipped"))
         self.assertTrue(xiaobo.ready(self.root, "r9", "v1"))
 
+    def test_the_owners_own_item_says_where_it_stands_and_points_at_the_real_material(self):
+        from agent_matrix import drive, inbox, thread
+        rows = [{"record_id": "r9", "编号": 9, "标题": "人生模拟器开脑洞", "状态": ["进行中"], "执行方": ["我"], "交付物链接": "https://x/old"},
+                {"record_id": "r8", "编号": 8, "标题": "早办完的", "状态": ["完成"], "执行方": ["我"]}]
+        xiaobo.watch(self.root, "r9")
+        xiaobo.watch(self.root, "r8")
+        with patch("agent_matrix.snapshot._snapshot", lambda root: {"rows": rows}):
+            wanted = drive._owner_briefs_wanted(self.root)
+            self.assertEqual([w[0] for w in wanted], ["r9"])
+            self.assertNotIn("r8", xiaobo.watching(self.root), "done: nothing to watch")
+            job, _ = self.open_plan(owner=True, version=wanted[0][1])
+            commands = []
+            with patch("agent_matrix.drive._reply_command", lambda root, c: commands.append(c) or True):
+                out = self.submit(job, {"brief": {**BRIEF, "status": "本人在飞书写了一版草稿，写到第二个玩法。",
+                                                  "material": {"url": "https://x/mine", "title": "我的开脑洞草稿", "who": "本人"},
+                                                  "gaps": ["第二个玩法没写完", "没说用户带走什么"]},
+                                        "project": {"name": "人生模拟器", "kind": "项目"}})
+        self.assertTrue(out.get("owner"), out)
+        self.assertEqual(commands, ["9 交付链接 https://x/mine"], "the deliverable is the owner's own material, not a new document of ours")
+        said = thread.history(self.root)["r9"]["messages"][-1]["text"]
+        for part in ("小波看过进度：本人在飞书写了一版草稿", "还缺：第二个玩法没写完；没说用户带走什么", "交付链接换成了你要交的那份：我的开脑洞草稿"):
+            self.assertIn(part, said)
+        self.assertIn("还缺", inbox.messages(self.root)[0]["title"])
+        self.assertFalse(xiaobo.needs(self.root, "r9", wanted[0][1]), "looked at: not again until the item changes")
+
     def test_the_planned_item_reads_the_plan_and_keeps_the_general_rules_in_a_file(self):
         from agent_matrix.itemwork import GUIDE_FILE, planned_prompt
         work = self.root / "w"
@@ -209,7 +266,11 @@ class PlanJobTests(unittest.TestCase):
         self.assertIn("小波的计划", text)
         self.assertIn("出 3 屏原型", text)
         self.assertIn("结果.json", text, "how to hand in stays")
-        self.assertNotIn("## 改全与核实", text)
+        self.assertLess(text.index("小波的简报"), text.index("## 怎么做"), "the brief is what it reads first")
+        self.assertIn("接着已有的做", text)
+        self.assertLess(len(text), 4000, "short: the brief is what matters")
+        for noise in ("## 改全与核实", "用到的资料", "我做的假设", "memory", "template", "推荐 / 选项对比"):
+            self.assertNotIn(noise, text)
         self.assertIn("## 改全与核实", (work / GUIDE_FILE).read_text(encoding="utf-8"))
         self.assertTrue((work / "计划.md").is_file())
 

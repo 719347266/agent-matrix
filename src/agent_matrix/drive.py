@@ -1011,9 +1011,36 @@ def _plans_wanted(root, checked=None):
         if code != 0:
             return []
     taken = {j["ref"].get("record_id") for j in open_jobs(root) if j["kind"] in ("item", "plan")}
-    return [(r["record_id"], r.get("input_version")) for r in checked.get("ready") or []
-            if r.get("status") in {"queued", "running", "prepared"} and r["record_id"] not in taken
-            and xiaobo.needs(root, r["record_id"], r.get("input_version"))]
+    wanted = [(r["record_id"], r.get("input_version")) for r in checked.get("ready") or []
+              if r.get("status") in {"queued", "running", "prepared"} and r["record_id"] not in taken
+              and xiaobo.needs(root, r["record_id"], r.get("input_version"))]
+    return wanted + [w for w in _owner_briefs_wanted(root) if w[0] not in taken]
+
+
+def _owner_briefs_wanted(root):
+    """The owner's own items 小波 keeps an eye on (「AI备」): a brief when there is none yet or the item changed."""
+    from . import xiaobo
+    from .snapshot import _snapshot
+    watched = xiaobo.watching(root)
+    if not watched:
+        return []
+    rows = {r["record_id"]: r for r in _snapshot(root).get("rows") or []}
+    out = []
+    for rid in list(watched):
+        row = rows.get(rid)
+        if row is None:
+            continue
+        if _first(row.get("状态")) in ("完成", "取消") or _first(row.get("执行方")) == "AI":
+            xiaobo.unwatch(root, rid)   # done, dropped, or handed to the AI after all: nothing to watch
+            continue
+        version = xiaobo.owner_version(row)
+        if xiaobo.needs(root, rid, version):
+            out.append((rid, version))
+    return out
+
+
+def _first(value):
+    return value[0] if isinstance(value, list) and value else value
 
 
 def _prepare_plan(root, config, driver):
@@ -1035,6 +1062,7 @@ def _prepare_plan(root, config, driver):
         row = next((r for r in rows if r["record_id"] == rid), None)
         if row is None:
             return None
+        owner = rid in xiaobo.watching(root) and _first(row.get("执行方")) != "AI"
         (folder / "事件.md").write_text(eventbrief.build(root, rid, rows), encoding="utf-8")
         (folder / "任务单.md").write_text(background.task_sheet(row, rows), encoding="utf-8")
         own_base = "/base/" + config.base_token if getattr(config, "base_token", "") else ""
@@ -1054,10 +1082,12 @@ def _prepare_plan(root, config, driver):
             (folder / "本人新的要求.md").write_text("\n".join(f"- {c}" for c in changes), encoding="utf-8")
     from .background import _one
     n = row.get("编号")
-    return {"id": f"plan-{rid}-{str(version)[:8]}", "kind": "plan", "title": f"小波给 #{n} {_one(row.get('标题'))[:20]} 写计划",
+    what = "看进度" if owner else "写简报和计划"
+    return {"id": f"plan-{rid}-{str(version)[:8]}", "kind": "plan", "title": f"小波给 #{n} {_one(row.get('标题'))[:20]} {what}",
             "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder),
-            "ref": {"record_id": rid, "version": version}, "output": ["计划.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
-            "instructions": promptfile.read(root, "plan.md")}
+            "ref": {"record_id": rid, "version": version, **({"owner": True} if owner else {})}, "output": ["计划.json"],
+            "lease_until": _lease(OTHER_LEASE_MINUTES),
+            "instructions": promptfile.read(root, "plan.md") + ("\n\n" + promptfile.read(root, "plan_owner.md") if owner else "")}
 
 
 def _submit_plan(root, config, job):
@@ -1068,14 +1098,16 @@ def _submit_plan(root, config, job):
         data = json.loads((Path(job["folder"]) / "计划.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = None
-    plan, problems = xiaobo.validate(data, skills=xiaobo.installed_skills(), folders_ok=lambda f: xiaobo.allowed(root, f))
+    owner = bool(job["ref"].get("owner"))
+    plan, problems = xiaobo.validate(data, skills=xiaobo.installed_skills(), folders_ok=lambda f: xiaobo.allowed(root, f), owner=owner)
     if problems:
         if job["rounds"] < MAX_FIX_ROUNDS:
             job["rounds"] += 1
             _save(root, job)
             return {"ok": False, "status": "fix", "problem": "计划.json 要改：" + "；".join(problems)}
         xiaobo.skip(root, rid, version, "；".join(problems))
-        conversation.add(root, rid, "ai", "say", "小波这次没写出能用的计划，先照原来的方式交给 AI 做。", driver=xiaobo.NAME)
+        conversation.add(root, rid, "ai", "say", "小波这次没看明白，过一阵再看。" if owner else "小波这次没写出能用的计划，先照原来的方式交给 AI 做。",
+                         driver=xiaobo.NAME)
         _close(root, job, "done")
         return {"ok": True, "status": "done", "skipped": True}
     saved = xiaobo.save(root, rid, version, plan)
@@ -1086,6 +1118,8 @@ def _submit_plan(root, config, job):
         except (OSError, ValueError) as exc:
             activity.swallowed(root, "drive._submit_plan.dossier", exc)
     n = job.get("n")
+    if owner:
+        return _submit_owner_brief(root, job, plan)
     if saved["state"] == "waiting":
         ask = f"\n要你定：{plan['question']}" if plan.get("question") else ""
         conversation.add(root, rid, "ai", "say", f"计划写好了，等你看一眼：{plan['goal'].rstrip('。')}。{ask}".rstrip(), driver=xiaobo.NAME)
@@ -1103,6 +1137,31 @@ def _submit_plan(root, config, job):
         except Exception as exc:
             activity.swallowed(root, "drive._submit_plan.kick", exc)
     return {"ok": True, "status": "done", "state": saved["state"]}
+
+
+def _submit_owner_brief(root, job, plan):
+    """The owner's own item: say where it stands and what is missing, and point its deliverable at the material the
+    owner is really going to hand in (not a new document of ours)."""
+    from . import inbox, xiaobo
+    from . import thread as conversation
+    rid, n, b = job["ref"]["record_id"], job.get("n"), plan["brief"]
+    m = b.get("material") or {}
+    swapped = False
+    if m.get("url") and n:
+        from .snapshot import _snapshot
+        from .values import draft_url
+        row = next((r for r in _snapshot(root).get("rows") or [] if r["record_id"] == rid), {})
+        if draft_url(row.get("交付物链接")) != m["url"]:
+            swapped = _reply_command(root, f"{n} 交付链接 {m['url']}")
+    gaps = "；".join(g.rstrip("。；") for g in b.get("gaps") or [])
+    text = f"小波看过进度：{b['status'].rstrip('。')}。" + (f"\n还缺：{gaps}。" if gaps else "\n不缺什么了。") + \
+        (f"\n交付链接换成了你要交的那份：{m.get('title') or m['url']}" if swapped else "")
+    conversation.add(root, rid, "ai", "say", text, driver=xiaobo.NAME)
+    if gaps:
+        inbox.add(root, f"brief-{rid}-{str(job['ref']['version'])[:8]}", f"小波 · #{n} 还缺：{gaps}", kind="plan")
+    activity.log(root, "detect", f"小波看了 #{n} 的进度" + (f"，还缺 {len(b.get('gaps') or [])} 处" if gaps else ""))
+    _close(root, job, "done")
+    return {"ok": True, "status": "done", "state": "ok", "owner": True}
 
 
 def _prepare_check(root, config, driver):
@@ -1225,12 +1284,15 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     history = _history_text(root, item.rid)
     from .eventbrief import build as brief
     told = brief(root, item.rid, rows)
-    stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
     plan = xiaobo.plan_of(root, item.rid)
     planned = bool(plan and plan.get("state") == "ok" and isinstance(plan.get("plan"), dict))
-    if planned:   # 小波 thought it through: its plan is what the AI reads, the brief and background are material on disk
-        base = planned_prompt(root, row, xiaobo.render(plan["plan"], xiaobo.installed_skills()), item.workdir) + "\n\n" + stage
+    if planned:   # 小波 thought it through: its brief and plan are what the AI reads; no fixed kind of document, no template
+        from . import specs
+        specs.keep_plan(item.workdir, {"planned": True, "workdir": str(item.workdir)})
+        stage = ""
+        base = planned_prompt(root, row, xiaobo.render(plan["plan"], xiaobo.installed_skills()), item.workdir)
     else:
+        stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
         base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
     extra = []
     if history:
@@ -1246,7 +1308,7 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
             "output": ["交付.md", "结果.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "planned": planned,
             "instructions": base + "\n".join(extra),
             # the built-in GPT resumes its own conversation instead of re-reading everything
-            "builtin_prompt": resume_prompt(changes, (item.workdir / ".timed_out").is_file()) + "\n\n" + stage if any((item.workdir / f).is_file() for f in (".thread", ".claude-session")) else base}
+            "builtin_prompt": (resume_prompt(changes, (item.workdir / ".timed_out").is_file()) + ("\n\n" + stage if stage else "")) if any((item.workdir / f).is_file() for f in (".thread", ".claude-session")) else base}
 
 
 def _stage(root, item, rows, row):
@@ -1867,7 +1929,7 @@ def _submit_triage(root, job):
             continue
         reach = _reach((v or {}).get("reach")) if decision in {"ai", "prep", "me"} else None
         if decision == "ai" and reach and reach["can"] != "full":
-            decision = "prep"   # it would end in a document nobody needs: the AI prepares, the owner does the rest
+            decision = "prep"   # it would end in a document nobody needs: the owner does it, 小波 watches where it stands
         if decision == "prep" and item["who"] == "AI" and not (reach and reach["can"] != "full"):
             decision = "ai"
         reason = str(v.get("reason") or "")[:60]
@@ -1899,7 +1961,7 @@ def _submit_triage(root, job):
         extra = "、".join(x for x in (f"串上了 {links} 件前后的事" if links else "", f"记下 {expected} 件这个版本预计会遇到的事" if expected else "") if x)
         why = "会议里提的事" if item.get("source") == "会议" else "你选了开工前先问你"
         label = (f"建议 AI 做，{why}，等你点「交给 AI」才开工" if decision == "ai" else
-                 f"建议你来做、AI 先备材料，{why}，等你点「AI备」才开工") if held else TRIAGE_LABEL[decision]
+                 f"建议你来做、小波帮你看进度，{why}，等你点「小波看进度」才开始") if held else TRIAGE_LABEL[decision]
         conversation.add(root, item["record_id"], "ai", "say", f"判断：{label}。{reason}" +
                          (f"\n依据：{evidence}" if evidence else "") + (f"\n{extra}。" if extra else ""), driver=job.get("driver"))
         applied.append({"n": item["n"], "decision": decision, **({"held": True} if held else {}), **({"links": links} if links else {}), **({"expected": expected} if expected else {})})
@@ -1909,7 +1971,7 @@ def _submit_triage(root, job):
     return {"ok": True, "status": "done", "applied": applied}
 
 
-REACH = {"full": "AI 能做完", "click": "AI 起草，你点一下", "tool": "缺权限或工具，AI 只备材料", "owner": "只能你做，AI 备材料"}
+REACH = {"full": "AI 能做完", "click": "AI 起草，你点一下", "tool": "缺权限或工具，你来做，小波看进度", "owner": "只能你做，小波看进度"}
 
 
 def _reach(value):

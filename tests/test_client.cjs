@@ -35,7 +35,7 @@ function reset(item) {
   evaluate('delete byN(45).dates; D.appointments=[]; S.calUndated=true');
   assert.match(evaluate("calendarPage()"),/截止未定/);
   evaluate('S.calUndated=false;S.calDay=null');
-  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["me","ai","date","done","cancel"]);
+  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["me","prep","ai","date","done","cancel"]);
   assert.match(evaluate("itemView(byN(45))"), /标为完成/);
   const background=evaluate('itemBackground({extra:"11-27 并入（会议）：评审\\n• 私聊截图打码\\n原话 [00:32] <匿名>"})');
   assert.match(background,/私聊截图打码/);
@@ -185,7 +185,7 @@ function reset(item) {
   const keepD = evaluate("JSON.stringify([D.items,D.deliverables,D.threads])");
   evaluate('D.items=[{n:9,title:"写方案",status:"待验收",who:"AI",url:"https://x/docx/AI"}]; D.deliverables={9:[{v:1,at:"11-20 10:00",summary:"AI 写的",url:"https://x/docx/AI"}]}; D.threads={9:[]}; S.dvEdit=null');
   evaluate('D.judgments={9:{decision:"prep",reason:"要在后台改",reach:{can:"tool",does:"写好配置和步骤",left:"你在后台改"}}}');
-  assert.match(evaluate("nextCard(byN(9))"), /缺权限或工具，AI 只备材料[\s\S]*AI 做：写好配置和步骤[\s\S]*还差：你在后台改/, "how far the AI can take it, said before it starts");
+  assert.match(evaluate("nextCard(byN(9))"), /缺权限或工具，你来做，小波看进度[\s\S]*AI 做：写好配置和步骤[\s\S]*还差：你在后台改/, "how far the AI can take it, said before it starts");
   evaluate('byN(9).status="进行中"; byN(9).work={kind:"方案",lessons:["没写成本","太长了"]}');
   assert.match(evaluate("nextCard(byN(9))"), /上次同类被退回[\s\S]*没写成本[\s\S]*AI 这次会注意/, "what was sent back before, said before the AI starts");
   evaluate('byN(9).status="待验收"; delete byN(9).work');
@@ -719,6 +719,16 @@ function reset(item) {
   assert.match(evaluate("itemView(byN(118))"), /askXiaobo\(118\)[^>]*>问小波</);
   evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /xc-ref">#118 /, "asked from an item: that item rides along as a chip");
   evaluate('S.xbN=null; S.view="all"');
+  // 小波's brief comes first on the item: why, what to hand in, where it stands (the real material), what is missing
+  evaluate(`byN(118).plan={state:"ok",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"高"},goal:"想一个能讨论的玩法",reader:"本人",done_when:["讲清三件事"],steps:["读会议记录"],
+    brief:{background:"11-26 例会上田沐说第三阶段太难，[会议记录](https://x/minutes?t=1)",deliver:"本周带一个能讲清的想法去讨论",status:"本人在写草稿",material:{url:"https://x/mine",title:"我的草稿",who:"本人"},gaps:["没写用户带走什么"]}}; byN(118).status="进行中"`);
+  let pc = evaluate("planCard(byN(118))");
+  assert.match(pc, /背景[\s\S]*href="https:\/\/x\/minutes\?t=1"[\s\S]*要交什么[\s\S]*本周带一个[\s\S]*现在到哪了[\s\S]*我的草稿 ↗[\s\S]*还缺[\s\S]*没写用户带走什么/);
+  assert.ok(!pc.includes("做到这些才算完"), "the plan for the AI stays folded under the brief");
+  evaluate(`byN(118).plan={state:"ok",owner:true,at:"11-27 18:00",project:{name:"人生模拟器",kind:"项目"},brief:byN(118).plan.brief}`);
+  pc = evaluate("planCard(byN(118))");
+  assert.match(pc, /看过进度[\s\S]*现在到哪了/); assert.ok(!pc.includes("看计划"), "the owner's own item: just the brief");
+  evaluate("byN(118).plan=null");
   // the acceptance card: what 小波's check found, each point of the plan, and which of the owner's earlier words were followed
   evaluate(`byN(118).plan=${PLAN}; byN(118).plan.state="ok"; byN(118).status="待验收"; D.deliverables[118]=[{v:1,summary:"原型三屏",url:"https://x/d"}];
     byN(118).plan.basis.push({text:"给老板看的先讲用途",from:"#45 退回意见"});
