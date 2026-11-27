@@ -873,6 +873,9 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .ws-opt:hover{border-color:var(--line-strong)}
 .ws-opt.on{border-color:var(--brand);background:var(--brand-soft);box-shadow:0 0 0 1px var(--brand) inset}
 .ws-opt b{font-size:12.5px;font-weight:600}.ws-opt span{font-size:11.5px;color:var(--ink3);line-height:1.45}
+.ws-opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ws-dim.dim .ws-opt{opacity:.5;cursor:default}.ws-dim.dim .ws-opt:hover{border-color:var(--line2)}
+.ws-dh span a{color:var(--brand)}
 
 @container (max-width:560px){.set-row{grid-template-columns:1fr}.set-row .ctl{justify-content:flex-start}.modes{grid-template-columns:1fr}}
 @container (max-width:640px){
@@ -1281,9 +1284,9 @@ const TERM={
   status:{assign:"待分配",todo:"未开始",doing:"进行中",reply:"待答复",blocked:"受阻",review:"待验收",done:"已完成",cancel:"已取消"},
   owner:{"我":"我负责","AI":"AI 负责","别人":"他人负责"},
   sec:{mine:"待我处理",assign:"待分配",maybe:"疑似已完成",me:"我负责",ai:"AI 负责",other:"他人负责",remind:"提醒",closed:"AI 已关闭"},
-  act:{me:"我负责",ai:"交给 AI",done:"标为完成",cancel:"取消",restore:"撤销",approve:"验收通过",focus:"让 AI 修改",answer:"答复…",
+  act:{me:"我负责",ai:"交给 AI",done:"标为完成",cancel:"不做",restore:"撤销",approve:"验收通过",focus:"让 AI 修改",answer:"答复…",
        cont:"按现有资料继续",first:"优先处理",date:"改截止日…",notdone:"未完成",evidence:"查看依据",
-       allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部取消",outlineOk:"按提纲写",outlineEdit:"修改提纲…"},
+       allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部不做",outlineOk:"按提纲写",outlineEdit:"修改提纲…"},
   mode:{fast:"快速",auto:"平衡",careful:"仔细"},
   health:{ok:"运行正常",fixing:"自动修复中",you:n=>`需你处理 ${n} 项`},
 };
@@ -1333,6 +1336,11 @@ function rowButtons(i){
   if(i.status==="待验收"&&!isWorking(i)) return [[A.approve,"approve","pri"]];
   if(i.status==="待确认"&&i.who!=="别人") return [[A.me,"me",""],[A.ai,"ai","pri"]];
   return [];
+}
+/* a list row: its one or two next steps, then 「不做」 for anything still open (a small thing done on the side) */
+function listButtons(i){
+  const b=rowButtons(i);
+  return ["完成","取消"].includes(i.status)?b:[...b,[TERM.act.cancel,"cancel","ghost"]];
 }
 function detailButtons(i){
   const A=TERM.act, date=[A.date,"date","","例如：周五 / 11-20"];
@@ -1389,9 +1397,31 @@ function workPage(){
        <details class="more-set"><summary>写文档时（提纲、自审）：${esc(docs.map(([d])=>wsOpt(d,st[d])).join(" · "))}</summary><div class="ws-panel">${docs.map(dim).join("")}</div></details></div>`
     :`<div class="set-sec"><div class="sec-h">搭好的三种</div><div class="ws-cards">${Object.keys(WS_PRESETS).map(card).join("")}${custom}</div></div>
       <div class="set-sec"><div class="sec-h">逐项选<span class="aside">改了任何一项，就成了「自定义」</span></div><div class="ws-panel">${WS.map(dim).join("")}</div></div>`;
-  return `<div class="set-sec"><div class="sec-h">模式</div>${modes}</div>${body}
+  return `<div class="set-sec"><div class="sec-h">模式</div>${modes}</div>${intakePart()}${body}
     <div class="set-sec"><div class="list">${setRow("暂停 AI 做事",paused?"已暂停：交给 AI 的事先排着，不开工。":"交给 AI 的事会自动开始，做完交你验收。",switchCtl(paused,`setSetting('prework_enabled',${paused})`))}</div></div>
     <p class="hint" style="margin:10px 2px 0">你自己点「交给 AI」的事总是直接开工；会议里提的事，AI 只建议，等你点了才开工。单独一件可以在它详情的「更多」里换。删数据、对外发消息、付款这类事，AI 只准备材料，不执行。</p>`;
+}
+/* 接哪些事：按来源分开选。分给你的任务通常就是要做的，聊天里的话常常只是说说 */
+const INTAKE=[
+  ["tasks","分给你的任务","飞书任务、Jira 里别人分配给你的",[["all","分给我就接","一分给你就算接下，AI 按下面「开工」判断怎么做"],["accepted","答应了才接","先放进「待分配」，你点「我负责」或「交给 AI」才算接下"]]],
+  ["chats","聊天","飞书、Slack、微信里别人找你办的事",[["all","找我的都接","有人找你办事就收进来"],["accepted","答应了才接","你回了「好的」「我来」才收；私聊里还没回的，先放进「待分配」"]]],
+  ["meetings","会议","会上交给你的事",[["all","点到我的都接","会上交给你的事都收进来"],["accepted","答应了才接","别人在会上交给你的，先放进「待分配」"]]]];
+const SOURCE_ON={tasks:"tasks",chats:"chats",meetings:"meetings"};
+function intakePart(){
+  const s=D.settings||{}, cur=s.intake||{}, on=s.sources||{}, off=s.intake_mode==="manual";
+  const row=([k,label,what,opts])=>{ const reading=on[SOURCE_ON[k]]!==false, v=cur[k]||s.intake_mode||"all";
+    return `<div class="ws-dim ${off?"dim":""}"><div class="ws-dh"><b>${label}</b><span>${what}${reading?"":`。现在没在读，到<a href="#" onclick="S.setTab='tool';render();return false">「接入」</a>里打开`}</span></div>
+      <div class="ws-opts two">${opts.map(([o,l,desc])=>`<button class="ws-opt ${!off&&v===o?"on":""}" aria-pressed="${!off&&v===o}" ${off?"disabled":""} onclick="setIntake('${k}','${o}')"><b>${l}</b><span>${desc}</span></button>`).join("")}</div></div>`; };
+  return `<div class="set-sec"><div class="sec-h">接哪些事<span class="aside">接进来之后怎么开始，看下面的「开工」</span></div><div class="ws-panel">${INTAKE.map(row).join("")}</div>
+    <div class="list" style="margin-top:8px">${setRow("暂停自动接",off?"已暂停：只有你自己新建的事。":"别人找你的事按上面的规则收进来。",switchCtl(off,`setSetting('intake_mode','${off?"accepted":"manual"}')`))}</div></div>`;
+}
+async function setIntake(src,v){
+  D.settings={...(D.settings||{}),intake:{...((D.settings||{}).intake||{}),[src]:v}}; render();
+  if(!LIVE) return toast("已保存（原型）");
+  try{ const r=await api("/api/settings",{["intake_"+src]:v}), n=(r.taken||[]).length;
+    toast(n?`已接下 ${n} 件原来等你答应的任务${wsNow().start==="none"?"，都算你负责":"，AI 正在判断怎么做"}`:"已保存"); }
+  catch(e){ toast("没保存成功，连不上本机服务"); }
+  load();
 }
 async function setDevMode(v){
   D.settings={...(D.settings||{}),dev_mode:v}; render();
@@ -1431,7 +1461,10 @@ async function apply(n,k,arg){
   if(LIVE){
     if(pendingFor(n))return;
     const body=k==="answer"||k==="add"?{kind:"say",n,text:arg}:{kind:"cmd",text:CMD[k](n,arg)};
-    return submitCommand(body,[n]);
+    await submitCommand(body,[n]);
+    if(k==="cancel"&&!commands().some(c=>c.numbers.includes(n)&&c.status==="failed"))
+      toast(`#${n} 已标为不做`,TERM.act.restore,()=>submitCommand({kind:"cmd",text:CMD.restore(n)},[n]));
+    return;
   }
   const i=byN(n);
   const words={restore:"撤销",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日改为 "+arg,link:"交付链接换成 "+arg,first:"优先处理",cont:"按现有资料继续"}[k];
@@ -1468,7 +1501,7 @@ function sub(i){
   if(i.status==="卡住"&&i.blocker) return `<div class="s wrap"><b>${TERM.status.blocked}：</b>${esc(i.blocker)}</div>`+kidLine(i);
   const j = D.judgments && D.judgments[i.n];
   if(j && i.status==="待确认" && j.decision==="ask") return `<div class="judge"><b>需确认是否接下</b>　${esc(String(j.reason||"").replace(/[，,]?\s*等你确认接不接$/,"").replace(/^别人/,"他人").replace(/分给你的$/,"分配给你"))}</div>`;
-  if(j && i.status==="待确认") return `<div class="judge"><b>AI 建议：${esc({ai:"交给 AI",prep:"我负责，AI 先备材料",me:"我负责",skip:"取消",done:"已完成"}[j.decision]||"")}</b>　${esc(j.reason||"")}</div>`;
+  if(j && i.status==="待确认") return `<div class="judge"><b>AI 建议：${esc({ai:"交给 AI",prep:"我负责，AI 先备材料",me:"我负责",skip:"不做",done:"已完成"}[j.decision]||"")}</b>　${esc(j.reason||"")}</div>`;
   if(i.done_hint&&!["完成","取消"].includes(i.status)) return `<div class="s wrap"><b>依据：</b>${esc(i.done_hint.evidence)}${i.done_hint.where?`<span class="src">　${esc(i.done_hint.where)}</span>`:""}</div>`;
   const dv=(D.deliverables[i.n]||[]).length;
   const parts=[esc(why(i)), dv&&["完成","待验收"].includes(i.status)?`AI 交付 v${dv}`:"", i.rejected&&i.status==="进行中"?"按你的意见在改":""].filter(Boolean);
@@ -1502,7 +1535,7 @@ function row(i, opts={}){
   const open = i.url && !opts.pick ? docLink(i.url) : "";
   const picked=opts.pick&&S.pick.has(i.n);
   const shut=["完成","取消"].includes(i.status);
-  const acts=opts.noButtons||opts.pick?"":rowButtons(i).map(b=>btn(i,b)).join("");
+  const acts=opts.noButtons||opts.pick?"":listButtons(i).map(b=>btn(i,b)).join("");
   return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${i.n}')"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:statusGlyph(i)}
     <div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span>${open}</div><div class="row-subline">${rowDate(i)}${sub(i)}</div></div>
     <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
@@ -2498,7 +2531,7 @@ function setMenu(st,s){ const r=s.record||{};
     ["通用",[["bugs","bug","#ff9500","问题反馈",waiting?`${waiting} 条待提交`:""],["update","update",upd.newer&&upd.can?"#ff3b30":"#007aff","版本与更新",upd.newer?`有新版 ${upd.latest}`:(upd.current||"")],
       ["more","adv","#636366","更多",""]]]];
 }
-const SET_ALIAS={check:"ai",mode:"tool",store:"data",notify:"data",look:"more",guide:"more",adv:"more",talk:"more"};   // older links land on the page that holds them now
+const SET_ALIAS={check:"ai",mode:"work",store:"data",notify:"data",look:"more",guide:"more",adv:"more",talk:"more"};   // older links land on the page that holds them now
 /* 接入：一点「接入」，交给驱动心响的 AI 去配；还没有 AI 在驱动时，复制一段话发给你的 AI */
 function setupState(what){ const v=(D.settings||{}).setup||{}; return {driver:v.driver||{}, ask:(v.asks||{})[what], doing:(v.doing||{})[what], gave:(v.gave_up||{})[what]}; }
 function connectRow(what,name,desc,label="接入"){
@@ -2667,8 +2700,8 @@ async function updateNow(){
 }
 const SET_PAGES={
   ai:(st,s,w)=>["驱动心响的 AI","",aiPage(st,s)],
-  work:(st,s,w)=>["AI 做事","AI 做一件事分三步：开工、写之前、写完后。每一步怎么做由你选，也可以直接用搭好的一种。",workPage()],
-  tool:(st,s,w)=>["接入","想从哪里收事，就点「接入」，驱动心响的 AI 会来配好。都不接也可以，事项自己新建。",toolPage(st,s)+`<div class="set-sec"><div class="sec-h">接哪些事</div>${modePage(st,s)}</div>`
+  work:(st,s,w)=>["AI 做事","先选哪些事自动接，再选 AI 怎么做：开工、写之前、写完后。每一步由你选，也可以直接用搭好的一种。",workPage()],
+  tool:(st,s,w)=>["接入","想从哪里收事，就点「接入」，驱动心响的 AI 会来配好。都不接也可以，事项自己新建。",toolPage(st,s)+`<p class="hint" style="margin:10px 2px 0">哪些事自动接（分给你的任务、聊天、会议分开选），在<a href="#" onclick="openWorkSettings();return false">「AI 做事」</a>里选。</p>`
     +setSec("chatlog","","",setRow("聊天判断","读到的每条消息最后怎么样了，没收进来的写着原因。",`<button class="btn" onclick="S.setTab='chatlog';S.chatlog=null;render()">查看</button>`))],
   data:(st,s,w)=>["数据与通知","",dataSection(s)+boostSection(st)+setSec("notify","通知","",setRow("心响里","待验收、待答复、待分配的事项。",`<span class="eng-state ok">一直开着</span>`)+notifyRow(s))],
   chatlog:(st,s,w)=>["聊天判断","读到的每条聊天消息最后怎么样了：建成事项、并入已有的事、AI 看过没建（写了原因），或者在交给 AI 之前就被规则挡掉（也写了原因）。",chatlogPage()],
@@ -2935,14 +2968,6 @@ function toolPage(st,s){
         `<div class="chips">${[[5,"5 分钟"],[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[0,"固定时间"]].map(([m,l])=>`<button class="chip ${every===m?"on":""}" onclick="setSetting('chat_review_every_minutes',${m})">${l}</button>`).join("")}</div>`))
      :`<p class="hint" style="margin:14px 2px 0">现在没有接任何工具。要做的事点右上角「＋ 新建事项」自己添加。</p>`);
 }
-function modePage(st,s){
-  const manual=st.intake_mode==="manual", any=(s.record||{}).feishu_ready||s.slack;
-  const cards=(list,cur,click)=>`<div class="modes">${list.map(([k,l,d])=>`<button class="mode ${cur===k?"on":""}" aria-pressed="${cur===k}" onclick="${click(k)}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>`;
-  return cards(MODES,st.intake_mode||"all",k=>`setSetting('intake_mode','${k}')`)
-   +`<p class="hint" style="margin:8px 2px 0">接进来之后 AI 怎么做（先不先判断、要不要等你点头、写之前给不给提纲），在<a href="#" onclick="openWorkSettings();return false">「AI 做事」</a>里选。</p>`
-   +(!any&&!manual?`<p class="hint" style="margin:8px 2px 0;color:var(--amber)">你还没有接任何办公工具，所以现在不会有事自动进来。</p>`:"");
-}
-const MODES=[["all","全部接","别人找你的事都接进来。"],["accepted","答应了才接","你回了「好的」「我来」才接进来。"],["manual","不自动接","只有你自己新建的事。"]];
 const PUSH=[["im.message.receive_v1","你的回复"],["card.action.trigger","卡片按钮"],["task.task.update_user_access_v2","飞书任务"]];
 function pushLine(s){
   const p=s.push||{}, state=(ok,text)=>`<span class="eng-state ${ok?"ok":"bad"}">${text}</span>`;

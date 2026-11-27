@@ -127,6 +127,22 @@ class DriveTests(unittest.TestCase):
         said = thread.history(self.root)["r49"]["messages"][0]
         self.assertEqual((said["driver"], said["text"][:6]), ("Claude Code", "判断：AI "))
 
+    def test_an_assigned_task_is_never_judged_not_needed(self):
+        from agent_matrix import drive, thread
+        items = [{"n": 71, "record_id": "r71", "who": "我", "title": "看小组件文档", "source": "飞书任务"},
+                 {"n": 72, "record_id": "r72", "who": "我", "title": "随口一提", "source": "聊天"}]
+        job, folder = self.open_job("triage", ref={"items": items})
+        (folder / "triage.json").write_text(json.dumps([{"n": 71, "decision": "skip", "reason": "像是过时了"},
+                                                        {"n": 72, "decision": "skip", "reason": "随口一说"}], ensure_ascii=False))
+        commands = []
+
+        class Done:
+            stdout = "✓"
+        with patch("agent_matrix.drive.subprocess.run", lambda argv, **k: commands.append(argv[argv.index("--text") + 1]) or Done()):
+            drive.submit(self.root, self.config, job["id"])
+        self.assertEqual(commands, ["72 不做"], "someone assigned #71 on purpose: it stays, the owner's to do")
+        self.assertEqual(thread.judgments(self.root)["r71"]["decision"], "me")
+
     def test_what_the_ai_cannot_finish_it_only_prepares(self):
         from agent_matrix import drive, thread
         items = [{"n": 61, "record_id": "r61", "who": "我", "title": "后台改配置"}, {"n": 62, "record_id": "r62", "who": "我", "title": "写 JD"}]

@@ -17,7 +17,7 @@ from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 from .. import activity
-from ..models import MatrixError
+from ..models import MatrixError, intake
 
 OPEN_JQL = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
 FIELDS = ["summary", "duedate", "status", "assignee", "project", "description"]
@@ -228,7 +228,7 @@ def sync(config, client, state, now, *, api=call, translate=None):
         if chinese.get(key):
             fields["原话引用"] = chinese[key]
         nobody = _nobody(issue, config)
-        waits = nobody or (getattr(config, "intake_mode", "all") == "accepted" and fields["执行方"] == ["我"])
+        waits = nobody or (intake(config, "tasks") == "accepted" and fields["执行方"] == ["我"])
         if waits:   # 全自动 (or nobody has it yet): waits for the owner's yes
             fields.update({"状态": ["待确认"], "进度": "0/1 待确认"})
         rid = gateway.create(fields, "jira:" + key, "jira")["record_id_list"][0]

@@ -1628,6 +1628,9 @@ def _submit_setup(root, job):
     return {"ok": True, "status": "done"}
 
 
+ASSIGNED = {"飞书任务", "Jira"}   # sources where someone gave the owner the task on purpose
+
+
 def _submit_triage(root, job):
     from . import activity, thread as conversation
     from .itemwork import TRIAGE_LABEL
@@ -1653,6 +1656,8 @@ def _submit_triage(root, job):
             decision = "ai"
         reason = str(v.get("reason") or "")[:60]
         evidence = str(v.get("evidence") or "")[:300]
+        if decision == "skip" and item.get("source") in ASSIGNED:
+            decision = "me"   # someone assigned it formally: it is done, not dropped; the owner sees why the AI hesitated
         if decision in {"done", "skip"} and not (evidence if decision == "done" else reason):
             continue  # closing something needs a reason (and, for done, the words that prove it)
         url = str(v.get("url") or "") if str(v.get("url") or "").startswith("http") else ""

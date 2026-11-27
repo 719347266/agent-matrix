@@ -27,6 +27,7 @@ import webbrowser
 from contextlib import closing
 from . import activity
 from . import db as database
+from .models import intake as _intake
 from .timeutil import TZ
 
 POLL_CHOICES = (1, 5, 10, 15, 30, 60)  # 多久读一次聊天, minutes
@@ -304,6 +305,7 @@ def build_state(root):
                                     "ready": hymem.ready(cfg), "presets": hymem.PRESETS, "status": hymem.status(root)}
         settings["me"] = {"name": cfg.owner_name, "aliases": cfg.owner_aliases}
         settings.update(intake_mode=cfg.intake_mode, brief_channel=cfg.brief_channel,
+                        intake={k.removeprefix("intake_"): _intake(cfg, k.removeprefix("intake_")) for k in INTAKE_KEYS},
                         sources={"meetings": cfg.meeting_watch_enabled, "chats": cfg.chat_watch_enabled, "tasks": cfg.feishu_tasks_enabled})
         settings.update(apps=found, pickup_app=local_sessions.pickup_choice(root, found),
                         gpt_open=local_sessions.gpt_open_choice(root, found))
@@ -457,6 +459,29 @@ def _update_status(root):
     except Exception as exc:
         activity.swallowed(root, "app.update_status", exc)
         return {}
+
+
+INTAKE_KEYS = ("intake_tasks", "intake_chats", "intake_meetings")
+
+
+def _take_waiting_tasks(root, config, commands):
+    """Assigned tasks still waiting for the owner's yes are taken in: the AI judges them now when it judges new
+    items, else they become the owner's own. Returns their numbers."""
+    from . import thread
+    from .sources import feishu_tasks
+    from .snapshot import _snapshot
+    waiting = feishu_tasks.waiting(root, _snapshot(root).get("rows") or [])
+    if not waiting:
+        return []
+    for _, rid in waiting:
+        thread.forget_judgment(root, rid)
+    numbers = [n for n, _ in waiting]
+    if feishu_tasks.judged_by_ai(root):
+        from .workenv import kick
+        threading.Thread(target=kick, args=(root, config), kwargs={"force": True}, daemon=True).start()
+    else:
+        commands.submit({"kind": "cmd", "text": " ".join(map(str, numbers)) + " 我来"})
+    return numbers
 
 
 def page_version():
@@ -1209,8 +1234,9 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(body.get("guide_version"), int):
                     thread.set_setting(root, "guide_version", body["guide_version"])
                 switches = ("meeting_watch_enabled", "chat_watch_enabled", "feishu_tasks_enabled", "wechat_enabled")
+                per_source = [k for k in INTAKE_KEYS if body.get(k) in ("all", "accepted")]
                 if (body.get("intake_mode") in ("all", "accepted", "manual") or body.get("brief_channel") in ("feishu", "local")
-                        or any(k in body for k in switches)):
+                        or any(k in body for k in switches) or per_source):
                     from .config import load as load_config, save as save_config
                     config = load_config(root / "config.yaml")
                     if body.get("brief_channel") in ("feishu", "local"):
@@ -1226,7 +1252,11 @@ class Handler(BaseHTTPRequestHandler):
                             config.prework_enabled = True
                         if config.intake_mode == "all":      # 全能: the AI also decides on its own what it can do
                             thread.set_setting(root, "auto_assign", True)
+                    for key in per_source:
+                        setattr(config, key, body[key])
                     save_config(root / "config.yaml", config)
+                    if body.get("intake_tasks") == "all":   # 分给我就接: what was waiting for a yes is taken in too
+                        return self._send(200, {"ok": True, "taken": _take_waiting_tasks(root, config, self.server.commands)})
                 if "owner_name" in body or "owner_aliases" in body:  # how the owner is addressed in meetings and chats
                     from .config import load as load_config, save as save_config
                     config = load_config(root / "config.yaml")

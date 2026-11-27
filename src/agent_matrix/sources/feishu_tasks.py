@@ -9,9 +9,19 @@ from datetime import datetime, timedelta
 
 from .. import activity
 from ..brief_migration import number, single
-from ..models import MatrixError
+from ..models import MatrixError, intake
 
 FIRST_IMPORT_DAYS = 14
+
+
+def judged_by_ai(root):
+    """Does the AI judge new items (开工 is not 我来分配)? Then a task taken in goes to it first."""
+    from ..specs import style
+    try:
+        return style(root)["start"] != "none"
+    except Exception as exc:
+        activity.swallowed(root, "sources.feishu_tasks.judged_by_ai", exc)
+        return False
 
 
 def _list(client, *, complete, since):
@@ -48,6 +58,22 @@ def _due(task, tz):
     if not stamp:
         return None
     return datetime.fromtimestamp(int(stamp) / 1000, tz).strftime("%Y-%m-%d 00:00")
+
+
+def waiting(root, rows):
+    """Items from assigned tasks (Feishu, Jira) still waiting for the owner's yes: [(number, record_id)]."""
+    from ..thread import judgments
+    judged = judgments(root)
+    out = []
+    for r in rows:
+        rid = r.get("record_id")
+        if (single(r.get("来源")) in ("飞书任务", "Jira") and single(r.get("状态")) == "待确认" and rid
+                and (judged.get(rid) or {}).get("decision") == "ask" and not r.get("排除本人提醒")):
+            try:
+                out.append((number(r.get("编号")), rid))
+            except (MatrixError, TypeError, ValueError):
+                continue
+    return out
 
 
 def fields_for(task, config, tz):
@@ -100,8 +126,11 @@ def sync(config, client, state, now, *, notify=True):
                        background=fields.get("补充材料", ""), key="feishu-task-merge:" + task["guid"], now=now)
             merged.append(target.get("编号"))
             continue
-        waits = getattr(config, "intake_mode", "all") == "accepted"
-        if waits:  # 全自动: a task someone assigned waits for the owner's yes before it counts
+        waits = intake(config, "tasks") == "accepted"
+        # 等我点头: a task someone assigned waits for the owner's yes before it counts.
+        # 分给我就接: it is the owner's at once; when the AI judges new items (开工 is not 我来分配) it comes in
+        # unassigned, so the AI decides who does it and starts the way 开工 says.
+        if waits or judged_by_ai(client.root):
             fields.update({"状态": ["待确认"], "进度": "0/1 待确认"})
         receipt = gateway.create(fields, key, "feishu-task")
         created.append(receipt["record_id_list"][0])

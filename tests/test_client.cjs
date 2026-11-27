@@ -86,7 +86,7 @@ function reset(item) {
   evaluate('D.settings.memory_boost={...D.settings.memory_boost,ready:true,status:{written:12,waiting:3,stuck:1,error:"401 key 不对"}}');
   for (const label of ["在用","已写入 12 条，排队 3 条，1 条写不进去","最近出错：401 key 不对"]) assert.ok(pane("data").includes(label), label);
   evaluate('delete D.settings.memory_boost');
-  assert.doesNotMatch(pane("mode"),/自动开工|AI 先判断|细调|开发模式/, "接入 is only about what comes in: how the AI works is in AI 做事");
+  assert.doesNotMatch(pane("tool"),/自动开工|AI 先判断|细调|开发模式/, "接入 is only about what comes in: how the AI works is in AI 做事");
   assert.match(pane("ai"),/codex 命令行/); assert.doesNotMatch(pane("ai"),/claude 命令行/, "only the engines in use");
   // the page is just who does what: 做事 and 整理 each with its own choice, and only the AIs in use show their own setup
   assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/Cindy \/ 本机 GPT/);
@@ -106,7 +106,7 @@ function reset(item) {
   assert.match(one,/class="chip on" onclick="setSetting\('engine','cindy'\)"/); assert.match(one,/class="chip on" onclick="setSetting\('engine_sort','cindy'\)"/);
   evaluate('D.settings.engine_sort="codex"');
   evaluate('D.settings={intake_mode:"all"}; D.system={record:{feishu_ready:true,mode:"feishu"}}');
-  assert.match(pane("mode"),/openWorkSettings\(\)/, "it points to AI 做事"); assert.match(pane("store"),/飞书多维表格/);
+  assert.match(pane("tool"),/openWorkSettings\(\)/, "it points to AI 做事"); assert.match(pane("store"),/飞书多维表格/);
   // AI 做事: 普通模式 / 开发模式 on top, with the difference said; 开发模式 shows what the AI stops for, the writing choices fold away
   evaluate('D.settings={...D.settings,dev_mode:"off",auto_assign:true,prework_enabled:true,work_style:{start:"auto",outline:"new",review:"new"}}');
   let workPg = evaluate('S.setTab="work"; sysPage()');
@@ -400,7 +400,7 @@ function reset(item) {
   const groups = plain("freshGroupsOf(D.items.filter(i=>i.status==='待确认')).map(g=>[g.label,g.tag,g.items.map(i=>i.n)])");
   assert.deepEqual(groups,[["王客户","客户",[14]],["陈娈娇","聊天",[13]],["观己日常运营沟通","会议",[11,12]]]);
   const t2 = evaluate("allPage()");
-  for (const label of ["待分配","全部我负责","全部交给 AI","全部取消","观己日常运营沟通","2 件"]) assert.ok(t2.includes(label), label);
+  for (const label of ["待分配","全部我负责","全部交给 AI","全部不做","观己日常运营沟通","2 件"]) assert.ok(t2.includes(label), label);
   const heads = [...t2.matchAll(/class="sec-h"[^>]*>([^<]+)</g)].map(m=>m[1]);
   assert.deepEqual(heads,["待我处理","待分配","疑似已完成"], "the sections in order; an item sits in the first one it fits");
   assert.ok(t2.includes("告诉实习生安排") && t2.includes("AI 已备好材料，待验收"), "the 备材料 shows inside its item");
@@ -555,9 +555,19 @@ function reset(item) {
   assert.equal(evaluate('CMD.link(2,"https://x/docx/NEW")'),"2 交付链接 https://x/docx/NEW");
   // Every path is the owner's choice: what is taken in, which tools are read, where briefs go; and items can be added by hand.
   evaluate('D.settings={intake_mode:"accepted",sources:{meetings:true,chats:false,tasks:true},brief_channel:"feishu"}; D.system={record:{feishu_ready:true}}; S.setTab="tool"');
-  let src=evaluate("sysPage()")+pane("mode");
-  for (const label of ["全部接","答应了才接","不自动接","读会议","读聊天","读飞书任务","Slack"]) assert.ok(src.includes(label), label);
-  assert.match(src,/class="mode on" aria-pressed="true" onclick="setSetting\('intake_mode','accepted'\)"/);
+  let src=evaluate("sysPage()");
+  for (const label of ["读会议","读聊天","读飞书任务","Slack","「AI 做事」"]) assert.ok(src.includes(label), label);
+  // 接哪些事: chosen per source in AI 做事 (an old link to 「mode」 lands there); assigned tasks can be taken while chats wait
+  evaluate('D.settings.intake={tasks:"all",chats:"accepted",meetings:"accepted"}');
+  let take=pane("mode");
+  for (const label of ["接哪些事","分给你的任务","分给我就接","找我的都接","点到我的都接","答应了才接","暂停自动接","开工"]) assert.ok(take.includes(label), label);
+  assert.match(take,/ws-opt on" aria-pressed="true"\s*onclick="setIntake\('tasks','all'\)"/);
+  assert.match(take,/ws-opt on" aria-pressed="true"\s*onclick="setIntake\('chats','accepted'\)"/);
+  assert.match(take,/聊天<\/b><span>[^<]*现在没在读/, "a source that is not read says where to switch it on");
+  await evaluate('setIntake("meetings","all")'); assert.equal(evaluate("D.settings.intake.meetings"),"all");
+  evaluate('D.settings.intake_mode="manual"'); take=pane("work");
+  assert.match(take,/已暂停：只有你自己新建的事/); assert.doesNotMatch(take,/ws-opt on"[^>]*setIntake/, "paused: no source shows as taken");
+  evaluate('D.settings.intake_mode="accepted"');
   assert.match(pane("notify"),/早晚简报也发到飞书/);
   evaluate('D.system={record:{feishu_ready:false}}');   // nothing connected: no Feishu switches, notifications stay in the app
   assert.match(pane("tool"),/setupAsk\('feishu'\)/); assert.doesNotMatch(pane("tool"),/读会议/);
@@ -623,6 +633,11 @@ function reset(item) {
   assert.equal((outline.match(/按提纲写/g)||[]).length, 1, "one place for each button");
   assert.match(evaluate('row({n:99,title:"交付",status:"待验收",who:"AI",url:"https://x.test/d"})'), /class="doc-link" href="https:\/\/x.test\/d"[^>]*>文档 ↗</, "the deliverable opens straight from the row");
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
+  // 不做 from the list itself: a small thing done on the side is dropped without opening it
+  assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), ["不做"]);
+  assert.deepEqual(plain("listButtons(byN(71)).map(b=>b[0])"), ["按提纲写","不做"]);
+  assert.deepEqual(plain('listButtons({n:97,title:"完",status:"完成",who:"我"})'), []);
+  assert.match(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /has-acts[\s\S]*act\(98,'cancel'[^>]*>不做</);
   assert.doesNotMatch(outline, /## 提纲/, "the outline reads as headings, not as # marks");
   // 工作流: a kind of work not done before shows the suggested way, which can be changed; on one, the item shows its step
   const STEPS='[{name:"调研和对齐目标",who:"AI",who_label:"AI 做",deliver:"调研报告"},{name:"写需求文档",who:"AI",who_label:"AI 做",deliver:"需求文档"},{name:"需求评审",who:"你",who_label:"你来",deliver:""}]';

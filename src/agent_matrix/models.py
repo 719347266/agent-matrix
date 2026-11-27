@@ -79,6 +79,11 @@ class Config(BaseModel):
     #   "accepted" 全自动: only what the owner agreed to take ("好的", "我来") becomes an item, then the AI starts
     #   "manual"   手动: nothing is picked up; the owner adds items by hand
     intake_mode: Literal["all", "accepted", "manual"] = "all"
+    # The same choice per kind of source (None = as intake_mode; "manual" above still stops all of them). A task
+    # someone assigned in Feishu or Jira is meant to be done; a chat line is often just talk.
+    intake_tasks: Literal["all", "accepted"] | None = None      # Feishu tasks, Jira issues assigned to the owner
+    intake_chats: Literal["all", "accepted"] | None = None      # Feishu / Lark chats, Slack, WeChat
+    intake_meetings: Literal["all", "accepted"] | None = None   # what was given to the owner in a meeting
     # Where the items live: "local" = state/items.db on this computer (instant clicks), with the Feishu
     # table kept as a backup written in the background; "feishu" = read and write the Feishu table directly;
     # "notion" = state/items.db, backed up to a Notion database, no Feishu needed; "device" = state/items.db only.
@@ -127,6 +132,15 @@ class Config(BaseModel):
         if self.item_store in ("notion", "device"):
             self.tables.setdefault("事项表", "local")
         return self
+
+
+def intake(config, source):
+    """How things from one kind of source are taken in: "all", "accepted" or "manual".
+    source: "tasks" (assigned Feishu tasks, Jira), "chats" or "meetings"."""
+    mode = getattr(config, "intake_mode", "all")
+    if mode == "manual":
+        return "manual"
+    return getattr(config, "intake_" + source, None) or mode
 
 
 class MatrixError(RuntimeError):

@@ -38,8 +38,8 @@ class ChatAcceptanceTests(unittest.TestCase):
             action("own", "写周报", "周报我来写", "我来"),
             action("group", "写发布说明", "记得写发布说明", "记得写")])
 
-    def kept(self, mode, **quotes):
-        config = Config(**OWNER, intake_mode=mode)
+    def kept(self, mode, chats=None, **quotes):
+        config = Config(**OWNER, intake_mode=mode, intake_chats=chats)
         # "?" = kept but waiting for the owner's yes (待确认 + ask)
         return [a.message_id + ("?" if m.get("handed") else "") for a, m in chat_review.validate(config, self.review(**quotes), self.root)]
 
@@ -49,6 +49,10 @@ class ChatAcceptanceTests(unittest.TestCase):
     def test_accepted_mode_takes_only_what_the_owner_agreed_to_or_said_themself(self):
         # a private ask not yet taken on is kept, waiting for the owner; a group one is not an item
         self.assertEqual(self.kept("accepted", yes="好的"), ["yes", "silent?", "own"])
+
+    def test_chats_follow_their_own_choice_over_the_overall_one(self):
+        self.assertEqual(self.kept("accepted", chats="all"), ["yes", "silent", "own", "group"])
+        self.assertEqual(self.kept("all", chats="accepted", yes="好的"), ["yes", "silent?", "own"])
 
     def test_the_model_cannot_invent_the_owners_yes(self):
         # "好的" was said, but by the other person: it does not count as the owner agreeing

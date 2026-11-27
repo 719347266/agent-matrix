@@ -13,7 +13,7 @@ from .bitable import find_value, items, js, require_owned
 from .config import load
 from .feishu import Feishu
 from .meeting_watch import MeetingQueue, parse_time
-from .models import MatrixError
+from .models import MatrixError, intake
 from .state import State, exclusive_lock
 
 
@@ -449,7 +449,7 @@ def publish(config, client, state, review):
             if n and not target.get("排除本人提醒") and not fields.get("排除本人提醒"):
                 changes[n] = target.get("标题") or action.title
             continue
-        handed=(getattr(config,"intake_mode","all")=="accepted" and fields["执行方"][0]!="别人"
+        handed=(intake(config,"meetings")=="accepted" and fields["执行方"][0]!="别人"
                 and speaker_of(transcript,action.quote) not in (None,config.owner_name))
         if handed:  # 全自动: someone else gave it to the owner in the meeting; it waits for the owner's yes
             fields.update({"状态":["待确认"],"进度":"0/1 待确认"})

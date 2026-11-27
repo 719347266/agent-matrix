@@ -21,7 +21,7 @@ NAMES = {"cindy": "Cindy", "codex": "本机 GPT", "claude": "本机 Claude", "ge
 INSTALL = {"codex": ("@openai/codex", "codex login", "会打开浏览器，请本人登录 ChatGPT 账号"),
            "claude": ("@anthropic-ai/claude-code", "claude", "第一次运行会让本人登录 Claude 账号；登录完输入 /exit 退出"),
            "gemini": ("@google/gemini-cli", "gemini", "第一次运行会让本人登录 Google 账号；个人账号登录不了的话，请本人到 心响 → 设置 → 谁来做事 里填一个 Gemini API Key")}
-SETTABLE = {"owner_name", "owner_aliases", "engine", "engine_sort", "intake_mode", "brief_channel", "meeting_watch_enabled",
+SETTABLE = {"owner_name", "owner_aliases", "engine", "engine_sort", "intake_mode", "intake_tasks", "intake_chats", "intake_meetings", "brief_channel", "meeting_watch_enabled",
             "chat_watch_enabled", "feishu_tasks_enabled", "want_feishu", "want_slack", "want_wechat", "wechat_enabled", "cindy_project", "prework_enabled", "onboarded"}
 
 

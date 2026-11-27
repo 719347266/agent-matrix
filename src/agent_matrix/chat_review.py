@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .bitable import js, require_owned
 from .config import load
 from .feishu import Feishu
-from .models import MatrixError, MatrixBusy
+from .models import MatrixError, MatrixBusy, intake
 from .sources import chats
 from .state import State, exclusive_lock
 from .timeutil import TZ
@@ -218,7 +218,7 @@ def validate(config, review, root):
             found = parse_date(a.due_phrase.rstrip("前之"), sent.date()) if a.due_phrase and a.due_phrase in m["text"] else None
             if not found or found.isoformat() != a.due_date:
                 a.due_date = a.due_phrase = None
-        if (getattr(config, "intake_mode", "all") == "accepted" and a.owner_name == config.owner_name
+        if (intake(config, "chats") == "accepted" and a.owner_name == config.owner_name
                 and not owner_accepted(config, a, m)):
             if not private(m):
                 continue  # 全自动: asked of the owner in a group but not taken on by them, so it is not an item
