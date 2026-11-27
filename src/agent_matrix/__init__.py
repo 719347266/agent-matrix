@@ -1,4 +1,4 @@
-"""小波 (agent-matrix)."""
+"""超级清单 (agent-matrix)."""
 import os
 import subprocess
 
@@ -6,7 +6,7 @@ CREATE_NO_WINDOW = 0x08000000
 
 
 def quiet_flags(kwargs, windows=None):
-    """On Windows a console program (lark-cli, git, wechat-cli …) started from 小波, which itself has no console,
+    """On Windows a console program (lark-cli, git, wechat-cli …) started from 小清, which itself has no console,
     opens a terminal window for a moment. Start every one of them without a window unless the caller chose its
     own creation flags (a detached updater, say)."""
     if (os.name == "nt" if windows is None else windows) and not kwargs.get("creationflags"):

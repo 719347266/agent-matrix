@@ -257,7 +257,7 @@ def add_note(root, record_id, text):
     line = f"[{stamp}] " + body
     with path.open("a", encoding="utf-8") as stream:
         stream.write(line + "\n")
-    try:  # the same line goes into the item's conversation in 小波
+    try:  # the same line goes into the item's conversation in 小清
         from .thread import from_note
         from_note(root, record_id, body, stamp=stamp)
     except Exception as exc:
@@ -464,7 +464,7 @@ def publish_markdown(config, client, state, record_id, version, path, result, *,
     path = Path(path).resolve()
     rel = path.relative_to(client.root.resolve()).as_posix()
     data = path.read_bytes()
-    if client.feishu_free():  # no document service: the deliverable stays on this computer and opens in 小波
+    if client.feishu_free():  # no document service: the deliverable stays on this computer and opens in 小清
         from . import localdoc
         url = localdoc.save(client.root, record_id, data, config.app_port)
         return _hand_over(config, client, state, record_id, version, url, rel, data, result, title)

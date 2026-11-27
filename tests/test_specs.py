@@ -1,6 +1,6 @@
 """交付规格: each kind of deliverable has a spec that grows from a draft to stable by the owner's verdicts, and work uses it
 as far as it is settled: an outline first and a review round of its own while the spec is new or shaky; 快速 / 仔细
-override. Nothing is written by 小波 as an expert: a spec is the owner's own."""
+override. Nothing is written by 小清 as an expert: a spec is the owner's own."""
 from datetime import datetime, timedelta
 import json
 from pathlib import Path

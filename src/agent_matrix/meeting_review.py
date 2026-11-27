@@ -95,6 +95,7 @@ def resolve_due(phrase, meeting_date):
 
 
 CITE=re.compile(r'<cite[^>]*user-name="([^"]+)"[^>]*></cite>')
+LABELED=re.compile(r"\s*(?:\[[^\]]*\]\s*|\d{1,2}(?::\d{2}){1,2}\s+)?(?!\d+[：:])([^\s：:\[\]#]{1,20})[：:]")
 
 
 def speaker_of(transcript, quote):
@@ -103,8 +104,9 @@ def speaker_of(transcript, quote):
     if i<0:
         return None
     found=list(CITE.finditer(transcript[:i]))
-    if not found:
-        return None
+    if not found:   # 企业微信 / 钉钉: one 「说话人：话」 per line
+        named=LABELED.match(transcript[transcript.rfind("\n",0,i)+1:])
+        return named.group(1) if named else None
     last=found[-1]
     # "说话人 1 用 <cite 王小明> 的设备": somebody else speaking on the owner's device.
     line_start=transcript.rfind("\n",0,last.start())+1

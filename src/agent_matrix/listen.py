@@ -68,7 +68,7 @@ def wechat_loop(root, path, wake=None):
     is only held for the moment the result is filed."""
     from .sources import wechat
     while True:
-        wechat.NOW.wait(120)   # or at once, when the owner just allowed 小波 to read WeChat
+        wechat.NOW.wait(120)   # or at once, when the owner just allowed 小清 to read WeChat
         wechat.NOW.clear()
         try:
             config = load(path)
@@ -116,8 +116,67 @@ def wechat_loop(root, path, wake=None):
             log("wechat failed", type(exc).__name__, str(exc)[:200])
 
 
+def outside_loop(root, path, wake=None):
+    """企业微信, 钉钉 and the mailboxes are read in their own thread, every few minutes (or at once when just
+    connected): the commands take seconds each, so nothing waits for them and the lock is held only while the
+    result is filed. One that fails does not stop the others."""
+    from .sources import dingtalk, mail, outside, wecom
+    while True:
+        outside.NOW.wait(outside.EVERY_MINUTES * 60)
+        outside.NOW.clear()
+        try:
+            config = load(path)
+            if config.intake_mode == "manual":
+                continue
+            from . import worktime
+            run = worktime.state(root)
+            if not run["on"] and not run.get("urgent"):   # after hours: read in the morning (each keeps its place)
+                continue
+        except Exception as exc:
+            log("outside failed", type(exc).__name__, str(exc)[:200])
+            continue
+        for module, on in ((wecom, config.wecom_enabled), (dingtalk, config.dingtalk_enabled),
+                           (mail, config.mail_enabled and bool(mail.accounts(config)))):
+            if on:
+                try:
+                    _read_outside(root, config, module, wake)
+                except Exception as exc:
+                    log("outside failed", module.SOURCE, type(exc).__name__, str(exc)[:200])
+
+
+def _read_outside(root, config, module, wake):
+    from .sources import outside
+    now = datetime.now(TZ)
+    state = State(root / "state/state.db")
+    try:
+        read = module.collect(config, state, now)
+    except MatrixError as exc:
+        outside.set_status(state, module.SOURCE, now, ok=False, error=str(exc)[:160])
+        log(module.SOURCE, "→", str(exc)[:160])
+        return
+    finally:
+        state.close()
+    for _ in range(20):   # the lock is busy only for moments
+        try:
+            with exclusive_lock(root / "state"):
+                state = State(root / "state/state.db")
+                try:
+                    out = module.store(config, root, state, now, read)
+                finally:
+                    state.close()
+            break
+        except MatrixBusy:
+            time.sleep(3)
+    else:
+        return
+    if any(out.get(k) for k in ("meetings", "candidates")):
+        log("timer", module.SOURCE, "→", json.dumps(out, ensure_ascii=False))
+        if wake:
+            wake(config)
+
+
 def backup_loop(root, path):
-    """小波 keeps the items on this computer; this copies every change to the Feishu table in the background,
+    """小清 keeps the items on this computer; this copies every change to the Feishu table in the background,
     in its own thread, so a slow or failing Feishu never holds up a click or another timer."""
     from . import itemstore
     client, wait = None, 3
@@ -296,7 +355,7 @@ class Listener:
         return "updated" if in_place else "handled"
 
     def on_slack_item(self, config, client, state, payload):
-        """A choice tapped on a Slack item message (我来 / 交给 AI / 不做 / 通过…): run like the 小波 button."""
+        """A choice tapped on a Slack item message (我来 / 交给 AI / 不做 / 通过…): run like the 小清 button."""
         from .approval_push import on_item_tap
         return on_item_tap(config, client, state, payload)   # reply.handle wakes the AI itself for 交给 AI / 继续
 
@@ -576,6 +635,14 @@ class Listener:
                     log("expected", "due", told)
             except Exception as exc:
                 log("expected failed", type(exc).__name__, str(exc)[:200])
+        if self.every("keydates", 600):
+            try:  # 客户要记住的日子: told the set number of days before (local only; once per date and lead)
+                from . import keydates
+                told = keydates.remind(self.root, datetime.now(TZ))
+                if told:
+                    log("keydates", "told", told)
+            except Exception as exc:
+                log("keydates failed", type(exc).__name__, str(exc)[:200])
         for name, job in jobs:
             try:
                 result = self.locked(job)
@@ -588,7 +655,7 @@ class Listener:
 
     def run(self):
         if not self.only_copy():
-            log("another 小波 background program is already running for", self.root, "· this copy stops")
+            log("another 小清 background program is already running for", self.root, "· this copy stops")
             return
         config = load(self.path)
         from .itemstore import feishu_free
@@ -598,11 +665,12 @@ class Listener:
         served = start_background(self.root, config)
         threading.Thread(target=backup_loop, args=(self.root, self.path), daemon=True, name="xinxiang-backup").start()
         threading.Thread(target=wechat_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-wechat").start()
+        threading.Thread(target=outside_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-outside").start()
         threading.Thread(target=hymem_loop, args=(self.root, self.path), daemon=True, name="xinxiang-hymem").start()
         from .approval_push import slack_loop
         threading.Thread(target=slack_loop, args=(self.root, self.path, log, lambda p: self.inbox.put(("slack.item", p)),
                                                      lambda e: self.inbox.put(("slack.text", e))), daemon=True, name="xinxiang-slack-approval").start()
-        log("listener started", self.root, "· 小波", f"http://127.0.0.1:{config.app_port}/" if served else "(port busy, served elsewhere)")
+        log("listener started", self.root, "· 小清", f"http://127.0.0.1:{config.app_port}/" if served else "(port busy, served elsewhere)")
         while True:
             try:
                 key, event = self.inbox.get(timeout=5)

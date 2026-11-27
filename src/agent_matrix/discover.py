@@ -124,7 +124,7 @@ def _recent(base, pattern, days=30):
 
 
 def _tools():
-    """Every AI tool 小波 knows how to look for: the instructions and memories it keeps on this computer, where its
+    """Every AI tool 小清 knows how to look for: the instructions and memories it keeps on this computer, where its
     chat history is (with how to read it), and the folders it worked in. Tools that keep everything online are
     still listed, so the owner sees they were found."""
     home = Path.home()

@@ -291,7 +291,7 @@ class SlackSourceTests(unittest.TestCase):
                    datetime(2026, 11, 17, 10, 0, tzinfo=TZ), api=api)
         self.assertEqual([m["text"] for m in pending(state)], ["明天我把报价单发你"])
         why = dict(state.db.execute("SELECT text, status FROM chat_candidates WHERE status LIKE 'drop:%'"))
-        self.assertEqual(why, {"要精确的数我再去库里跑一下补给你。": "drop:小波替你发出去的回复，算在原来那件事里"})
+        self.assertEqual(why, {"要精确的数我再去库里跑一下补给你。": "drop:小清替你发出去的回复，算在原来那件事里"})
 
     def test_slack_lines_land_in_chat_candidates_with_permalink(self):
         from agent_matrix.sources import slack

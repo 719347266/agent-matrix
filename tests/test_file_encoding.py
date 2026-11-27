@@ -1,4 +1,4 @@
-"""A bulk rewrite (like the rename to 小波) once put a second byte-order mark at the top of the Windows scripts:
+"""A bulk rewrite (like the rename to 小清) once put a second byte-order mark at the top of the Windows scripts:
 PowerShell then no longer sees `param(...)` as the first line and the installer build fails. Every file starts with at
 most one."""
 import subprocess

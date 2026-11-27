@@ -1,4 +1,4 @@
-"""小波 wakes the AI it chose when work waits, stands in with a local AI when it does not come, and steps back after."""
+"""小清 wakes the AI it chose when work waits, stands in with a local AI when it does not come, and steps back after."""
 import base64
 from datetime import datetime, timedelta
 import hashlib
@@ -74,7 +74,7 @@ class Waking(unittest.TestCase):
 
     def test_no_work_or_a_local_ai_means_nothing_to_wake(self):
         set_setting(self.root, "engine", "codex")
-        self.assertEqual(self.watch(0), [])                                    # local AIs are started by 小波 itself
+        self.assertEqual(self.watch(0), [])                                    # local AIs are started by 小清 itself
         set_setting(self.root, "engine", "cindy")
         self.assertEqual(self.watch(0, work=None), [])
         self.assertEqual(self.woken, [])

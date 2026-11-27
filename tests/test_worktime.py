@@ -1,5 +1,5 @@
-"""运行时间: the owner chooses when 小波 works; the page says whether it runs now; after hours nothing is read and no
-AI is woken (or, if so chosen, only urgent chats), and when the owner is using 小波 it runs whatever the hours."""
+"""运行时间: the owner chooses when 小清 works; the page says whether it runs now; after hours nothing is read and no
+AI is woken (or, if so chosen, only urgent chats), and when the owner is using 小清 it runs whatever the hours."""
 from datetime import datetime
 import tempfile
 import unittest
@@ -33,12 +33,12 @@ class StateTests(unittest.TestCase):
         with Root() as root:
             st = worktime.state(root, THU_23)
             self.assertTrue(st["on"])
-            self.assertEqual(st["text"], "运行中 · 还没设上班时间")
+            self.assertEqual(st["text"], "运行中 · 没设上班时间")
 
     def test_work_hours_with_a_lead(self):
         with Root() as root:
             worktime.choose(root, mode="work", start="09:15", end="18:30", lead=30)
-            self.assertEqual(worktime.state(root, THU_10)["text"], "运行中 · 18:30 下班后停")
+            self.assertEqual(worktime.state(root, THU_10)["text"], "运行中 · 18:30 下班")
             self.assertTrue(worktime.running(root, THU_08_45), "30 minutes early: the night's messages are caught up on")
             night = worktime.state(root, THU_23)
             self.assertFalse(night["on"])
@@ -50,7 +50,7 @@ class StateTests(unittest.TestCase):
         with Root() as root:
             worktime.choose(root, mode="work")
             worktime.touch(root, THU_23)
-            self.assertEqual(worktime.state(root, THU_23.replace(minute=20))["text"], "运行中 · 你在用，先照常做")
+            self.assertEqual(worktime.state(root, THU_23.replace(minute=20))["text"], "运行中 · 你在用")
             self.assertFalse(worktime.running(root, THU_23.replace(hour=23, minute=59)), "half an hour later it stops again")
 
     def test_urgent_only_after_hours(self):
@@ -59,7 +59,8 @@ class StateTests(unittest.TestCase):
             st = worktime.state(root, THU_23)
             self.assertFalse(st["on"])
             self.assertTrue(worktime.urgent_only(root, THU_23))
-            self.assertIn("只盯急事", st["text"])
+            self.assertEqual(st["text"], "下班 · 只盯急事")
+            self.assertIn("08:30 正常开始", st["detail"])
 
     def test_choices_are_checked(self):
         with Root() as root:

@@ -1,11 +1,11 @@
-"""When 小波 runs: the owner chooses.
+"""When 小清 runs: the owner chooses.
 
     always   一直运行: around the clock
     work     跟着上班时间: on the chosen weekdays from a little before work starts until work ends; outside that nothing
              is read and no AI is woken, and what came in overnight is caught up on at the start
     urgent   上班时间 + 下班后只盯急事: like work, but after hours lines that @ the owner or chase them are still handled
 
-Whatever the choice, when the owner is using 小波 (asked it to do something, talked with it) it runs for a while.
+Whatever the choice, when the owner is using 小清 (asked it to do something, talked with it) it runs for a while.
 
     get(root)            the choice
     choose(root, ...)    change it (checked)
@@ -25,7 +25,7 @@ KEY = "run_schedule"
 TOUCH = "run_owner_at"
 MODES = ("always", "work", "urgent")
 DEFAULT = {"mode": "always", "days": [0, 1, 2, 3, 4], "start": "09:00", "end": "18:30", "lead": 30}
-OWNER_MINUTES = 30   # after the owner does something, 小波 keeps running this long even after hours
+OWNER_MINUTES = 30   # after the owner does something, 小清 keeps running this long even after hours
 DAY = "一二三四五六日"
 
 
@@ -116,23 +116,27 @@ def _when(at, now):
 
 
 def state(root, now=None):
+    """text: a few words for the status line (运行中 · 18:30 下班 / 已停 · 周一 08:00 开始); detail: the whole sentence."""
     now, s = _now(now), get(root)
     if s["mode"] == "always":
         return {"on": True, "mode": "always", "chosen": s["chosen"], "until": "", "next": "",
-                "text": "运行中 · 一直运行" if s["chosen"] else "运行中 · 还没设上班时间", "why": ""}
+                "text": "运行中" if s["chosen"] else "运行中 · 没设上班时间",
+                "detail": "一直运行：24 小时都在收消息、做事。" if s["chosen"] else "还没设上班时间，现在 24 小时都在运行。", "why": ""}
     today_on = now.weekday() in s["days"]
     start, end = _window(s, now)
     if today_on and start <= now < end:
+        after = "下班后停" if s["mode"] == "work" else "下班后只盯急事"
         return {"on": True, "mode": s["mode"], "chosen": True, "until": end.isoformat(timespec="minutes"), "next": "",
-                "text": f"运行中 · {s['end']} 下班后停" if s["mode"] == "work" else f"运行中 · {s['end']} 后只盯急事", "why": ""}
+                "text": f"运行中 · {s['end']} 下班", "detail": f"上班时间，正常运行；{s['end']} {after}。", "why": ""}
     nxt = _next_start(s, now)
-    here = _owner_here(root, now)
+    when = _when(nxt, now)
     base = {"mode": s["mode"], "chosen": True, "until": "", "next": nxt.isoformat(timespec="minutes") if nxt else ""}
-    if here:
-        return {**base, "on": True, "text": "运行中 · 你在用，先照常做", "why": "owner"}
+    if _owner_here(root, now):
+        return {**base, "on": True, "text": "运行中 · 你在用", "detail": "下班时间，但你在用小清，先照常做。", "why": "owner"}
     if s["mode"] == "urgent":
-        return {**base, "on": False, "urgent": True, "text": f"下班了 · 只盯急事，{_when(nxt, now)} 正常开始", "why": "after_hours"}
-    return {**base, "on": False, "text": f"已停 · {_when(nxt, now)} 开始", "why": "after_hours"}
+        return {**base, "on": False, "urgent": True, "text": "下班 · 只盯急事",
+                "detail": f"下班了，只处理 @你、私聊和催你的；{when} 正常开始。", "why": "after_hours"}
+    return {**base, "on": False, "text": f"已停 · {when} 开始", "detail": f"下班了，已停；{when} 开始，先把夜里的消息补上。", "why": "after_hours"}
 
 
 def running(root, now=None):

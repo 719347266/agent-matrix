@@ -433,7 +433,7 @@ def source_pointer(root, row, folder):
     """Save the item's source fields in its folder; return the lines telling the AI how to fetch the conversation."""
     source = Path(folder) / "来源.json"
     source.write_text(json.dumps(row, ensure_ascii=False, default=str), encoding="utf-8")
-    from .workenv import shim_path   # installed by 小波 at start (drive.install_shim)
+    from .workenv import shim_path   # installed by 小清 at start (drive.install_shim)
     cmd = shim_path()
     return [f"`\"{cmd}\" context --source \"{source}\" --hours 3`",
             "取回从原话前 3 小时到**现在**的来源会话：会议原话、来源聊天、之后的相关聊天。下面几节是程序按标题猜着摘的，"
@@ -531,7 +531,7 @@ def add_followups(client, candidates, now, per_message=10):
     for m in candidates.get("messages") or []:
         by_chat.setdefault(m.get("chat_id"), []).append(m)
     for cid, msgs in by_chat.items():
-        if not cid or any(str(m.get("message_id") or "").startswith("wechat:") for m in msgs):
+        if not cid or any(str(m.get("message_id") or "").startswith(("wechat:", "wecom:", "dingtalk:", "mail:")) for m in msgs):
             continue   # WeChat: not read again here (slow); the two lines before each message are already attached
         slack_msgs = [(m, slack.link_parts(str(m.get("message_id")))) for m in msgs]
         if any(parts for _, parts in slack_msgs):

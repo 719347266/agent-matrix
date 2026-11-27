@@ -1,4 +1,4 @@
-"""小波 · 经历层与记忆层：让过去的讨论在需要的时候回来。
+"""小清 · 经历层与记忆层：让过去的讨论在需要的时候回来。
 
     经历 (moments)    every meeting leaves what was decided, asked, required, and what waits on a condition
                       ("先放着，等周五数据出来再定"), each with the exact words, the meeting and the time

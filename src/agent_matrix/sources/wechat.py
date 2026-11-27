@@ -35,11 +35,11 @@ NOW = threading.Event()   # 「开好了，马上试」: the reader in the backg
 
 def blocked_app(error):
     """macOS keeps WeChat's files from a program without 「完全磁盘访问权限」. When that is why a read failed: the
-    program to add there (the app bundle of the Python running 小波's background program), else ""."""
+    program to add there (the app bundle of the Python running 小清's background program), else ""."""
     import sys
     if sys.platform != "darwin" or "Operation not permitted" not in str(error or ""):
         return ""
-    if os.environ.get("XIAOBO_APP"):   # started by 小波.app: that is what macOS asks about
+    if os.environ.get("XIAOBO_APP"):   # started by 超级清单.app: that is what macOS asks about
         return os.environ["XIAOBO_APP"]
     exe = Path(sys.executable).resolve()
     app = next((p for p in [exe, *exe.parents] if p.suffix == ".app"), None)

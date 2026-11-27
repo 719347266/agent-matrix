@@ -1,4 +1,4 @@
-"""Getting 小波 set up without the owner typing a single command.
+"""Getting 小清 set up without the owner typing a single command.
 
 The owner answers the few things only they know (in the page), then pastes one short message to the AI they
 already use (Cindy, Claude Code, Codex, Cursor, Gemini …). That AI runs `xinxiang-setup doctor`, which says
@@ -20,9 +20,10 @@ import urllib.request
 NAMES = {"cindy": "Cindy", "codex": "本机 GPT", "claude": "本机 Claude", "gemini": "本机 Gemini"}
 INSTALL = {"codex": ("@openai/codex", "codex login", "会打开浏览器，请本人登录 ChatGPT 账号"),
            "claude": ("@anthropic-ai/claude-code", "claude", "第一次运行会让本人登录 Claude 账号；登录完输入 /exit 退出"),
-           "gemini": ("@google/gemini-cli", "gemini", "第一次运行会让本人登录 Google 账号；个人账号登录不了的话，请本人到 小波 → 设置 → 谁来做事 里填一个 Gemini API Key")}
+           "gemini": ("@google/gemini-cli", "gemini", "第一次运行会让本人登录 Google 账号；个人账号登录不了的话，请本人到 小清 → 设置 → 谁来做事 里填一个 Gemini API Key")}
 SETTABLE = {"owner_name", "owner_aliases", "engine", "engine_sort", "intake_mode", "intake_tasks", "intake_chats", "intake_meetings", "brief_channel", "meeting_watch_enabled",
-            "chat_watch_enabled", "feishu_tasks_enabled", "want_feishu", "want_slack", "want_wechat", "wechat_enabled", "cindy_project", "prework_enabled", "onboarded"}
+            "chat_watch_enabled", "feishu_tasks_enabled", "want_feishu", "want_slack", "want_wechat", "wechat_enabled",
+            "wecom_enabled", "dingtalk_enabled", "mail_enabled", "want_wecom", "want_dingtalk", "want_mail", "cindy_project", "prework_enabled", "onboarded"}
 
 
 from .setupshim import _cmd, install_shim, prompt, shim_path, work_cmd  # noqa: F401
@@ -47,7 +48,7 @@ def _local(name, job, found, tests, here, cmd):
 
 
 def report(root):
-    """Everything 小波 needs, each with whether it is ready and, when not, how to make it so."""
+    """Everything 小清 needs, each with whether it is ready and, when not, how to make it so."""
     from . import thread
     from .app import system_info
     from .config import load
@@ -80,7 +81,7 @@ def report(root):
     running = s.get("listener") == "运行中"
     out.append({"key": "listener", "title": "后台程序", "need": True, "ok": running,
                 "say": "在运行。" if running else "没在运行，所以什么都不会自动发生。",
-                "steps": [] if running else (["请本人从开始菜单（或桌面图标）重新打开「小波」，等一分钟。"] if here.get("client")
+                "steps": [] if running else (["请本人从开始菜单（或桌面图标）重新打开「超级清单」，等一分钟。"] if here.get("client")
                           else [f"运行 `powershell -ExecutionPolicy Bypass -File \"{root}\\windows\\install.ps1\"`，等一分钟。"] if here.get("platform") == "windows"
                           else [f"运行 `\"{root}/launchd/install-listen.sh\"`（装好并开机自启），等一分钟。"])})
 
@@ -89,7 +90,7 @@ def report(root):
         proxy = problems["proxy"]
         out.append({"key": "proxy", "title": "网络代理", "need": True, "ok": False,
                     "say": f"这台电脑设了网络代理（{proxy}），但代理软件现在没开，所以飞书、安装命令都连不上外网。",
-                    "steps": [f"先跟本人说清楚：这是他电脑自己的网络设置（{proxy} 一般是 Clash 这类代理软件），不是小波坏了。",
+                    "steps": [f"先跟本人说清楚：这是他电脑自己的网络设置（{proxy} 一般是 Clash 这类代理软件），不是小清坏了。",
                               "请他二选一：打开平时用的代理软件；或者不用代理了，就在系统的网络设置里把代理关掉。不要替他改系统网络设置。",
                               "他弄好后，等一分钟再运行 doctor，这一项会自己变好。"]})
 
@@ -106,7 +107,7 @@ def report(root):
 
     from . import aidrivers
     xin = work_cmd()
-    takeover = (f"最省事的办法：你自己来当小波的 AI，不用装别的。运行 `{xin} hello --name \"<你的名字>\" --app \"<你所在的客户端>\" --model \"<你用的模型>\"`，"
+    takeover = (f"最省事的办法：你自己来当小清的 AI，不用装别的。运行 `{xin} hello --name \"<你的名字>\" --app \"<你所在的客户端>\" --model \"<你用的模型>\"`，"
                 f"再照 `{xin} guide` 建一个每 5 分钟、带前置检查 gate 的定时任务来领活。做了这一步，这一项下面的步骤就不用做了。")
 
     def outside(name, job):
@@ -147,7 +148,7 @@ def report(root):
                     "steps": ["先看现在的登录状态：`lark-cli auth status --json --verify`。",
                               "重新登录：运行 `lark-cli auth login`，按它的提示做（会打开浏览器，请本人点同意）。",
                               "再运行一次 `lark-cli auth status --json --verify`，user 和 bot 两项都是 ready、verified 才算好。",
-                              "等两分钟，再运行 doctor：小波下一次定时检查通过后，这一项会变成已就绪。"]})
+                              "等两分钟，再运行 doctor：小清下一次定时检查通过后，这一项会变成已就绪。"]})
     elif feishu:
         out.append({"key": "feishu", "title": "飞书", "need": False, "ok": True, "say": "已接入。"})
     elif want_feishu:
@@ -160,21 +161,21 @@ def report(root):
         out.append({"key": "feishu", "title": "飞书", "need": True, "ok": False, "say": "本人想接飞书，还没接好。", "steps": steps})
     else:
         out.append({"key": "feishu", "title": "飞书", "need": False, "ok": True,
-                    "say": "本人没打算接（事项在小波里自己新建）。以后想接，在小波的引导或设置里打开「我要接飞书」。"})
+                    "say": "本人没打算接（事项在超级清单里自己新建）。以后想接，在小清的引导或设置里打开「我要接飞书」。"})
     if feishu and "scopes" in problems:
         scopes = " ".join(problems["scopes"])
         out.append({"key": "feishu_scope", "title": "飞书权限", "need": True, "ok": False,
-                    "say": "飞书不让小波读一部分内容（会议纪要、聊天或任务），" + (f"少了这些权限：{scopes}。" if scopes else "少了权限。"),
+                    "say": "飞书不让小清读一部分内容（会议纪要、聊天或任务），" + (f"少了这些权限：{scopes}。" if scopes else "少了权限。"),
                     "steps": [f"补授权：运行 `lark-cli auth login --scope \"{scopes}\"`" if scopes else "补授权：运行 `lark-cli auth login --recommend`",
                               "它会给一个链接：请本人在浏览器里打开并点「授权」。如果你只能在说完话之后才等得到本人，就加上 `--no-wait --json`，"
                               "把链接发给本人，等他说好了，再用返回的 `--device-code` 完成。",
                               "如果提示是应用本身没开这项权限：带本人打开 https://open.feishu.cn/app ，进到这个应用 → 权限管理，搜索上面的权限点开通，"
                               "再「创建版本并发布」。公司应用要管理员审核的，告诉本人要找谁、怎么说。",
-                              "等两分钟再运行 doctor：小波下次读成功，这一项就会消失。"]})
+                              "等两分钟再运行 doctor：小清下次读成功，这一项就会消失。"]})
     if feishu and problems.get("fields"):
         run = (f'$env:PYTHONUTF8=1; cd "{root}"; & "{python}" -m ' if here.get("platform") == "windows" else f'cd "{root}" && "{python}" -m ')
         out.append({"key": "feishu_fields", "title": "飞书事项表", "need": True, "ok": False,
-                    "say": f"事项表少了小波要用的栏目（{problems['fields']}），AI 代做现在用不了。",
+                    "say": f"事项表少了小清要用的栏目（{problems['fields']}），AI 代做现在用不了。",
                     "steps": [f"补齐栏目（只加栏目，不改已有内容）：`{run}agent_matrix.brief_migration setup-fields`，然后 `{run}agent_matrix.brief_migration apply`",
                               "等两分钟再运行 doctor。"]})
     if slack:
@@ -184,21 +185,21 @@ def report(root):
             "带本人打开 https://api.slack.com/apps ，点 Create New App → From scratch，选他自己的工作区。",
             "在 OAuth & Permissions → User Token Scopes 里加上这些权限：search:read channels:history groups:history im:history mpim:history channels:read groups:read im:read mpim:read users:read",
             "点 Install to Workspace，请本人点同意。页面上会出现一串 xoxp- 开头的 User OAuth Token。",
-            "请本人自己把这串 Token 粘贴到 小波 → 设置 → 接入 → Slack 里，点「连接」。不要让他把 Token 发到对话里。"]})
+            "请本人自己把这串 Token 粘贴到 小清 → 设置 → 接入 → Slack 里，点「连接」。不要让他把 Token 发到对话里。"]})
     guide = f"先运行 `{cmd} guide wechat` 读完整步骤（安装地址、macOS/Windows 的初始化办法、常见报错怎么处理），照着做。"
     renew = ("提取微信的读取钥匙（`wechat-cli init --force`，macOS 要用 sudo 跑原生程序，Windows 要管理员 PowerShell；具体命令见 guide）。"
              "这一步要本人在场：macOS 先请他给终端开「完全磁盘访问权限」，再在终端里输一次开机密码；只有在系统拦住时才可能要重新签名微信，那会改动微信应用，先讲清楚、他同意再做。")
     status = wx.get("status") or {}
-    if wechat_on and status.get("ok") is False and status.get("fda"):   # not a setup problem: macOS keeps the files from 小波
+    if wechat_on and status.get("ok") is False and status.get("fda"):   # not a setup problem: macOS keeps the files from 小清
         out.append({"key": "wechat", "title": "微信", "need": True, "ok": False,
-                    "say": "微信命令行没问题，但小波的后台程序没有 macOS 的「完全磁盘访问权限」，被系统挡在微信的聊天文件外。",
-                    "steps": [f"一句话告诉本人为什么：他的微信能读，只是 macOS 默认不让别的程序碰微信的聊天文件，要他允许一次「小波」；只在这台电脑上读，不上传。",
+                    "say": "微信命令行没问题，但超级清单的后台程序没有 macOS 的「完全磁盘访问权限」，被系统挡在微信的聊天文件外。",
+                    "steps": [f"一句话告诉本人为什么：他的微信能读，只是 macOS 默认不让别的程序碰微信的聊天文件，要他允许一次「超级清单」；只在这台电脑上读，不上传。",
                               "请本人照这几步做（照原样念给他，一步一步等他做完再说下一步）：",
-                              "① 打开小波 →「设置」→「接入」→ 微信，点「去打开权限」。会打开「系统设置 → 隐私与安全性 → 完全磁盘访问权限」，并弹出访达窗口选中了「小波」。",
-                              "② 把访达里选中的「小波」拖进权限列表；或者点列表下面的「＋」，输一次开机密码或按指纹。",
+                              "① 打开超级清单 →「设置」→「接入」→ 微信，点「去打开权限」。会打开「系统设置 → 隐私与安全性 → 完全磁盘访问权限」，并弹出访达窗口选中了「小清」。",
+                              "② 把访达里选中的「超级清单」拖进权限列表；或者点列表下面的「＋」，输一次开机密码或按指纹。",
                               f"③ 用「＋」时，在弹出的选择窗口里按 ⌘ + Shift + G，粘贴 `{status['fda']}`，回车，点「打开」。",
-                              "④ 确认列表里「小波」右边的开关是蓝色（打开）的。",
-                              "⑤ 不用回小波点什么：它每 10 秒自己试一次，开好后「接入 → 微信」会变成「能读到」。几分钟还不行，点屏幕右上角菜单栏里的小波图标 →「重启监听」。",
+                              "④ 确认列表里「超级清单」右边的开关是蓝色（打开）的。",
+                              "⑤ 不用回超级清单点什么：它每 10 秒自己试一次，开好后「接入 → 微信」会变成「能读到」。几分钟还不行，点屏幕右上角菜单栏里的超级清单图标 →「重启监听」。",
                               "这是本人电脑的系统权限，只能本人点；不要用 sudo 或改系统设置绕过。做完再运行一次 doctor。"]})
     elif wechat_on and status.get("ok") is False:
         out.append({"key": "wechat", "title": "微信", "need": True, "ok": False, "say": f"开着，但读不到：{status.get('error') or '原因不明'}。",
@@ -222,7 +223,7 @@ GUIDES = {"wechat": "setup_wechat.md"}
 
 
 def guide(root, name):
-    """The full how-to for one tool, with 小波's own setup command written out the way it runs on this computer
+    """The full how-to for one tool, with 小清's own setup command written out the way it runs on this computer
     (`xinxiang-setup` itself is usually not on PATH)."""
     from .promptfile import read
     return read(root, GUIDES[name]).replace("`xinxiang-setup ", f"`{_cmd(root)} ")
@@ -243,13 +244,13 @@ def only(rep, what):
 
 
 def text(rep):
-    lines = ["小波现在的配置情况：", ""]
+    lines = ["超级清单现在的配置情况：", ""]
     for x in rep["items"]:
         mark = "已就绪" if x["ok"] else ("要处理" if x["need"] else "可选，没配")
         lines.append(f"【{mark}】{x['title']}：{x['say']}")
         for i, step in enumerate(x.get("steps") or [], 1):
             lines.append(f"    {i}. {step}")
-    lines += ["", "全部就绪。用一句话告诉本人：小波已经配好，可以用了。" if rep["ready"]
+    lines += ["", "全部就绪。用一句话告诉本人：小清已经配好，可以用了。" if rep["ready"]
               else f"还有没就绪的。按上面的步骤逐项处理，每做完一项就再运行一次 `{rep['cmd']} doctor`，直到全部就绪。"]
     return "\n".join(lines)
 
@@ -267,9 +268,9 @@ def _post(root, path, body, timeout=200):
         try:
             return json.loads(exc.read().decode("utf-8"))
         except ValueError:
-            return {"ok": False, "reply": f"小波返回 {exc.code}"}
+            return {"ok": False, "reply": f"小清返回 {exc.code}"}
     except (OSError, ValueError) as exc:
-        return {"ok": False, "reply": f"连不上小波的后台程序（{type(exc).__name__}）。先让后台程序跑起来，再试。"}
+        return {"ok": False, "reply": f"连不上超级清单的后台程序（{type(exc).__name__}）。先让后台程序跑起来，再试。"}
 
 
 def parse(pairs):
@@ -291,7 +292,7 @@ def parse(pairs):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="小波的配置检查（给 AI 用）")
+    p = argparse.ArgumentParser(description="小清的配置检查（给 AI 用）")
     p.add_argument("command", choices=["doctor", "status", "set", "test", "prompt", "guide", "connect"])
     p.add_argument("--only", choices=["feishu", "slack", "wechat"], help="doctor/status：只看这一项（和它要用到的称呼）")
     p.add_argument("args", nargs="*")
@@ -302,7 +303,7 @@ def main(argv=None):
     if a.command == "prompt":
         print(prompt(root))
         return 0
-    if a.command == "connect":   # 「让小波来接」 with an API Key: that AI, opened in this terminal, connects one tool
+    if a.command == "connect":   # 「让小清来接」 with an API Key: that AI, opened in this terminal, connects one tool
         from .config import load as load_config
         from .engines import api_interactive
         from .local_sessions import terminal_prompt
@@ -324,7 +325,7 @@ def main(argv=None):
         return 0
     if a.command in ("doctor", "status"):
         rep = only(report(root), a.only)
-        if a.command == "status":   # one line, for 小波 itself to check a setup job
+        if a.command == "status":   # one line, for 小清 itself to check a setup job
             print(json.dumps({"ready": rep["ready"], "left": [x["title"] for x in rep["items"] if x["need"] and not x["ok"]],
                               "text": text(rep)}, ensure_ascii=False))
         else:

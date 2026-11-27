@@ -1,7 +1,7 @@
-"""小波 · 主动层：什么值得打扰本人、什么时候打扰、说什么。
+"""小清 · 主动层：什么值得打扰本人、什么时候打扰、说什么。
 
 Everything that reaches the owner first lands in the inbox (inbox.py). This layer decides which of
-those messages are worth an interruption (an alert: system notification or 小波's own banner) and when:
+those messages are worth an interruption (an alert: system notification or 小清's own banner) and when:
 
     important  AI finished and waits for review · AI is stuck and asks a question · a new item that is the
                owner's to decide · something broke · (later) a waiting condition came due, a topic came back
@@ -20,13 +20,14 @@ from . import db as database
 from .timeutil import TZ
 
 HEADLINE = {"done": "AI 做完了，等你验收", "blocked": "AI 卡住了，要问你一句", "new": "收到新事项", "updated": "事项背景有更新",
-            "pending": "等的条件到了，这件事该定了", "recall": "这个话题又出现了，上次讨论到这里"}
+            "pending": "等的条件到了，这件事该定了", "recall": "这个话题又出现了，上次讨论到这里",
+            "date": "客户的日子快到了", "dates": "记下了客户要记住的日子"}
 
 
 def important(message):
     """Is this inbox message worth interrupting the owner for?"""
     kind, title = message.get("kind"), message.get("title") or ""
-    if kind in {"done", "blocked", "pending", "recall", "updated"}:
+    if kind in {"done", "blocked", "pending", "recall", "updated", "date", "dates"}:
         return True
     if kind == "new":
         return bool(title.startswith("飞书任务 · ") or re.search(r"(?:你|AI)\s*#\d+", title)
@@ -46,10 +47,12 @@ def _body(message):
 
 def alert_of(message):
     refs = message.get("refs") or []
-    title = HEADLINE.get(message.get("kind")) or message.get("title") or "小波"
+    title = HEADLINE.get(message.get("kind")) or message.get("title") or "小清"
     body = _body(message) if message.get("kind") in HEADLINE else (message.get("summary") or "")
     if message.get("kind") == "updated":
         body = str(message.get("title") or "") + "　" + _body(message).replace("\n", "、")
+    if message.get("kind") in {"date", "dates"}:   # the headline says what kind; the title says whose and when
+        body = str(message.get("title") or "")
     if message.get("kind") == "new":
         body = message.get("title") or body
         mine = re.search(r"你\s*((?:#\d+\s*)+)", body) or re.search(r"AI\s*((?:#\d+\s*)+)", body)
@@ -63,13 +66,20 @@ def alert_of(message):
 
 
 def _agenda(root):
+    """The coming meetings and appointments: Feishu's, and those 企业微信 / 钉钉 keep (sources/outside.py)."""
     try:
         db = database.read(Path(root) / "state/state.db")
-        row = db.execute("SELECT value FROM kv WHERE key='meeting_agenda_snapshot'").fetchone()
+        rows = db.execute("SELECT key, value FROM kv WHERE key='meeting_agenda_snapshot' OR key LIKE 'outside:agenda:%'").fetchall()
         db.close()
-        return json.loads(row[0]).get("events", []) if row else []
-    except (sqlite3.Error, ValueError):
+    except sqlite3.Error:
         return []
+    out = []
+    for key, value in rows:
+        try:
+            out += json.loads(value).get("events", [])
+        except (ValueError, AttributeError):
+            continue
+    return out
 
 
 def _when(value):

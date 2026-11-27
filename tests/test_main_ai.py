@@ -1,4 +1,4 @@
-"""One AI drives 小波: a signed-in subscription first, its models pulled once it is signed in; tools are connected by it
+"""One AI drives 小清: a signed-in subscription first, its models pulled once it is signed in; tools are connected by it
 in a terminal the owner watches."""
 from pathlib import Path
 import tempfile

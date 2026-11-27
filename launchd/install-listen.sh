@@ -10,8 +10,8 @@ node_dir="$(dirname "$(command -v node)")"
 envpath="$(dirname "$lark"):$node_dir:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 mkdir -p "$root/logs" "$HOME/Library/LaunchAgents"
 plist="$HOME/Library/LaunchAgents/$label.plist"
-# 小波.app installed: it starts the background program, so macOS asks the owner about 小波 (not Python) for 完全磁盘访问权限
-app="$HOME/Applications/小波.app/Contents/MacOS/AgentMatrixMonitor"
+# 小清.app installed: it starts the background program, so macOS asks the owner about 小清 (not Python) for 完全磁盘访问权限
+app="$HOME/Applications/小清.app/Contents/MacOS/AgentMatrixMonitor"
 if [[ -x "$app" ]]; then
   program="<string>$app</string><string>--background</string><string>$root/.venv/bin/python</string>"
 else

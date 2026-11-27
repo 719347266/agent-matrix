@@ -48,7 +48,7 @@ class Config(BaseModel):
     # xapp- with connections:write; manifest in slack-app-manifest.yaml). Both empty = no Slack buttons.
     slack_bot_token: str = ""
     slack_app_token: str = ""
-    # Where a 开发模式 request is pushed while it waits (each only when that channel is set up); [] = only in 小波.
+    # Where a 开发模式 request is pushed while it waits (each only when that channel is set up); [] = only in 小清.
     approval_notify: list[Literal["feishu", "slack"]] = Field(default_factory=lambda: ["feishu", "slack"])
     # Jira Cloud: open issues assigned to the owner become items (sources/jira.py). Empty token = off.
     jira_site: str = ""      # https://xxx.atlassian.net
@@ -66,13 +66,22 @@ class Config(BaseModel):
     # WeChat as a chat source, read on this computer through the wechat-cli command (the owner's own local messages).
     wechat_enabled: bool = False
     wechat_binary: str = ""          # path to wechat-cli; empty = find it on PATH
+    # 企业微信 and 钉钉, read on this computer through their own commands (sources/wecom.py, sources/dingtalk.py):
+    # meetings with their words, the agenda, and chats where the company opened them.
+    wecom_enabled: bool = False
+    wecom_binary: str = ""           # path to wecom-cli; empty = find it
+    dingtalk_enabled: bool = False
+    dingtalk_binary: str = ""        # path to dws; empty = find it
+    # 邮箱 over IMAP (sources/mail.py): [{"address", "password" (授权码 / 应用专用密码), "provider", "host", "port", "enabled"}]
+    mail_enabled: bool = False
+    mail_accounts: list[dict] = Field(default_factory=list)
     # Words too common in meeting titles to link items by topic, e.g. the company name.
     topic_stopwords: list[str] = Field(default_factory=list)
     # The AI employee (worker.py): up to ten concurrent jobs, one GPT conversation per item.
     # Where messages to the owner go: "local" = the local client's inbox (Feishu is only the database),
     # "feishu" = Feishu private chat as before.
     notify_channel: Literal["local", "feishu"] = "local"
-    # The 08:30 / 21:00 briefs: "feishu" = also sent to the owner on Feishu, "local" = only in the 小波 inbox.
+    # The 08:30 / 21:00 briefs: "feishu" = also sent to the owner on Feishu, "local" = only in the 小清 inbox.
     brief_channel: Literal["feishu", "local"] = "feishu"
     # What happens to things other people send the owner (chats, meetings, Feishu tasks):
     #   "all"      全能: anything asked of the owner becomes an item and the AI starts on it
@@ -89,8 +98,8 @@ class Config(BaseModel):
     # "notion" = state/items.db, backed up to a Notion database, no Feishu needed; "device" = state/items.db only.
     item_store: Literal["local", "feishu", "notion", "device"] = "feishu"
     notion_token: str = ""        # Notion internal integration secret (ntn_… / secret_…)
-    notion_database_id: str = ""  # the 小波事项 database created under the page the owner shared
-    app_port: int = Field(default=47865, ge=1024, le=65535)  # 8765 is a common dev port; keep 小波 out of its way
+    notion_database_id: str = ""  # the 小清事项 database created under the page the owner shared
+    app_port: int = Field(default=47865, ge=1024, le=65535)  # 8765 is a common dev port; keep 小清 out of its way
     worker_enabled: bool = True
     worker_codex: str = ""          # path to the codex command; empty = find it (PATH, then the Cindy bundle)
     worker_model: str = "gpt-6-astra"

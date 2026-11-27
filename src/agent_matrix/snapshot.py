@@ -12,7 +12,7 @@ from .values import draft_url
 
 SNAPSHOT_FIELDS = ["编号", "标题", "执行方", "状态", "进度", "卡点", "截止日", "交付物链接", "验收结果",
                    "退回意见", "排除本人提醒", "更新时间", "预做结果摘要", "交付情况", "完成时间",
-                   # for the 小波 item page: where it came from and what was asked
+                   # for the 小清 item page: where it came from and what was asked
                    "原话引用", "来源", "来源链接", "完成标准", "补充材料", "下一步动作", "创建时间", "关联任务链接"]
 
 

@@ -1,4 +1,4 @@
-"""小波：每件交给 AI 的事先由它归档、写计划；计划由代码逐项检查；先给本人看的等本人点头；写不出就照旧做。
+"""小清：每件交给 AI 的事先由它归档、写计划；计划由代码逐项检查；先给本人看的等本人点头；写不出就照旧做。
 它只用本机已经装好的技能，只看本人允许的文件夹。"""
 import json
 from pathlib import Path
@@ -47,7 +47,7 @@ class PlanTests(unittest.TestCase):
         plan, problems = xiaobo.validate(good_plan(brief={**BRIEF, "material": {"url": "https://x.feishu.cn/docx/a", "title": "我的草稿", "who": "本人"}}))
         self.assertEqual(problems, [])
         text = xiaobo.render(plan)
-        self.assertLess(text.index("小波的简报"), text.index("小波的计划"), "the brief before the plan")
+        self.assertLess(text.index("小清的简报"), text.index("小清的计划"), "the brief before the plan")
         for part in ("**背景**", "**要交什么**　本周带一个", "**现在到哪了**", "[我的草稿](https://x.feishu.cn/docx/a)（本人）", "**还缺**\n- 还没有想法"):
             self.assertIn(part, text)
         _, problems = xiaobo.validate(good_plan(brief={**BRIEF, "material": {"url": "~/a.md"}}))
@@ -57,7 +57,7 @@ class PlanTests(unittest.TestCase):
         plan, problems = xiaobo.validate({"brief": BRIEF, "project": {"name": "人生模拟器", "kind": "项目"}}, owner=True)
         self.assertEqual(problems, [])
         self.assertTrue(plan["owner"])
-        self.assertNotIn("小波的计划", xiaobo.render(plan))
+        self.assertNotIn("小清的计划", xiaobo.render(plan))
         self.assertEqual(xiaobo.save(self.root, "r9", "v1", plan)["state"], "ok", "nothing to approve: the owner does it")
         xiaobo.watch(self.root, "r9")
         self.assertIn("r9", xiaobo.watching(self.root))
@@ -103,7 +103,7 @@ class PlanTests(unittest.TestCase):
         self.assertIn("第三阶段", one["summary"])
         history = list((xiaobo.home(self.root) / "档案" / ".history" / "人生模拟器").glob("*.md"))
         self.assertEqual(len(history), 1)
-        self.assertTrue((xiaobo.home(self.root) / "AGENTS.md").is_file(), "小波's own rules are in its workspace")
+        self.assertTrue((xiaobo.home(self.root) / "AGENTS.md").is_file(), "小清's own rules are in its workspace")
 
 
 class LocalTests(unittest.TestCase):
@@ -155,7 +155,7 @@ class LocalTests(unittest.TestCase):
 
 
 class AllowAllTests(unittest.TestCase):
-    """新手引导里一次全部允许：小波只读本人的项目文件夹和本人与其它 AI 的全部对话；收回以后一概不看。"""
+    """新手引导里一次全部允许：小清只读本人的项目文件夹和本人与其它 AI 的全部对话；收回以后一概不看。"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -176,7 +176,7 @@ class AllowAllTests(unittest.TestCase):
                                                        ensure_ascii=False) + "\n", encoding="utf-8")
         mine = self.home / ".claude" / "projects" / "-Users-x--agent-matrix-w1-rec1"
         mine.mkdir(parents=True)
-        (mine / "a.jsonl").write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "小波自己的活"}}, ensure_ascii=False), encoding="utf-8")
+        (mine / "a.jsonl").write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "小清自己的活"}}, ensure_ascii=False), encoding="utf-8")
         self.project = project
 
     def test_everything_once_allowed_and_nothing_once_taken_back(self):
@@ -184,8 +184,8 @@ class AllowAllTests(unittest.TestCase):
         self.assertEqual((xiaobo.sessions(self.root), xiaobo.session_dirs(self.root)), ([], []))
         xiaobo.set_access(self.root, True)
         self.assertTrue(xiaobo.allowed(self.root, self.project))
-        self.assertFalse(xiaobo.allowed(self.root, self.home / ".agent-matrix" / "w1"), "小波's own work folders are not the owner's")
-        self.assertEqual(len(xiaobo.sessions(self.root)), 3, "小波's own runs are left out")
+        self.assertFalse(xiaobo.allowed(self.root, self.home / ".agent-matrix" / "w1"), "小清's own work folders are not the owner's")
+        self.assertEqual(len(xiaobo.sessions(self.root)), 3, "小清's own runs are left out")
         (g,) = [x for x in xiaobo.session_dirs(self.root) if x["ai"] == "Claude Code"]
         self.assertEqual((g["count"], g["folder"]), (3, str(self.project)))
         self.assertIn(str(self.home / "Desktop" / "人生模拟器"), xiaobo.folders(self.root), "the projects found here are in reach")
@@ -203,7 +203,7 @@ class PlanJobTests(unittest.TestCase):
         from agent_matrix import drive
         folder = self.root / "work" / "plan"
         folder.mkdir(parents=True, exist_ok=True)
-        job = {"id": "plan-1", "kind": "plan", "title": "小波写计划", "n": 9, "folder": str(folder), "lease_until": drive._lease(30),
+        job = {"id": "plan-1", "kind": "plan", "title": "小清写计划", "n": 9, "folder": str(folder), "lease_until": drive._lease(30),
                "instructions": "写计划", "output": ["计划.json"], "ref": {"record_id": rid, "version": "v1", **ref}}
         return drive._open(self.root, job, "Claude Code"), folder
 
@@ -252,7 +252,7 @@ class PlanJobTests(unittest.TestCase):
         self.assertTrue(out.get("owner"), out)
         self.assertEqual(commands, ["9 交付链接 https://x/mine"], "the deliverable is the owner's own material, not a new document of ours")
         said = thread.history(self.root)["r9"]["messages"][-1]["text"]
-        for part in ("小波看过进度：本人在飞书写了一版草稿", "还缺：第二个玩法没写完；没说用户带走什么", "交付链接换成了你要交的那份：我的开脑洞草稿"):
+        for part in ("小清看过进度：本人在飞书写了一版草稿", "还缺：第二个玩法没写完；没说用户带走什么", "交付链接换成了你要交的那份：我的开脑洞草稿"):
             self.assertIn(part, said)
         self.assertIn("还缺", inbox.messages(self.root)[0]["title"])
         self.assertFalse(xiaobo.needs(self.root, "r9", wanted[0][1]), "looked at: not again until the item changes")
@@ -263,10 +263,10 @@ class PlanJobTests(unittest.TestCase):
         work.mkdir()
         plan, _ = xiaobo.validate(good_plan())
         text = planned_prompt(self.root, {"编号": 118, "标题": "人生模拟器开脑洞"}, xiaobo.render(plan), work)
-        self.assertIn("小波的计划", text)
+        self.assertIn("小清的计划", text)
         self.assertIn("出 3 屏原型", text)
         self.assertIn("结果.json", text, "how to hand in stays")
-        self.assertLess(text.index("小波的简报"), text.index("## 怎么做"), "the brief is what it reads first")
+        self.assertLess(text.index("小清的简报"), text.index("## 怎么做"), "the brief is what it reads first")
         self.assertIn("接着已有的做", text)
         self.assertLess(len(text), 4000, "short: the brief is what matters")
         for noise in ("## 改全与核实", "用到的资料", "我做的假设", "memory", "template", "推荐 / 选项对比"):
@@ -276,7 +276,7 @@ class PlanJobTests(unittest.TestCase):
 
 
 class CheckTests(unittest.TestCase):
-    """交回来先由小波核对：过了才交本人；没过发回原来的 AI 改，最多两轮；两轮还不过，带着问题交本人。"""
+    """交回来先由小清核对：过了才交本人；没过发回原来的 AI 改，最多两轮；两轮还不过，带着问题交本人。"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -302,7 +302,7 @@ class CheckTests(unittest.TestCase):
         from agent_matrix import drive
         folder = self.root / "work" / "check"
         folder.mkdir(parents=True, exist_ok=True)
-        job = {"id": "check-1", "kind": "check", "title": "小波核对", "n": 5, "folder": str(folder), "lease_until": drive._lease(30),
+        job = {"id": "check-1", "kind": "check", "title": "小清核对", "n": 5, "folder": str(folder), "lease_until": drive._lease(30),
                "instructions": "核对", "output": ["核对.json"], "ref": {"record_id": "r5", "version": "v1"}}
         return drive._open(self.root, job, "Claude Code")
 

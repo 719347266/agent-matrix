@@ -352,7 +352,7 @@ class ClaudeRun(CodexRun):
         allowed = ["--allowedTools", " ".join(["Bash Read Write Edit Glob Grep WebFetch WebSearch Skill", *mcp])]
         if self.guard:
             # 开发模式: whatever would prompt comes to us over stdin/stdout (control_request can_use_tool) and waits
-            # for the owner in 小波. "risky": the RISKY commands prompt; "every": nothing is pre-allowed.
+            # for the owner in 小清. "risky": the RISKY commands prompt; "every": nothing is pre-allowed.
             from .approvals import RISKY
             settings["sandbox"] = {**settings["sandbox"], "autoAllowBashIfSandboxed": False}
             if self.guard["mode"] == "every":
@@ -608,7 +608,7 @@ class ApiOpenAIRun(CodexRun):
             raise MatrixError("OpenAI 格式的 API 要用 Codex 命令行来调，这台电脑上没装 Codex。")
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
-            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小波 → API Key」里填。")
+            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小清 → API Key」里填。")
         argv = [binary, "exec"]
         if self.thread:
             argv += ["resume", self.thread]
@@ -637,7 +637,7 @@ def api_interactive(config, prompt):
     run = ApiRun(config, Path(gettempdir()), ephemeral=True)
     _, base, model = api_target(config)
     if not (config.worker_api_key and base and model):
-        raise MatrixError("API Key 还没填好：在 设置 → 驱动小波 → API Key 里填好地址、Key 和模型。")
+        raise MatrixError("API Key 还没填好：在 设置 → 驱动小清 → API Key 里填好地址、Key 和模型。")
     if run.openai:
         binary = codex_binary(config)
         if not binary:
@@ -700,7 +700,7 @@ class ApiRun(ClaudeRun):
             return ApiOpenAIRun.argv(self)
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
-            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小波 → API Key」里填。")
+            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小清 → API Key」里填。")
         plain = self.config.model_copy(update={"worker_mcp_tools": [], "worker_claude_model": model})
         keep, self.config = self.config, plain
         try:
@@ -786,7 +786,7 @@ def _claude_relay():
 
 
 def _account_env(config, name, account):
-    """The environment for asking one account of this AI: "" is the usual one, None the one chosen in 驱动小波."""
+    """The environment for asking one account of this AI: "" is the usual one, None the one chosen in 驱动小清."""
     from . import accounts
     from .workenv import _env, worker_codex_home
     env = _env(config)
@@ -894,7 +894,7 @@ def subscriptions(config):
 
 def login(config, name, account=""):
     """Open a terminal running the official login of this AI (for one of its accounts); the owner signs in there
-    (小波 never sees it)."""
+    (小清 never sees it)."""
     import shlex
     from . import accounts
     from .sessions import open_terminal
@@ -982,13 +982,13 @@ def diagnose(name, lines, timed_out=False, limit=""):
     if LOGIN.search(whole):
         if name == "api":
             return {"kind": "key", "text": "API Key 不对或已失效：到服务商后台重新复制一个填进来。"}
-        return {"kind": "login", "text": f"{who} 没登录或登录过期了：在「设置 → 驱动小波」里点它的「登录」。"}
+        return {"kind": "login", "text": f"{who} 没登录或登录过期了：在「设置 → 驱动小清」里点它的「登录」。"}
     if RATE.search(whole):
         until = _until(whole)
         return {"kind": "rate", "until": until.isoformat(timespec="minutes") if until else "",
                 "text": f"{who} 现在请求太多，被限流了" + (f"，{until.strftime('%H:%M')} 后再试" if until else "，过一会儿自动再试")}
     if re.search(r"model .{0,40}(?:not found|does not exist|not supported|unknown)|invalid model", low):
-        return {"kind": "model", "text": f"{who} 不认这个模型名：{problem}（在「设置 → 驱动小波」里换一个能用的模型）"}
+        return {"kind": "model", "text": f"{who} 不认这个模型名：{problem}（在「设置 → 驱动小清」里换一个能用的模型）"}
     return {"kind": "other", "text": problem}
 
 

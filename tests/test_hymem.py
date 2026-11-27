@@ -76,7 +76,7 @@ class Boost(unittest.TestCase):
         hymem.mark(self.root, True)
         memory.set_profile(self.root, "岗位：产品负责人")
         memory.record_outcome(self.root, "r1", "退回", "方向不对")
-        self.assertEqual(hymem.backfill(self.root), 1, "the history only: 关于你 is 小波's own memory")
+        self.assertEqual(hymem.backfill(self.root), 1, "the history only: 关于你 is 小清's own memory")
         self.assertEqual(hymem.backfill(self.root), 0, "already queued: not twice")
 
     def test_about_you_is_not_handed_to_the_search(self):

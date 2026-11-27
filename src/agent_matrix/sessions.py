@@ -1,4 +1,4 @@
-"""小波 · AI 会话：哪个 AI 在用哪段对话做哪件事，能打开接着聊。
+"""小清 · AI 会话：哪个 AI 在用哪段对话做哪件事，能打开接着聊。
 
 Every job a driver takes runs in one AI conversation. The built-in driver keeps one conversation per item in
 the item's folder (.thread for GPT / codex, .claude-session for Claude). An outside AI (Cindy, Claude Code,
@@ -255,7 +255,7 @@ def open_terminal(line):
         raise MatrixError("未能在终端中打开原对话，请检查终端是否可用以及系统的自动化权限。") from exc
 
 
-# ---- reading a built-in GPT conversation inside 小波 --------------------------------------------------------
+# ---- reading a built-in GPT conversation inside 小清 --------------------------------------------------------
 
 CMD = re.compile(r'cmd:\s*"((?:[^"\\]|\\.)*)"')
 
@@ -309,7 +309,7 @@ def read_rollout(path, limit=150):
 
 
 def transcript(root, config, job_id):
-    """What the built-in GPT did in one conversation, for reading in 小波 (also while it is still working)."""
+    """What the built-in GPT did in one conversation, for reading in 小清 (also while it is still working)."""
     job = _job(root, job_id)
     engine, session, _ = _session_of(job)
     if engine != "gpt" or not session or not SAFE_ID.fullmatch(session):

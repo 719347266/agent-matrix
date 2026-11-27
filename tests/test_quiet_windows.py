@@ -1,4 +1,4 @@
-"""On Windows nothing 小波 starts may flash a terminal window; and the sign-in check is not asked over and over."""
+"""On Windows nothing 小清 starts may flash a terminal window; and the sign-in check is not asked over and over."""
 import json
 import subprocess
 import tempfile

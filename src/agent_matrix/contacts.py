@@ -1,5 +1,5 @@
-"""通讯录: everyone the owner deals with, colleagues and clients, found in what 小波 already keeps locally (the
-chats it read, the meeting transcripts, the items), with what 小波 understands about each one, kept so the work can
+"""通讯录: everyone the owner deals with, colleagues and clients, found in what 小清 already keeps locally (the
+chats it read, the meeting transcripts, the items), with what 小清 understands about each one, kept so the work can
 use it ("who is asking, what do they care about, how do they like things").
 
     directory(root, self_names)   [{name, kind, guessed, messages, chats, meetings, last, understood, note}]
@@ -20,15 +20,18 @@ from . import db as database
 
 FOLDER = "state/people"
 META, NOTES, ASKED = "people:meta", "people:notes", "people:asked"
-SECTIONS = ("是谁", "在意什么", "怎么跟TA打交道", "最近和本人在做的事")
-MIN_DEALINGS = 5          # a person needs this much (a message counts 1, a meeting together 3) before 小波 writes about them
+SECTIONS = ("是谁", "在意什么", "怎么跟TA打交道", "最近和本人在做的事", "接下来怎么跟进")
+MIN_DEALINGS = 5          # a person needs this much (a message counts 1, a meeting together 3) before 小清 writes about them
 NEW_DEALINGS = 6          # and this much new since the last time before it writes again
+CLIENT_MIN, CLIENT_NEW = 2, 3   # a client is worth knowing sooner, and keeping up with
+STYLE_MAX = 8             # 「偏商务」「偏交际」: a few words, shown next to the name
 REWRITE_AFTER = timedelta(days=3)
 RETRY_AFTER = timedelta(hours=6)   # a round that did not come back: the same person is tried again after this long
 PER_ROUND = 3
 # 「<cite user-name="X"></cite> 00:01:02」 is X speaking; 「说话人 1 用 <cite user-name="X"></cite> 的设备」 is someone in
 # the room on X's device: X was there, but the words are not X's
 CITE = re.compile(r'(说话人\s*\d+\s*用\s*)?<cite[^>]*user-name="([^"]+)"[^>]*>\s*</cite>(\s*的设备)?\s*(?:\d{2}:\d{2}:\d{2})?')
+LABELED = re.compile(r"^\s*(?:\[[^\]]*\]\s*|\d{1,2}(?::\d{2}){1,2}\s+)?(?!\d+[：:])([^\s：:\[\]#]{1,20})[：:](.*)$")
 _TRANSCRIPTS = {}   # path -> (mtime, [(speaker, words)])
 
 
@@ -89,7 +92,7 @@ def _chat_rows(root):
 
 
 def meetings(root):
-    """The meetings 小波 has a transcript of, newest first, with who spoke."""
+    """The meetings 小清 has a transcript of, newest first, with who spoke."""
     try:
         db = database.read(Path(root) / "state/state.db")
         try:
@@ -125,6 +128,13 @@ def _speech(path):
         return hit[1]
     text = path.read_text(encoding="utf-8", errors="ignore")
     marks, out = list(CITE.finditer(text)), []
+    if not marks:   # 企业微信 / 钉钉 transcripts: one 「说话人：话」 per line
+        for line in text.splitlines():
+            named = LABELED.match(line)
+            if named and named.group(2).strip():
+                out.append((_name(named.group(1)), " ".join(named.group(2).split())))
+        _TRANSCRIPTS[str(path)] = (mtime, out)
+        return out
     for k, m in enumerate(marks):
         end = marks[k + 1].start() if k + 1 < len(marks) else len(text)
         words = " ".join(re.sub(r"说话人\s*\d+\s*用\s*$", "", text[m.end():end].strip()).split())
@@ -141,12 +151,19 @@ def speaker_at(root, meeting_id, quote):
     """Who said the words an item was taken from in a meeting: the quote starts with the time ("[00:01:32] …"), the
     transcript has the speaker just before that time. "" when it was someone on another's device, or not found."""
     at = re.match(r"\[?(\d{2}:\d{2}:\d{2})", str(quote or "").strip())
-    if not at or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", str(meeting_id or "")):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", str(meeting_id or "")):
         return ""
     path = Path(root) / "state/meeting-transcripts" / meeting_id / "transcript.md"
     try:
         text = path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
+        return ""
+    if not CITE.search(text):   # 企业微信 / 钉钉: the line the words are on starts with who said them
+        said = re.sub(r"^\s*(?:\[[^\]]*\]\s*)?(?:[^\s：:]{1,20}[：:])?", "", str(quote or "")).strip()[:30]
+        where = text.find(said) if said else -1
+        named = LABELED.match(text[text.rfind("\n", 0, where) + 1:]) if where >= 0 else None
+        return _name(named.group(1)) if named else ""
+    if not at:
         return ""
     where = text.find(at.group(1))
     marks = [m for m in CITE.finditer(text[:where + 9])] if where >= 0 else []
@@ -177,10 +194,10 @@ def directory(root, self_names, extra=()):
 
     def who_of(chat, mode, sender):   # the other person: in a private chat it is the chat (「微信 · 老张」 is 老张)
         if _name(sender) in self_names:
-            return re.sub(r"^微信 · ", "", _name(chat)) if mode == "p2p" else None
+            return re.sub(r"^(微信|企业微信|钉钉|邮箱) · ", "", _name(chat)) if mode == "p2p" else None
         return _name(sender)
     real = {who_of(chat, mode, sender) for cid, chat, mode, sender, at, _, status in rows if str(status or "").startswith(REAL)} - {None}
-    chosen = {_name(n) for n in (*tags, *notes) if not str(n).startswith("微信 · ")}   # the owner wrote about or sorted them
+    chosen = {_name(n) for n in (*tags, *notes) if not str(n).startswith(("微信 · ", "企业微信 · ", "钉钉 · ", "邮箱 · "))}   # the owner wrote about or sorted them
     extra = {_name(n) for n in extra if _name(n)}
     met = {_name(w) for m in meetings(root) for w in m["people"]}
     real |= chosen | extra | met   # who is filed; what else they said in chats is theirs too
@@ -225,7 +242,19 @@ def dealings(person):
     return int(person.get("messages") or 0) + 3 * len(person.get("meetings") or ())
 
 
-# ---- what 小波 understands ---------------------------------------------------------------------------
+def is_client(person):
+    return person.get("kind") == "客户"
+
+
+def enough(person):
+    return dealings(person) >= (CLIENT_MIN if is_client(person) else MIN_DEALINGS)
+
+
+def style(root, name):
+    return str((_get(root, META).get(_name(name)) or {}).get("style") or "")
+
+
+# ---- what 小清 understands ---------------------------------------------------------------------------
 
 def understanding(root, name):
     try:
@@ -270,7 +299,8 @@ def _when(value):
 
 
 def due(root, people, now):
-    """Who to write about this round, at most PER_ROUND: asked by the owner first, then the most dealt-with."""
+    """Who to write about this round, at most PER_ROUND: asked by the owner first, then clients, then the most
+    dealt-with."""
     meta, asked = _get(root, META), _get(root, ASKED)
     picked = []
     for p in people:
@@ -278,17 +308,18 @@ def due(root, people, now):
         tried = _when(m.get("tried"))
         if tried and now - tried < RETRY_AFTER and not (p["name"] in asked and (_when(asked[p["name"]]) or now) > tried):
             continue
+        client = is_client(p)
         if p["name"] in asked:
-            picked.append((0, -score, p))
+            picked.append((0, 0, -score, p))
             continue
-        if score < MIN_DEALINGS:
+        if not enough(p):
             continue
         written = _when(m.get("at")) if _file(root, p["name"]).is_file() else None
         if not written:
-            picked.append((1, -score, p))
-        elif score - int(m.get("score") or 0) >= NEW_DEALINGS and now - written >= REWRITE_AFTER:
-            picked.append((2, -score, p))
-    return [p for *_, p in sorted(picked, key=lambda x: x[:2])][:PER_ROUND]
+            picked.append((1, not client, -score, p))
+        elif score - int(m.get("score") or 0) >= (CLIENT_NEW if client else NEW_DEALINGS) and now - written >= REWRITE_AFTER:
+            picked.append((2, not client, -score, p))
+    return [p for *_, p in sorted(picked, key=lambda x: x[:3])][:PER_ROUND]
 
 
 def mark_tried(root, names, now):
@@ -300,7 +331,7 @@ def mark_tried(root, names, now):
 
 def evidence(root, person, rows=(), cap=9000):
     """What the AI reads about one person: their words in chats, what they said in meetings, the items with them,
-    what 小波 wrote last time and the owner's own words. Newest kept when it is too long."""
+    what 小清 wrote last time and the owner's own words. Newest kept when it is too long."""
     name = person["name"]
     chats = []
     for cid, chat, mode, sender, at, text, _status in _chat_rows(root)[0]:
@@ -316,12 +347,13 @@ def evidence(root, person, rows=(), cap=9000):
         words = " / ".join(w for who, w in _speech(path) if who == name and w)
         if m and words:
             said.append(f"### {m['at'][:10]} {m['topic']}\n{words[:1200]}")
+    others = _mentions(root, name) if is_client(person) else []
     items = []
     for r in rows:
         text = f"{_one(r.get('标题'))} {_one(r.get('原话引用'))} {_one(r.get('下一步动作'))}"
         if name in text:
             items.append(f"- #{_one(r.get('编号'))} {_one(r.get('标题'))}（{_one(r.get('状态'))}）")
-    parts = [f"# {name}", f"- 小波的分组：{person.get('kind') or '同事'}" + ("（本人标的）" if not person.get("guessed", True) else "（程序猜的）")]
+    parts = [f"# {name}", f"- 小清的分组：{person.get('kind') or '同事'}" + ("（本人标的）" if not person.get("guessed", True) else "（程序猜的）")]
     if person.get("note"):
         parts += ["", "## 本人写的（以这里为准）", person["note"]]
     old = understanding(root, name)
@@ -333,8 +365,34 @@ def evidence(root, person, rows=(), cap=9000):
         parts += ["", "## TA在会上说的", *said]
     if chats:
         parts += ["", "## TA在聊天里说的（和本人私聊里双方的话都在）", *chats]
+    if others:
+        parts += ["", "## 别人提到TA的话（会上、群里；说话的人写在前面）", *others]
+    if is_client(person):
+        from . import keydates
+        kept = [f"- {e.get('what')}：{e.get('date')}" + ("（本人定的）" if e.get("by") == "本人" else "") for e in keydates.of(root, name)]
+        if kept:
+            parts += ["", "## 已经记下的日子（不用重复交，日期变了再交）", *kept]
     text = "\n".join(parts)
     return text if len(text) <= cap else text[:cap // 3] + "\n…（中间略）…\n" + text[-(cap * 2 // 3):]
+
+
+def _mentions(root, name, limit=30):
+    """What others said about this person, in chats and meetings: where the background of a client often is
+    (「王总那边合同一月到期」). Only for a name long enough not to match by chance."""
+    if len(name) < 2:
+        return []
+    out = []
+    for cid, chat, mode, sender, at, text, _status in _chat_rows(root)[0]:
+        if name in str(text or "") and _name(sender) != name:
+            where = "私聊" if mode == "p2p" else f"群「{chat}」"
+            out.append(f"[{str(at)[:16]} {where} {sender}] {' '.join(str(text or '').split())[:240]}")
+    for m in meetings(root)[:40]:
+        path = Path(root) / "state/meeting-transcripts" / m["id"] / "transcript.md"
+        for who, words in _speech(path):
+            if who != name and name in words:
+                k = words.find(name)
+                out.append(f"[{m['at'][:10]} 会议「{m['topic']}」 {who or '有人'}] {words[max(0, k - 80):k + 160]}")
+    return sorted(out)[-limit:]
 
 
 def _plain(text):
@@ -354,18 +412,22 @@ def check(text):
     return None
 
 
-def accept(root, person, text, now):
-    """Keep what the AI wrote about one person. Returns None when kept, else the problem."""
+def accept(root, person, text, now, style=None):
+    """Keep what the AI wrote about one person (and, for a client, the few words on how they are to deal with).
+    Returns None when kept, else the problem."""
     problem = check(text)
     if problem:
         return problem
+    style = " ".join(str(style or "").split())
+    if len(style) > STYLE_MAX:
+        return f"style 要在 {STYLE_MAX} 个字以内，比如「偏商务」「偏交际」。"
     name = person["name"]
     path = _file(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     body = re.sub(r"^#\s+.*\n+", "", str(text).strip())   # the name heading is ours
     path.write_text(f"# {name}\n\n{body}\n", encoding="utf-8")
     meta = _get(root, META)
-    meta[name] = {"at": now.isoformat(timespec="seconds"), "score": dealings(person)}
+    meta[name] = {"at": now.isoformat(timespec="seconds"), "score": dealings(person), **({"style": style} if style and is_client(person) else {})}
     _put(root, META, meta)
     asked = _get(root, ASKED)
     if asked.pop(name, None):
@@ -374,7 +436,7 @@ def accept(root, person, text, now):
 
 
 def about(root, names, cap=1500):
-    """For the work: what 小波 understands about these people, with the owner's words first. [] when nothing."""
+    """For the work: what 小清 understands about these people, with the owner's words first. [] when nothing."""
     out = []
     for name in dict.fromkeys(_name(n) for n in names if n):
         own, text = note(root, name), understanding(root, name)
@@ -387,7 +449,7 @@ def about(root, names, cap=1500):
 
 
 def known_names(root):
-    """The people 小波 has something on (an understanding or the owner's words)."""
+    """The people 小清 has something on (an understanding or the owner's words)."""
     folder = Path(root) / FOLDER
     names = {f.stem for f in folder.glob("*.md")} if folder.is_dir() else set()
     return names | set(_get(root, NOTES))

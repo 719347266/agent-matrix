@@ -254,7 +254,7 @@ class WorkQueue:
             return self.get(record_id, version)
 
     def extend(self, record_id, version, now, lease_minutes):
-        """A run that handed in keeps its claim while 小波 checks the deliverable, so nobody else takes the item."""
+        """A run that handed in keeps its claim while 小清 checks the deliverable, so nobody else takes the item."""
         until = _iso(_clock(now) + timedelta(minutes=lease_minutes))
         with self._transaction():
             current = self._require(record_id, version)

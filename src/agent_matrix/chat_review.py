@@ -270,7 +270,7 @@ def task_fields(config, a, m):
               "进度": {"未开始": "0/1 等对方" if executor == "别人" else "0/1 未开始", "待确认": "0/1 待确认"}[status],
               "下一步动作": a.title, "来源": ["聊天"],
               "来源链接": m["message_id"] if m["message_id"].startswith("https://")  # Slack permalink
-                          else None if m["message_id"].startswith("wechat:")       # WeChat has no link to a message
+                          else None if m["message_id"].startswith(("wechat:", "wecom:", "dingtalk:", "mail:"))   # no link to a message there
                           else f"https://{applink(config)}/client/chat/open?openChatId={m['chat_id']}",
               "原话引用": f"[{m['chat_name']} {m.get('sent_at') or ''} {m['sender_name']}] {m['text'][:300]}"}
     if executor == "别人" and m["kind"] != "找你的":
@@ -354,7 +354,7 @@ def main(argv=None):
     try:
         with exclusive_lock(root / "state", wait=0 if args.command == "check" else 90):
             config = load(path)
-            if args.command != "validate" and not (config.chat_watch_enabled or config.wechat_enabled):
+            if args.command != "validate" and not (config.chat_watch_enabled or config.wechat_enabled or config.dingtalk_enabled or config.wecom_enabled or config.mail_enabled):
                 print(js({"ok": args.command == "check", "run_model": False, "reason": "paused",
                           "note": "聊天待办提取已暂停。"}))
                 return 2

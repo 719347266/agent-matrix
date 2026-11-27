@@ -67,7 +67,7 @@ def check(shots, profile):
                 state = json.loads(raw)
                 name = state["name"]
                 assert name in {"light", "onboarding", "dark", "reload-dark", "system-dark", "system-light"}
-                hwnd = user32.FindWindowW(None, "小波")
+                hwnd = user32.FindWindowW(None, "超级清单")
                 assert hwnd, "no native window"
                 origin, bounds = wintypes.POINT(), wintypes.RECT()
                 user32.ClientToScreen(hwnd, byref(origin))
@@ -107,7 +107,7 @@ def check(shots, profile):
         assert done.wait(45), "window did not run the preview"
         assert not errors, errors
         assert captured[:4] == ["light","onboarding","dark","reload-dark"] and len(captured) == 5, captured
-        user32.PostMessageW(user32.FindWindowW(None, "小波"), 0x0010, 0, 0)
+        user32.PostMessageW(user32.FindWindowW(None, "超级清单"), 0x0010, 0, 0)
         assert processes[0].wait(timeout=15) == 0
     finally:
         for proc in processes:

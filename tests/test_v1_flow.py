@@ -126,10 +126,10 @@ class ApplyTests(unittest.TestCase):
     def test_prep_means_xiaobo_watches_the_owners_own_work_not_a_new_item(self):
         a = applier([row(18, "卡住", "我", 卡点="等#99备材料")])
         reply = self.run_text(a, "18 AI备")[0]
-        self.assertIn("小波去看这件事做到哪了", reply)
+        self.assertIn("小清去看这件事做到哪了", reply)
         self.assertNotIn("rec_new", a.gateway.data, "no 备材料 item any more")
         self.assertEqual(a.gateway.data["rec18"]["状态"], ["进行中"], "no longer waiting on an old 备材料")
-        self.assertEqual(a.gateway.data["rec18"]["进度"], "小波在看进度")
+        self.assertEqual(a.gateway.data["rec18"]["进度"], "小清在看进度")
 
 
 class MeetingTaskTests(unittest.TestCase):
@@ -198,7 +198,7 @@ class BriefTests(unittest.TestCase):
         self.assertIn("核对清单已整理</font> · [打开文档](https://x.feishu.cn/docx/a)", flat); self.assertNotIn("另有说明", flat)
         footer = c["body"]["elements"][-1]
         self.assertEqual(footer["element_id"], "footer")
-        self.assertIn("小波", footer["content"]); self.assertIn("[看板](https://x.feishu.cn/base/b)", footer["content"])
+        self.assertIn("小清", footer["content"]); self.assertIn("[看板](https://x.feishu.cn/base/b)", footer["content"])
         self.assertLessEqual(len([b for b in c["body"]["elements"] if b["tag"] == "interactive_container"]), 5)
 
     def test_text_brief_has_no_reply_instructions(self):
@@ -246,7 +246,7 @@ class PrepAndWeeklyTests(unittest.TestCase):
         for word in ['"button"', '"callback"', "回「"]:
             self.assertNotIn(word, flat)
         self.assertIn("[进入会议](https://vc.feishu.cn/j/1)", flat)
-        # The 小波 inbox copy keeps every line, the document link and the join link; not the Feishu-only footer.
+        # The 小清 inbox copy keeps every line, the document link and the join link; not the Feishu-only footer.
         title, blocks, refs = inbox.from_card(card)
         self.assertEqual((title, refs), ("09:45 2.2需求确认", [13, 14]))
         rows_ = blocks[1]["rows"]

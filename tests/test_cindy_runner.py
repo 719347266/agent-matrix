@@ -1,5 +1,5 @@
 """Items done by Cindy: the built-in driver only sorts, Cindy's schedule asks first (no work = no tokens), and Cindy is
-told it works in the owner's own project, not on 小波."""
+told it works in the owner's own project, not on 小清."""
 from contextlib import closing
 import io
 import json
@@ -139,7 +139,7 @@ class CindyRunner(unittest.TestCase):
                                  {"record_id": "rB", "status": "queued", "input_version": "v1"}]})
         with patch.object(drive, "install_shim"), patch("agent_matrix.workenv._check", return_value=waiting), redirect_stdout(io.StringIO()):
             aidrivers.assign(self.root, "rB", "cindy")
-            self.assertEqual(drive.main(args), 2)              # handed to Cindy, but 小波 has not written its plan yet
+            self.assertEqual(drive.main(args), 2)              # handed to Cindy, but 小清 has not written its plan yet
             aidrivers.assign(self.root, "rB", "")
             for rid in ("rA", "rB"):
                 xiaobo.skip(self.root, rid, "v1", "测试：不写计划")
@@ -172,7 +172,7 @@ class CindyRunner(unittest.TestCase):
         head = drive.cindy_header(self.root, {"n": 65, "title": "标签更新"})
         self.assertIn("「Studio」项目", head)
         self.assertIn("不是你要做需求的产品", head)
-        self.assertIn("小波 #65 标签更新", head)
+        self.assertIn("小清 #65 标签更新", head)
 
     def test_projects_and_the_pickup_schedule_come_from_cindys_records(self):
         home = self.root / "home"

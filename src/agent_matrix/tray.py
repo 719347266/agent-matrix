@@ -47,7 +47,7 @@ class Tray:
         except (OSError, ValueError):
             self.last_seen = 0
         self.last_restart = time.time()  # give a newly started listener time to write its first heartbeat
-        self.icon = pystray.Icon("agent-matrix", dot(COLORS["unknown"]), "小波", menu=pystray.Menu(self.items))
+        self.icon = pystray.Icon("agent-matrix", dot(COLORS["unknown"]), "超级清单", menu=pystray.Menu(self.items))
 
     # ---- actions --------------------------------------------------------------
     def python(self, *args, wait=False):
@@ -122,8 +122,8 @@ class Tray:
             self.last_seen = latest
         else:
             for e in sorted((e for e in events if e["id"] > self.last_seen), key=lambda e: e["id"])[:4]:
-                title = {"send": "小波" if e["ok"] else "小波 · 消息没送到", "prework": "AI 有进展"}.get(
-                    e["kind"], "小波出了点问题")
+                title = {"send": "超级清单" if e["ok"] else "超级清单 · 消息没送到", "prework": "AI 有进展"}.get(
+                    e["kind"], "超级清单出了点问题")
                 if e["kind"] in {"send", "prework"} or not e["ok"]:
                     try:
                         self.icon.notify(e["title"][:100], title)
@@ -186,7 +186,7 @@ class Tray:
                 yield Item("⚙ 订阅飞书推送（一次性设置）", self.opener(urls))
         yield Menu.SEPARATOR
         unread = s.get("unread") or 0
-        yield Item("打开小波" + (f"（{unread} 条新消息）" if unread else ""), lambda icon, item: self.open(self.center()), default=True)
+        yield Item("打开超级清单" + (f"（{unread} 条新消息）" if unread else ""), lambda icon, item: self.open(self.center()), default=True)
         yield Item("打开完整页面", lambda icon, item: self.open(self.page()))
         yield Item("打开飞书看板", lambda icon, item: self.open(s.get("board_url")))
         yield Item("更多", Menu(

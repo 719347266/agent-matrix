@@ -1,4 +1,4 @@
-﻿; 小波 Windows 安装包（Inno Setup 6）。由 .github/workflows/windows.yml 构建：
+﻿; 超级清单 Windows 安装包（Inno Setup 6）。由 .github/workflows/windows.yml 构建：
 ;   iscc /DAppVersion=0.3.0 /DSource=..\dist\Xinxiang windows\installer.iss
 ; 装在当前用户下，不需要管理员权限。数据在 %LOCALAPPDATA%\Xinxiang，卸载时不删。
 #ifndef AppVersion
@@ -10,11 +10,11 @@
 
 [Setup]
 AppId={{6B0B3C52-6D0E-4E0B-9C1D-7A3E5F2B8A41}
-AppName=小波
+AppName=超级清单
 AppVersion={#AppVersion}
 AppPublisher=agent-matrix
 DefaultDirName={localappdata}\Programs\Xinxiang
-DefaultGroupName=小波
+DefaultGroupName=超级清单
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
@@ -22,7 +22,7 @@ OutputDir=..\dist
 OutputBaseFilename=Xinxiang-Setup-{#AppVersion}
 SetupIconFile={#Source}\xinxiang.ico
 UninstallDisplayIcon={app}\xinxiang.ico
-UninstallDisplayName=小波
+UninstallDisplayName=超级清单
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -40,7 +40,10 @@ Name: "autostart"; Description: "开机自动启动（只进托盘，不弹窗�
 [InstallDelete]
 ; 覆盖安装前把旧版本的程序文件清干净（数据不在这里），否则旧版本的文件和版本记录会留下来
 Type: filesandordirs; Name: "{app}\python"
-; 改名前（心响）的快捷方式
+; 改名前（心响、小波）的快捷方式
+Type: files; Name: "{autoprograms}\小波.lnk"
+Type: files; Name: "{autodesktop}\小波.lnk"
+Type: files; Name: "{userstartup}\小波.lnk"
 Type: files; Name: "{autoprograms}\心响.lnk"
 Type: files; Name: "{autodesktop}\心响.lnk"
 Type: files; Name: "{userstartup}\心响.lnk"
@@ -49,15 +52,15 @@ Type: files; Name: "{userstartup}\心响.lnk"
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\小波"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
-Name: "{autodesktop}\小波"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
-Name: "{userstartup}\小波"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: autostart
+Name: "{autoprograms}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
+Name: "{autodesktop}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
+Name: "{userstartup}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: autostart
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; Description: "现在打开小波"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; Description: "现在打开超级清单"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// 升级安装前先停掉正在运行的小波（只停装在这个目录里的那一份）
+// 升级安装前先停掉正在运行的超级清单（只停装在这个目录里的那一份）
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;
 begin

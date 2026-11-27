@@ -1,6 +1,6 @@
-"""What goes wrong while using 小波, written down as it happens and handed in together.
+"""What goes wrong while using 小清, written down as it happens and handed in together.
 
-The owner (or whoever is trying a build) says in a sentence what was wrong; 小波 adds what it knows about its own
+The owner (or whoever is trying a build) says in a sentence what was wrong; 小清 adds what it knows about its own
 state at that moment: version, system, what is set up, and its own recent errors. Kept on this computer
 (state/xinxiang.db, table bugs) until the owner copies them out or opens them as a GitHub issue. Nothing is sent
 by itself. Item titles, messages and file contents are not part of it; home folder names and anything that looks
@@ -17,7 +17,7 @@ import sys
 from . import activity, db as database
 from .timeutil import TZ
 
-ISSUES = "https://github.com/MILESMAKMAK/xiaobo-releases/issues/new"   # public: anyone using 小波 can file one
+ISSUES = "https://github.com/MILESMAKMAK/xiaobo-releases/issues/new"   # public: anyone using 小清 can file one
 SECRET = re.compile(r"(xox[abp]-[\w-]{6,}|sk-[\w-]{8,}|ntn_[\w-]{8,}|AIza[\w-]{10,}|(?i:token|secret|password|apikey|api_key)\W{0,3}[\w-]{8,})")
 TROUBLE = re.compile(r"failed|stopped|Traceback|Error|出错|没成功|error \d", re.I)
 
@@ -53,7 +53,7 @@ def _version():
 
 
 def diagnostics(root, *, events=12, lines=25):
-    """What 小波 knows about itself right now. Its own errors only; no item or message content."""
+    """What 小清 knows about itself right now. Its own errors only; no item or message content."""
     root = Path(root)
     out = {"version": _version(), "system": f"{platform.system()} {platform.release()}", "python": sys.version.split()[0],
            "client": bool(os.environ.get("XINXIANG_CLIENT"))}
@@ -118,10 +118,10 @@ def mark_sent(root, ids=None):
 
 
 def report(root, only_open=True):
-    """Everything written down, as one text to hand in: what was reported, then what 小波 knew each time."""
+    """Everything written down, as one text to hand in: what was reported, then what 小清 knew each time."""
     rows = [b for b in reversed(all(root, with_diag=True)) if not only_open or b["status"] == "open"]
     now = diagnostics(root)
-    lines = [f"# 小波问题反馈（{len(rows)} 条）", "",
+    lines = [f"# 超级清单问题反馈（{len(rows)} 条）", "",
              f"- 版本：{now['version'] or '未知'}　系统：{now['system']}　Python {now['python']}　{'安装包' if now['client'] else '源码安装'}", ""]
     for k, b in enumerate(rows, 1):
         d = b.get("diag") or {}
@@ -129,7 +129,7 @@ def report(root, only_open=True):
         if "\n" in b["text"] or len(b["text"]) > 80:
             lines += [b["text"], ""]
         if d.get("errors"):
-            lines += ["当时小波自己记下的出错：", ""] + [f"- {e['at']} {e['what']}" + (f"：{e['detail']}" if e.get("detail") else "") for e in d["errors"][:6]] + [""]
+            lines += ["当时小清自己记下的出错：", ""] + [f"- {e['at']} {e['what']}" + (f"：{e['detail']}" if e.get("detail") else "") for e in d["errors"][:6]] + [""]
     if now.get("errors"):
         lines += ["## 最近的出错记录", ""] + [f"- {e['at']} {e['what']}" + (f"：{e['detail']}" if e.get("detail") else "") for e in now["errors"]] + [""]
     if now.get("log"):

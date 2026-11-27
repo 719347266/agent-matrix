@@ -1,15 +1,15 @@
-"""和小波说话：本人直接跟小波聊。
+"""和小清说话：本人直接跟小清聊。
 
 问它（「今天有什么要我处理的」「#118 现在怎样了」），或者让它办事（「#118 先不做原型」「帮我记一件事」
-「以后给老板看的文档都先讲用途」）。小波每次都带着本人手上的事、它写的计划和档案回答；本人明确要它做的，它去做，
+「以后给老板看的文档都先讲用途」）。小清每次都带着本人手上的事、它写的计划和档案回答；本人明确要它做的，它去做，
 做了什么写在回复下面。
 
-    messages(root)                  这段对话（本人和小波，新的在后）
-    ask(root, config, text, n=...)  本人说一句；小波在后台用本机的 AI 想好再回（马上开始，不等定时任务）
-    live(root)                      小波正在回的这一轮：说到哪了、刚做了哪几步、在回哪几句（页面据此边想边出字）
+    messages(root)                  这段对话（本人和小清，新的在后）
+    ask(root, config, text, n=...)  本人说一句；小清在后台用本机的 AI 想好再回（马上开始，不等定时任务）
+    live(root)                      小清正在回的这一轮：说到哪了、刚做了哪几步、在回哪几句（页面据此边想边出字）
     stop(root)                      本人让它停下：这一轮到此为止，排着的话先不发（paused），等本人点「继续发送」或再说一句
     withdraw(root, id) / edit(...)  还没轮到的那句不要了 / 改一改
-    save_file(root, name, data)     本人附的文件或图片，存在小波的「附件」里，说话时带上
+    save_file(root, name, data)     本人附的文件或图片，存在小清的「附件」里，说话时带上
 
 一次只回一轮；回的时候本人又说的话排着，这轮完了接着回。同一天里是同一段对话，第二天重新开始（带上新的记忆）。
 """
@@ -25,7 +25,7 @@ from .timeutil import TZ
 
 TURN_MINUTES = 8   # a turn may first dig out which project it is and what is known about it
 KEEP = 400
-SESSION = "v2"   # bump when the way 小波 answers changes: today's old conversation is not carried on
+SESSION = "v2"   # bump when the way 小清 answers changes: today's old conversation is not carried on
 _LOCK = threading.Lock()
 _FILE = threading.Lock()
 _RUNNING = {}
@@ -109,7 +109,7 @@ def _log(root, cid=None):
 
 def conversations(root):
     """Every conversation, the latest first: its title (what the owner first said), when it last moved, the AI and model
-    it uses, the project 小波 put it under."""
+    it uses, the project 小清 put it under."""
     data = _index(root)
     ids = [c.get("id") for c in data["list"]]
     if "" not in ids and _log(root, "").is_file():
@@ -196,7 +196,7 @@ NAMES = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini", "api": "
 
 
 def available(config, root=None):
-    """The AIs on this computer 小波 can talk with, and the models each one really answers with (modelcheck: tried
+    """The AIs on this computer 小清 can talk with, and the models each one really answers with (modelcheck: tried
     one by one, real names): {engine: {"name", "models": [[value, label]], "default", "checked", "checking"}}.
     Not checked yet: what settings say for now, and a check starts. Checked and nothing answered: left out."""
     from .workenv import claude_binary, codex_binary, gemini_binary
@@ -301,7 +301,7 @@ def _append(root, msg, cid=None):
 
 
 def withdraw(root, msg_id, cid=None):
-    """Take back one of the owner's words that 小波 has not started on yet. False when it is already being answered."""
+    """Take back one of the owner's words that 小清 has not started on yet. False when it is already being answered."""
     cid = _cid(root, cid)
     if msg_id in (_LIVE.get(_key(root, cid)) or {}).get("answers", []) or msg_id not in {m["id"] for m in unanswered(root, cid)}:
         return False
@@ -314,7 +314,7 @@ def withdraw(root, msg_id, cid=None):
 
 
 def edit(root, msg_id, text, cid=None):
-    """Change one of the owner's words that 小波 has not started on yet."""
+    """Change one of the owner's words that 小清 has not started on yet."""
     cid = _cid(root, cid)
     text = str(text or "").strip()[:4000]
     if not text or msg_id in (_LIVE.get(_key(root, cid)) or {}).get("answers", []) or msg_id not in {m["id"] for m in unanswered(root, cid)}:
@@ -337,7 +337,7 @@ def _files_dir(root):
 
 
 def save_file(root, name, data):
-    """A file or picture the owner adds to what they say. Kept under 小波's 附件 (only on this computer)."""
+    """A file or picture the owner adds to what they say. Kept under 小清's 附件 (only on this computer)."""
     if not data:
         raise ValueError("文件是空的")
     if len(data) > FILE_MB * 1024 * 1024:
@@ -352,7 +352,7 @@ def save_file(root, name, data):
 
 
 def _files(root, files):
-    """Only files 小波 itself keeps (the owner added them here), and only those still there."""
+    """Only files 小清 itself keeps (the owner added them here), and only those still there."""
     base = _files_dir(root).resolve()
     out = []
     for f in files or []:
@@ -404,7 +404,7 @@ def _set_status(root, cid, **data):
 
 
 def unanswered(root, cid=None):
-    """The owner's words 小波 has not answered yet, oldest first. A reply names the words it answered; an older one
+    """The owner's words 小清 has not answered yet, oldest first. A reply names the words it answered; an older one
     without names answered everything before it."""
     covered, out = set(), []
     for m in messages(root, limit=KEEP, cid=cid):
@@ -466,13 +466,13 @@ def feed(turn, kind, text):
     elif kind == "step":
         if last and last["k"] == "text":
             last["open"] = False
-        if ACTIONS_FILE in text:   # its own notes to 小波, not something the owner needs to read
+        if ACTIONS_FILE in text:   # its own notes to 小清, not something the owner needs to read
             text = "记下要办的事"
         blocks.append({"k": "step", "t": text})
 
 
 def ask(root, config, text, n=None, submit=None, run=None, files=None, cid=None):
-    """The owner says something. 小波 starts at once in the background; what it says comes as a new message.
+    """The owner says something. 小清 starts at once in the background; what it says comes as a new message.
     Saying something new also lets words held by a stop go on."""
     cid = _cid(root, cid)
     text = str(text or "").strip()[:4000]
@@ -523,14 +523,14 @@ def _answer_all(root, config, submit, run, cid=""):
             _RUNNING.pop(key, None)
 
 
-# ---- what 小波 knows when it answers ----------------------------------------------------------------------------
+# ---- what 小清 knows when it answers ----------------------------------------------------------------------------
 
 def _one(v):
     return v[0] if isinstance(v, list) and v else v
 
 
 def mentioned(rows, said):
-    """Items the owner named (#118, 118) or opened 「问小波」 on."""
+    """Items the owner named (#118, 118) or opened 「问小清」 on."""
     numbers = {int(str(r.get("编号"))) for r in rows if str(r.get("编号") or "").isdigit()}
     out = []
     for m in said:
@@ -542,7 +542,7 @@ def mentioned(rows, said):
 
 def where_to_look(root, focus=None):
     """Where the background of a task is on this computer: the projects, the folders the owner allowed (with their rule
-    files), and what the other AIs here remember (their memory files). 小波 picks what fits the task and reads that."""
+    files), and what the other AIs here remember (their memory files). 小清 picks what fits the task and reads that."""
     from . import xiaobo
     out = []
     if focus and focus.get("project"):
@@ -576,7 +576,7 @@ def where_to_look(root, focus=None):
 
 
 def context(root, said, focus=None):
-    """What 小波 reads with the owner's words: now, the owner, the open items with their plans, what waits on the owner,
+    """What 小清 reads with the owner's words: now, the owner, the open items with their plans, what waits on the owner,
     the 档案, where the background of a task can be found, and the items the owner named in detail."""
     from . import xiaobo, positioning, thread
     from .snapshot import _snapshot
@@ -609,6 +609,9 @@ def context(root, said, focus=None):
     docs = xiaobo.dossiers(root)
     out.append("## 档案\n" + ("\n".join(f"- {d['name']}（{d['kind']}）：{d['summary'][:60]}　`{d['path']}`" for d in docs[:20]) or "- 还没有"))
     out.append(where_to_look(root, focus))
+    from . import keydates
+    kept = keydates.summary(root, now.date())
+    out.append("## 客户要记住的日子（到点前提醒本人；本人要改就用 `date` 动作）\n" + ("\n".join(kept[:60]) or "- 还没有"))
     by_n = {int(str(r.get("编号"))): r for r in rows if str(r.get("编号") or "").isdigit()}
     from .eventbrief import build as brief
     history = thread.history(root)
@@ -639,7 +642,7 @@ def context(root, said, focus=None):
 
 def _folder(root, cid=""):
     from .workenv import scratch
-    # outside the project: the code's own AGENTS.md is not 小波's. One folder per conversation, each its own thread
+    # outside the project: the code's own AGENTS.md is not 小清's. One folder per conversation, each its own thread
     return scratch(root, "xiaobo", "对话" if not cid else f"对话-{cid}")
 
 
@@ -663,7 +666,7 @@ ACTIONS_FILE = "动作.json"
 
 
 def _actions(folder):
-    """What 小波 wrote down to do: 动作.json (a list), or the older 回复.json's "actions"."""
+    """What 小清 wrote down to do: 动作.json (a list), or the older 回复.json's "actions"."""
     for name, pick in ((ACTIONS_FILE, lambda d: d.get("actions") if isinstance(d, dict) else d), ("回复.json", lambda d: d.get("actions"))):
         try:
             data = pick(json.loads((folder / name).read_text(encoding="utf-8")))
@@ -744,7 +747,7 @@ def answer(root, config, said, submit=None, run=None, cid=""):
     failed = not say or bool(getattr(done, "error", "")) and (getattr(done, "returncode", 0) or not texts)
     diag = diagnose(engine_name(Base), (getattr(done, "tail", None) or []) + raw, getattr(done, "timed_out", False),
                     f"{TURN_MINUTES} 分钟") if failed else None
-    if diag and (not say or diag["kind"] in BLOCKING):   # 「You've hit your limit」 is not 小波's answer
+    if diag and (not say or diag["kind"] in BLOCKING):   # 「You've hit your limit」 is not 小清's answer
         aistatus.mark(root, engine_name(Base), diag)
         hint = "等不及就在输入框右下角换一个 AI 或模型。" if diag["kind"] in BLOCKING else ""
         return _append(root, {**msg, "text": f"这次没回上来：{diag['text']}。{hint}".replace("。。", "。"), "failed": True,
@@ -756,7 +759,16 @@ def answer(root, config, said, submit=None, run=None, cid=""):
     return _append(root, {**msg, "text": say[:4000]}, cid)
 
 
-# ---- what 小波 does when the owner asks ------------------------------------------------------------------------
+# ---- what 小清 does when the owner asks ------------------------------------------------------------------------
+
+def _date_id(root, person, what):
+    from . import keydates
+    what = " ".join(str(what or "").split())
+    hit = [e for e in keydates.of(root, person) if what and e.get("what") == what]
+    if len(hit) != 1:
+        raise ValueError(f"{person}没有叫「{what}」的日子")
+    return hit[0]["id"]
+
 
 def _rid_of(root, n):
     from .snapshot import _snapshot
@@ -764,7 +776,7 @@ def _rid_of(root, n):
 
 
 def apply(root, actions, submit=None, config=None, cid=""):
-    """Do what 小波 says the owner asked for; each one reports what happened, plainly. Unknown kinds are skipped."""
+    """Do what 小清 says the owner asked for; each one reports what happened, plainly. Unknown kinds are skipped."""
     out = []
     for a in actions[:6] if isinstance(actions, list) else []:
         if not isinstance(a, dict):
@@ -786,7 +798,7 @@ def apply(root, actions, submit=None, config=None, cid=""):
                     raise ValueError(f"#{a.get('n')} 没有在等你看的计划")
                 from . import thread
                 from .workenv import kick
-                thread.add(root, rid, "me", "feedback", "照小波的计划做（在和小波的对话里说的）")
+                thread.add(root, rid, "me", "feedback", "照小清的计划做（在和小清的对话里说的）")
                 threading.Thread(target=kick, args=(root, config), kwargs={"force": True}, daemon=True).start()
                 out.append({"ok": True, "text": f"#{a.get('n')} 照计划开工了"})
             elif kind == "new_item":
@@ -802,13 +814,25 @@ def apply(root, actions, submit=None, config=None, cid=""):
                     check_draft(root, draft)   # says what is wrong
                     raise ValueError("没记进去")
                 out.append({"ok": True, "text": f"记进经验「{draft.get('name')}」，以后照这个做"})
-            elif kind == "focus":   # which project this conversation is about and what 小波 read for it: shown at the top
+            elif kind == "focus":   # which project this conversation is about and what 小清 read for it: shown at the top
                 project = " ".join(str(a.get("project") or "").split())[:30]
                 if not project:
                     raise ValueError("没写是哪个项目")
                 sources = [str(x)[:200] for x in (a.get("sources") or []) if str(x).strip()][:8]
                 _set_meta(root, cid, project=project, sources=sources)
                 out.append({"ok": True, "text": f"按「{project}」来" + (f"，参考了 {len(sources)} 份资料" if sources else ""), "focus": True})
+            elif kind == "date":   # 客户要记住的日子: add, change, switch off, take away
+                from . import keydates
+                person = " ".join(str(a.get("person") or "").split())
+                if a.get("remove"):
+                    gone = keydates.remove(root, person, str(a.get("id") or "") or _date_id(root, person, a.get("what")))
+                    out.append({"ok": True, "text": f"删掉了{person}的「{gone.get('what')}」，不再提醒"})
+                else:
+                    e = keydates.put(root, person, a.get("what"), a.get("date"), id=str(a.get("id") or "") or None, repeat=a.get("repeat"),
+                                     remind=a.get("remind"), on=a.get("on"), source=a.get("source"), by="本人")
+                    leads = "、".join(map(str, e["remind"]))
+                    out.append({"ok": True, "text": f"{person}的「{e['what']}」记为 {e['date']}" + ("（每年）" if e.get("yearly") else "")
+                                + (f"，提前 {leads} 天提醒你" if e.get("on", True) else "，不提醒"), "person": person})
             elif kind == "dossier":
                 from . import xiaobo
                 xiaobo.write_dossier(root, a.get("name"), a.get("kind"), a.get("text"))

@@ -1,4 +1,4 @@
-"""你主要做什么: one line in the owner's own words ("做产品，负责会员和增长"). There are no fixed roles: 小波 and the
+"""你主要做什么: one line in the owner's own words ("做产品，负责会员和增长"). There are no fixed roles: 小清 and the
 skill suggestions start from this line, what the owner has done, and the skills already installed.
 
     get(root)               {"text": "...", "by": "本人" | "AI"}; empty text when nobody has said yet
