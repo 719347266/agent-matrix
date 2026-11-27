@@ -3369,9 +3369,8 @@ async function retryBackup(){ try{ await api("/api/backup/retry",{}); toast("已
 
 /* ---------- one item: what it is, what to do now, the whole conversation ---------- */
 function openItem(n){ if(!byN(n)) return; if(S.item!==n){ S.tab="talk"; S.more=null; } S.item=n; S.inline=null; markItemRead(n); render(); const d=$("#detail");
-  // the conversation opens at its newest message, like a chat (a reply / notice waiting for 发送 sits right there,
-  // at the end of it); other tabs start at the top
-  const end=S.tab==="talk"; if(d) d.scrollTop=end?d.scrollHeight:0; if(!wide()) window.scrollTo(0,end?document.documentElement.scrollHeight:0); }
+  // opens at the top: where it stands and what can be done come first; the conversation is below
+  if(d) d.scrollTop=0; if(!wide()) window.scrollTo(0,0); }
 function closeItem(){ S.item=null; S.inline=null; render(); }
 function pastOf(i){
   const past=(D.history||{})[i.n]||[];
