@@ -39,6 +39,15 @@ def blind_brief(text):
     return "\n".join(keep)
 
 
+def came_in(row):
+    """The day the item came in, as YYYY-MM-DD ("" if unknown)."""
+    value = row.get("创建时间")
+    if isinstance(value, (int, float)) and value > 1e11:
+        return datetime.fromtimestamp(value / 1000).strftime("%Y-%m-%d")
+    m = re.match(r"\d{4}-\d{2}-\d{2}", str(value or ""))
+    return m.group(0) if m else ""
+
+
 def later_words(root, row):
     """What the owner said about it after it came in: send-backs and their own words in its conversation."""
     from agent_matrix import thread
@@ -58,6 +67,10 @@ def prepare(root, config, client, rows, row, folder):
     from agent_matrix.jobstore import now
     b = blind_row(row)
     rows_b = [b if r["record_id"] == row["record_id"] else r for r in rows]
+    day = came_in(row)
+    found = background.related_docs
+    if day:   # documents written after the item came in (earlier rounds' deliverables) would give the answer away
+        background.related_docs = lambda *a, **k: [d for d in found(*a, **k) if (d.get("updated") or "9999") < day]
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "事件.md").write_text(blind_brief(eventbrief.build(root, row["record_id"], rows_b)), encoding="utf-8")
     (folder / "任务单.md").write_text(background.task_sheet(b, rows_b), encoding="utf-8")
@@ -69,8 +82,11 @@ def prepare(root, config, client, rows, row, folder):
     dump("文件夹.json", xiaobo.folder_index(root))
     dump("会话.json", xiaobo.sessions(root))
     dump("技能.json", [{k: s[k] for k in ("name", "description", "where")} for s in xiaobo.installed_skills()])
+    background.related_docs = found
     head = memory_text(root, str(folder)) + profile_text(root) + common_text(root)   # what any job gets first (drive._open)
-    return head + promptfile.read(root, "plan.md")
+    replay = (f"\n\n## 这是一次回放\n这件事是 {day} 进来的。只用那天以前就有的资料：{day} 及以后新建或更新的文档、"
+              "以及这件事后来交过的版本，一律不看、不引用。\n") if day else ""
+    return head + promptfile.read(root, "plan.md") + replay
 
 
 def main(argv=None):
