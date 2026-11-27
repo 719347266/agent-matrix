@@ -86,6 +86,51 @@ class ChatTests(unittest.TestCase):
         d.mkdir(parents=True, exist_ok=True)
         return d
 
+    def test_several_conversations_each_with_its_own_words_and_thread(self):
+        xiaobo_chat.ask(self.root, Config(), "早上那件", run=FakeRun)
+        self.assertTrue(wait(lambda: len(xiaobo_chat.messages(self.root, cid="")) == 2))
+        first_thread = (self.root / "scratch" / "xiaobo" / "对话" / FakeRun.THREAD_FILE).is_file()
+        new = xiaobo_chat.new(self.root)
+        self.assertTrue(xiaobo_chat.CID.match(new["id"]))
+        self.assertEqual(xiaobo_chat.new(self.root)["id"], new["id"], "an empty new one is reused, not piled up")
+        self.assertEqual(xiaobo_chat.messages(self.root), [], "the new one starts clean")
+        xiaobo_chat.ask(self.root, Config(), "#118 开脑洞怎么样", run=FakeRun)
+        self.assertTrue(wait(lambda: len(xiaobo_chat.messages(self.root)) == 2))
+        self.assertTrue(first_thread)
+        self.assertIsNone(FakeRun.seen[-1][0], "its own AI conversation, not the morning one")
+        self.assertTrue((self.root / "scratch" / "xiaobo" / f"对话-{new['id']}" / FakeRun.THREAD_FILE).is_file())
+        titles = [c["title"] for c in xiaobo_chat.conversations(self.root)]
+        self.assertEqual(sorted(titles), sorted(["#118 开脑洞怎么样", "早上那件"]))
+        xiaobo_chat.switch(self.root, "")
+        self.assertEqual([m["text"] for m in xiaobo_chat.messages(self.root)][0], "早上那件")
+        with self.assertRaises(ValueError):
+            xiaobo_chat.switch(self.root, "../../etc")
+
+    def test_each_conversation_picks_its_ai_and_model(self):
+        from agent_matrix.engines import ClaudeRun as Claude
+        cid = xiaobo_chat.new(self.root)["id"]
+        with patch("agent_matrix.xiaobo_chat.available", lambda config: {"claude": {"name": "Claude", "default": "", "models": [["", "账号默认"], ["opus", "Opus"]]}}):
+            xiaobo_chat.set_model(self.root, cid, "claude", "opus")
+            Base, cfg = xiaobo_chat._run_for(self.root, Config(), cid)
+            self.assertIs(Base, Claude)
+            self.assertEqual(cfg.worker_claude_model, "opus")
+            self.assertEqual(xiaobo_chat.model_label(self.root, Config(), cid)["label"], "Opus")
+            xiaobo_chat.set_model(self.root, cid, "", "")
+            self.assertEqual(xiaobo_chat._run_for(self.root, Config(), cid)[1].worker_claude_model, "", "back to what settings say")
+        with self.assertRaises(ValueError):
+            xiaobo_chat.set_model(self.root, cid, "made-up", "")
+
+    def test_it_says_which_project_and_what_it_read_and_keeps_to_it(self):
+        FakeRun.say = "按观己 App 来，看了它的档案。"
+        FakeRun.actions = [{"type": "focus", "project": "观己 App", "sources": ["~/观己/AGENTS.md", "~/.claude/projects/x/memory/m.md"]}]
+        msg = xiaobo_chat.answer(self.root, Config(), [{"id": "a", "text": "帮我想想 #118"}], run=FakeRun)
+        self.assertEqual(msg["actions"][0], {"ok": True, "text": "按「观己 App」来，参考了 2 份资料", "focus": True})
+        self.assertEqual(xiaobo_chat.meta(self.root)["project"], "观己 App")
+        text = xiaobo_chat.context(self.root, [{"text": "接着说"}], xiaobo_chat.meta(self.root))
+        self.assertIn("## 找背景的地方", text)
+        self.assertIn("这段对话一直在说：「观己 App」", text)
+        self.assertIn("捞背景", (Path(xiaobo_chat.__file__).parent / "prompts" / "talk.md").read_text(encoding="utf-8"))
+
     def test_it_knows_which_item_is_meant(self):
         self.assertEqual(xiaobo_chat.mentioned(ROWS, [{"text": "#118 现在怎样了？52 也看看，预算 300 元"}]), [118, 52])
         self.assertEqual(xiaobo_chat.mentioned(ROWS, [{"text": "这件呢", "n": 118}]), [118], "asked from the item's own page")

@@ -23,7 +23,7 @@ import uuid
 
 from .timeutil import TZ
 
-TURN_MINUTES = 6
+TURN_MINUTES = 8   # a turn may first dig out which project it is and what is known about it
 KEEP = 400
 SESSION = "v2"   # bump when the way 小波 answers changes: today's old conversation is not carried on
 _LOCK = threading.Lock()
@@ -41,21 +41,188 @@ def _home(root):
     return home(root)
 
 
-def _key(root):
-    return str(Path(root).resolve())
+# ---- several conversations: "" is the first one (对话.jsonl, from before there were more); the others have ids ------
+
+CID = re.compile(r"^[0-9a-f]{12}$")
 
 
-def _log(root):
-    return _home(root) / "对话.jsonl"
+def _index_file(root):
+    return _home(root) / "对话列表.json"
+
+
+def _index(root):
+    try:
+        data = json.loads(_index_file(root).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data.setdefault("current", "")
+    data.setdefault("list", [])
+    return data
+
+
+def _save_index(root, data):
+    with _FILE:
+        _index_file(root).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def current(root):
+    return _index(root)["current"]
+
+
+def _cid(root, cid=None):
+    """The conversation meant: the one given, else the one open now."""
+    cid = current(root) if cid is None else str(cid)
+    if cid and not CID.match(cid):
+        raise ValueError("没有这段对话。")
+    return cid
+
+
+def meta(root, cid=None):
+    cid = _cid(root, cid)
+    found = next((c for c in _index(root)["list"] if c.get("id") == cid), None)
+    return {"id": cid, **(found or {})}
+
+
+def _set_meta(root, cid, **changes):
+    data = _index(root)
+    found = next((c for c in data["list"] if c.get("id") == cid), None)
+    if found is None:
+        found = {"id": cid, "created": _now()}
+        data["list"].append(found)
+    found.update({k: v for k, v in changes.items() if v is not None})
+    _save_index(root, data)
+    return found
+
+
+def _key(root, cid=None):
+    return str(Path(root).resolve()) + "#" + _cid(root, cid)
+
+
+def _log(root, cid=None):
+    cid = _cid(root, cid)
+    if not cid:
+        return _home(root) / "对话.jsonl"
+    folder = _home(root) / "对话"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / f"{cid}.jsonl"
+
+
+def conversations(root):
+    """Every conversation, the latest first: its title (what the owner first said), when it last moved, the AI and model
+    it uses, the project 小波 put it under."""
+    data = _index(root)
+    ids = [c.get("id") for c in data["list"]]
+    if "" not in ids and _log(root, "").is_file():
+        ids.append("")
+    out = []
+    for cid in ids:
+        if cid is None or (cid and not CID.match(str(cid))):
+            continue
+        ms = messages(root, limit=KEEP, cid=cid)
+        m = meta(root, cid)
+        first = next((x.get("text") for x in ms if x.get("from") == "me" and x.get("text")), "")
+        out.append({"id": cid, "title": m.get("title") or " ".join(str(first).split())[:24] or "新对话",
+                    "at": (ms[-1].get("at") if ms else m.get("created")) or "", "count": len(ms),
+                    "engine": m.get("engine") or "", "model": m.get("model") or "", "project": m.get("project") or "",
+                    "thinking": bool(_LIVE.get(_key(root, cid)))})
+    out.sort(key=lambda c: c["at"], reverse=True)
+    return out
+
+
+def new(root):
+    """Start a new conversation and open it. The one open now is kept as it is if nothing was said in it yet. A new
+    one uses the AI and model of the one before it."""
+    cid = current(root)
+    if not messages(root, limit=1, cid=cid) and (cid or not _log(root, "").is_file()):
+        return meta(root, cid)
+    old = meta(root, cid)
+    new_id = uuid.uuid4().hex[:12]
+    _set_meta(root, new_id, created=_now(), engine=old.get("engine") or "", model=old.get("model") or "")
+    data = _index(root)
+    data["current"] = new_id
+    _save_index(root, data)
+    return meta(root, new_id)
+
+
+def switch(root, cid):
+    cid = _cid(root, cid)
+    if cid and not any(c.get("id") == cid for c in _index(root)["list"]):
+        raise ValueError("没有这段对话。")
+    data = _index(root)
+    data["current"] = cid
+    _save_index(root, data)
+    return meta(root, cid)
+
+
+def set_model(root, cid, engine_name_, model=""):
+    """Which AI (and model) this conversation talks with; "" = the one chosen in settings."""
+    from .engines import ENGINES
+    cid = _cid(root, cid)
+    engine_name_ = str(engine_name_ or "")
+    if engine_name_ and engine_name_ not in ENGINES:
+        raise ValueError("不认识这个 AI。")
+    model = re.sub(r"[^\w.\-:/\[\]]", "", str(model or ""))[:60]
+    return _set_meta(root, cid, engine=engine_name_, model=model)
+
+
+def _run_for(root, config, cid, run=None):
+    """The run class and config for this conversation: its own AI and model when one was chosen."""
+    from .engines import ENGINES, engine, run_class
+    m = meta(root, cid)
+    chosen = m.get("engine") or ""
+    Base = run or (run_class(chosen) if chosen in ENGINES and chosen in available(config) else engine(root, "sort"))
+    model = m.get("model") or ""
+    if model and run is None:
+        from .engines import engine_name
+        field = {"claude": "worker_claude_model", "codex": "worker_model", "gemini": "worker_gemini_model", "api": "worker_api_model"}.get(engine_name(Base))
+        if field:
+            config = config.model_copy(update={field: model})
+    return Base, config
+
+
+def available(config):
+    """The AIs on this computer 小波 can talk with: {engine: {"name", "models": [[value, label]], "default"}}."""
+    from .workenv import claude_binary, codex_binary, gemini_binary
+    from .engines import api_target
+    out = {}
+    try:
+        if claude_binary(config):
+            out["claude"] = {"name": "Claude", "default": config.worker_claude_model or "",
+                             "models": [["", "账号默认"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]]}
+        if codex_binary(config):
+            out["codex"] = {"name": "GPT（Codex）", "default": config.worker_model, "models": [[config.worker_model, config.worker_model]]}
+        if gemini_binary(config):
+            out["gemini"] = {"name": "Gemini", "default": config.worker_gemini_model or "",
+                             "models": [["", "默认"], *([[config.worker_gemini_model, config.worker_gemini_model]] if config.worker_gemini_model else [])]}
+        if getattr(config, "worker_api_key", "") or getattr(config, "worker_api_model", ""):
+            name, _, model = api_target(config)
+            out["api"] = {"name": name or "API", "default": model, "models": [[model, model]] if model else [["", "默认"]]}
+    except Exception:
+        pass
+    return out
+
+
+def model_label(root, config, cid=None):
+    """What this conversation talks with, as the owner reads it: 「Claude · opus」."""
+    from .engines import engine_name
+    Base, cfg = _run_for(root, config, cid)
+    name = engine_name(Base)
+    info = available(config).get(name) or {}
+    model = {"claude": cfg.worker_claude_model, "codex": cfg.worker_model, "gemini": cfg.worker_gemini_model}.get(name, "")
+    if name == "api":
+        from .engines import api_target
+        model = api_target(cfg)[2]
+    label = next((lab for val, lab in info.get("models", []) if val == model), model) or ("账号默认" if name == "claude" else "默认")
+    return {"engine": name, "name": info.get("name") or getattr(Base, "NAME", name), "model": model, "label": label}
 
 
 def _now():
     return datetime.now(TZ).isoformat(timespec="seconds")
 
 
-def messages(root, limit=80):
+def messages(root, limit=80, cid=None):
     try:
-        lines = _log(root).read_text(encoding="utf-8").splitlines()
+        lines = _log(root, cid).read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     out = []
@@ -67,9 +234,9 @@ def messages(root, limit=80):
     return out
 
 
-def _append(root, msg):
+def _append(root, msg, cid=None):
     msg = {"id": uuid.uuid4().hex[:12], "at": _now(), **msg}
-    path = _log(root)
+    path = _log(root, cid)
     with _FILE:
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(msg, ensure_ascii=False) + "\n")
@@ -82,11 +249,12 @@ def _append(root, msg):
     return msg
 
 
-def withdraw(root, msg_id):
+def withdraw(root, msg_id, cid=None):
     """Take back one of the owner's words that 小波 has not started on yet. False when it is already being answered."""
-    if msg_id in (_LIVE.get(_key(root)) or {}).get("answers", []) or msg_id not in {m["id"] for m in unanswered(root)}:
+    cid = _cid(root, cid)
+    if msg_id in (_LIVE.get(_key(root, cid)) or {}).get("answers", []) or msg_id not in {m["id"] for m in unanswered(root, cid)}:
         return False
-    path = _log(root)
+    path = _log(root, cid)
     with _FILE:
         lines = path.read_text(encoding="utf-8").splitlines()
         keep = [ln for ln in lines if _id_of(ln) != msg_id]
@@ -94,12 +262,13 @@ def withdraw(root, msg_id):
     return True
 
 
-def edit(root, msg_id, text):
+def edit(root, msg_id, text, cid=None):
     """Change one of the owner's words that 小波 has not started on yet."""
+    cid = _cid(root, cid)
     text = str(text or "").strip()[:4000]
-    if not text or msg_id in (_LIVE.get(_key(root)) or {}).get("answers", []) or msg_id not in {m["id"] for m in unanswered(root)}:
+    if not text or msg_id in (_LIVE.get(_key(root, cid)) or {}).get("answers", []) or msg_id not in {m["id"] for m in unanswered(root, cid)}:
         return False
-    path = _log(root)
+    path = _log(root, cid)
     with _FILE:
         out = []
         for ln in path.read_text(encoding="utf-8").splitlines():
@@ -154,15 +323,17 @@ def _id_of(line):
         return None
 
 
-def _status_file(root):
-    return _home(root) / "对话-状态.json"
+def _status_file(root, cid=None):
+    cid = _cid(root, cid)
+    return _home(root) / ("对话-状态.json" if not cid else f"对话/{cid}-状态.json")
 
 
-def thinking(root):
-    if _LIVE.get(_key(root)):
-        return {"thinking": True, "since": _LIVE[_key(root)]["since"]}
+def thinking(root, cid=None):
+    cid = _cid(root, cid)
+    if _LIVE.get(_key(root, cid)):
+        return {"thinking": True, "since": _LIVE[_key(root, cid)]["since"]}
     try:
-        data = json.loads(_status_file(root).read_text(encoding="utf-8"))
+        data = json.loads(_status_file(root, cid).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if not data.get("thinking"):
@@ -175,15 +346,17 @@ def thinking(root):
     return data
 
 
-def _set_status(root, **data):
-    _status_file(root).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+def _set_status(root, cid, **data):
+    path = _status_file(root, cid)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
-def unanswered(root):
+def unanswered(root, cid=None):
     """The owner's words 小波 has not answered yet, oldest first. A reply names the words it answered; an older one
     without names answered everything before it."""
     covered, out = set(), []
-    for m in messages(root, limit=KEEP):
+    for m in messages(root, limit=KEEP, cid=cid):
         if m.get("from") == "xiaobo":
             covered |= set(m["answers"]) if isinstance(m.get("answers"), list) else {x["id"] for x in out}
             out = [x for x in out if x["id"] not in covered]
@@ -192,34 +365,37 @@ def unanswered(root):
     return out
 
 
-def live(root):
+def live(root, cid=None):
     """The turn being answered now, for the page: {since, answers, blocks:[{k:"text"|"step", t}], stopping} or None."""
-    turn = _LIVE.get(_key(root))
+    turn = _LIVE.get(_key(root, cid))
     if not turn:
         return None
-    return {"since": turn["since"], "answers": list(turn["answers"]), "stopping": bool(_STOP.get(_key(root))),
+    return {"since": turn["since"], "answers": list(turn["answers"]), "stopping": bool(_STOP.get(_key(root, cid))),
             "blocks": [{"k": b["k"], "t": b["t"]} for b in turn["blocks"]]}
 
 
-def stop(root):
+def stop(root, cid=None):
     """Stop the turn being answered. What was said so far stays; words waiting behind it are held until the owner
     says to go on (resume) or says something new."""
-    if not _LIVE.get(_key(root)):
+    key = _key(root, cid)
+    if not _LIVE.get(key):
         return False
-    _STOP[_key(root)] = True
-    _PAUSED[_key(root)] = True
+    _STOP[key] = True
+    _PAUSED[key] = True
     return True
 
 
-def paused(root):
+def paused(root, cid=None):
     """Stopped by the owner, with words still waiting."""
-    return bool(_PAUSED.get(_key(root))) and not _LIVE.get(_key(root)) and bool(unanswered(root))
+    key = _key(root, cid)
+    return bool(_PAUSED.get(key)) and not _LIVE.get(key) and bool(unanswered(root, cid))
 
 
-def resume(root, config, submit=None, run=None):
+def resume(root, config, submit=None, run=None, cid=None):
     """Go on with the words that wait after a stop."""
-    _PAUSED.pop(_key(root), None)
-    return _start(root, config, submit, run)
+    cid = _cid(root, cid)
+    _PAUSED.pop(_key(root, cid), None)
+    return _start(root, config, submit, run, cid)
 
 
 def feed(turn, kind, text):
@@ -244,50 +420,54 @@ def feed(turn, kind, text):
         blocks.append({"k": "step", "t": text})
 
 
-def ask(root, config, text, n=None, submit=None, run=None, files=None):
+def ask(root, config, text, n=None, submit=None, run=None, files=None, cid=None):
     """The owner says something. 小波 starts at once in the background; what it says comes as a new message.
     Saying something new also lets words held by a stop go on."""
+    cid = _cid(root, cid)
     text = str(text or "").strip()[:4000]
     attached = _files(root, files)
     if not text and not attached:
         raise ValueError("说点什么吧。")
-    msg = _append(root, {"from": "me", "text": text, **({"n": int(n)} if n else {}), **({"files": attached} if attached else {})})
-    _PAUSED.pop(_key(root), None)
-    _start(root, config, submit, run)
+    if cid and not any(c.get("id") == cid for c in _index(root)["list"]):
+        _set_meta(root, cid, created=_now())
+    msg = _append(root, {"from": "me", "text": text, **({"n": int(n)} if n else {}), **({"files": attached} if attached else {})}, cid)
+    _PAUSED.pop(_key(root, cid), None)
+    _start(root, config, submit, run, cid)
     return msg
 
 
-def _start(root, config, submit, run):
-    key = _key(root)
+def _start(root, config, submit, run, cid=None):
+    cid = _cid(root, cid)
+    key = _key(root, cid)
     with _LOCK:
         if _RUNNING.get(key):
             return False   # it is answering earlier words: these wait their turn
         _RUNNING[key] = True
-    threading.Thread(target=_answer_all, args=(root, config, submit, run), daemon=True, name="xiaobo-chat").start()
+    threading.Thread(target=_answer_all, args=(root, config, submit, run, cid), daemon=True, name="xiaobo-chat").start()
     return True
 
 
-def _answer_all(root, config, submit, run):
-    key = _key(root)
+def _answer_all(root, config, submit, run, cid=""):
+    key = _key(root, cid)
     try:
         for _ in range(8):
-            said = unanswered(root)
+            said = unanswered(root, cid)
             if not said or _PAUSED.get(key):
                 break
-            _set_status(root, thinking=True, since=_now())
+            _set_status(root, cid, thinking=True, since=_now())
             _STOP.pop(key, None)
             try:
-                answer(root, config, said, submit=submit, run=run)
+                answer(root, config, said, submit=submit, run=run, cid=cid)
             except Exception as exc:   # never leave the owner without an answer
                 from . import activity
                 activity.swallowed(root, "xiaobo_chat.answer", exc)
                 _append(root, {"from": "xiaobo", "text": f"刚才没想好（{str(exc)[:80]}）。再说一次试试？",
-                               "answers": [m["id"] for m in said if m.get("id")], "failed": True})
+                               "answers": [m["id"] for m in said if m.get("id")], "failed": True}, cid)
             finally:
                 _LIVE.pop(key, None)
                 _STOP.pop(key, None)
     finally:
-        _set_status(root, thinking=False, since=_now())
+        _set_status(root, cid, thinking=False, since=_now())
         with _LOCK:
             _RUNNING.pop(key, None)
 
@@ -309,9 +489,44 @@ def mentioned(rows, said):
     return list(dict.fromkeys(out))[:4]
 
 
-def context(root, said):
+def where_to_look(root, focus=None):
+    """Where the background of a task is on this computer: the projects, the folders the owner allowed (with their rule
+    files), and what the other AIs here remember (their memory files). 小波 picks what fits the task and reads that."""
+    from . import xiaobo
+    out = []
+    if focus and focus.get("project"):
+        out.append(f"- 这段对话一直在说：「{focus['project']}」" + (f"，读过 {'、'.join(focus.get('sources') or [])[:300]}" if focus.get("sources") else ""))
+    try:
+        from . import projects
+        names = [p.get("name") for p in projects.all(root) if p.get("name")]
+        if names:
+            out.append("- 本人建的项目：" + "、".join(names[:20]))
+    except Exception:
+        pass
+    try:
+        for f in xiaobo.folder_index(root)[:20]:
+            out.append(f"- 文件夹 {f['name']}　`{f['path']}`" + (f"（先读 {'、'.join(f['rules'])}）" if f["rules"] else "") + (f" · {f['changed']} 改过" if f["changed"] else ""))
+    except Exception:
+        pass
+    try:
+        from .discover import _tools
+        mem = []
+        for t in _tools():
+            if t.get("cloud") or not t.get("found") or not t.get("files"):
+                continue
+            files = t["files"]()
+            if files:
+                mem.append(f"- {t['name']}：" + "；".join(f"`{f}`" for f in files[:12]) + (f" 等 {len(files)} 个" if len(files) > 12 else ""))
+        if mem:
+            out.append("### 其它 AI 记着的东西（只读；按项目名、关键词 grep，挑相关的读）\n" + "\n".join(mem[:12]))
+    except Exception:
+        pass
+    return "## 找背景的地方\n" + ("\n".join(out) or "- 本人还没允许读本机文件夹")
+
+
+def context(root, said, focus=None):
     """What 小波 reads with the owner's words: now, the owner, the open items with their plans, what waits on the owner,
-    the 档案, and the items the owner named in detail."""
+    the 档案, where the background of a task can be found, and the items the owner named in detail."""
     from . import xiaobo, positioning, thread
     from .snapshot import _snapshot
     rows = [r for r in _snapshot(root).get("rows") or [] if not r.get("排除本人提醒")]
@@ -342,6 +557,7 @@ def context(root, said):
                    "\n".join(f"- {t['ai']} · {t['folder']} · {t['count'] or ''} 个 · 最近 {t['latest']}　`{t['logs']}`" for t in talks))
     docs = xiaobo.dossiers(root)
     out.append("## 档案\n" + ("\n".join(f"- {d['name']}（{d['kind']}）：{d['summary'][:60]}　`{d['path']}`" for d in docs[:20]) or "- 还没有"))
+    out.append(where_to_look(root, focus))
     by_n = {int(str(r.get("编号"))): r for r in rows if str(r.get("编号") or "").isdigit()}
     from .eventbrief import build as brief
     history = thread.history(root)
@@ -370,19 +586,21 @@ def context(root, said):
 
 # ---- one turn --------------------------------------------------------------------------------------------------
 
-def _folder(root):
+def _folder(root, cid=""):
     from .workenv import scratch
-    return scratch(root, "xiaobo", "对话")   # outside the project: the code's own AGENTS.md is not 小波's
+    # outside the project: the code's own AGENTS.md is not 小波's. One folder per conversation, each its own thread
+    return scratch(root, "xiaobo", "对话" if not cid else f"对话-{cid}")
 
 
-def _session(folder, Run):
-    """Today's conversation goes on; a new day starts a new one (with the memory as it is now)."""
+def _session(folder, Run, model=""):
+    """The conversation goes on in the same thread; a new one starts when the AI or model behind it changed."""
+    from .engines import engine_name
     day = folder / ".day"
-    today = f"{datetime.now(TZ).strftime('%Y-%m-%d')} {SESSION}"
+    who = f"{SESSION} {engine_name(Run)} {model}".strip()
     thread_file = folder / Run.THREAD_FILE
-    if not day.is_file() or day.read_text(encoding="utf-8").strip() != today:
+    if not day.is_file() or day.read_text(encoding="utf-8").strip() != who:
         thread_file.unlink(missing_ok=True)
-        day.write_text(today, encoding="utf-8")
+        day.write_text(who, encoding="utf-8")
         return None
     try:
         return thread_file.read_text(encoding="utf-8").strip() or None
@@ -405,19 +623,20 @@ def _actions(folder):
     return []
 
 
-def answer(root, config, said, submit=None, run=None):
+def answer(root, config, said, submit=None, run=None, cid=""):
     from . import promptfile
-    from .engines import engine, engine_name, failure_text
-    folder = _folder(root)
-    Base = run or engine(root, "sort")
-    thread = _session(folder, Base)
+    from .engines import engine_name, failure_text
+    folder = _folder(root, cid)
+    Base, config = _run_for(root, config, cid, run)
+    used = model_label(root, config, cid) if run is None else {"name": getattr(Base, "NAME", ""), "label": ""}
+    thread = _session(folder, Base, used.get("model") or "")
     for name in (ACTIONS_FILE, "回复.json", ".last.txt"):
         (folder / name).unlink(missing_ok=True)
     words = "\n".join(f"- {m.get('text') or '（只发了附件）'}" + "".join(
         f"\n  附{'图' if f.get('image') else '件'}：{f['name']}　`{f['path']}`" for f in m.get("files") or []) for m in said)
     if any(m.get("files") for m in said):
         words += "\n\n（附件在本机，直接读；图片用看图的工具看）"
-    now = context(root, said)
+    now = context(root, said, meta(root, cid))
     if thread:
         prompt = (f"本人刚说：\n{words}\n\n（下面是现在的情况，比之前的新）\n\n{now}\n\n"
                   f"照之前的规矩回：要办的事写进 `{ACTIONS_FILE}`，最后直接对他说。")
@@ -429,7 +648,7 @@ def answer(root, config, said, submit=None, run=None):
         head = memory_text(root, str(folder)) + profile_text(root) + common_text(root)
         prompt = (agents + "\n\n" + head + "\n\n" + promptfile.read(root, "talk.md") +
                   f"\n\n---\n\n{now}\n\n---\n\n本人刚说：\n{words}")
-    key = _key(root)
+    key = _key(root, cid)
     turn = {"since": _now(), "answers": [m["id"] for m in said if m.get("id")], "blocks": []}
     _LIVE[key] = turn
     raw = []
@@ -463,18 +682,19 @@ def answer(root, config, said, submit=None, run=None):
         if t and not (b["k"] == "text" and t == say):
             steps.append(t if b["k"] == "step" else "「" + t[:120] + "」")
     steps = steps[:40]
-    msg = {"from": "xiaobo", "answers": turn["answers"], "seconds": round(time.monotonic() - started)}
+    msg = {"from": "xiaobo", "answers": turn["answers"], "seconds": round(time.monotonic() - started),
+           "model": " · ".join(x for x in (used.get("name"), used.get("label")) if x)}
     if steps:
         msg["steps"] = steps
     if getattr(done, "stopped", False):
-        return _append(root, {**msg, "text": say[:4000], "stopped": True})   # stopped: nothing it planned is done
+        return _append(root, {**msg, "text": say[:4000], "stopped": True}, cid)   # stopped: nothing it planned is done
     if not say:
         why = failure_text(engine_name(Base), raw, getattr(done, "timed_out", False), f"{TURN_MINUTES} 分钟")
-        return _append(root, {**msg, "text": f"这次没回上来：{why}", "failed": True})
-    acted = apply(root, _actions(folder), submit=submit, config=config)
+        return _append(root, {**msg, "text": f"这次没回上来：{why}", "failed": True}, cid)
+    acted = apply(root, _actions(folder), submit=submit, config=config, cid=cid)
     if acted:
         msg["actions"] = acted
-    return _append(root, {**msg, "text": say[:4000]})
+    return _append(root, {**msg, "text": say[:4000]}, cid)
 
 
 # ---- what 小波 does when the owner asks ------------------------------------------------------------------------
@@ -484,7 +704,7 @@ def _rid_of(root, n):
     return next((r["record_id"] for r in _snapshot(root).get("rows") or [] if str(r.get("编号")) == str(n)), None)
 
 
-def apply(root, actions, submit=None, config=None):
+def apply(root, actions, submit=None, config=None, cid=""):
     """Do what 小波 says the owner asked for; each one reports what happened, plainly. Unknown kinds are skipped."""
     out = []
     for a in actions[:6] if isinstance(actions, list) else []:
@@ -523,6 +743,13 @@ def apply(root, actions, submit=None, config=None):
                     check_draft(root, draft)   # says what is wrong
                     raise ValueError("没记进去")
                 out.append({"ok": True, "text": f"记进经验「{draft.get('name')}」，以后照这个做"})
+            elif kind == "focus":   # which project this conversation is about and what 小波 read for it: shown at the top
+                project = " ".join(str(a.get("project") or "").split())[:30]
+                if not project:
+                    raise ValueError("没写是哪个项目")
+                sources = [str(x)[:200] for x in (a.get("sources") or []) if str(x).strip()][:8]
+                _set_meta(root, cid, project=project, sources=sources)
+                out.append({"ok": True, "text": f"按「{project}」来" + (f"，参考了 {len(sources)} 份资料" if sources else ""), "focus": True})
             elif kind == "dossier":
                 from . import xiaobo
                 xiaobo.write_dossier(root, a.get("name"), a.get("kind"), a.get("text"))

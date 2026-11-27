@@ -1055,28 +1055,38 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if path == "/api/xiaobo":   # 小波 may read these folders (only these), and which ones there are to pick from
                 from . import xiaobo
-                if body.get("op") in ("say", "messages", "stop", "withdraw", "edit", "resume"):   # talking with 小波
+                if body.get("op") in ("say", "messages", "stop", "withdraw", "edit", "resume", "new", "switch", "model"):   # talking with 小波
                     from . import xiaobo_chat
                     from .config import load as load_config
                     op, mid = body.get("op"), str(body.get("id") or "")
-                    if op == "say":
-                        try:
-                            xiaobo_chat.ask(root, load_config(root / "config.yaml"), body.get("text"), n=body.get("n"),
-                                            submit=self.server.commands.submit, files=body.get("files") if isinstance(body.get("files"), list) else None)
-                        except ValueError as exc:
-                            return self._send(400, {"ok": False, "reply": str(exc)})
-                    elif op == "stop":
-                        xiaobo_chat.stop(root)
-                    elif op == "resume":
-                        xiaobo_chat.resume(root, load_config(root / "config.yaml"), submit=self.server.commands.submit)
-                    elif op == "withdraw" and not xiaobo_chat.withdraw(root, mid):
-                        return self._send(409, {"ok": False, "reply": "小波已经在回这句了，撤不回来。"})
-                    elif op == "edit" and not xiaobo_chat.edit(root, mid, body.get("text")):
-                        return self._send(409, {"ok": False, "reply": "小波已经在回这句了，改不了。"})
-                    return self._send(200, {"ok": True, "messages": xiaobo_chat.messages(root),
-                                            "thinking": bool(xiaobo_chat.thinking(root)), "live": xiaobo_chat.live(root),
-                                            "queued": [m["id"] for m in xiaobo_chat.unanswered(root)],
-                                            "paused": xiaobo_chat.paused(root)})
+                    config = load_config(root / "config.yaml")
+                    try:
+                        if op == "new":
+                            xiaobo_chat.new(root)
+                        elif op == "switch":
+                            xiaobo_chat.switch(root, body.get("cid") or "")
+                        cid = xiaobo_chat._cid(root, body.get("cid") if op not in ("new", "switch") and body.get("cid") is not None else None)
+                        if op == "model":
+                            xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"))
+                        elif op == "say":
+                            xiaobo_chat.ask(root, config, body.get("text"), n=body.get("n"), submit=self.server.commands.submit,
+                                            files=body.get("files") if isinstance(body.get("files"), list) else None, cid=cid)
+                        elif op == "stop":
+                            xiaobo_chat.stop(root, cid)
+                        elif op == "resume":
+                            xiaobo_chat.resume(root, config, submit=self.server.commands.submit, cid=cid)
+                        elif op == "withdraw" and not xiaobo_chat.withdraw(root, mid, cid):
+                            return self._send(409, {"ok": False, "reply": "小波已经在回这句了，撤不回来。"})
+                        elif op == "edit" and not xiaobo_chat.edit(root, mid, body.get("text"), cid):
+                            return self._send(409, {"ok": False, "reply": "小波已经在回这句了，改不了。"})
+                    except ValueError as exc:
+                        return self._send(400, {"ok": False, "reply": str(exc)})
+                    return self._send(200, {"ok": True, "cid": cid, "messages": xiaobo_chat.messages(root, cid=cid),
+                                            "thinking": bool(xiaobo_chat.thinking(root, cid)), "live": xiaobo_chat.live(root, cid),
+                                            "queued": [m["id"] for m in xiaobo_chat.unanswered(root, cid)],
+                                            "paused": xiaobo_chat.paused(root, cid), "convs": xiaobo_chat.conversations(root),
+                                            "conv": xiaobo_chat.meta(root, cid), "using": xiaobo_chat.model_label(root, config, cid),
+                                            "choices": xiaobo_chat.available(config)})
                 if body.get("op") == "access":   # 新手引导里一次全部允许（或在设置里收回）
                     return self._send(200, {"ok": True, "access": xiaobo.set_access(root, bool(body.get("all")))})
                 if body.get("op") == "set_folders" and isinstance(body.get("folders"), list):

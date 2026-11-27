@@ -678,6 +678,20 @@ function reset(item) {
   assert.match(xbSide, /class="brand-hit[^"]*" onclick="go\('xiaobo'\)"[\s\S]*src="\/xiaobo\/idle\.svg"[\s\S]*brand-name">小波/, "the face top-left opens the chat");
   assert.doesNotMatch(xbSide, /class="nav[^"]*" onclick="go\('xiaobo'\)"/, "no separate 小波 row");
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; S.view="xiaobo"');
+  // several conversations: the title opens the list, a new one starts clean; the AI and model sit bottom right
+  evaluate(`XB_CHAT={...XB_CHAT,cid:"aaaaaaaaaaaa",convs:[{id:"aaaaaaaaaaaa",title:"#118 开脑洞",at:"2026-11-27T15:00",project:"观己 App"},{id:"",title:"早上的",at:"2026-11-27T09:00"}],
+    conv:{id:"aaaaaaaaaaaa",project:"观己 App",sources:["~/a/AGENTS.md","~/.claude/projects/x/memory/m.md"]},using:{engine:"claude",name:"Claude",model:"opus",label:"Opus"},
+    choices:{claude:{name:"Claude",default:"",models:[["","账号默认"],["opus","Opus"]]},codex:{name:"GPT（Codex）",default:"gpt-x",models:[["gpt-x","gpt-x"]]}}}`);
+  let xh = evaluate("xiaoboPage()");
+  assert.match(xh, /class="xh-t[^"]*"[\s\S]*#118 开脑洞[\s\S]*xh-proj[\s\S]*观己 App[\s\S]*参考 2 份[\s\S]*onclick="xbNew\(\)"/);
+  assert.match(xh, /class="xc-mp[^"]*"[\s\S]*Claude<b>Opus<\/b>/, "the model shows bottom right");
+  evaluate("S.xbModel=true; S.xbConvs=true"); xh = evaluate("xiaoboPage()");
+  assert.match(xh, /xh-item on[\s\S]*#118 开脑洞[\s\S]*早上的/);
+  assert.match(xh, /xbSetModel\('claude','opus'\)"><span>Opus<\/span><i>✓<\/i>[\s\S]*GPT（Codex）[\s\S]*xbSetModel\('codex','gpt-x'\)/);
+  evaluate("S.xbModel=false; S.xbConvs=false");
+  assert.match(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",at:"2026-11-27T15:01",model:"Claude · Opus",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /Claude · Opus · 11-27 15:01/);
+  assert.doesNotMatch(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /xc-acts/, "the project shows on top, not as a done line");
+  evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}');
   let xc = evaluate("xiaoboPage()");
   for (const label of ["我是小波，你的管家","今天有什么要我处理的？","以后给老板看的文档","问小波，或者让它办事",'class="xc-send"','title="更多操作"','id="xbfile"']) assert.ok(xc.includes(label), label);
   evaluate('XB_CHAT={loaded:true,thinking:true,messages:[{from:"me",text:"#118 先别做原型",at:"2026-11-27T15:00"},{from:"xiaobo",text:"好，#118 只写玩法说明。",at:"2026-11-27T15:01",actions:[{ok:true,text:"已照办：118 + 不做原型"},{ok:false,text:"没办成（command）：x"}]}]}');
