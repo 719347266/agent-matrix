@@ -1,6 +1,7 @@
 """One click to the newest version.
 
-小波 looks at its own releases page now and then (a plain request, nothing about the owner is sent). When there
+小波 looks at its public releases page (only installers; the code is private) now and then (a plain request,
+nothing about the owner is sent). When there
 is a newer version the owner clicks once:
 
   the Windows client   downloads the new installer, runs it silently and starts 小波 again
@@ -22,8 +23,9 @@ import urllib.request
 from . import thread as conversation
 from .timeutil import TZ
 
-REPO = "MILESMAKMAK/agent-matrix"
-RELEASES = f"https://api.github.com/repos/{REPO}/releases/latest"
+REPO = "MILESMAKMAK/agent-matrix"           # the code (private)
+PUBLIC = "MILESMAKMAK/xiaobo-releases"      # only the installers: anyone can check and download (tools/publish_release.py)
+RELEASES = f"https://api.github.com/repos/{PUBLIC}/releases/latest"
 CHECK_EVERY = timedelta(hours=6)
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 _working = threading.Lock()

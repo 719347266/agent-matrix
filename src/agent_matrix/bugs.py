@@ -17,7 +17,7 @@ import sys
 from . import activity, db as database
 from .timeutil import TZ
 
-ISSUES = "https://github.com/MILESMAKMAK/agent-matrix/issues/new"
+ISSUES = "https://github.com/MILESMAKMAK/xiaobo-releases/issues/new"   # public: anyone using 小波 can file one
 SECRET = re.compile(r"(xox[abp]-[\w-]{6,}|sk-[\w-]{8,}|ntn_[\w-]{8,}|AIza[\w-]{10,}|(?i:token|secret|password|apikey|api_key)\W{0,3}[\w-]{8,})")
 TROUBLE = re.compile(r"failed|stopped|Traceback|Error|出错|没成功|error \d", re.I)
 

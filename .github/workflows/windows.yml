@@ -94,5 +94,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.ref_name }}"
-          gh release view $tag 2>$null; if ($LASTEXITCODE -ne 0) { gh release create $tag --title "心响 $tag" --notes "Windows：下载 Xinxiang-Setup，双击安装，不需要另外装 Python。" }
+          gh release view $tag 2>$null; if ($LASTEXITCODE -ne 0) { gh release create $tag --title "小波 $tag" --notes "Windows：下载 Xinxiang-Setup，双击安装，不需要另外装 Python。" }
           gh release upload $tag (Get-ChildItem dist/Xinxiang-Setup-*.exe).FullName --clobber
