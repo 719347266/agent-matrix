@@ -137,7 +137,7 @@ def new(root):
         return meta(root, cid)
     old = meta(root, cid)
     new_id = uuid.uuid4().hex[:12]
-    _set_meta(root, new_id, created=_now(), engine=old.get("engine") or "", model=old.get("model") or "")
+    _set_meta(root, new_id, created=_now(), engine=old.get("engine") or "", model=old.get("model") or "", effort=old.get("effort") or "")
     data = _index(root)
     data["current"] = new_id
     _save_index(root, data)
@@ -154,9 +154,11 @@ def switch(root, cid):
     return meta(root, cid)
 
 
-def set_model(root, cid, engine_name_, model="", config=None):
-    """Which AI (and model) this conversation talks with; "" = the one chosen in settings."""
+def set_model(root, cid, engine_name_, model="", config=None, effort=None):
+    """Which AI, model and thinking level this conversation talks with: what the owner picks is what it uses (a new
+    conversation starts with the one before it). effort None keeps the level (or the nearest this model has)."""
     from .engines import ENGINES
+    from .modelnames import EFFORT_DEFAULT, efforts
     cid = _cid(root, cid)
     engine_name_ = str(engine_name_ or "")
     if engine_name_ and engine_name_ not in ENGINES:
@@ -166,7 +168,13 @@ def set_model(root, cid, engine_name_, model="", config=None):
         offered = [v for v, _ in (available(config, root).get(engine_name_) or {}).get("models", [])]
         if model not in offered:
             raise ValueError("这个型号在这台电脑上没测通，换一个。")
-    return _set_meta(root, cid, engine=engine_name_, model=model)
+    levels = efforts(engine_name_, model)
+    effort = str(effort if effort is not None else meta(root, cid).get("effort") or "")
+    if effort and levels and effort not in levels:
+        effort = EFFORT_DEFAULT if EFFORT_DEFAULT in levels else levels[0]
+    if effort and not levels:
+        effort = ""
+    return _set_meta(root, cid, engine=engine_name_, model=model, effort=effort)
 
 
 def _run_for(root, config, cid, run=None):
@@ -184,7 +192,7 @@ def _run_for(root, config, cid, run=None):
     return Base, config
 
 
-NAMES = {"claude": "Claude", "codex": "GPT（Codex）", "gemini": "Gemini", "api": "API Key"}
+NAMES = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini", "api": "API Key"}
 
 
 def available(config, root=None):
@@ -193,6 +201,7 @@ def available(config, root=None):
     Not checked yet: what settings say for now, and a check starts. Checked and nothing answered: left out."""
     from .workenv import claude_binary, codex_binary, gemini_binary
     from . import modelcheck
+    from .modelnames import efforts as levels_of
     from .engines import api_target
     out = {}
     try:
@@ -216,7 +225,8 @@ def available(config, root=None):
                 if (known or {}).get("sig") == modelcheck.api_sig(config) else []
             models = listed + ([[own, own]] if own and own not in {v for v, _ in listed} else [])
             if models:
-                out[name] = {"name": out_name, "default": own, "models": models, "checked": (known or {}).get("at", ""), "checking": False}
+                out[name] = {"name": out_name, "default": own, "models": models, "checked": (known or {}).get("at", ""), "checking": False,
+                             "efforts": {v: [] for v, _ in models}}
             continue
         out_name = NAMES[name]
         blocked = (known or {}).get("blocked") or (out_now and {"kind": out_now["kind"], "text": out_now["text"]})
@@ -230,8 +240,11 @@ def available(config, root=None):
                 models.append([own, own])
             if root is not None:
                 modelcheck.check_later(root, config, name)
+        named = [m for m in models if m[0]]
+        if named:   # the models by their names; 「账号默认」 is one of them under another name
+            models = named
         out[name] = {"name": out_name, "default": own, "models": models, "checked": (known or {}).get("at", ""),
-                     "checking": modelcheck.busy(name),
+                     "efforts": {v: levels_of(name, v) for v, _ in models}, "checking": modelcheck.busy(name),
                      **({"down": {**blocked, "until": (out_now or {}).get("until", "")}} if blocked and (out_now or blocked.get("kind") in ("login", "key", "balance")) else {})}
     return out
 
@@ -246,8 +259,12 @@ def model_label(root, config, cid=None):
     if name == "api":
         from .engines import api_target
         model = api_target(cfg)[2]
-    label = next((lab for val, lab in info.get("models", []) if val == model), model) or ("账号默认" if name == "claude" else "默认")
-    return {"engine": name, "name": info.get("name") or getattr(Base, "NAME", name), "model": model, "label": label}
+    from .modelnames import EFFORT_DEFAULT, display, efforts
+    label = next((lab for val, lab in info.get("models", []) if val == model), "") or display(model) or ("账号默认" if name == "claude" else "默认")
+    levels = efforts(name, model)
+    effort = meta(root, cid).get("effort") or (EFFORT_DEFAULT if EFFORT_DEFAULT in levels else "")
+    return {"engine": name, "name": info.get("name") or getattr(Base, "NAME", name), "model": model, "label": label,
+            "effort": effort if effort in levels else "", "efforts": levels}
 
 
 def _now():
@@ -699,7 +716,7 @@ def answer(root, config, said, submit=None, run=None, cid=""):
             feed(turn, kind, text)
 
     started = time.monotonic()
-    done = Turn(config, folder, thread=thread, effort="medium", timeout_minutes=TURN_MINUTES, stream=True).run(
+    done = Turn(config, folder, thread=thread, effort=meta(root, cid).get("effort") or "medium", timeout_minutes=TURN_MINUTES, stream=True).run(
         prompt, on_event=on_event, should_stop=lambda: bool(_STOP.get(key)))   # a conversation: quick answers
     last = (folder / ".last.txt").read_text(encoding="utf-8").strip() if (folder / ".last.txt").is_file() else ""
     texts = [b["t"].strip() for b in turn["blocks"] if b["k"] == "text" and b["t"].strip()]

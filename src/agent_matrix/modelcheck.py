@@ -64,15 +64,11 @@ def candidates(config, name):
 def label(name, model, real=""):
     """How the owner reads a model: Claude's short names become 「Opus 5.5」, others keep their own name; no name is
     the account's own default, with what that is when known."""
+    from .modelnames import display
     if not model:
-        shown = label(name, "x", real) if real else ""
-        return f"账号默认（{shown}）" if shown and shown != "x" else "账号默认"
-    if name in ("claude", "api") and re.fullmatch(r"claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?", real or ""):
-        fam, a, b = re.fullmatch(r"claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?", real).groups()
-        return f"{fam.capitalize()} {a}.{b}"
-    if name == "claude" and model in ("opus", "sonnet", "haiku"):
-        return model.capitalize()
-    return model
+        shown = display("", real) if real else ""
+        return f"账号默认（{shown}）" if shown else "账号默认"
+    return display(model, real)
 
 
 def probe(root, config, name, model):

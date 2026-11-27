@@ -482,11 +482,16 @@ function reset(item) {
   assert.doesNotMatch(hp,/需你处理：做事的 AI/);
   evaluate(`D.system.ai_down={codex:{kind:"quota",text:"x"}}`); assert.doesNotMatch(evaluate("healthDot(0)"),/额度用完/, "an AI not in use is not the owner's trouble");
   // the chat's model picker: every AI's group, an AI that is out still listed with its models and saying so
-  evaluate(`XB_CHAT.using={engine:"claude",name:"Claude",model:"sonnet",label:"Sonnet"}; XB_CHAT.conv={}; S.xbModel=true;
-    XB_CHAT.choices={claude:{name:"Claude",models:[["","账号默认"],["sonnet","Sonnet"]],down:{kind:"quota",text:"本机 Claude 的额度用完了",until:"2026-11-27T21:30+08:00"}},codex:{name:"GPT（Codex）",models:[["gpt-5.5","gpt-5.5"]]}}`);
+  evaluate(`XB_CHAT.using={engine:"claude",name:"Claude Code",model:"sonnet",label:"Sonnet 5.5",effort:"high",efforts:["low","medium","high","xhigh","max"]}; XB_CHAT.conv={}; S.xbModel=true;
+    XB_CHAT.choices={claude:{name:"Claude Code",models:[["opus","Opus 5.5"],["sonnet","Sonnet 5.5"]],down:{kind:"quota",text:"本机 Claude 的额度用完了",until:"2026-11-27T21:30+08:00"}},codex:{name:"Codex",models:[["gpt-5.5","GPT-5.5"]]}}`);
   const picker = evaluate("xbModelBtn()");
-  assert.match(picker,/<span>Claude<\/span><span class="xc-mn bad">额度用完 · 21:30 恢复<\/span>/); assert.match(picker,/xbSetModel\('claude','sonnet'\)"><span>Sonnet<\/span><i>✓/);
-  assert.match(picker,/<span>GPT（Codex）<\/span>/); assert.equal((picker.match(/<i>✓<\/i>/g)||[]).length, 1, "one tick"); evaluate("S.xbModel=false");
+  assert.match(picker,/<span>Claude Code<\/span><span class="xc-mn bad">额度用完 · 21:30 恢复<\/span>/); assert.match(picker,/xbSetModel\('claude','sonnet'\)"><span>Sonnet 5.5<\/span><i>✓/);
+  assert.match(picker,/<span>Codex<\/span>/); assert.equal((picker.match(/<i>✓<\/i>/g)||[]).length, 1, "one tick");
+  assert.match(picker,/<b>Sonnet 5.5<em>高<\/em><\/b>/, "the button says the model by name and how hard it thinks");
+  assert.match(picker,/推理强度[\s\S]*更快 ⟷ 更智能[\s\S]*>低<[\s\S]*>中<[\s\S]*class="on"[^>]*>高<[\s\S]*>超高<[\s\S]*>最高</);
+  assert.match(picker,/xbSetModel\('claude','sonnet','max'\)">最高/);
+  assert.doesNotMatch(picker,/跟设置走|账号默认/, "what is picked is what it uses");
+  evaluate("S.xbModel=false");
   evaluate(`D.system.ai_down={}; D.system.errors=[]; D.settings.engine="codex"; delete D.settings.engine_sort`);
   // what only the owner can do comes with the way to do it, and can be put away
   evaluate(`D.inbox.push({id:88,at:TODAY+"T08:00:00",kind:"other",title:"会议妙记看不了】观己需求对齐会",text:"妙记属于别人，你的飞书账号没有查看权限",
@@ -771,7 +776,7 @@ function reset(item) {
     choices:{claude:{name:"Claude",default:"",models:[["","账号默认"],["opus","Opus"]]},codex:{name:"GPT（Codex）",default:"gpt-x",models:[["gpt-x","gpt-x"]]}}}`);
   let xh = evaluate("xiaoboPage()");
   assert.match(xh, /class="xc-side"><button class="btn xs-new" onclick="xbNew\(\)"[\s\S]*xs-item on[\s\S]*#118 开脑洞[\s\S]*早上的[\s\S]*class="xh-t">#118 开脑洞[\s\S]*xh-proj[\s\S]*观己 App[\s\S]*参考 2 份/, "the conversations on the left, the one open on top of the chat");
-  assert.match(xh, /class="xc-mp[^"]*"[\s\S]*Claude<b>Opus<\/b>/, "the model shows bottom right");
+  assert.match(xh, /class="xc-mp[^"]*"[\s\S]*<b>Opus<\/b>/, "the model shows bottom right, by its name");
   evaluate("S.xbModel=true"); xh = evaluate("xiaoboPage()");
   assert.match(xh, /xbSetModel\('claude','opus'\)"><span>Opus<\/span><i>✓<\/i>[\s\S]*GPT（Codex）[\s\S]*xbSetModel\('codex','gpt-x'\)/);
   evaluate("S.xbModel=false");

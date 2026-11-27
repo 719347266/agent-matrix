@@ -335,7 +335,9 @@ class ModelCheckTests(unittest.TestCase):
         with patch("agent_matrix.workenv.claude_binary", lambda c: "/x/claude"), patch("agent_matrix.workenv.codex_binary", lambda c: ""), \
                 patch("agent_matrix.workenv.gemini_binary", lambda c: ""):
             menu = xiaobo_chat.available(Config(), self.root)
-        self.assertEqual(menu["claude"]["models"], [["", "账号默认（Opus 5.5）"], ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"]])
+        # the chat's menu: each model by its name, no 「账号默认」 (it is one of them under another name); each with its levels
+        self.assertEqual(menu["claude"]["models"], [["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"]])
+        self.assertEqual(menu["claude"]["efforts"]["opus"], ["low", "medium", "high", "xhigh", "max"])
 
     def test_codex_tries_what_the_owners_own_codex_uses(self):
         from agent_matrix import modelcheck
@@ -353,4 +355,38 @@ class ModelCheckTests(unittest.TestCase):
         with patch("agent_matrix.workenv.claude_binary", lambda c: ""), patch("agent_matrix.workenv.codex_binary", lambda c: ""), \
                 patch("agent_matrix.workenv.gemini_binary", lambda c: "/x/gemini"):
             self.assertEqual(xiaobo_chat.available(Config(), self.root), {})
-        self.assertEqual(modelcheck.label("codex", "gpt-5.5"), "gpt-5.5")
+        self.assertEqual(modelcheck.label("codex", "gpt-5.5"), "GPT-5.5")   # the maker's name, not the id
+        self.assertEqual(modelcheck.label("codex", "gpt-6.1-sol"), "GPT-6.1 Sol")
+
+
+class ModelAndEffortTests(unittest.TestCase):
+    """What the owner picks in a conversation is what it uses: the model and how hard it thinks."""
+
+    def test_pick_is_kept_and_the_level_follows_what_the_model_offers(self):
+        import tempfile
+        from pathlib import Path
+        from agent_matrix import xiaobo_chat
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "state").mkdir()
+            xiaobo_chat.set_model(root, None, "claude", "opus", effort="max")
+            self.assertEqual(xiaobo_chat.meta(root)["effort"], "max")
+            xiaobo_chat.set_model(root, None, "codex", "gpt-5.5")   # GPT-5.5 has no 「max」: the usual level
+            self.assertEqual(xiaobo_chat.meta(root)["effort"], "medium")
+            xiaobo_chat.set_model(root, None, "codex", "gpt-5.5", effort="xhigh")
+            self.assertEqual(xiaobo_chat.meta(root)["effort"], "xhigh")
+            xiaobo_chat.set_model(root, None, "gemini", "")   # Gemini has no levels to choose
+            self.assertEqual(xiaobo_chat.meta(root)["effort"], "")
+
+    def test_a_new_conversation_starts_with_the_last_pick(self):
+        import tempfile
+        from pathlib import Path
+        from agent_matrix import xiaobo_chat
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "state").mkdir()
+            xiaobo_chat.set_model(root, None, "claude", "sonnet", effort="high")
+            xiaobo_chat._append(root, {"from": "me", "text": "hi"})
+            new = xiaobo_chat.new(root)
+            self.assertEqual((new["engine"], new["model"], new["effort"]), ("claude", "sonnet", "high"))
+

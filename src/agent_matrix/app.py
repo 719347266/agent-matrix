@@ -1137,7 +1137,8 @@ class Handler(BaseHTTPRequestHandler):
                             xiaobo_chat.switch(root, body.get("cid") or "")
                         cid = xiaobo_chat._cid(root, body.get("cid") if op not in ("new", "switch") and body.get("cid") is not None else None)
                         if op == "model":
-                            xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"), config=config)
+                            xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"), config=config,
+                                                  effort=body.get("effort") if isinstance(body.get("effort"), str) else None)
                         elif op == "say":
                             xiaobo_chat.ask(root, config, body.get("text"), n=body.get("n"), submit=self.server.commands.submit,
                                             files=body.get("files") if isinstance(body.get("files"), list) else None, cid=cid)
