@@ -250,6 +250,16 @@ def _prepare_people(root, config, driver):
             "instructions": promptfile.read(root, "people.md")}
 
 
+def _tell_dates(root, dated):
+    """New dates found about clients: one message for the round, so the owner knows what will be reminded."""
+    from . import inbox, keydates
+    lines = [f"{name} · {e['what']} · {e['date']}" + ("（每年）" if e.get("yearly") else "") + (f"　出处：{e['source']}" if e.get("source") else "")
+             for name, e in dated]
+    names = "、".join(dict.fromkeys(name for name, _ in dated))
+    head = f"记下了{names}的 {len(dated)} 个日子，到点前 {keydates.REMIND[0]} 天提醒你"
+    inbox.add(root, f"dates-found:{now().strftime('%Y%m%d%H%M%S')}:{names}", head + "\n" + "\n".join(lines) + "\n不需要的，在客户页里关掉提醒。", kind="dates")
+
+
 def _submit_people(root, job):
     from . import activity, contacts
     try:
@@ -262,20 +272,25 @@ def _submit_people(root, job):
     by_name = {}
     for p in job["ref"]["people"]:
         by_name[p["name"]] = by_name[contacts.file_name(p["name"])] = p
-    kept, problems = [], []
+    kept, problems, dated = [], [], []
     for w in written:
         person = by_name.get(str(w.get("name") or "").removesuffix(".md")) if isinstance(w, dict) else None
         if not person:
             continue
-        problem = contacts.accept(root, person, w.get("text"), now())
+        problem = contacts.accept(root, person, w.get("text"), now(), style=w.get("style"))
         if problem:
             problems.append(f"{person['name']}：{problem}")
-        else:
-            kept.append(person["name"])
+            continue
+        kept.append(person["name"])
+        if contacts.is_client(person) and w.get("dates"):
+            from . import keydates
+            dated += [(person["name"], e) for e in keydates.found(root, person["name"], w["dates"], now())]
     if problems and job["rounds"] < MAX_FIX_ROUNDS:
         job["rounds"] += 1
         _save(root, job)
         return {"ok": False, "status": "fix", "problem": "这几份要改：" + "；".join(problems)}
+    if dated:
+        _tell_dates(root, dated)
     activity.log(root, "detect", f"认识了 {'、'.join(kept)}" if kept else "认识身边的人：材料还不够，这一轮没写")
     _close(root, job, "done")
     return {"ok": True, "status": "done", "people": kept}

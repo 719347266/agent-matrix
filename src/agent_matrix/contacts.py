@@ -20,9 +20,11 @@ from . import db as database
 
 FOLDER = "state/people"
 META, NOTES, ASKED = "people:meta", "people:notes", "people:asked"
-SECTIONS = ("是谁", "在意什么", "怎么跟TA打交道", "最近和本人在做的事")
+SECTIONS = ("是谁", "在意什么", "怎么跟TA打交道", "最近和本人在做的事", "接下来怎么跟进")
 MIN_DEALINGS = 5          # a person needs this much (a message counts 1, a meeting together 3) before 小清 writes about them
 NEW_DEALINGS = 6          # and this much new since the last time before it writes again
+CLIENT_MIN, CLIENT_NEW = 2, 3   # a client is worth knowing sooner, and keeping up with
+STYLE_MAX = 8             # 「偏商务」「偏交际」: a few words, shown next to the name
 REWRITE_AFTER = timedelta(days=3)
 RETRY_AFTER = timedelta(hours=6)   # a round that did not come back: the same person is tried again after this long
 PER_ROUND = 3
@@ -225,6 +227,18 @@ def dealings(person):
     return int(person.get("messages") or 0) + 3 * len(person.get("meetings") or ())
 
 
+def is_client(person):
+    return person.get("kind") == "客户"
+
+
+def enough(person):
+    return dealings(person) >= (CLIENT_MIN if is_client(person) else MIN_DEALINGS)
+
+
+def style(root, name):
+    return str((_get(root, META).get(_name(name)) or {}).get("style") or "")
+
+
 # ---- what 小清 understands ---------------------------------------------------------------------------
 
 def understanding(root, name):
@@ -270,7 +284,8 @@ def _when(value):
 
 
 def due(root, people, now):
-    """Who to write about this round, at most PER_ROUND: asked by the owner first, then the most dealt-with."""
+    """Who to write about this round, at most PER_ROUND: asked by the owner first, then clients, then the most
+    dealt-with."""
     meta, asked = _get(root, META), _get(root, ASKED)
     picked = []
     for p in people:
@@ -278,17 +293,18 @@ def due(root, people, now):
         tried = _when(m.get("tried"))
         if tried and now - tried < RETRY_AFTER and not (p["name"] in asked and (_when(asked[p["name"]]) or now) > tried):
             continue
+        client = is_client(p)
         if p["name"] in asked:
-            picked.append((0, -score, p))
+            picked.append((0, 0, -score, p))
             continue
-        if score < MIN_DEALINGS:
+        if not enough(p):
             continue
         written = _when(m.get("at")) if _file(root, p["name"]).is_file() else None
         if not written:
-            picked.append((1, -score, p))
-        elif score - int(m.get("score") or 0) >= NEW_DEALINGS and now - written >= REWRITE_AFTER:
-            picked.append((2, -score, p))
-    return [p for *_, p in sorted(picked, key=lambda x: x[:2])][:PER_ROUND]
+            picked.append((1, not client, -score, p))
+        elif score - int(m.get("score") or 0) >= (CLIENT_NEW if client else NEW_DEALINGS) and now - written >= REWRITE_AFTER:
+            picked.append((2, not client, -score, p))
+    return [p for *_, p in sorted(picked, key=lambda x: x[:3])][:PER_ROUND]
 
 
 def mark_tried(root, names, now):
@@ -316,6 +332,7 @@ def evidence(root, person, rows=(), cap=9000):
         words = " / ".join(w for who, w in _speech(path) if who == name and w)
         if m and words:
             said.append(f"### {m['at'][:10]} {m['topic']}\n{words[:1200]}")
+    others = _mentions(root, name) if is_client(person) else []
     items = []
     for r in rows:
         text = f"{_one(r.get('标题'))} {_one(r.get('原话引用'))} {_one(r.get('下一步动作'))}"
@@ -333,8 +350,34 @@ def evidence(root, person, rows=(), cap=9000):
         parts += ["", "## TA在会上说的", *said]
     if chats:
         parts += ["", "## TA在聊天里说的（和本人私聊里双方的话都在）", *chats]
+    if others:
+        parts += ["", "## 别人提到TA的话（会上、群里；说话的人写在前面）", *others]
+    if is_client(person):
+        from . import keydates
+        kept = [f"- {e.get('what')}：{e.get('date')}" + ("（本人定的）" if e.get("by") == "本人" else "") for e in keydates.of(root, name)]
+        if kept:
+            parts += ["", "## 已经记下的日子（不用重复交，日期变了再交）", *kept]
     text = "\n".join(parts)
     return text if len(text) <= cap else text[:cap // 3] + "\n…（中间略）…\n" + text[-(cap * 2 // 3):]
+
+
+def _mentions(root, name, limit=30):
+    """What others said about this person, in chats and meetings: where the background of a client often is
+    (「王总那边合同一月到期」). Only for a name long enough not to match by chance."""
+    if len(name) < 2:
+        return []
+    out = []
+    for cid, chat, mode, sender, at, text, _status in _chat_rows(root)[0]:
+        if name in str(text or "") and _name(sender) != name:
+            where = "私聊" if mode == "p2p" else f"群「{chat}」"
+            out.append(f"[{str(at)[:16]} {where} {sender}] {' '.join(str(text or '').split())[:240]}")
+    for m in meetings(root)[:40]:
+        path = Path(root) / "state/meeting-transcripts" / m["id"] / "transcript.md"
+        for who, words in _speech(path):
+            if who != name and name in words:
+                k = words.find(name)
+                out.append(f"[{m['at'][:10]} 会议「{m['topic']}」 {who or '有人'}] {words[max(0, k - 80):k + 160]}")
+    return sorted(out)[-limit:]
 
 
 def _plain(text):
@@ -354,18 +397,22 @@ def check(text):
     return None
 
 
-def accept(root, person, text, now):
-    """Keep what the AI wrote about one person. Returns None when kept, else the problem."""
+def accept(root, person, text, now, style=None):
+    """Keep what the AI wrote about one person (and, for a client, the few words on how they are to deal with).
+    Returns None when kept, else the problem."""
     problem = check(text)
     if problem:
         return problem
+    style = " ".join(str(style or "").split())
+    if len(style) > STYLE_MAX:
+        return f"style 要在 {STYLE_MAX} 个字以内，比如「偏商务」「偏交际」。"
     name = person["name"]
     path = _file(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     body = re.sub(r"^#\s+.*\n+", "", str(text).strip())   # the name heading is ours
     path.write_text(f"# {name}\n\n{body}\n", encoding="utf-8")
     meta = _get(root, META)
-    meta[name] = {"at": now.isoformat(timespec="seconds"), "score": dealings(person)}
+    meta[name] = {"at": now.isoformat(timespec="seconds"), "score": dealings(person), **({"style": style} if style and is_client(person) else {})}
     _put(root, META, meta)
     asked = _get(root, ASKED)
     if asked.pop(name, None):

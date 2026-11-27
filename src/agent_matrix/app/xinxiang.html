@@ -588,6 +588,15 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .person-card .pc-note{display:flex;gap:8px;align-items:flex-start}.person-card .pc-note .btn{flex:none}
 .person-card .md{font-size:14px;line-height:1.65}.person-card .md h4,.person-card .md h3{font-size:14px;margin:8px 0 2px}
 .person-card textarea{width:100%;font-size:14px;resize:vertical;background:var(--sheet)}
+.person-card .pc-style{font-size:12.5px;color:var(--ink2);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.pc-rows{display:flex;flex-direction:column}
+.pc-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line2)}.pc-row:first-child{border-top:0}
+.pc-row .pc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.pc-row .pc-main b{font-weight:550;font-size:14px}
+.pc-row .pc-main span{font-size:12.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-row .pc-day{flex:none;width:58px;font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink2)}.pc-row.off .pc-main b,.pc-row.off .pc-day{color:var(--ink3)}
+.pc-row .btn{flex:none;height:26px;padding:0 10px;font-size:13px}.pc-row .del{opacity:0}.pc-row:hover .del,.pc-row .del:focus-visible{opacity:1}
+.pc-ask{display:flex;gap:8px;margin-top:8px}.pc-ask input{flex:1;min-width:0}.pc-ask .btn{flex:none}
+.pc-said{margin-top:6px;font-size:13px;color:var(--ink2)}
 
 /* Quiet collapsible intake groups (zero heavy gray boxes!) */
 .grp{border-bottom:1px solid var(--line2);margin:4px 0 8px;background:transparent}
@@ -1172,7 +1181,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .cal-agenda-head{justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--line)}.cal-agenda h3{margin:0;font-size:16px}
 .cal-entry{display:grid;gap:4px;width:100%;padding:12px 2px;border:0;border-bottom:1px solid var(--line2);text-align:left;background:transparent}
 button.cal-entry:hover{background:var(--hover)}.cal-entry strong{font-size:15px;font-weight:600}.cal-type{color:var(--brand);font-size:12.5px;font-weight:600}
-.cal-type[data-kind=日历]{color:var(--green)}.cal-type[data-kind=建议时间]{color:var(--amber)}.cal-context{font-size:13px;color:var(--ink2)}.cal-empty{padding-top:18px}
+.cal-type[data-kind=日历]{color:var(--green)}.cal-type[data-kind=客户]{color:var(--amber)}.cal-mini[data-kind=客户]{border-color:var(--amber)}.cal-type[data-kind=建议时间]{color:var(--amber)}.cal-context{font-size:13px;color:var(--ink2)}.cal-empty{padding-top:18px}
 @media(max-width:1100px){.cal-layout{grid-template-columns:1fr}.cal-day{min-height:66px}}
 </style>
 </head>
@@ -1400,6 +1409,12 @@ function rowDate(i){
   return `<span class="row-date">${/^\d{4}-\d{2}-\d{2}$/.test(day)?esc(dateLabel(day))+"收录 · ":""}截止未定</span>`;
 }
 const calWeek=["周一","周二","周三","周四","周五","周六","周日"];
+/* 客户要记住的日子 on one day: a yearly one falls on the same month-day every year (02-29 on 02-28 when there is none) */
+function clientDays(key){
+  const md=key.slice(5), leap=y=>new Date(Date.UTC(y,1,29)).getUTCMonth()===1;
+  const hit=d=>d.date===key||(d.yearly&&(d.date===md||(d.date==="02-29"&&md==="02-28"&&!leap(+key.slice(0,4)))));
+  return (D.people||[]).flatMap(p=>(p.dates||[]).filter(hit).map(d=>({kind:"客户",text:`${p.name} · ${d.what}`,person:p.name,on:d.on!==false,remind:(d.remind||[7]).join("、")})));
+}
 const calDay = date => date.toISOString().slice(0,10);
 function moveCalendarMonth(delta){
   const date=new Date((S.calDay||TODAY)+"T00:00:00Z"), day=date.getUTCDate();
@@ -1431,7 +1446,7 @@ function calendarPage(){
       const time=from&&to?from+"–"+to:from?from+" 起":to?"至 "+to:e.from?"跨日":"全天";
       return {kind:"日历",text:e.title,time};
     });
-    return [...meetings,...tasks];
+    return [...meetings,...clientDays(key),...tasks];
   }
   const cells=[];
   for(let index=0;index<Math.ceil((offset+count)/7)*7;index++){
@@ -1442,6 +1457,7 @@ function calendarPage(){
   const selected=entries(day);
   const detail=S.calUndated?undated.map(i=>({i,kind:"截止未定",text:i.next||i.criterion||""})):selected;
   const agenda=detail.map(e=>{
+    if(e.person) return `<button class="cal-entry" onclick="openClient(${esc(JSON.stringify(e.person))})"><span class="cal-type" data-kind="客户">客户</span><strong>${esc(e.text)}</strong><small>${esc(e.on?`提前 ${e.remind} 天提醒你`:"没开提醒")}</small></button>`;
     if(!e.i) return `<div class="cal-entry"><span class="cal-type" data-kind="日历">${esc(e.time)}</span><strong>${esc(e.text)}</strong></div>`;
     const i=e.i, context=e.text&&e.text!==i.title?e.text:"";
     const origin=e.source||i.origin?.label||i.source||"";
@@ -1487,7 +1503,7 @@ function markItemRead(n){
   if(LIVE) api("/api/read",{ids}).catch(()=>{});
   announce();
 }
-const KIND={plan:["小清的计划","amber"],done:["交付","amber"],blocked:[TERM.status.reply,"red"],new:["新事项","violet"],updated:["背景更新","blue"],pending:["到期提醒","amber"],recall:["相关讨论","blue"],
+const KIND={date:["客户日子","amber"],dates:["记下日子",""],plan:["小清的计划","amber"],done:["交付","amber"],blocked:[TERM.status.reply,"red"],new:["新事项","violet"],updated:["背景更新","blue"],pending:["到期提醒","amber"],recall:["相关讨论","blue"],
   brief:["简报",""],prep:["会前准备",""],weekly:["周报",""],system:["系统",""]};
 function kindOf(m){ return KIND[m.kind]||["消息",""]; }
 function eventTitle(m){ const i=(m.refs||[]).length===1&&byN(m.refs[0]); return i?`#${i.n} ${i.title}`:String(m.title||""); }
@@ -1757,6 +1773,7 @@ function inboxText(m,one){
   if(m.kind==="new") return ["新事项","violet",one?name:t.split("：")[0],one?(src?`来自${src}`:""):(m.refs||[]).map(n=>"#"+n).join(" ")];
   if(m.kind==="updated") return ["背景更新","blue",one?name:t,one?src:(m.refs||[]).map(n=>"#"+n).join("、")];
   if(m.kind==="prep") return ["会议","",t,meetingSoon(m)?"快开始了":"会前提醒"];
+  if(m.kind==="date") return ["客户日子","amber",t,lead];
   if(/校验拦掉|和录音对不上/.test(t)) return ["提示","",t.replace(/^⚠\s*/,"").replace(/有内容被校验拦掉了.*/,"有几条内容和录音对不上，没有采用"),"点开看是哪几条"];
   if(/已并入/.test(t)) return ["会议","",t.replace(" · 另有 ","：").replace("是已有的事，已并入","并进了已有的"),"没有新增事项"];
   const [k,c]=kindOf(m); return [k,c,name,lead];
@@ -1779,7 +1796,7 @@ function inboxRow(m,list){
   const one=itemOf(m), unread=one?unreadOf(one.n).length>0:!m.read, more=one?list.filter(x=>itemOf(x)===one).length-1:0;
   const [k,c,title,sub]=inboxText(m,one), opens=!one&&hasBody(m), open=opens&&S.openMsg===m.id;
   // a bare notice (no item, nothing to unfold) still clicks: it is read, and it goes to the page it names
-  const click=one?`openItem(${one.n})`:opens?`openMsg(${m.id})`:`readMsg(${m.id})`;
+  const click=one?`openItem(${one.n})`:m.kind==="date"?`readMsg(${m.id});openClient(${esc(JSON.stringify(String(m.title||"").split(" · ")[0]))})`:opens?`openMsg(${m.id})`:`readMsg(${m.id})`;
   const join=m.kind==="prep"&&meetingSoon(m)&&(leadOf(m).match(MD_LINK)||[])[2];
   const acts=join?`<a class="btn pri" href="${esc(join)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">进入会议</a>`
     :one?rowButtons(one).map(b=>btn(one,b)).join(""):opens?`<span class="fold">${open?"收起":"展开"}</span>`:"";
@@ -2216,9 +2233,63 @@ function oneLine(p){
   const t=String(p.text||"").split("\n").map(s=>s.replace(/^\s*[-*]\s*/,"").trim()).filter(s=>s&&!s.startsWith("#"));
   return p.note||t[0]||"";
 }
+/* 一节理解里的几条（「## 接下来怎么跟进」），和去掉这一节的其余部分 */
+const secLines = (text,head) => { const part=String(text||"").split(/^##\s*/m).find(x=>x.startsWith(head)); return part?part.slice(head.length).split("\n").map(x=>x.replace(/^\s*[-*\d.]+\s*/,"").trim()).filter(Boolean):[]; };
+const withoutSec = (text,head) => String(text||"").split(/(?=^##\s)/m).filter(x=>!x.replace(/^##\s*/,"").startsWith(head)).join("").trim();
+const FOLLOW="接下来怎么跟进";
+function followRows(p){
+  const q=esc(JSON.stringify(p.name));
+  const made=new Set(D.items.filter(live).map(i=>i.title));   // made into an item already: not suggested again
+  return secLines(p.text,FOLLOW).map((line,k)=>{ const [what,...why]=line.split(/[：:]/); if(made.has(what.slice(0,60))) return ""; return `<div class="pc-row"><div class="pc-main"><b>${esc(what)}</b>${why.length?`<span title="${esc(why.join("："))}">${esc(why.join("："))}</span>`:""}</div><button class="btn ghost" onclick="followToItem(${q},${k})">记成事项</button></div>`; }).join("");
+}
+function followToItem(name,k){
+  const p=personInfo(name)||{}, line=secLines(p.text,FOLLOW)[k]; if(!line) return;
+  const [what,...why]=line.split(/[：:]/);
+  drafts.set("add-title",what.slice(0,60)); drafts.set("add-note",`跟进客户「${name}」：${why.join("：")||line}`); addOpen();
+}
+const dayWord = d => d.left==null?"已过":d.left===0?"今天":d.left===1?"明天":`还有 ${d.left} 天`;
+function dateRows(p){
+  const q=esc(JSON.stringify(p.name));
+  return (p.dates||[]).map(d=>{ const on=d.on!==false, at=d.next||d.date, sub=[d.yearly?"每年":"一次",dayWord(d),on?`提前 ${(d.remind||[7]).join("、")} 天提醒`:"不提醒",d.source?`出处：${d.source}`:""].filter(Boolean).join(" · ");
+    return `<div class="pc-row ${on?"":"off"}"><span class="pc-day">${esc(String(at).slice(-5))}</span><div class="pc-main"><b>${esc(d.what)}</b><span title="${esc(sub)}">${esc(sub)}</span></div>${switchCtl(on,`dateOn(${q},'${esc(d.id)}',${!on})`)}<button class="btn ghost del" onclick="dateRemove(${q},'${esc(d.id)}')" aria-label="删掉${esc(d.what)}">删掉</button></div>`; }).join("");
+}
+const dateOn = (name,date,on) => personApi({name,date,on},on?"到点前会提醒你":"这个日子不提醒了");
+const dateRemove = (name,date) => personApi({name,date,remove:true},"删掉了");
+/* 跟小清说一句：小清改日子和提醒，回话显示在输入框下面（也留在和小清的对话里） */
+async function askDates(name){
+  const box=$("#kd-ask"), text=(box?.value||"").trim(); if(!text) return box?.focus();
+  if(!LIVE) return toast("原型里不能改");
+  const said=`关于客户「${name}」的日子和提醒：${text}`;
+  S.kdAsk={name,busy:true,reply:""}; box.value=""; drafts.delete("kd-ask:"+name); render();
+  try{
+    const r=await api("/api/xiaobo",{op:"say",text:said,...xbCid()}); xbTake(r);
+    const mine=[...(r.messages||[])].reverse().find(m=>m.from==="me"&&m.text===said);
+    S.kdAsk={name,busy:true,reply:"",id:mine&&mine.id,cid:r.cid}; waitDates(0);
+  }catch(e){ S.kdAsk=null; drafts.set("kd-ask:"+name,text); toast(e.message||"没发出去，连不上本机服务"); render(); }
+}
+async function waitDates(tries){
+  const a=S.kdAsk; if(!a||!a.busy) return;
+  try{
+    const r=await api("/api/xiaobo",{op:"messages",...(a.cid!=null?{cid:a.cid}:{})}); xbTake(r);
+    const back=(r.messages||[]).find(m=>m.from==="xiaobo"&&(m.answers||[]).includes(a.id));
+    if(back){ S.kdAsk={...a,busy:false,reply:back.text||"",acts:(back.actions||[]).map(x=>x.text)}; await load(); return render(); }
+  }catch(e){}
+  if(tries>240){ S.kdAsk={...a,busy:false,reply:"小清还没回，去和小清的对话里看看。"}; return render(); }
+  setTimeout(()=>waitDates(tries+1),2500);
+}
+function clientPart(p){
+  const q=esc(JSON.stringify(p.name)), follow=followRows(p), dates=dateRows(p), a=S.kdAsk&&S.kdAsk.name===p.name?S.kdAsk:null;
+  const said=a?(a.busy?"小清在改…":[...(a.acts||[]),a.reply].filter(Boolean).join("　")):"";
+  return (follow?`<div class="pc-sec"><div class="pc-t">${FOLLOW}</div><div class="pc-rows">${follow}</div></div>`:"")
+    +`<div class="pc-sec"><div class="pc-t">要记住的日子${(p.dates||[]).length?`<span class="hint" style="margin:0 0 0 8px">到点前提醒你，不要的就关掉</span>`:""}</div>${dates?`<div class="pc-rows">${dates}</div>`:""}
+      <div class="pc-ask"><input id="kd-ask" data-draft="kd-ask:${esc(p.name)}" maxlength="300" placeholder="跟小清说，比如：生日是 3 月 12 日；续费前一个月提醒我" aria-label="跟小清说要记的日子或提醒" onkeydown="if(event.key==='Enter'&&!event.isComposing)askDates(${q})"><button class="btn" ${a&&a.busy?"disabled":""} onclick="askDates(${q})">发送</button></div>
+      ${said?`<div class="pc-said">${esc(said)}</div>`:""}</div>`;
+}
+function openClient(name){ go("all"); S.dim="people"; S.who=name; render(); }
 function personPage(name,items,pick,kind){
-  const p={name,guessed:true,messages:0,meetings:[],chats:[],last:"",text:"",note:"",...(personInfo(name)||{})};
+  const p={name,guessed:true,messages:0,meetings:[],chats:[],last:"",text:"",note:"",dates:[],...(personInfo(name)||{})};
   p.kind=kind||whoKind(name);
+  const client=p.kind==="客户"||(p.dates||[]).length>0;
   const open=S.pcOpen===name, q=esc(JSON.stringify(name));
   const facts=[p.messages?`聊天 ${p.messages} 条`:"",p.meetings.length?`一起开会 ${p.meetings.length} 场`:"",p.last?`最近 ${shortAt(p.last)}`:""].filter(Boolean).join(" · ");
   const when=p.understood?`更新于 ${shortAt(p.understood)}`:"";
@@ -2226,14 +2297,14 @@ function personPage(name,items,pick,kind){
   const ms=(D.meetings||[]).filter(m=>p.meetings.includes(m.id));
   const line=oneLine(p);
   const more=!open?"":`<div class="pc-sec"><div class="pc-t">小清对TA的理解${when?`<span class="hint" style="margin:0 0 0 8px">${when}</span>`:""}<span style="flex:1"></span>${p.asked?"":`<button class="btn ghost" onclick="askPerson(${q})">${p.text?"重新理解":"现在写一份"}</button>`}</div>
-      ${p.text?`<div class="md">${mdLite(p.text)}</div>`:`<div class="hint" style="margin:0">${empty}</div>`}</div>
+      ${p.text?`<div class="md">${mdLite(client?withoutSec(p.text,FOLLOW):p.text)}</div>`:`<div class="hint" style="margin:0">${empty}</div>`}</div>
     <div class="pc-sec"><div class="pc-t">你写的<span class="hint" style="margin:0 0 0 8px">AI 做和TA有关的事时以这里为准</span></div>
       <div class="pc-note"><textarea id="pnote" data-draft="pnote:${esc(name)}" rows="2" maxlength="1000" placeholder="比如：产品负责人，要结论先行；对外报价先问过我">${esc(p.note||"")}</textarea><button class="btn" onclick="savePersonNote(${q})">保存</button></div></div>
     ${ms.length?`<div class="pc-sec"><div class="pc-t">一起开过的会<span class="hint" style="margin:0 0 0 8px">${ms.length} 场</span></div><div class="chips">${ms.slice(0,12).map(m=>`<button class="btn ghost" onclick="openMeeting('${esc(m.id)}')">${shortAt(m.at)} ${esc(m.topic)}</button>`).join("")}</div></div>`:""}`;
   return `<div class="person-card ${open?"open":""}">
-    <div class="pc-h"><b>${esc(name)}</b>${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
+    <div class="pc-h"><b>${esc(name)}</b>${client&&p.style?`<span class="pc-style">${esc(p.style)}</span>`:""}${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
       <span class="seg" title="TA是谁：你标了才算">${PEOPLE_KINDS.map(k=>`<button class="${p.kind===k?"on":""}" onclick="markPerson(${q},'${k}')">${k}</button>`).join("")}</span><button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
-    ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${more}</div>`
+    ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${client?clientPart(p):""}${more}</div>`
     +`<div class="sec-h">和TA有关的事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList(S.all==="全部"?"没有":`「${esc(S.all)}」里没有，换到「全部」看看`));
 }
 function meetingPage(e,items,pick){

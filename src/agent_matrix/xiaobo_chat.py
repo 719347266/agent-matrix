@@ -609,6 +609,9 @@ def context(root, said, focus=None):
     docs = xiaobo.dossiers(root)
     out.append("## 档案\n" + ("\n".join(f"- {d['name']}（{d['kind']}）：{d['summary'][:60]}　`{d['path']}`" for d in docs[:20]) or "- 还没有"))
     out.append(where_to_look(root, focus))
+    from . import keydates
+    kept = keydates.summary(root, now.date())
+    out.append("## 客户要记住的日子（到点前提醒本人；本人要改就用 `date` 动作）\n" + ("\n".join(kept[:60]) or "- 还没有"))
     by_n = {int(str(r.get("编号"))): r for r in rows if str(r.get("编号") or "").isdigit()}
     from .eventbrief import build as brief
     history = thread.history(root)
@@ -758,6 +761,15 @@ def answer(root, config, said, submit=None, run=None, cid=""):
 
 # ---- what 小清 does when the owner asks ------------------------------------------------------------------------
 
+def _date_id(root, person, what):
+    from . import keydates
+    what = " ".join(str(what or "").split())
+    hit = [e for e in keydates.of(root, person) if what and e.get("what") == what]
+    if len(hit) != 1:
+        raise ValueError(f"{person}没有叫「{what}」的日子")
+    return hit[0]["id"]
+
+
 def _rid_of(root, n):
     from .snapshot import _snapshot
     return next((r["record_id"] for r in _snapshot(root).get("rows") or [] if str(r.get("编号")) == str(n)), None)
@@ -809,6 +821,18 @@ def apply(root, actions, submit=None, config=None, cid=""):
                 sources = [str(x)[:200] for x in (a.get("sources") or []) if str(x).strip()][:8]
                 _set_meta(root, cid, project=project, sources=sources)
                 out.append({"ok": True, "text": f"按「{project}」来" + (f"，参考了 {len(sources)} 份资料" if sources else ""), "focus": True})
+            elif kind == "date":   # 客户要记住的日子: add, change, switch off, take away
+                from . import keydates
+                person = " ".join(str(a.get("person") or "").split())
+                if a.get("remove"):
+                    gone = keydates.remove(root, person, str(a.get("id") or "") or _date_id(root, person, a.get("what")))
+                    out.append({"ok": True, "text": f"删掉了{person}的「{gone.get('what')}」，不再提醒"})
+                else:
+                    e = keydates.put(root, person, a.get("what"), a.get("date"), id=str(a.get("id") or "") or None, repeat=a.get("repeat"),
+                                     remind=a.get("remind"), on=a.get("on"), source=a.get("source"), by="本人")
+                    leads = "、".join(map(str, e["remind"]))
+                    out.append({"ok": True, "text": f"{person}的「{e['what']}」记为 {e['date']}" + ("（每年）" if e.get("yearly") else "")
+                                + (f"，提前 {leads} 天提醒你" if e.get("on", True) else "，不提醒"), "person": person})
             elif kind == "dossier":
                 from . import xiaobo
                 xiaobo.write_dossier(root, a.get("name"), a.get("kind"), a.get("text"))

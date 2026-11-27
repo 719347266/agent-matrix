@@ -443,14 +443,17 @@ def _specs_module():
 def _contacts_view(root, items):
     """D.people: everyone the owner deals with (contacts.directory), with what 小清 understands about each; D.meetings:
     the meetings with a transcript and who spoke. Items know their chat partner even when the chat was not kept."""
-    from . import contacts
-    extra = [(i.get("origin") or {}).get("person") for i in items]
+    from . import contacts, keydates
+    dates = keydates.view(root, datetime.now(TZ).date())
+    extra = [(i.get("origin") or {}).get("person") for i in items] + list(dates)
     asked = contacts._get(root, contacts.ASKED)
     people = contacts.directory(root, contacts.self_names(root), [x for x in extra if x])
     for p in people:
         p["text"] = re.sub(r"^#\s+.*\n+", "", contacts.understanding(root, p["name"]).strip())
         p["asked"] = p["name"] in asked
-        p["enough"] = contacts.dealings(p) >= contacts.MIN_DEALINGS
+        p["enough"] = contacts.enough(p)
+        p["style"] = contacts.style(root, p["name"])
+        p["dates"] = dates.get(p["name"]) or []
     return {"people": people, "meetings": contacts.meetings(root)[:80]}
 
 
@@ -1245,6 +1248,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/person":  # the owner says who this is (客户 / 同事, "" = back to the guess), writes about them, or asks 小清 to (re)write its understanding
                 from . import contacts, people
                 try:
+                    if body.get("date"):   # 要记住的日子: switch its reminder on or off, or take it away
+                        from . import keydates
+                        if body.get("remove"):
+                            keydates.remove(root, body.get("name"), str(body["date"]))
+                        else:
+                            keydates.put(root, body.get("name"), id=str(body["date"]), on=bool(body.get("on")))
+                        return self._send(200, {"ok": True})
                     if "note" in body:
                         return self._send(200, {"ok": True, "note": contacts.set_note(root, body.get("name"), body.get("note"))})
                     if body.get("ask"):

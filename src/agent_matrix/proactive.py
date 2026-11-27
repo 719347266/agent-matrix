@@ -20,13 +20,14 @@ from . import db as database
 from .timeutil import TZ
 
 HEADLINE = {"done": "AI 做完了，等你验收", "blocked": "AI 卡住了，要问你一句", "new": "收到新事项", "updated": "事项背景有更新",
-            "pending": "等的条件到了，这件事该定了", "recall": "这个话题又出现了，上次讨论到这里"}
+            "pending": "等的条件到了，这件事该定了", "recall": "这个话题又出现了，上次讨论到这里",
+            "date": "客户的日子快到了", "dates": "记下了客户要记住的日子"}
 
 
 def important(message):
     """Is this inbox message worth interrupting the owner for?"""
     kind, title = message.get("kind"), message.get("title") or ""
-    if kind in {"done", "blocked", "pending", "recall", "updated"}:
+    if kind in {"done", "blocked", "pending", "recall", "updated", "date", "dates"}:
         return True
     if kind == "new":
         return bool(title.startswith("飞书任务 · ") or re.search(r"(?:你|AI)\s*#\d+", title)
@@ -50,6 +51,8 @@ def alert_of(message):
     body = _body(message) if message.get("kind") in HEADLINE else (message.get("summary") or "")
     if message.get("kind") == "updated":
         body = str(message.get("title") or "") + "　" + _body(message).replace("\n", "、")
+    if message.get("kind") in {"date", "dates"}:   # the headline says what kind; the title says whose and when
+        body = str(message.get("title") or "")
     if message.get("kind") == "new":
         body = message.get("title") or body
         mine = re.search(r"你\s*((?:#\d+\s*)+)", body) or re.search(r"AI\s*((?:#\d+\s*)+)", body)

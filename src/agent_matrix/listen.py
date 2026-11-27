@@ -576,6 +576,14 @@ class Listener:
                     log("expected", "due", told)
             except Exception as exc:
                 log("expected failed", type(exc).__name__, str(exc)[:200])
+        if self.every("keydates", 600):
+            try:  # 客户要记住的日子: told the set number of days before (local only; once per date and lead)
+                from . import keydates
+                told = keydates.remind(self.root, datetime.now(TZ))
+                if told:
+                    log("keydates", "told", told)
+            except Exception as exc:
+                log("keydates failed", type(exc).__name__, str(exc)[:200])
         for name, job in jobs:
             try:
                 result = self.locked(job)

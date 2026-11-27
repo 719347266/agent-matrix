@@ -551,6 +551,37 @@ function reset(item) {
   for (const label of ["AI项目例会","参会","许佳婷","陈娈娇","会议记录 ↗","这场会收进来的事"]) assert.ok(meet.includes(label), label);
   evaluate('openPerson("陈娈娇")'); assert.equal(plain("[S.dim,S.who]").join(), "people,陈娈娇", "an attendee opens their page");
   evaluate('setDim("type")'); assert.match(evaluate("allPage()"),/scrollIntoView/, "分类: the sections on the left");
+  // a client: who they are, what to follow up (each can become an item), the dates to remember, and a word to 小清
+  evaluate(`S.dim="people"; S.who="王总"; S.pcOpen=null; S.kdAsk=null; D.people=[{name:"王总",kind:"客户",guessed:false,messages:3,meetings:[],chats:[],last:"2026-11-26 10:00",style:"偏商务",
+    text:"## 是谁\\n- 曼朗采购负责人，在谈明年续约（11-25 续约会）\\n\\n## 接下来怎么跟进\\n- 12-05 前发报价单：11-25 会上TA说等报价再定（11-25 续约会）",note:"",enough:true,
+    dates:[{id:"d1",what:"合同到期",date:"2027-01-31",yearly:false,remind:[7],on:true,by:"AI",source:"11-25 续约会",next:"2027-01-31",left:65},
+           {id:"d2",what:"生日",date:"03-12",yearly:true,remind:[7],on:false,by:"本人",next:"2027-03-12",left:105}]}]`);
+  const client = evaluate("allPage()");
+  for (const label of ["偏商务","曼朗采购负责人","接下来怎么跟进","12-05 前发报价单","11-25 会上TA说等报价再定","记成事项","要记住的日子","合同到期","01-31","一次 · 还有 65 天 · 提前 7 天提醒 · 出处：11-25 续约会",
+                       "每年 · 还有 105 天 · 不提醒","跟小清说","发送"]) assert.ok(client.includes(label), label);
+  assert.match(client,/role="switch" aria-checked="true"[^>]*onclick="dateOn\(&quot;王总&quot;,'d1',false\)"/, "a date's reminder switches off in one click");
+  assert.match(client,/class="pc-row off"/, "a date not reminded reads dimmer");
+  evaluate('S.pcOpen="王总"'); const opened = evaluate("allPage()");
+  assert.equal((opened.match(/12-05 前发报价单/g)||[]).length, 1, "the follow-ups are shown once, not again in the understanding");
+  evaluate('S.pcOpen=null; followToItem("王总",0)');
+  assert.equal(plain('[drafts.get("add-title"),drafts.get("add-note"),!!S.adding]').join("|"), "12-05 前发报价单|跟进客户「王总」：11-25 会上TA说等报价再定（11-25 续约会）|true", "记成事项: the new-item form, filled in");
+  evaluate("addClose()");
+  evaluate('D.items.push({n:990,title:"12-05 前发报价单",status:"未开始",who:"我"})');
+  assert.doesNotMatch(evaluate("allPage()"),/<b>12-05 前发报价单<\/b>/, "made into an item: no longer suggested");
+  evaluate('D.items=D.items.filter(i=>i.n!==990)');
+  evaluate('S.kdAsk={name:"王总",busy:true}'); assert.match(evaluate("allPage()"),/小清在改…/);
+  evaluate('S.kdAsk={name:"王总",busy:false,reply:"好，改好了。",acts:["王总的「生日」记为 03-14（每年），提前 7 天提醒你"]}');
+  assert.match(evaluate("allPage()"),/王总的「生日」记为 03-14（每年），提前 7 天提醒你　好，改好了。/, "what 小清 did and said, under the box");
+  evaluate('S.kdAsk=null');
+  // the calendar shows the client's days, every year for a yearly one; a click opens the client
+  evaluate('S.calDay="2027-03-12"; S.calUndated=false'); const calc = evaluate("calendarPage()");
+  assert.match(calc,/王总 · 生日/); assert.match(calc,/openClient\(&quot;王总&quot;\)/); assert.match(calc,/没开提醒/);
+  evaluate('S.calDay="2028-03-12"'); assert.match(evaluate("calendarPage()"),/王总 · 生日/, "next year too");
+  evaluate('S.calDay="2027-01-31"'); assert.match(evaluate("calendarPage()"),/王总 · 合同到期[\s\S]*提前 7 天提醒你/);
+  // the reminder in 消息: says whose and when, a click opens the client
+  const remindRow = evaluate('inboxRow({id:501,kind:"date",title:"王总 · 生日 · 03-05（周五，还有 7 天）",read:false,at:"2027-03-05T09:00:00+08:00",blocks:[{type:"text",text:"出处：本人说的"}],refs:[]},[])');
+  assert.match(remindRow,/客户日子/); assert.match(remindRow,/王总 · 生日 · 03-05（周五，还有 7 天）/); assert.match(remindRow,/openClient\(&quot;王总&quot;\)/);
+  evaluate('S.calDay=null; S.view="all"');
   evaluate("D.people=[]; D.meetings=[]; S.pcOpen=null");
   evaluate('S.dim="proj"; S.who=null');
   evaluate(`[D.items,D.inbox]=${keepAll}; S.view="all"; S.all="今天"; S.dim="type"`);
