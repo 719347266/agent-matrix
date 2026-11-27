@@ -181,5 +181,5 @@ class WechatDoctorStepsTests(unittest.TestCase):
         with patch("agent_matrix.setupcheck._cmd", lambda root: "xs"):
             import inspect
             src = inspect.getsource(setupcheck)
-        for part in ("完全磁盘访问权限", "⌘ + Shift + G", "开关是蓝色", "开好了，马上试"):
+        for part in ("完全磁盘访问权限", "⌘ + Shift + G", "开关是蓝色", "去打开权限", "自己试一次"):   # the same words as the page
             self.assertIn(part, src)

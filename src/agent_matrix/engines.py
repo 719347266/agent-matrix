@@ -599,16 +599,16 @@ class ApiOpenAIRun(CodexRun):
     """模型接口 in OpenAI's format: Codex pointed at the owner's own address and key (Responses API). Codex no longer
     speaks the older Chat Completions; a provider that only has that is told so when it is tried."""
     THREAD_FILE = ".api-session"
-    NAME = "模型接口"
+    NAME = "API Key"
     KEY_ENV = "XIAOBO_API_KEY"
 
     def argv(self):
         binary = codex_binary(self.config)
         if not binary:
-            raise MatrixError("OpenAI 格式的模型接口要用 Codex 命令行来调，这台电脑上没装 Codex。")
+            raise MatrixError("OpenAI 格式的 API 要用 Codex 命令行来调，这台电脑上没装 Codex。")
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
-            raise MatrixError(f"模型接口还没填好：{name} 的 API Key、地址和模型都要有。在 设置 → 驱动小波 → 用 API 里填。")
+            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小波 → API Key」里填。")
         argv = [binary, "exec"]
         if self.thread:
             argv += ["resume", self.thread]
@@ -658,7 +658,7 @@ class ApiRun(ClaudeRun):
     command line, with its own settings folder (the owner's Claude account, settings and conversations are neither used
     nor touched). OpenAI's format: Codex (ApiOpenAIRun), made here so everything else just knows it as 「api」."""
     THREAD_FILE = ".api-session"
-    NAME = "模型接口"
+    NAME = "API Key"
     OWNER_SETUP = False   # its own settings folder and provider: none of the owner's Claude setup applies
 
     KEY_ENV = ApiOpenAIRun.KEY_ENV
@@ -700,7 +700,7 @@ class ApiRun(ClaudeRun):
             return ApiOpenAIRun.argv(self)
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
-            raise MatrixError(f"模型接口还没填好：{name} 的 API Key、地址和模型都要有。在 设置 → 驱动小波 → 用 API 里填。")
+            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小波 → API Key」里填。")
         plain = self.config.model_copy(update={"worker_mcp_tools": [], "worker_claude_model": model})
         keep, self.config = self.config, plain
         try:

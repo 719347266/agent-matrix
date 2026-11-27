@@ -148,7 +148,7 @@ class LocalAIs(unittest.TestCase):
         self.assertTrue(env["CLAUDE_CONFIG_DIR"].endswith("claude-api"))
         self.assertNotIn("ANTHROPIC_API_KEY", env)
         with tempfile.TemporaryDirectory() as d, patch.object(engines, "claude_binary", return_value="/x/claude"):
-            with self.assertRaisesRegex(Exception, "模型接口还没填好"):
+            with self.assertRaisesRegex(Exception, "API Key 还没填好"):
                 engines.ApiRun(Config(), Path(d)).argv()
 
     def test_a_broken_node_is_skipped_for_one_that_starts(self):

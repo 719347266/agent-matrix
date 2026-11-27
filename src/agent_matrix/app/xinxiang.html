@@ -3198,7 +3198,7 @@ function aiPage(st,s){
       setRow("小波","判断新进来的事、写计划、核对交付、和你聊天。"+who(sort),"",choice("engine_sort",sort,opts))
       +setRow("做事","照小波的计划把事做出来，按你的意见改。"+who(work),"",choice("engine",work,opts))
       +setRow("单独某一件","在那件事里改「哪个 AI」。",""));
-  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自己搭（DIY）：接别的 AI、用 Cindy、填模型接口、调模型</summary>`+setSec("diy","","",
+  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自己搭（DIY）：接别的 AI、用 Cindy、填 API Key、调模型</summary>`+setSec("diy","","",
       (useCindy?cindyRows(cindy,st):"")+(standby!==""||outside(work)||outside(sort)?fallbackRow(st,found):"")+used.map(e=>engineRow(e,st,found[e])).join("")
       +setRow("接入别的 AI","Claude Code、Cursor、Antigravity 这类能运行命令的 AI：把这段话发给它，它来报到后就出现在「谁来做」的选项里。",
         `<button class="btn" onclick="copyPart('sort')">给小波的话</button><button class="btn" onclick="copyPart('work')">给做事的话</button>`))+`</details>`;

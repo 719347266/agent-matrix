@@ -824,15 +824,39 @@ def setup_in_terminal(root, config, engine, what):
     from . import sessions, workenv
     from pathlib import Path
     from .models import MatrixError
+    windows = _windows()   # no osascript there: a new console window, the way 「继续原对话」 opens one
     if engine == "api":   # the owner's API Key: opened by 小波's own command, so the key stays out of the terminal
+        import sys
         from .engines import api_interactive
         from .setupasks import WHAT
         from .setupshim import _cmd
         api_interactive(config, "")   # says now, not in the terminal, when something is missing
-        sessions.open_terminal(f"{_cmd(root)} connect {shlex.quote(what if what in WHAT else 'fix')}")
+        what = what if what in WHAT else "fix"
+        if windows:
+            _new_console([sys.executable, "-m", "agent_matrix.setupcheck", "connect", what, "--config", str(Path(root) / "config.yaml")], root)
+        else:
+            sessions.open_terminal(f"{_cmd(root)} connect {shlex.quote(what)}")
         return {"opened": "terminal"}
     binary = {"claude": workenv.claude_binary, "codex": workenv.codex_binary, "gemini": workenv.gemini_binary}.get(engine, lambda c: "")(config)
     if not binary:
         raise MatrixError("这台电脑上找不到驱动小波的那个 AI 的命令行。")
-    sessions.open_terminal(f"cd {shlex.quote(str(Path.home()))} && {shlex.join([binary, terminal_prompt(root, what)])}")
+    if windows:
+        _new_console([binary, terminal_prompt(root, what)], Path.home())
+    else:
+        sessions.open_terminal(f"cd {shlex.quote(str(Path.home()))} && {shlex.join([binary, terminal_prompt(root, what)])}")
     return {"opened": "terminal"}
+
+
+def _windows():
+    import os
+    return os.name == "nt"
+
+
+def _new_console(argv, folder):
+    """Windows: the program in a console window of its own, for the owner to answer it there."""
+    import subprocess
+    from .models import MatrixError
+    try:
+        subprocess.Popen(argv, cwd=str(folder), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0x10))
+    except OSError as exc:
+        raise MatrixError("没能打开命令行窗口：" + str(exc)[:120]) from exc

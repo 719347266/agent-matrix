@@ -111,6 +111,18 @@ class ApiSetupInTerminalTest(unittest.TestCase):
         self.assertNotIn("sk-o", " ".join(argv))
         self.assertEqual(env["XIAOBO_API_KEY"], "sk-o")
 
+    def test_windows_opens_a_console_window_not_osascript(self):
+        from agent_matrix import local_sessions
+        with tempfile.TemporaryDirectory() as d, mock.patch("agent_matrix.local_sessions._windows", return_value=True), \
+                mock.patch("subprocess.Popen") as popen, \
+                mock.patch("agent_matrix.workenv.claude_binary", return_value="C:/bin/claude.cmd"), \
+                mock.patch("agent_matrix.sessions.open_terminal") as mac:
+            local_sessions.setup_in_terminal(Path(d), Config(), "claude", "feishu")
+        mac.assert_not_called()
+        argv = popen.call_args[0][0]
+        self.assertEqual(argv[0], "C:/bin/claude.cmd")
+        self.assertIn("飞书", argv[1])
+
     def test_missing_key_is_said_before_a_terminal_opens(self):
         from agent_matrix import local_sessions
         from agent_matrix.models import MatrixError

@@ -191,7 +191,7 @@ def forget(root, name):
 
 FOR = "ai:for"
 HANDOFF = "handoff"   # waiting for whichever AI the message is sent to: nobody else takes it meanwhile
-LOCAL = {"codex": "本机 GPT", "claude": "本机 Claude", "gemini": "本机 Gemini", "api": "模型接口"}
+LOCAL = {"codex": "本机 GPT", "claude": "本机 Claude", "gemini": "本机 Gemini", "api": "API Key"}
 
 
 def _for(root):
