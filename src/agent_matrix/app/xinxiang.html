@@ -318,7 +318,8 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .run-cards{display:grid;gap:8px}.run-card{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:var(--r-lg);border:1px solid var(--line2);background:var(--sheet);cursor:pointer}
 .run-card b{font-size:15px;display:flex;align-items:center;gap:8px}.run-card span{font-size:13.5px;color:var(--ink3);line-height:1.55}.run-card.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
 .run-more{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:12px 14px;border-radius:var(--r-lg);border:1px solid var(--line2)}
-.run-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}.run-r>.k{width:64px;flex:none;color:var(--ink3);font-size:13.5px}.run-r input[type=time]{height:30px;padding:2px 8px}
+.run-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}.run-r>.k{width:72px;flex:none;color:var(--ink3);font-size:13.5px;white-space:nowrap}
+.run-sw{justify-content:space-between;padding-top:10px;border-top:1px solid var(--line2);flex-wrap:nowrap}.run-sw>div:first-child{display:flex;flex-direction:column;gap:2px}.run-sw b{font-size:14px;font-weight:550}.run-sw span{font-size:13px;color:var(--ink3)}.run-r input[type=time]{height:30px;padding:2px 8px}
 .health{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:99px;background:var(--sheet);font:inherit;font-size:12.5px;font-weight:500;color:var(--ink2);cursor:pointer;white-space:nowrap}
 .health:hover{background:var(--subtle)}
 .health i{width:6px;height:6px;border-radius:50%;background:var(--green-dot)}
@@ -1984,11 +1985,10 @@ function aiDown(){   // the AIs in use that cannot be used now
   return Object.entries(down).filter(([k])=>used.has(k)).map(([k,v])=>({name:k,...v}));
 }
 /* 运行时间：用户自己选小波什么时候干活。先选方式，选了「上班时间」才展开日子和钟点；顶上一直写着现在是在跑还是停了 */
-const RUN_MODES=[["work","跟着上班时间","下班后停下，上班前提前一点开始，把夜里来的消息一起补上。不会半夜打扰，也省 AI 额度。",true],
-  ["urgent","下班后只盯急事","上班时间照常；下班后只处理 @你、私聊和催你的，其余等第二天上班再做。"],
+const RUN_MODES=[["work","上班时间","只在上班时间收消息、让 AI 干活；上班前提前一点开始，把夜里来的消息一起补上。",true],
   ["always","一直运行","24 小时都在收消息、都在做事。AI 额度用得最多。"]];
 const runDays = days => { const d=[...(days||[])].sort(); return d.length===7?"每天":d.join()==="0,1,2,3,4"?"周一至周五":d.join()==="0,1,2,3,4,5"?"周一至周六":d.map(i=>"周"+"一二三四五六日"[i]).join("、"); };
-const runSummary = r => !r||!r.chosen?"还没设":r.mode==="always"?"一直运行":`${runDays(r.days)} ${r.start}–${r.end}${r.mode==="urgent"?" · 下班只盯急事":""}`;
+const runSummary = r => !r||!r.chosen?"还没设":r.mode==="always"?"一直运行":`${runDays(r.days)} ${r.start}–${r.end}${r.mode==="urgent"?" · 下班盯急事":""}`;
 function runChip(){
   const r=((D||{}).settings||{}).run; if(!r) return "";
   const x=r.state||{}, off=((D.system||{}).listener||"运行中")!=="运行中";
@@ -1996,15 +1996,17 @@ function runChip(){
   return `<button class="runchip ${cls}" onclick="S.setTab='run';go('sys')" title="小波什么时候干活，点这里改"><i></i>${esc(text||"")}</button>`;
 }
 function runChooser(st,inGuide){
-  const r=st.run||{}, x=r.state||{};
-  const cards=RUN_MODES.map(([k,t,d,rec])=>`<button class="run-card ${r.chosen&&r.mode===k?"on":""}" onclick="saveRun({run_mode:'${k}'})"><b>${t}${rec?'<span class="pill">推荐</span>':""}</b><span>${d}</span></button>`).join("");
-  const more=r.chosen&&r.mode!=="always"?`<div class="run-more">
-      <div class="run-r"><span class="k">上班的日子</span><div class="chips" style="margin:0">${"一二三四五六日".split("").map((c,i)=>`<button class="chip ${(r.days||[]).includes(i)?"on":""}" onclick="toggleRunDay(${i})">周${c}</button>`).join("")}</div></div>
+  const r=st.run||{}, x=r.state||{}, work=r.chosen&&r.mode!=="always", urgent=r.mode==="urgent";
+  const cards=RUN_MODES.map(([k,t,d,rec])=>{ const on=r.chosen&&(k==="work"?work:r.mode==="always");
+    return `<button class="run-card ${on?"on":""}" onclick="saveRun({run_mode:'${k==="work"&&urgent?"urgent":k}'})"><b>${t}${rec?'<span class="pill">推荐</span>':""}</b><span>${d}</span></button>`; }).join("");
+  const more=work?`<div class="run-more">
+      <div class="run-r"><span class="k">工作日</span><div class="chips" style="margin:0">${"一二三四五六日".split("").map((c,i)=>`<button class="chip ${(r.days||[]).includes(i)?"on":""}" onclick="toggleRunDay(${i})">周${c}</button>`).join("")}</div></div>
       <div class="run-r"><span class="k">上下班</span><input type="time" data-draft="run-start:${esc(r.start)}" value="${esc(r.start)}" onchange="saveRun({run_start:this.value})"><span>到</span><input type="time" data-draft="run-end:${esc(r.end)}" value="${esc(r.end)}" onchange="saveRun({run_end:this.value})"></div>
-      <div class="run-r"><span class="k">提前开始</span><div class="chips" style="margin:0">${[0,15,30,60].map(m=>`<button class="chip ${r.lead===m?"on":""}" onclick="saveRun({run_lead:${m}})">${m?m+" 分钟":"不提前"}</button>`).join("")}</div><span class="hint" style="margin:0">上班前先把夜里的消息整理好</span></div></div>`:"";
+      <div class="run-r"><span class="k">提前开始</span><div class="chips" style="margin:0">${[0,15,30,60].map(m=>`<button class="chip ${r.lead===m?"on":""}" onclick="saveRun({run_lead:${m}})">${m?m+" 分钟":"不提前"}</button>`).join("")}</div></div>
+      <div class="run-r run-sw"><div><b>下班后盯着要紧事</b><span>只处理 @你、私聊和催你的，其余等上班再做</span></div>${switchCtl(urgent,`saveRun({run_mode:'${urgent?"work":"urgent"}'})`)}</div></div>`:"";
   const now=inGuide?"":`<div class="run-now ${x.on?"on":x.urgent?"amber":""}"><i></i>现在：${esc(x.text||"")}</div>`;
   return now+`<div class="run-cards">${cards}</div>`+more
-    +`<p class="hint" style="margin:10px 2px 0">不管选哪种，你在用小波的时候（让它做事、和它聊天），下班时间它也照常做。${inGuide?"以后在「设置 → 运行时间」里能改。":""}</p>`;
+    +`<p class="hint" style="margin:10px 2px 0">你在用小波的时候（让它做事、和它聊天），下班时间它也照常做。${inGuide?"以后在「设置 → 运行时间」里能改。":""}</p>`;
 }
 async function saveRun(body){
   if(!LIVE){ const r=D.settings.run||{}; D.settings.run={...r,chosen:true,mode:body.run_mode||r.mode,start:body.run_start||r.start,end:body.run_end||r.end,lead:body.run_lead??r.lead,days:body.run_days||r.days}; return render(); }

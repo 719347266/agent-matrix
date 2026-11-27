@@ -72,11 +72,16 @@ function reset(item) {
   // 运行时间: the owner chooses; until then it says so. The way first, the days and hours only once 「上班时间」 is chosen
   evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 还没设上班时间"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');
-  assert.match(runPg,/还没设/); assert.match(runPg,/跟着上班时间[\s\S]*推荐[\s\S]*下班后只盯急事[\s\S]*一直运行/);
-  assert.doesNotMatch(runPg,/上班的日子/, "the days come once a way with hours is chosen"); assert.doesNotMatch(runPg,/run-card on/, "nothing chosen for the owner");
+  assert.match(runPg,/还没设/); assert.equal((runPg.match(/<button class="run-card/g)||[]).length, 2, "two ways: 上班时间 or 一直运行");
+  assert.match(runPg,/上班时间[\s\S]*推荐[\s\S]*一直运行/);
+  assert.doesNotMatch(runPg,/工作日|下班后盯着要紧事/, "the days and the switch come once 上班时间 is chosen"); assert.doesNotMatch(runPg,/run-card on/, "nothing chosen for the owner");
   evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,text:"已停 · 明天 08:30 开始"}}`);
   runPg = evaluate('S.setTab="run"; sysPage()');
-  assert.match(runPg,/class="run-card on" onclick="saveRun\(\{run_mode:'work'\}\)"/); assert.match(runPg,/上班的日子[\s\S]*周一[\s\S]*上下班[\s\S]*type="time"[\s\S]*提前开始[\s\S]*30 分钟/);
+  assert.match(runPg,/class="run-card on" onclick="saveRun\(\{run_mode:'work'\}\)"/); assert.match(runPg,/工作日[\s\S]*周一[\s\S]*上下班[\s\S]*type="time"[\s\S]*提前开始[\s\S]*30 分钟/);
+  assert.match(runPg,/下班后盯着要紧事[\s\S]*role="switch" aria-checked="false"[^>]*saveRun\(\{run_mode:'urgent'\}\)/, "a small switch, off unless turned on");
+  evaluate(`D.settings.run.mode="urgent"`); runPg = evaluate('S.setTab="run"; sysPage()');
+  assert.match(runPg,/class="run-card on" onclick="saveRun\(\{run_mode:'urgent'\}\)">[\s\S]*上班时间/, "still 上班时间, with the switch on");
+  assert.match(runPg,/role="switch" aria-checked="true"[^>]*saveRun\(\{run_mode:'work'\}\)/); evaluate(`D.settings.run.mode="work"`);
   assert.match(runPg,/现在：已停 · 明天 08:30 开始/); assert.match(runPg.split('class="set-pane"')[0],/周一至周五 09:00–18:30/);
   // the top of every page says whether 小波 is running now
   evaluate('D.system.listener="运行中"'); assert.match(evaluate("runChip()"),/class="runchip off"[\s\S]*已停 · 明天 08:30 开始/);
