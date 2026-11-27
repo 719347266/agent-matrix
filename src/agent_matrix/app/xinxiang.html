@@ -1040,7 +1040,9 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .sec-h-brand{display:inline-flex;align-items:center;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px}
 .eng{display:inline-flex;align-items:center;gap:5px}
-.sub-cards{display:flex;flex-direction:column;gap:12px;margin:6px 0}
+.sub-cards{display:flex;flex-direction:column;gap:12px;margin:0}
+#set-main>.list{background:transparent;border:0;border-radius:0;overflow:visible}
+.sub-foot{padding:10px 2px 2px;font-size:13.5px}
 .sub-card{padding:16px 18px;border-radius:var(--r-lg);border:1.5px solid var(--line);background:var(--sheet);box-shadow:var(--shadow-xs);transition:border-color .16s var(--ease),background .16s var(--ease),box-shadow .16s var(--ease)}
 .sub-card:hover{border-color:var(--line-strong)}
 .sub-card.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 4.5%,var(--sheet));box-shadow:0 4px 18px rgba(22,118,255,.08)}
@@ -1051,9 +1053,19 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .set-lead{color:var(--ink3);font-size:14px;margin:0 0 20px;min-height:1px;line-height:1.58}
 .set-sec{scroll-margin-top:70px}.set-sec+.set-sec{margin-top:24px}
 .set-h{font-size:13px;font-weight:600;color:var(--ink2);margin:18px 2px 8px}.set-h:first-child{margin-top:2px}
-.more-set{margin:12px 0 0}.more-set>summary{cursor:pointer;font-size:13.5px;color:var(--ink2);margin:0 2px 8px}
+.more-set,.sub-other{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--inspector);overflow:hidden}
+.more-set>summary,.sub-other>summary,.set-sum{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;padding:13px 16px;font-size:14px;font-weight:520;color:var(--ink2);user-select:none;transition:background .13s var(--ease),color .13s var(--ease)}
+.more-set>summary::-webkit-details-marker,.sub-other>summary::-webkit-details-marker,.set-sum::-webkit-details-marker{display:none}
+.more-set>summary:before,.sub-other>summary:before,.set-sum:before{content:"";width:6px;height:6px;flex:none;border-right:1.6px solid var(--ink3);border-bottom:1.6px solid var(--ink3);transform:rotate(-45deg);transition:transform .16s var(--ease);margin-top:-1px}
+details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>summary:before{transform:rotate(45deg);margin-top:-3px}
+.more-set>summary:hover,.sub-other>summary:hover,.set-sum:hover{background:var(--hover);color:var(--ink)}
+.more-set[open]>summary,.sub-other[open]>summary,details[open]>.set-sum{border-bottom:1px solid var(--line2);color:var(--ink)}
+.more-set>:not(summary){margin:14px 16px}
+.sub-other>.ob-copy{margin:14px 16px 0}
+.sub-other>.sub-card{margin:10px 16px 0}
+.sub-other>:last-child{margin-bottom:16px}
 
-.set-row{display:grid;grid-template-columns:minmax(42%,1fr) minmax(0,auto);gap:8px 24px;align-items:center;padding:15px 18px;border-top:1px solid var(--line2)}
+.set-row{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,auto);gap:8px 24px;align-items:center;padding:15px 18px;border-top:1px solid var(--line2)}
 .set-row:first-child{border-top:0}
 .set-row>div:first-child{min-width:0}
 .set-row .k{font-weight:600;font-size:15.5px;overflow-wrap:anywhere}
@@ -3934,7 +3946,7 @@ async function mailRemove(address){ if(!(await openConfirm({title:`移除邮箱 
 /* 微信读取钥匙过期：微信新开了聊天记录文件，最近的消息读不到。一个按钮：系统自己的密码框，更新后自动补读 */
 const wxStale=s=>{ const w=(s||{}).wechat||{}; return !!(w.enabled&&(w.stale||((w.status||{}).stale))); };
 // 微信新版（及当前 macOS 上的 4.x）不允许其他程序读取聊天记录，钥匙没法更新：这是微信自身的限制，不是用户能点开的
-const wxBlocked=s=>{ const w=(s||{}).wechat||{}; return !!(w.enabled&&((w.status||{}).blocked)); };
+const wxBlocked=s=>{ const w=(s||{}).wechat||{}; return !!(w.enabled&&(w.blocked||((w.status||{}).blocked))); };
 function wxKeysText(s){
   const n=((((s||{}).wechat||{}).status)||{}).missed||0;
   if(wxBlocked(s)) return `你的微信版本不允许其他程序读取聊天记录，最近的新消息读不到，只能看到每个会话的最后一条。这是微信自身的安全限制，为了不改动你的微信，超级清单不会绕过它。`;
@@ -3952,7 +3964,7 @@ async function wxRenew(){
   S.wxRenew={busy:true}; render();
   let r; try{ r=await api("/api/wechat/renew",{},260000); }catch(e){ r={ok:false,error:e.message||"无法连接本地服务"}; }
   if(r.ok){ S.wxRenew=null; toast("钥匙已更新，正在补读最近的微信消息"); return load(); }
-  if(r.blocked){ S.wxRenew=null; await load(); return; }   // 微信限制：界面已改成说明，不再让用户重复点
+  if(r.blocked){ S.wxRenew=null; toast(r.error||"你的微信版本不允许其他程序读取聊天记录，这是微信自身的限制"); await load(); return; }   // 说明原因，界面随即改成说明、不再有按钮
   S.wxRenew={error:r.error||"更新未完成"}; render();
 }
 async function wechatCheck(){

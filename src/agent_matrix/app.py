@@ -778,6 +778,8 @@ def system_info(root):
         wechat = {"installed": bool(wechat_source.binary(config)), "enabled": bool(config.wechat_enabled), "status": wechat_status}
         if wechat["installed"] and wechat["enabled"]:   # the reading keys older than WeChat's newest message files
             wechat["stale"] = len(wechat_source.stale_keys() or [])
+            if wechat["stale"]:   # and whether this WeChat forbids reading at all, so the page shows why, not a doomed button
+                wechat["blocked"] = bool(wechat_source.blocked_by_wechat())
     except Exception:
         wechat = {"installed": False, "enabled": False, "status": None}
     try:   # 企业微信 / 钉钉 (their own commands) and the mailboxes: on or not, what was read last, a connection under way
@@ -1738,11 +1740,12 @@ class Handler(BaseHTTPRequestHandler):
                 from .config import load
                 from .sources import wechat
                 got = wechat.renew(load(root / "config.yaml"))
-                if got.get("ok"):
+                if got.get("ok") or got.get("blocked"):
                     from .workenv import State
                     st = State(root / "state/state.db")
-                    try:
-                        st.set("wechat:status", {**(st.get("wechat:status") or {}), "stale": 0, "behind": False})
+                    try:   # remember the outcome so the page shows it at once: cleared, or 「受微信限制」 (no more button)
+                        patch = {"stale": 0, "behind": False} if got.get("ok") else {"blocked": True}
+                        st.set("wechat:status", {**(st.get("wechat:status") or {}), **patch})
                     finally:
                         st.close()
                 return self._send(200, got)
