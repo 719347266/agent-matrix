@@ -60,7 +60,8 @@ function reset(item) {
   evaluate('S.working=true'); // a late job snapshot cannot resurrect a closed item
   assert.equal(evaluate("isWorking(byN(45))"), false);
   assert.match(evaluate("statusOf(byN(45))[0]"),/已完成/);
-  const pane = tab => evaluate(`S.setTab="${tab}"; sysPage()`).split('class="set-pane"')[1];
+  // 数据接入现在用可折叠的来源卡（默认只展开未接入/异常的）；检查里要看配置行，就把来源卡全展开
+  const pane = tab => evaluate(`S.setTab="${tab}"; ${tab==="tool"?"S.srcOpen={feishu:true,wecom:true,dingtalk:true,wechat:true,slack:true,jira:true,mail:true};":""} sysPage()`).split('class="set-pane"')[1];
   const settings = ["tool","mode","ai","talk","store","notify","look","guide","adv"].map(pane).join("");
   for (const label of ["Slack","Notion","仅本地存储","本机 AI","整理","打开引导","跟随系统","默认接管应用"]) assert.ok(settings.includes(label), label);
   assert.ok(!pane("ai").includes("setupAsk('slack')") && !pane("ai").includes("Notion"), "one settings page at a time");
@@ -296,6 +297,17 @@ function reset(item) {
   assert.match(pane("tool"),/飞书读取异常/); assert.match(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/还需完成 1 项配置/);
   assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/飞书（无法读取）/);
   evaluate('D.system.record.feishu_broken=null'); assert.deepEqual(plain("setupProblems()"),[]); assert.doesNotMatch(pane("tool"),/飞书读取异常/);
+  // 数据接入：折叠式来源卡——接好且正常的默认收起（只看状态），未接入/异常的默认展开，点一下能展开或收起
+  evaluate('S.srcOpen={}; D.settings={sources:{}}; D.system={record:{feishu_ready:true},slack:{team:"t"},wechat:{},jira:null,mail:{}}');
+  const raw = evaluate('S.setTab="tool"; sysPage()');
+  assert.match(raw,/class="src-card/); assert.match(raw,/class="src-head"/, "每个来源一张可折叠卡");
+  assert.ok(raw.includes("飞书</span>")&&raw.includes("已接入"), "接好的飞书显示状态");
+  assert.match(raw,/toggleSrc\('wechat'/, "点卡头可展开/收起");
+  // 接好且正常的飞书默认收起（不显示里面的开关），未接入的 Jira 默认展开
+  assert.ok(raw.indexOf('data-src="feishu"')>=0 && raw.indexOf('data-src="jira"')>=0);
+  const fOpen = evaluate('srcIsOpen("feishu",D.settings,D.system)'), jOpen = evaluate('srcIsOpen("jira",D.settings,D.system)');
+  assert.equal(fOpen,false,"接好的飞书默认收起"); assert.equal(jOpen,true,"未接入的 Jira 默认展开");
+  assert.equal(evaluate('S.srcOpen={feishu:true}; srcIsOpen("feishu",D.settings,D.system)'),true,"手动展开优先"); evaluate('S.srcOpen={}');
   // any AI the message was sent to: it says who it is, shows up by name, and is missed when it stops asking
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);
@@ -716,9 +728,10 @@ function reset(item) {
   assert.deepEqual(plain("[byN(1).after,byN(2).before]"),[[],[]]);
   assert.equal(evaluate('CMD.link(2,"https://x/docx/NEW")'),"2 交付链接 https://x/docx/NEW");
   // Every path is the owner's choice: what is taken in, which tools are read, where briefs go; and items can be added by hand.
-  evaluate('D.settings={intake_mode:"accepted",sources:{meetings:true,chats:false,tasks:true},brief_channel:"feishu"}; D.system={record:{feishu_ready:true}}; S.setTab="tool"');
+  evaluate('D.settings={intake_mode:"accepted",sources:{meetings:true,chats:false,tasks:true},brief_channel:"feishu"}; D.system={record:{feishu_ready:true}}; S.setTab="tool"; S.srcOpen={feishu:true}');
   let src=evaluate("sysPage()");
   for (const label of ["读会议","读聊天","读飞书任务","Slack","「AI 执行」"]) assert.ok(src.includes(label), label);
+  evaluate('S.srcOpen={}');
   // 接哪些事: chosen per source in AI 做事 (an old link to 「mode」 lands there); assigned tasks can be taken while chats wait
   evaluate('D.settings.intake={tasks:"all",chats:"accepted",meetings:"accepted"}');
   let take=pane("mode");
