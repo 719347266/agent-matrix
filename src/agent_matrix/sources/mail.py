@@ -8,6 +8,12 @@ programs). Read only: messages are fetched with BODY.PEEK, so nothing is marked 
             dropped before any AI sees them.
     已发送   what the owner wrote: a promise there (「周五前发你」) is the owner's own todo, as in chats.
 
+One conversation per other person, keyed by their address (not by how their name happens to be written: 「A. Hakeem」
+in their From and 「hakeemglass@gmail.com」 in the owner's To are the same person), named as they sign. So a
+request and the owner's reply to it sit in the same conversation and are judged together, and a reply that came
+later settles the item made from the request. 已发送 is read before 收件箱, and while it is still catching up
+the inbox waits: a request is never judged before the reply the owner already sent to it has been read.
+
 Each line goes into chat_candidates through outside.file_lines, so the same AI round as for chats picks out what
 someone wants of the owner. Mail older than three days is not read (a first read does not dig up the past).
 
@@ -32,6 +38,8 @@ from . import outside
 SOURCE = "mail"
 DAYS = 3
 PER_ROUND = 40          # messages read per mailbox per round; the rest next round
+SENT_PER_ROUND = 120    # 已发送 is often long (outreach): read it faster so the inbox is not held long
+NAMES_KEPT = 500
 TIMEOUT = 30
 BODY_CHARS = 420
 PRESETS = {
@@ -297,17 +305,19 @@ def _bulk(msg, sender):
 
 
 def _read_folder(imap, folder, sent, since, seen, me, now):
-    """The messages in one folder after the last one read: [{line}], the new last uid."""
+    """The messages in one folder after the last one read: [{peer, name, group, line}], the new last uid, and
+    whether more are left for the next round."""
     typ, _ = imap.select(folder, readonly=True)
     if typ != "OK":
-        return [], seen
+        return [], seen, False
     raw = (imap.response("UIDVALIDITY")[1] or [b""])[0] or b""
     validity = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
     last = int(seen.get("uid") or 0) if seen.get("validity") == validity else 0
     query = f"UID {last + 1}:*" if last else f"SINCE {since.strftime('%d-%b-%Y')}"
     typ, data = imap.uid("SEARCH", None, query)
-    uids = [int(u) for u in (data[0] or b"").split() if int(u) > last] if typ == "OK" else []
-    uids = sorted(uids)[:PER_ROUND]
+    uids = sorted(int(u) for u in (data[0] or b"").split() if int(u) > last) if typ == "OK" else []
+    per = SENT_PER_ROUND if sent else PER_ROUND
+    behind, uids = len(uids) > per, uids[:per]
     lines = []
     for uid in uids:
         typ, got = imap.uid("FETCH", str(uid), "(BODY.PEEK[])")
@@ -322,52 +332,75 @@ def _read_folder(imap, folder, sent, since, seen, me, now):
             at = now
         if at < since:
             continue
-        to = {a.lower() for _, a in getaddresses([_decode(msg.get("To"))])}
-        cc = {a.lower() for _, a in getaddresses([_decode(msg.get("Cc"))])}
+        to_pairs = [(n, a.lower()) for n, a in getaddresses([_decode(msg.get("To"))]) if a]
+        to = {a for _, a in to_pairs}
+        cc = {a.lower() for _, a in getaddresses([_decode(msg.get("Cc"))]) if a}
         if not sent and (address.lower() == me or _bulk(msg, f"{name} {address}")):
             continue
         subject, words = _decode(msg.get("Subject")).strip(), _body(msg)
         text = (f"【{subject}】" if subject else "") + words[:BODY_CHARS]
         if not text.strip():
             continue
+        mid = str(msg.get("Message-ID") or uid)
         if sent:
-            other = next((n for n, a in getaddresses([_decode(msg.get("To"))]) if a.lower() != me), "") or next(iter(to - {me}), "")
-            lines.append({"chat": other or "收件人", "group": len(to | cc) > 1, "line": {
-                "id": str(msg.get("Message-ID") or uid), "at": at.strftime("%Y-%m-%d %H:%M"), "sender": "我", "text": text, "mine": True}})
+            peer_name, peer = next(((n, a) for n, a in to_pairs if a != me), ("", ""))
+            others = (to | cc) - {me}
+            lines.append({"peer": peer or "收件人", "name": peer_name.strip(), "group": len(others) > 3, "line": {
+                "id": mid, "at": at.strftime("%Y-%m-%d %H:%M"), "sender": "我", "text": text, "mine": True}})
         else:
             direct = me in to
-            lines.append({"chat": name or address, "group": not direct or len(to) > 3, "line": {
-                "id": str(msg.get("Message-ID") or uid), "at": at.strftime("%Y-%m-%d %H:%M"), "sender": name or address, "text": text,
+            lines.append({"peer": address.lower() or name, "name": name.strip(), "group": not direct or len(to) > 3, "line": {
+                "id": mid, "at": at.strftime("%Y-%m-%d %H:%M"), "sender": name or address, "text": text,
                 "mine": False, "at_me": direct and len(to) <= 3}})
-    return lines, {"validity": validity, "uid": max([last, *uids])}
+    return lines, {"validity": validity, "uid": max([last, *uids])}, behind
+
+
+def _folders_sent_first(imap):
+    return sorted(_folders(imap), key=lambda f: not f[1])
 
 
 def read_account(account, seen, now, *, days=DAYS):
-    """Everything new in one mailbox: ([chat], new places). MatrixError when it cannot be read at all."""
+    """Everything new in one mailbox: ([chat], new places). MatrixError when it cannot be read at all.
+    A chat is one other person (by address), with what they wrote and what the owner wrote them, in time order."""
     imap = connect(account)
     me = account["address"].strip().lower()
     since = now - timedelta(days=days)
-    chats, places = {}, dict(seen)
+    places = dict(seen)
+    names = dict(seen.get("names") or {})          # address → how that person signs (their From), kept across rounds
+    got_all = []
     try:
-        for folder, sent in _folders(imap):
+        for folder, sent in _folders_sent_first(imap):
             key = "sent" if sent else "inbox"
+            if not sent and places.get("sent_behind"):
+                continue                            # the owner's replies first: the inbox waits for them
             try:
-                got, places[key] = _read_folder(imap, folder, sent, since, seen.get(key) or {}, me, now)
+                got, places[key], behind = _read_folder(imap, folder, sent, since, seen.get(key) or {}, me, now)
             except (imaplib.IMAP4.error, OSError, socket.timeout):
                 if not sent:
                     raise
                 continue
-            for g in got:
-                cid = f"{me}|{g['chat']}"
-                chat = chats.setdefault(cid, {"id": cid, "name": g["chat"], "group": g["group"], "lines": []})
-                chat["group"] = chat["group"] and g["group"]
-                chat["lines"].append(g["line"])
+            if sent:
+                places["sent_behind"] = behind
+            got_all += got
     except (imaplib.IMAP4.error, OSError, socket.timeout) as exc:
         raise MatrixError(_say(exc) if isinstance(exc, imaplib.IMAP4.error) else f"读邮件时断了（{type(exc).__name__}）。") from None
     finally:
         _close(imap)
+    for g in got_all:
+        if not g["line"]["mine"] and g["name"]:
+            names[g["peer"]] = g["name"]
+    for g in got_all:
+        if g["line"]["mine"] and g["name"] and g["peer"] not in names:
+            names[g["peer"]] = g["name"]
+    chats = {}
+    for g in got_all:
+        cid = f"{me}|{g['peer']}"
+        chat = chats.setdefault(cid, {"id": cid, "name": names.get(g["peer"]) or g["peer"], "group": g["group"], "lines": []})
+        chat["group"] = chat["group"] and g["group"]
+        chat["lines"].append(g["line"])
     for chat in chats.values():
         chat["lines"].sort(key=lambda ln: ln["at"])
+    places["names"] = dict(list(names.items())[-NAMES_KEPT:])
     return list(chats.values()), places
 
 
