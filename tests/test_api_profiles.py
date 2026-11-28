@@ -22,6 +22,17 @@ class Provider(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_GET(self):
+        self.calls.append((self.path, {}, dict(self.headers)))
+        if self.headers.get('Authorization') != 'Bearer fake-good-key':
+            self.send_error(401)
+        elif self.path in ('/v1/models', '/anthropic/v1/models'):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"data":[{"id":"fictional-model"}]}')
+        else:
+            self.send_error(404)
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.calls.append((self.path, body, dict(self.headers)))
@@ -91,6 +102,41 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(self.post('/api/providers', {'action': 'test', 'id': pid})[1]['result']['ok'])
         self.assertEqual(self.post('/api/providers', {'action': 'default', 'id': pid})[0], 200)
         self.assertEqual(load(self.root / 'config.yaml').worker_api_profile, pid)
+
+    def test_model_discovery_validates_unsaved_drafts_without_replacing_an_account(self):
+        for fmt, base, endpoint in [('chat', '/v1', '/v1/models'), ('openai', '/v1', '/v1/models'),
+                                    ('anthropic', '/anthropic', '/anthropic/v1/models')]:
+            body = {'action': 'models', 'provider': 'custom', 'plan': 'custom', 'format': fmt,
+                    'base_url': self.base + base, 'key': 'fake-good-key'}
+            status, result = self.post('/api/providers', body)
+            self.assertEqual((status, result['models']), (200, ['fictional-model']))
+            self.assertEqual(Provider.calls[-1][0], endpoint)
+            if fmt == 'anthropic':
+                headers = {k.lower(): v for k, v in Provider.calls[-1][2].items()}
+                self.assertEqual(headers['x-api-key'], 'fake-good-key')
+                self.assertIn('anthropic-version', headers)
+        self.assertFalse(load(self.root / 'config.yaml').worker_api_profiles)
+        self.assertIn('Key 不对', self.post('/api/providers', {**body, 'key': 'fake-invalid'})[1]['error'])
+        self.assertIn('模型列表', self.post('/api/providers', {**body, 'base_url': self.base + '/missing'})[1]['error'])
+        pid = self.add()
+        self.assertEqual(self.post('/api/providers', {**body, 'id': pid, 'key': ''})[0], 400)
+
+    def test_test_save_only_persists_successful_connections(self):
+        draft = {'action': 'test_save', 'provider': 'custom', 'plan': 'custom', 'format': 'chat',
+                 'base_url': self.base + '/v1', 'model': 'fictional', 'key': 'wrong-fictional-key'}
+        status, body = self.post('/api/providers', draft)
+        self.assertEqual(status, 400)
+        self.assertIn('Key 不对', body['reply'])
+        self.assertNotIn(draft['key'], str(body))
+        self.assertFalse(load(self.root / 'config.yaml').worker_api_profiles)
+        status, data = self.post('/api/providers', {**draft, 'key': 'fake-good-key'})
+        self.assertEqual(status, 200)
+        pid = data['id']
+        profiles.set_default(self.root, pid)
+        self.assertEqual(self.post('/api/providers', {**draft, 'id': pid})[0], 400)
+        cfg = load(self.root / 'config.yaml')
+        self.assertEqual(cfg.worker_api_key, 'fake-good-key')
+        self.assertTrue(profiles.view(self.root, cfg)['profiles'][0]['test']['ok'])
 
     def test_http_item_selection_pins_a_profile_and_follow_default_clears_it(self):
         pid = self.add()

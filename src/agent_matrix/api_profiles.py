@@ -52,52 +52,88 @@ def view(root, config):
     return {'catalog': CATALOG, 'profiles': profiles, 'default': config.worker_api_profile}
 
 
-def save_profile(root, body):
-    from .config import load, save
+def _prepare(cfg, body, *, require_model=True):
     from .api_providers import CATALOG
+    if not cfg.worker_api_profiles and cfg.worker_api_key:
+        from .api_providers import api_target, api_format
+        _, old_base, old_model = api_target(cfg)
+        cfg.worker_api_profiles = {'legacy': {'name': '原有 API 配置', 'plan': 'custom', 'provider': 'custom',
+            'base_url': old_base, 'model': old_model, 'format': api_format(cfg), 'key': cfg.worker_api_key}}
+        cfg.worker_api_profile = 'legacy'
+    pid = str(body.get('id') or uuid.uuid4().hex)
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', pid):
+        raise ValueError('配置编号无效。')
+    old = cfg.worker_api_profiles.get(pid, {})
+    provider = str(body.get('provider') or old.get('provider') or 'custom')
+    vendor = next((p for p in CATALOG if p['id'] == provider), None)
+    if not vendor:
+        raise ValueError('请选择供应商。')
+    plan = str(body.get('plan') or old.get('plan') or next(iter(vendor['plans'])))
+    preset = vendor['plans'].get(plan)
+    if not preset:
+        raise ValueError('请选择该供应商支持的套餐。')
+    fmt = str(body.get('format') or preset['format'])
+    if fmt not in ('anthropic', 'openai', 'chat'):
+        raise ValueError('请选择接口格式。')
+    changed = any(old.get(k) != v for k, v in [('provider', provider), ('plan', plan)])
+    key = str(body.get('key') or ('' if changed else old.get('key', ''))).strip()
+    if not key or len(key) > 4096 or any(c.isspace() for c in key):
+        raise ValueError('请粘贴当前套餐的完整 Key，不能包含空格。')
+    base = validate_base(str(body.get('base_url') or preset.get('endpoints', {}).get(fmt) or '').strip())
+    if old.get('key') and not body.get('key') and base != old.get('base_url'):
+        raise ValueError('更换接入地址时，请重新填写该地址的 Key。')
+    model = str(body.get('model') or preset.get('models', [''])[0]).strip()
+    if require_model and (not model or len(model) > 160 or any(c.isspace() for c in model)):
+        raise ValueError('请填写控制台显示的模型名。')
+    p = {'name': str(body.get('name') or vendor['name'] + ' · ' + preset['label'])[:80], 'provider': provider,
+         'plan': plan, 'format': fmt, 'base_url': base, 'model': model, 'key': key}
+    return pid, p
+
+
+def draft_config(root, body):
+    """Validate an unsaved connection, including whether its stored credential may be reused."""
+    from .config import load
+    cfg = load(Path(root) / 'config.yaml')
+    pid, profile = _prepare(cfg, body, require_model=False)
+    cfg.worker_api_profiles[pid] = profile
+    return profile_config(cfg, pid)
+
+
+def save_profile(root, body, *, verify=False):
+    from . import aistatus
+    from .config import load, save
+    from .thread import set_setting
+    from .workenv import now
+
+    path = Path(root) / 'config.yaml'
     with LOCK:
-        path = Path(root) / 'config.yaml'
         cfg = load(path)
-        if not cfg.worker_api_profiles and cfg.worker_api_key:
-            from .api_providers import api_target, api_format
-            _, old_base, old_model = api_target(cfg)
-            cfg.worker_api_profiles = {'legacy': {'name': '原有 API 配置', 'plan': 'custom', 'provider': 'custom',
-                'base_url': old_base, 'model': old_model, 'format': api_format(cfg), 'key': cfg.worker_api_key}}
-            cfg.worker_api_profile = 'legacy'
-        pid = str(body.get('id') or uuid.uuid4().hex)
-        if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', pid):
-            raise ValueError('配置编号无效。')
-        old = cfg.worker_api_profiles.get(pid, {})
-        provider = str(body.get('provider') or old.get('provider') or 'custom')
-        vendor = next((p for p in CATALOG if p['id'] == provider), None)
-        if not vendor:
-            raise ValueError('请选择供应商。')
-        plan = str(body.get('plan') or old.get('plan') or next(iter(vendor['plans'])))
-        preset = vendor['plans'].get(plan)
-        if not preset:
-            raise ValueError('请选择该供应商支持的套餐。')
-        fmt = str(body.get('format') or preset['format'])
-        if fmt not in ('anthropic', 'openai', 'chat'):
-            raise ValueError('请选择接口格式。')
-        changed = any(old.get(k) != v for k, v in [('provider', provider), ('plan', plan)])
-        key = str(body.get('key') or ('' if changed else old.get('key', ''))).strip()
-        if not key or len(key) > 4096 or any(c.isspace() for c in key):
-            raise ValueError('请粘贴当前套餐的完整 Key，不能包含空格。')
-        base = validate_base(str(body.get('base_url') or preset.get('endpoints', {}).get(fmt) or '').strip())
-        model = str(body.get('model') or preset.get('models', [''])[0]).strip()
-        if not model or len(model) > 160 or any(c.isspace() for c in model):
-            raise ValueError('请填写控制台显示的模型名。')
-        p = {'name': str(body.get('name') or vendor['name'] + ' · ' + preset['label'])[:80], 'provider': provider,
-             'plan': plan, 'format': fmt, 'base_url': base, 'model': model, 'key': key}
-        cfg.worker_api_profiles = {**cfg.worker_api_profiles, pid: p}
+        pid, profile = _prepare(cfg, body)
+        previous = cfg.worker_api_profiles.get(pid)
+    tested = None
+    if verify:
+        cfg.worker_api_profiles[pid] = profile
+        tested = probe(profile_config(cfg, pid))
+        if not tested['ok']:
+            raise ValueError(tested['error'])
+        tested['at'] = now().strftime('%m-%d %H:%M')
+    with LOCK:
+        # Reload after the network round trip so simultaneous edits to other accounts survive.
+        cfg = load(path)
+        _, current = _prepare(cfg, {**body, 'id': pid})
+        if cfg.worker_api_profiles.get(pid) != previous or current != profile:
+            raise ValueError('配置已更改，请重新打开后再试。')
+        cfg.worker_api_profiles[pid] = profile
         if cfg.worker_api_profile == pid:
             cfg = profile_config(cfg, pid)
         save(path, cfg)
-        from . import aistatus
+        if tested:
+            set_setting(Path(root), 'provider_test:' + pid, tested)
         aistatus.clear(root, 'api:' + pid)
         if cfg.worker_api_profile == pid:
-            from .thread import set_setting
-            set_setting(Path(root), 'engine_test:api', None)
+            set_setting(Path(root), 'engine_test:api', tested)
+            if tested:
+                aistatus.clear(root, 'api')
         return pid
 
 

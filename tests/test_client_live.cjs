@@ -9,7 +9,7 @@ function harness(fetch,storage=new Map()){
     if(!elements.has(s))elements.set(s,{innerHTML:"",value:"",dataset:{},classList:{add(){},remove(){},toggle(){}},textContent:""});
     return elements.get(s);
   }};
-  const context=vm.createContext({console,Date,AbortController,fetch,document,
+  const context=vm.createContext({console,Date,URL,crypto:require('node:crypto').webcrypto,AbortController,fetch,document,
     sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}, location:{hash:""},window:{innerWidth:1440,scrollTo(){},addEventListener(){}},
     setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){}});
   vm.runInContext(raw.replace("/*__DATA__*/null",JSON.stringify(base)).replace("const LIVE = !D;","const LIVE = true;")
@@ -165,27 +165,57 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   await refused.run("load()");
   assert.equal(refused.run("reloads"),1,"not again within a minute");
   assert.match(refused.run("demoBar()"),/会话已失效/);
-  // Provider setup sends the typed secret only in the save POST and then clears it.
+  // Model discovery is transient. Saving tests once and clears the typed key.
   const providerRemote=clone(base), providerPosts=[];
-  providerRemote.settings.provider_setup={default:'',profiles:[],catalog:[{id:'custom',name:'自定义',plans:{custom:{label:'自定义接入',format:'chat',endpoints:{},models:['fictional'],docs:[],note:''}}}]};
+  let modelResponse={models:['fictional-chat'],error:''};
+  providerRemote.settings.provider_setup={default:'',profiles:[],catalog:[{id:'custom',name:'自定义',plans:{custom:{label:'自定义接入',format:'chat',endpoints:{},models:[],docs:[],note:''}}}]};
   const provider=harness(async(url,opts)=>{
     if(url==='/api/state')return response(providerRemote);
     const body=JSON.parse(opts.body); providerPosts.push(body);
-    if(body.action==='save'){
+    if(body.action==='models')return response({ok:true,...modelResponse});
+    if(body.action==='test_save'){
       providerRemote.settings.provider_setup.profiles=[{id:'p1',name:'测试供应商',provider:'custom',plan:'custom',model:'fictional',format:'chat',has_key:true,key_last4:'1234',test:{}}];
       return response({ok:true,id:'p1'});
     }
-    if(body.action==='test')return response({ok:true,result:{ok:false,error:'API Key 不对'}});
+    if(body.action==='default')return response({ok:true});
     return response({ok:true});
   });
-  await provider.run('load()'); provider.run('providerEdit("")');
-  for(const [id,value] of Object.entries({'provider-key':'fake-private-1234','provider-base':'https://example.invalid/v1','provider-model':'fictional','provider-format':'chat'}))provider.run('document.querySelector('+JSON.stringify('#'+id)+').value='+JSON.stringify(value));
+  await provider.run('load()');
+  provider.run('S.ob=null;providerEdit();providerPick("provider","custom")');
+  const form=()=>provider.run("providerDialog()");
+  const fields=["provider-base","provider-key","provider-format","provider-model","provider-name"];
+  const pos=fields.map(id=>form().indexOf('id="'+id+'"'));
+  assert.ok(pos.every((n,i)=>n>=0&&(!i||n>pos[i-1])));
+  assert.doesNotMatch(form(),/套餐类型|<details/);
+  assert.match(form(),/id="provider-save"[^>]*disabled/);
+  provider.run('providerInput("base","https://example.invalid/anthropic")');
+  assert.equal(provider.run("S.providerEdit.format"),"anthropic");
+  provider.run('providerPick("format","chat");providerInput("base","https://example.invalid/v1")');
+  assert.equal(provider.run("S.providerEdit.format"),"chat");
+  provider.run('document.querySelector("#provider-key").value="fake-private-1234";providerInput("key","fake-private-1234")');
+  assert.match(form(),/id="provider-save"[^>]*disabled/,"a model is still required");
+  const lookup=provider.run("fetchProviderModels()");
+  assert.match(form(),/正在获取模型/); await lookup;
+  assert.match(form(),/<option value="fictional-chat" selected>/);
+  assert.doesNotMatch(form(),/id="provider-save"[^>]*disabled/);
+  modelResponse={models:[],error:"此地址没有模型列表，请核对接入地址或手动输入模型名。"};
+  provider.run('providerInput("key","fake-private-1234")'); await provider.run("fetchProviderModels()");
+  assert.match(form(),/此地址没有模型列表/); assert.match(form(),/id="provider-custom-model"/);
+  provider.run('providerInput("model","fictional");providerInput("base","")');
+  assert.match(form(),/id="provider-save"[^>]*disabled/);
+  provider.run('providerInput("base","https://example.invalid/v1");providerInput("key","")');
+  assert.match(form(),/id="provider-save"[^>]*disabled/);
+  provider.run('providerInput("key","fake-private-1234")');
   const saving=provider.run('providerSave()'); await provider.run('providerSave()'); await saving;
-  assert.deepEqual(providerPosts.map(p=>p.action),['save','test']);
-  assert.equal(providerPosts[0].key,'fake-private-1234');
-  assert.equal(providerPosts[1].key,undefined);
+  assert.deepEqual(providerPosts.map(p=>p.action),['models','models','test_save']);
+  assert.equal(providerPosts.at(-1).key,'fake-private-1234');
+  assert.ok(providerPosts.filter(p=>!['models','test_save'].includes(p.action)).every(p=>!p.key));
   assert.equal(provider.elements.get('#provider-key').value,'');
   assert.doesNotMatch(provider.run('JSON.stringify(D.settings)'),/fake-private-1234/);
   assert.equal(provider.run('S.providerBusy'),null);
+  provider.run('providerEdit("p1");S.providerEdit.savedBase="https://example.invalid/v1";providerInput("base",S.providerEdit.savedBase);providerInput("key","")');
+  assert.doesNotMatch(form(),/id="provider-save"[^>]*disabled/,"editing can keep a saved key at the same address");
+  provider.run('providerInput("key","invalid key")');
+  assert.match(form(),/id="provider-save"[^>]*disabled/,"an invalid replacement key disables saving");
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

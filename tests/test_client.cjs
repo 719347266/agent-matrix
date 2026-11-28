@@ -11,7 +11,7 @@ const fixture = {
 };
 const element = {innerHTML: "", textContent: "", className: "", classList: {add(){},remove(){},toggle(){}}, value:""};
 const context = vm.createContext({ location:{hash:""},
-  console, Date, document: {addEventListener(){},querySelector: () => element, querySelectorAll: () => [], activeElement: null, documentElement: {dataset: {}}},
+  console, Date, URL, document: {addEventListener(){},querySelector: () => element, querySelectorAll: () => [], activeElement: null, documentElement: {dataset: {}}},
   setTimeout: () => 1, clearTimeout(){}, setInterval: () => 1, clearInterval(){},
   matchMedia: () => ({matches: false, addEventListener(){}}),
   window: {scrollTo(){}, addEventListener(){}, matchMedia: () => ({matches: false, addEventListener(){}})},
@@ -121,24 +121,25 @@ function reset(item) {
   assert.doesNotMatch(pane("ai"),/codex 命令行/, "no GPT row once nothing uses it");
   evaluate('D.settings.engine_fallback="api"; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   one = pane("ai");
-  assert.match(one,/<b>API Key<\/b>/); assert.match(one,/无需订阅即可使用/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
-  evaluate('S.apiOpen=true'); one = pane("ai");
+  assert.match(one,/<b>DeepSeek<\/b>/); assert.match(one,/按量 · API Key/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
+  one=evaluate('S.apiOpen=true;subDialog("legacy")');
   assert.match(one,/前往 DeepSeek 控制台获取/); assert.match(one,/保存并获取模型/); assert.match(one,/Anthropic 格式/);
   assert.equal((one.match(/id="apikey"/g)||[]).length, 1, "one place to fill the key in, not again under DIY");
   // 自定义: the owner picks the format; OpenAI's is said to need the Responses API. The provider's list is offered as chips.
   evaluate('D.settings.api={...D.settings.api,provider:"custom",key:true,format:"openai",formats:{anthropic:"a",openai:"o"},target:["自定义","https://relay.example/v1","m-2"],list:{models:[{value:"m-1",label:"m-1"},{value:"m-2",label:"m-2"}]}}');
-  one = pane("ai");
+  one=evaluate('subDialog("legacy")');
   assert.match(one,/saveApi\(\{worker_api_format:'anthropic'\}\)/); assert.match(one,/class="chip on" onclick="saveApi\(\{worker_api_format:'openai'\}\)/);
   assert.match(one,/Responses 接口/); assert.match(one,/class="chip on" onclick="pickApiModel\(&quot;m-2&quot;\)"/);
   // an API Key that answers drives 小清 like a subscription: the guide's 「AI 接手」 is ticked
   evaluate('D.settings.engine="api"; D.settings.engine_tests={api:{ok:true,seconds:2,at:"11-27 20:00"}}');
   assert.deepEqual(plain('setupSteps().find(x=>x.k==="driver")').state, "ok");
-  assert.match(pane("ai"),/✓ 使用中/);
+  assert.match(evaluate('activeAi(D.settings,[])'),/自定义 API[\s\S]*可用/);
   evaluate('D.settings.engine_tests={api:{ok:false,at:"11-27 20:00",error:"x"}}');
   assert.equal(plain('setupSteps().find(x=>x.k==="driver")').text, "API Key 尚未测试通过");
   // Gemini's own key is filled in on the Gemini card, where its trouble is said, and only there
   evaluate('S.subs=[{name:"gemini",label:"Gemini",installed:true,state:"用不了",detail:"到 aistudio.google.com 申请"}]; D.settings.engine="gemini"');
-  assert.equal((pane("ai").match(/id="gemkey"/g)||[]).length, 1);
+  assert.doesNotMatch(pane("ai"),/id="gemkey"/);
+  assert.equal((evaluate('subDialog("gemini")').match(/id="gemkey"/g)||[]).length, 1);
   evaluate('S.subs=null');
   evaluate('delete D.settings.engine_tests; D.settings.engine="codex"; S.apiOpen=undefined; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   evaluate('D.settings.wake={cindy:{name:"Cindy",hook:false,standin:{since:"2026-11-23T15:20:00+08:00",why:"Cindy 没开着",engine:"api"}}}');
@@ -146,18 +147,33 @@ function reset(item) {
   evaluate('delete D.settings.engine_fallback; delete D.settings.api; delete D.settings.wake');
   // Local provider profiles expose only a presence flag and suffix; per-item choices remain separate.
   evaluate('D.settings.provider_setup={default:"p1",profiles:[{id:"p1",name:"智谱套餐",model:"fictional-model",has_key:true,key_last4:"1234",test:{ok:true},provider:"zhipu",plan:"coding",format:"anthropic"}],catalog:[{id:"zhipu",name:"智谱 GLM",plans:{coding:{label:"订阅 · Coding Plan",format:"anthropic",endpoints:{anthropic:"https://example.invalid/anthropic"},models:["fictional-model"],note:"套餐 Key 不互通",keys:"https://example.invalid/keys",docs:["https://example.invalid/docs"]}}}]}');
-  assert.match(evaluate('apiCard()'),/Key 已填 ····1234/);
-  assert.match(evaluate('apiCard()'),/添加供应商/);
+  assert.match(evaluate('providerRows()'),/Key 已填 ····1234/);
+  assert.match(pane('ai'),/添加供应商/);
   evaluate('providerEdit("p1")');
-  const providerForm=evaluate('apiCard()');
-  for(const label of ['供应商','套餐类型','API Key','模型','保存并测试连接']) assert.ok(providerForm.includes(label));
+  const providerForm=evaluate('providerDialog()');
+  assert.doesNotMatch(pane('ai'),/id="provider-key"/);
+  assert.match(evaluate('mainAiCards(true)'), /填一个供应商的 Key/);
+  assert.match(evaluate('checkList()'), /默认供应商[\s\S]*智谱套餐[\s\S]*连接通过/);
+  for(const label of ['供应商','套餐类型','API Key','模型','测试并保存']) assert.ok(providerForm.includes(label));
   assert.match(providerForm,/id="provider-key"[^>]+type="password"/);
   assert.doesNotMatch(providerForm,/id="provider-key"[^>]+value=/);
   assert.doesNotMatch(providerForm,/id="provider-key"[^>]+data-draft=/);
   evaluate('S.aiPick=45');
   assert.match(evaluate('aiPickView(byN(45))'),/provider:p1/);
   assert.match(evaluate('aiOfItem({...byN(45),ai_for:"api",provider_for:"p1"})'),/智谱套餐/);
+  assert.match(evaluate('aiPickView({...byN(45),ai_for:"api",provider_for:"p1"})'), /class="chip on" data-v="provider:p1"/);
+  evaluate('providerEdit()'); assert.match(evaluate('providerDialog()'), /vendor-grid[\s\S]*智谱/);
+  evaluate('providerPick("provider","zhipu")'); assert.match(evaluate('providerDialog()'), /vendor-segments[\s\S]*订阅/);
+  evaluate('S.providerEdit.fetchedModels=["from-list","fictional-model"]');
+  const offered=evaluate("providerDialog()");
+  assert.ok(offered.indexOf("fictional-model（推荐）")<offered.indexOf("from-list"));
+  assert.equal((offered.match(/<option value="fictional-model"/g)||[]).length,1);
+  for (const id of ["wecom","dingtalk","mail","telegram"]){
+    assert.ok(evaluate('OB.find(s=>s.key==="tools").body(D.settings,D.system)').includes("obSource('"+id+"')"));
+    assert.equal(evaluate("setupChecks().some(c=>c.key==="+JSON.stringify(id)+")"),true);
+  }
   evaluate('delete D.settings.provider_setup;S.providerEdit=null;S.aiPick=null;S.apiOpen=undefined');
+  one=evaluate('D.settings.engine="cindy";D.settings.engine_sort="cindy"; S.setTab="ai";sysPage()');
   assert.match(one,/class="chip on" onclick="setSetting\('engine','cindy'\)"/); assert.match(one,/class="chip on" onclick="setSetting\('engine_sort','cindy'\)"/);
   evaluate('D.settings.engine_sort="codex"');
   evaluate('D.settings={intake_mode:"all"}; D.system={record:{feishu_ready:true,mode:"feishu"}}');
@@ -659,14 +675,16 @@ function reset(item) {
   evaluate('D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}; D.settings.want_feishu=false; D.memory.profile={text:"x"}');
   assert.doesNotMatch(evaluate('(S.view="all",S.all="今天",S.dim="type",allPage())'),/pg-card/, "nothing going on: no progress card");
   // who sees the guide: a new owner; an owner from an older guide who was never got to know; the rest only hear what is new
-  for (const [st, known, ob, news] of [[{onboarded:false},false,true,false],[{onboarded:true,guide_version:1},false,true,false],[{onboarded:true,guide_version:1},true,false,true],[{onboarded:true,guide_version:6},true,false,false],[{onboarded:true,guide_version:5},true,false,true],[{onboarded:true,guide_version:2},true,false,true]]) {
+  for (const [st, known, ob, news] of [[{onboarded:false},false,true,false],[{onboarded:true,guide_version:1},false,true,false],[{onboarded:true,guide_version:1},true,false,true],[{onboarded:true,guide_version:7},true,false,false],[{onboarded:true,guide_version:5},true,false,true],[{onboarded:true,guide_version:2},true,false,true]]) {
     const g = plain(`guideFor(${JSON.stringify(st)}, ${known?'{text:"岗位"}':'{text:""}'})`);
     assert.deepEqual([g.ob, g.news], [ob, news], JSON.stringify(st)+known);
   }
   assert.match(evaluate("newsView()"),/重新引导/); evaluate("S.ob=null; S.news=false");
   // no subscription that works here: the guide offers the subscriptions it found, and the paste-a-prompt way for any other AI
   const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.length-1,copied:true}; obView()`);
-  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","subLogin('codex','')","安装指南","可复制引导词接入常用 AI"]) assert.ok(last.includes(label), label);
+  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","可复制引导词接入常用 AI"]) assert.ok(last.includes(label), label);
+  assert.match(evaluate('subDialog("codex")'), /subLogin\(/);
+  assert.match(evaluate('subDialog("claude")'), /安装指南/);
   assert.match(last,/<button class="btn pri" disabled onclick="obDone\(\)">/, "the first time, 小清 opens only once the AI has set it up");
   assert.doesNotMatch(last,/先进去用|跳过|>关闭</);
   assert.match(evaluate('D.settings.onboarded=true; obView()'),/>关闭</, "an owner who already uses 小清 can leave the guide");
@@ -674,7 +692,7 @@ function reset(item) {
   let sub = evaluate(`D.settings.onboarded=false; D.settings.want_wechat=true; D.settings.models={claude:""}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}; D.system.listener="运行中";
     S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",who:"me@x.com",models:[{value:"",label:"账号默认（Opus 5.5）"},{value:"sonnet",label:"Sonnet 5.5"}],models_at:"11-27 19:00"}];
     D.settings.engine="claude"; D.settings.engine_sort="claude"; obView()`);
-  assert.match(sub, /✓ 使用中[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
+  assert.match(sub, /正在使用[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
   assert.match(sub, /接入 微信|接入微信/); assert.match(sub, /setupAsk\('wechat'\)">接入/); assert.match(sub, />开始使用</, "a tool not yet connected does not hold the owner back");
   assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /统一使用 本机 Claude/, "split: one click puts it back on one AI");
   // getting to know the owner goes on in the background: it does not hold up 开始使用; WeChat switched on but unreadable is not 「接好了」
@@ -685,7 +703,7 @@ function reset(item) {
   evaluate('D.settings.engine_sort="claude"; delete D.settings.want_wechat; S.subs=null');
   evaluate('D.settings.onboarded=false; D.settings.drivers=[{name:"Codex",online:true}]; D.settings.engine="driver:Codex"; D.system.listener="运行中"; D.memory.profile={text:"x"}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}');
   assert.match(evaluate("obView()"),/>开始使用</, "all set up: start");
-  assert.doesNotMatch(last,/本机 GPT|本机 Claude|测试连接/, "the newcomer does not choose an engine");
+  assert.doesNotMatch(last,/id="gemkey"|id="provider-key"|onclick="testEngine/, "onboarding keeps connection details in the selected dialog");
   evaluate("S.ob=null");
   evaluate('S.item=45; byN(45).status="进行中"; document.querySelector("#saybox").value="电话确认了"; sendNote(true)');
   assert.equal(evaluate("byN(45).closed.by"),"你");

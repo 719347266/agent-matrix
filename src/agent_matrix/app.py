@@ -458,7 +458,7 @@ def build_state(root):
         settings["want_feishu"] = bool(thread.setting(root, "want_feishu", False))
         settings["want_slack"] = bool(thread.setting(root, "want_slack", False))
         settings["want_wechat"] = bool(thread.setting(root, "want_wechat", False))
-        for want in ("want_wecom", "want_dingtalk", "want_mail"):
+        for want in ("want_wecom", "want_dingtalk", "want_mail", "want_telegram"):
             settings[want] = bool(thread.setting(root, want, False))
         from . import setupshim
         settings["setup_prompt"] = setupshim.prompt(root)   # the one message the owner pastes to their own AI
@@ -1732,7 +1732,7 @@ class Handler(BaseHTTPRequestHandler):
                 from . import approvals
                 if body.get("dev_mode") in approvals.MODES:
                     thread.set_setting(root, "dev_mode", body["dev_mode"])
-                for want in ("want_feishu", "want_slack", "want_wechat", "want_wecom", "want_dingtalk", "want_mail"):   # the owner means to connect it: the setup check then says how
+                for want in ("want_feishu", "want_slack", "want_wechat", "want_wecom", "want_dingtalk", "want_mail", "want_telegram"):   # the owner means to connect it: the setup check then says how
                     if want in body:
                         thread.set_setting(root, want, bool(body[want]))
                 if "cindy_project" in body:
@@ -1958,8 +1958,13 @@ class Handler(BaseHTTPRequestHandler):
                 from .models import MatrixError
                 try:
                     action, pid = body.get("action"), str(body.get("id") or "")
-                    if action == "save":
-                        return self._send(200, {"ok": True, "id": api_profiles.save_profile(root, body)})
+                    if action == "models":
+                        from . import modelcheck
+                        names, error = modelcheck.api_fetch(api_profiles.draft_config(root, body), exact=True)
+                        return self._send(200, {"ok": True, "models": names, "error": error})
+                    if action in {"save", "test_save"}:
+                        pid = api_profiles.save_profile(root, body, verify=action == "test_save")
+                        return self._send(200, {"ok": True, "id": pid})
                     if action == "test":
                         return self._send(200, {"ok": True, "result": api_profiles.test_profile(root, pid)})
                     if action == "default":
