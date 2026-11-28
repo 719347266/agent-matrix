@@ -61,6 +61,26 @@ class ChatResolved(BaseModel):
     evidence: str = Field(min_length=1, max_length=120)
 
 
+class ChatReminderNew(BaseModel):
+    """「X 之后告诉我 / 等 X 我再…」「等审核过了我告诉你」: something to wait for, then something to do."""
+    model_config = ConfigDict(extra="forbid")
+    message_id: str
+    wait_for: str = Field(min_length=1, max_length=60)
+    then_do: str | None = Field(default=None, max_length=60)
+    person: str | None = Field(default=None, max_length=20)
+    quote: str = Field(min_length=1, max_length=300)
+    due_date: str | None = None
+    due_phrase: str | None = None
+
+
+class ChatReminderHit(BaseModel):
+    """A reminder in reminders.json whose condition this batch shows has happened, in the message's own words."""
+    model_config = ConfigDict(extra="forbid")
+    id: int
+    message_id: str
+    quote: str = Field(min_length=1, max_length=300)
+
+
 # Why a candidate is not an item. Not taking a line means saying which of these it is; a private message that
 # fits none of them is someone asking the owner for something, so it becomes an item.
 SKIP_KINDS = ("闲聊", "表态", "无关通知", "已办完", "点了别人", "同事的活", "并入另一条")
@@ -79,6 +99,8 @@ class ChatReview(BaseModel):
     actions: list[ChatAction] = Field(default_factory=list)
     skipped: list[ChatSkip] = Field(default_factory=list)
     resolved_items: list[ChatResolved] = Field(default_factory=list)
+    reminders_new: list[ChatReminderNew] = Field(default_factory=list)
+    reminders_hit: list[ChatReminderHit] = Field(default_factory=list)
 
 
 def _times(config):
@@ -335,8 +357,62 @@ def validate(config, review, root):
                 r.evidence = found.group(0)
             else:
                 raise MatrixError(f"resolved_items 中 #{r.n} 的依据「{r.evidence[:30]}」不在消息或后续对话里，不能编造。")
+    check_reminders(review, by_id, root)
     _every_private_line_decided(review, batch, by_id)
     return kept
+
+
+def check_reminders(review, by_id, root):
+    """New reminders and hits must stand on a message of this batch, in its own words (as resolved_items)."""
+    from . import reminders
+    from .timeutil import parse_date
+    for r in review.reminders_new:
+        m = by_id.get(r.message_id)
+        if not m:
+            raise MatrixError(f"reminders_new「{r.wait_for[:20]}」引用的消息 {r.message_id} 不在本批里。")
+        found = reminders.check_quote(r.quote, m.get("text"), *(m.get("after") or []))
+        if not found:
+            raise MatrixError(f"reminders_new「{r.wait_for[:20]}」的原话「{r.quote[:30]}」不在消息里，不能编造。")
+        r.quote = found
+        if r.due_date:
+            sent = _sent(m, datetime.now(TZ)).date()
+            day = parse_date(r.due_phrase.rstrip("前之"), sent) if r.due_phrase and r.due_phrase in str(m.get("text") or "") else None
+            if not day or day.isoformat() != r.due_date:
+                r.due_date = r.due_phrase = None
+    for h in review.reminders_hit:
+        m = by_id.get(h.message_id)
+        if not m:
+            raise MatrixError(f"reminders_hit #{h.id} 引用的消息 {h.message_id} 不在本批里。")
+        found = reminders.check_quote(h.quote, m.get("text"), *(m.get("after") or []))
+        if not found:
+            raise MatrixError(f"reminders_hit #{h.id} 的原话「{h.quote[:30]}」不在消息里，不能编造。")
+        h.quote = found
+        if root is not None:
+            got = reminders.get(root, h.id)
+            if not got or got["status"] != "open":
+                raise MatrixError(f"reminders_hit #{h.id} 不在 reminders.json 的在等列表里。")
+
+
+def apply_reminders(config, client, state, review, batch_by_id):
+    """Publish: new reminders kept, hits said (list, the item, its 小清 conversation); a parked item goes back to 待办."""
+    from . import reminders
+    made, hits = [], []
+    for r in review.reminders_new:
+        m = batch_by_id.get(r.message_id) or {}
+        mail = str(r.message_id).startswith("mail:")
+        person = r.person or (m.get("sender_name") if m.get("sender_name") not in (None, "", "我") else "")
+        made.append(reminders.add(client.root, r.wait_for, r.then_do or "", person=person or "", due=r.due_date,
+                                  source="mail" if mail else "chat", source_ref=f"{r.message_id}:{sha1(r.wait_for.encode()).hexdigest()[:8]}",
+                                  quote=r.quote))
+    for h in review.reminders_hit:
+        m = batch_by_id.get(h.message_id) or {}
+        where = ("邮件" if str(h.message_id).startswith("mail:") else "") + str(m.get("chat_name") or m.get("sender_name") or "聊天")
+        if reminders.hit(client.root, h.id, {"message_id": h.message_id, "quote": h.quote, "where": where[:40],
+                                              "at": str(m.get("sent_at") or "")}):
+            hits.append(h.id)
+            reminders.unpark(config, client, state, reminders.get(client.root, h.id))
+    return made, hits
+
 
 
 def private(m):
@@ -501,6 +577,7 @@ def publish(config, client, state, review):
                                  f"看起来已经办完了：{hint['evidence']}\n出处：{hint['where']}\n点「完成」关掉；没办完就点「没办完」。")
                 resolved_hinted.append(r.n)
         outcome.setdefault(r.message_id, f"skip:已办完：#{r.n} 已在对话中解决")
+    apply_reminders(config, client, state, review, batch_by_id)
     state.db.executemany("UPDATE chat_candidates SET status=? WHERE message_id=?", [(v, k) for k, v in outcome.items()])
     state.db.execute("UPDATE chat_candidates SET status='skip:AI 看过，不是要你做的事' WHERE batch=? AND status='pending'",
                      (review.batch_id,))

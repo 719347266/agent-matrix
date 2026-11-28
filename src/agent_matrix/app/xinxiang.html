@@ -761,6 +761,32 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .about-quote{margin:10px 0 0;padding:6px 0 6px 12px;border-left:2px solid var(--line-strong);color:var(--ink2);font-size:13.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
 .about-quote.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .about-more-q{margin:4px 0 0 14px;font-size:13px}
+.rem-sec .sec-h .n.hot{background:var(--brand-soft);color:var(--brand)}
+.rem-list{display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:12px;background:var(--sheet);overflow:hidden}
+.rem-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:9px 12px;min-width:0}
+.rem-row+.rem-row,.rem-list>.pc-row{border-top:1px solid var(--line2)}
+.rem-row.hit{background:var(--brand-soft)}
+.rem-main{flex:1;min-width:0;display:flex;align-items:flex-start;gap:10px;border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.rem-dot{flex:none;width:7px;height:7px;margin-top:7px;border-radius:50%;border:1.5px solid var(--ink3)}
+.rem-row.hit .rem-dot{border-color:var(--brand);background:var(--brand)}
+.rem-txt{min-width:0;display:flex;flex-direction:column;gap:1px}
+.rem-txt b{font-size:14px;font-weight:550;color:var(--ink);overflow-wrap:anywhere}
+.rem-then{font-size:13.5px;color:var(--ink2);overflow-wrap:anywhere}.rem-row.hit .rem-then{color:var(--brand)}
+.rem-txt small{font-size:12px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rem-go{flex:none;height:28px}
+.rem-more{flex-basis:100%;padding:2px 0 2px 17px;min-width:0}.rem-more .about-quote{margin:2px 0 8px}
+.rem-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.rem-src{font-size:12px;color:var(--ink3)}
+.rem-fold{margin-top:8px}.rem-fold>summary{cursor:pointer;font-size:13px;color:var(--ink3);padding:4px 2px;list-style:none}
+.rem-fold>summary::-webkit-details-marker{display:none}.rem-fold>summary::before{content:"›";display:inline-block;margin-right:6px;transition:transform .15s var(--ease)}
+.rem-fold[open]>summary::before{transform:rotate(90deg)}
+.about-wait{display:flex;gap:10px;margin-top:10px;font-size:13.5px;align-items:flex-start;flex-wrap:wrap}.about-wait>.k{flex:none;color:var(--ink3);line-height:2.6}
+.about-wait>.rem-list,.about-wait>.rem-form{flex:1;min-width:min(100%,220px)}
+.about-dv{display:flex;gap:14px;flex-wrap:wrap}
+.rem-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-top:8px}
+.rem-form input{height:32px;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--sheet);color:var(--ink);padding:0 9px;font:inherit;font-size:13.5px}
+.rem-form .rem-acts{grid-column:1/-1}
+.rem-presets{margin-top:8px}
+@media(max-width:520px){.rem-form{grid-template-columns:1fr}}
 .about-row{display:flex;gap:10px;margin-top:10px;font-size:13.5px;color:var(--ink2);line-height:1.6}.about-row .k{flex:none;color:var(--ink3)}
 .about-plan{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--brand-soft);color:var(--brand);font-size:13.5px}
 .about-more{margin-top:10px}.about-more>summary{cursor:pointer;font-size:13px;color:var(--ink3);list-style:none}
@@ -2695,7 +2721,7 @@ function allPage(){
   const bar=`<div class="list-bar two-row"><div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="setAllScope('${k}')">${k}</button>`).join("")}</div>${dimSeg(by)}</div>`;
   const chips="";
   const shown=D.items.filter(i=>!i.hidden&&topLevel(i)&&F[S.all](i)), inP=(i,k)=>k==="all"||(i.project||0)===k;
-  const dim=bar, top=S.all==="今天"?todayTop():"";
+  const dim=bar, top=S.all==="今天"?todayTop()+waitBlock():"";
   const bottom=(S.all!=="已结束"?settlingBlock():"")+(S.all==="今天"?closedByAI():S.all==="全部"?laterBlock():"")+`<div class="ws-foot">${wsSwitch()}</div>`;
   if(by==="recent") return top+dim+recentView(shown,pick)+bottom;
   if(by==="people") return top+dim+peopleView(shown,pick)+bottom;
@@ -2736,6 +2762,85 @@ async function flushSettling(){
   catch(e){ toast(e.message||"操作失败"); }
 }
 /* 今天的最上面：未完成的配置项，以及配置进行中 */
+/* 在等的事：「等…就提醒我」。已发生的高亮、只放一个主操作（已告知）；其余收进展开 */
+const REMS=()=>(D&&D.reminders)||[];
+const remsOf=f=>REMS().filter(f);
+function remWhen(r){
+  const h=r.hit;
+  if(r.status==="hit") return [h&&h.where,h&&h.at?String(h.at).replace("T"," ").slice(5,16):""].filter(Boolean).join(" · ");
+  return [r.person,r.days?`等了 ${r.days} 天`:"今天开始等",r.due?(r.late?`已过期限 ${r.due.slice(5)}`:`期限 ${r.due.slice(5)}`):""].filter(Boolean).join(" · ");
+}
+function remRow(r,where){
+  const hit=r.status==="hit", open=S.remOpen===r.id, then=r.then_do?`<span class="rem-then">→ ${esc(r.then_do)}</span>`:"";
+  const item=r.n&&where!=="item"?`<button class="lnk" onclick="openItem(${r.n})">#${r.n}${r.title?` ${esc(r.title.slice(0,18))}`:""}</button>`:"";
+  const more=!open?"":`<div class="rem-more">${hit&&r.hit.quote?`<blockquote class="about-quote">${esc(r.hit.quote)}</blockquote>`:r.quote?`<blockquote class="about-quote">${esc(r.quote)}</blockquote>`:""}
+    <div class="rem-acts">${item}<span class="rem-src">${esc(r.source)}</span><span style="flex:1"></span>${hit?`<button class="btn ghost" onclick="remDraft(${r.id})">帮我起草消息</button><button class="btn ghost" onclick="remAct(${r.id},'notyet')">还没好</button>`
+      :`<button class="btn ghost" onclick="remAct(${r.id},'cancel')">${r.kind==="watch"?"不盯了":"不等了"}</button>`}</div></div>`;
+  return `<div class="rem-row${hit?" hit":""}${open?" open":""}"><button type="button" class="rem-main" aria-expanded="${open}" onclick="S.remOpen=${open?"null":r.id};render()"><span class="rem-dot" aria-hidden="true"></span><span class="rem-txt"><b>${esc(r.wait_for)}${hit?"":""}</b>${then}<small>${esc(remWhen(r))||"&nbsp;"}</small></span></button>${hit?`<button class="btn pri rem-go" onclick="remAct(${r.id},'done')">${r.kind==="watch"?"知道了":"已告知"}</button>`:""}${more}</div>`;
+}
+/* 今天：已发生的置顶；还在等的收成一行，点开看 */
+function waitBlock(){
+  const hits=remsOf(r=>r.status==="hit"), waits=remsOf(r=>r.status==="open"&&r.kind!=="watch");
+  if(!hits.length&&!waits.length) return "";
+  const fold=waits.length?`<details class="rem-fold"${S.remFold?" open":""} ontoggle="S.remFold=this.open"><summary>还在等 ${waits.length} 件</summary><div class="rem-list">${waits.map(r=>remRow(r,"today")).join("")}</div></details>`:"";
+  return `<section class="rem-sec"><div class="sec-h">在等的事${hits.length?`<span class="n hot">${hits.length} 件已发生</span>`:`<span class="n">${waits.length}</span>`}</div>${hits.length?`<div class="rem-list">${hits.map(r=>remRow(r,"today")).join("")}</div>`:""}${fold}</section>`;
+}
+/* 事项详情「这件事」里：在等什么；没有的话一个安静的入口 */
+function aboutWait(i){
+  const mine=remsOf(r=>r.n===i.n), live=!["完成","取消"].includes(i.status);
+  const rows=mine.map(r=>remRow(r,"item")).join("");
+  const form=S.remAdd&&S.remAdd.n===i.n?remForm({n:i.n,rid:i.rid}):"";
+  if(!rows&&!form) return "";
+  return `<div class="about-wait"><span class="k">在等</span><div class="rem-list">${rows}</div>${form}</div>`;
+}
+function aboutWaitLink(i){
+  return !["完成","取消"].includes(i.status)&&!(S.remAdd&&S.remAdd.n===i.n)?`<a href="#" class="quiet-link" style="margin:0" onclick="S.remAdd={n:${i.n}};render();return false">等某件事后提醒我</a>`:"";
+}
+/* 同事、客户页「盯着」：盯的事、要记住的日子在一起 */
+const WATCH_PRESETS=[["回复了报价","跟进报价"],["签了合同","发资料"],["提到续费或抱怨","马上告诉我"]];
+function watchPart(p,client){
+  const q=esc(JSON.stringify(p.name)), mine=remsOf(r=>r.person===p.name), dates=client?dateRows(p):"";
+  const a=S.kdAsk&&S.kdAsk.name===p.name?S.kdAsk:null, said=a?(a.busy?"小清在改…":[...(a.acts||[]),a.reply].filter(Boolean).join("　")):"";
+  const adding=S.remAdd&&S.remAdd.person===p.name;
+  const presets=client&&!adding?WATCH_PRESETS.filter(([w])=>!mine.some(r=>r.wait_for===`${p.name}${w}`)).map(([w,t])=>`<button class="chip" onclick="remPreset(${q},'${w}','${t}')">＋ ${esc(w)}</button>`).join(""):"";
+  const rows=mine.map(r=>remRow(r,"person")).join("")+dates;
+  return `<div class="pc-sec"><div class="pc-t">盯着${mine.length+(client?(p.dates||[]).length:0)?`<span class="n">${mine.length+(client?(p.dates||[]).length:0)}</span>`:""}<span style="flex:1"></span>${adding?"":`<button class="btn ghost" onclick="S.remAdd={person:${q}};render()">＋ 盯一件事</button>`}</div>
+    ${rows?`<div class="rem-list">${rows}</div>`:""}${adding?remForm({person:p.name,watch:true}):""}${presets?`<div class="chips rem-presets">${presets}</div>`:""}
+    ${client?`<div class="pc-ask"><input id="kd-ask" data-draft="kd-ask:${esc(p.name)}" maxlength="300" placeholder="要记的日子，比如：生日 3 月 12 日；续费前一个月提醒我" aria-label="跟小清说要记的日子" onkeydown="if(event.key==='Enter'&&!event.isComposing)askDates(${q})"><button class="btn" ${a&&a.busy?"disabled":""} onclick="askDates(${q})">发送</button></div>${said?`<div class="pc-said">${esc(said)}</div>`:""}`:""}</div>`;
+}
+function remForm(ctx){
+  const id=ctx.n?`i${ctx.n}`:"p";
+  return `<div class="rem-form" role="group" aria-label="等…就提醒我"><input id="rem-w-${id}" data-draft="rem-w-${id}" maxlength="60" placeholder="${ctx.person?`等${esc(ctx.person)}…（例如：回复报价）`:"等什么（例如：App 审核通过）"}" aria-label="等什么">
+    <input id="rem-t-${id}" data-draft="rem-t-${id}" maxlength="60" placeholder="然后做什么（选填）" aria-label="然后做什么"><input id="rem-d-${id}" type="date" aria-label="期限（选填）" title="期限（选填）">
+    <div class="rem-acts"><span style="flex:1"></span><button class="btn ghost" onclick="S.remAdd=null;render()">取消</button><button class="btn pri" onclick='remSave(${esc(JSON.stringify(ctx))})'>保存</button></div></div>`;
+}
+async function remCall(body,done){
+  if(!LIVE){ toast("演示模式下暂不支持"); return false; }
+  try{ await api("/api/reminders",body); if(done) toast(done); await load(); return true; }catch(e){ toast(e.message||"没有保存"); return false; }
+}
+async function remSave(ctx){
+  const id=ctx.n?`i${ctx.n}`:"p", w=($("#rem-w-"+id)?.value||"").trim(), t=($("#rem-t-"+id)?.value||"").trim(), d=$("#rem-d-"+id)?.value||"";
+  if(!w) return $("#rem-w-"+id)?.focus();
+  const wait=ctx.person&&!w.includes(ctx.person)?`${ctx.person}${w.replace(/^等/,"")}`:w.replace(/^等/,"");
+  if(await remCall({op:"add",wait_for:wait,then_do:t,due:d||null,person:ctx.person||"",n:ctx.n||null,rid:ctx.rid||"",watch:!!ctx.watch},"记下了，发生了会提醒你")){
+    ["rem-w-","rem-t-"].forEach(k=>drafts.delete(k+id)); S.remAdd=null; render(); }
+}
+const remPreset=(name,w,t)=>remCall({op:"add",wait_for:`${name}${w}`,then_do:t,person:name,watch:true},`在盯着：${name}${w}`);
+async function remAct(id,op){
+  const r=REMS().find(x=>x.id===id);
+  if(r){ if(op==="cancel"){ r.status="cancelled"; } else if(op==="done"){ r.status=r.kind==="watch"?"open":"done"; r.hit=null; } else if(op==="notyet"){ r.status="open"; r.hit=null; } }
+  S.remOpen=null; render();
+  await remCall({op,id},{done:"好的，这件关掉了",notyet:"好，这条不算，接着等",cancel:"不等了"}[op]);
+}
+async function remDraft(id){
+  const r=REMS().find(x=>x.id===id); if(!r) return;
+  const h=r.hit||{}, text=`帮我起草一条${r.person?`发给${r.person}的`:""}消息，我自己发，你不要代发：${r.then_do||`告诉对方${r.wait_for}`}。背景：${r.wait_for}已经发生${h.where?`（${h.where}）`:""}${h.quote?`，原话：「${h.quote}」`:""}。`;
+  if(!LIVE) return toast("演示模式下暂不支持");
+  if(r.n&&byN(r.n)){ S.tab="progress"; openItem(r.n); await itemXbLoad(r.n); const cid=(ITEM_XB[r.n]||{}).cid; if(!cid) return toast("没能连上小清，请稍后再试");
+    ITEM_XB[r.n]={...ITEM_XB[r.n],messages:[...(ITEM_XB[r.n].messages||[]),{id:"local",from:"me",text,at:clock()}],thinking:true}; render();
+    return itemXbLoad(r.n,{op:"say",cid,n:r.n,text}); }
+  try{ xbTake(await api("/api/xiaobo",{op:"say",text,...xbCid()})); go("xiaobo"); }catch(e){ toast(e.message||"没发出去"); }
+}
 function todayTop(){
   if(aiDown().length) return "";   // the AI that is out is said at the top of every page; nothing else competes with it
   const left=setupProblems();
@@ -2930,10 +3035,7 @@ async function waitDates(tries){
 function clientPart(p){
   const q=esc(JSON.stringify(p.name)), follow=followRows(p), dates=dateRows(p), a=S.kdAsk&&S.kdAsk.name===p.name?S.kdAsk:null;
   const said=a?(a.busy?"小清在改…":[...(a.acts||[]),a.reply].filter(Boolean).join("　")):"";
-  return (follow?`<div class="pc-sec"><div class="pc-t">${FOLLOW}</div><div class="pc-rows">${follow}</div></div>`:"")
-    +`<div class="pc-sec"><div class="pc-t">要记住的日子${(p.dates||[]).length?`<span class="hint" style="margin:0 0 0 8px">到点前提醒你，不要的就关掉</span>`:""}</div>${dates?`<div class="pc-rows">${dates}</div>`:""}
-      <div class="pc-ask"><input id="kd-ask" data-draft="kd-ask:${esc(p.name)}" maxlength="300" placeholder="跟小清说，比如：生日是 3 月 12 日；续费前一个月提醒我" aria-label="跟小清说要记的日子或提醒" onkeydown="if(event.key==='Enter'&&!event.isComposing)askDates(${q})"><button class="btn" ${a&&a.busy?"disabled":""} onclick="askDates(${q})">发送</button></div>
-      ${said?`<div class="pc-said">${esc(said)}</div>`:""}</div>`;
+  return follow?`<div class="pc-sec"><div class="pc-t">${FOLLOW}</div><div class="pc-rows">${follow}</div></div>`:"";
 }
 function openClient(name){ go("all"); S.dim="people"; S.who=name; render(); }
 function personPage(name,items,pick,kind){
@@ -2967,7 +3069,7 @@ function personPage(name,items,pick,kind){
   return `<div class="person-card ${open?"open":""}">
     <div class="pc-h"><b>${esc(name)}</b><span class="pill ${p.kind==="客户"?"amber":""}">${esc(p.kind)}</span>${channelBadges({...p,items})}${client&&p.style?`<span class="pc-style">${esc(p.style)}</span>`:""}${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
       <button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
-    ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${client?clientPart(p):""}${more}</div>`
+    ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${client?clientPart(p):""}${watchPart(p,client)}${more}</div>`
     +`<div class="sec-h">关联事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList(S.all==="全部"?"暂无事项":`「${esc(S.all)}」下暂无事项，可切换至「全部」查看`));
 }
 function meetingPage(e,items,pick){
@@ -6147,7 +6249,8 @@ function aboutCard(i){
   const bg=String(i.extra||"").trim()?`<details class="about-more"${S.bgOpen===n?" open":""} ontoggle="S.bgOpen=this.open?${n}:null"><summary>背景与要求</summary>${itemBackground(i)}</details>`:"";
   const plan=planWaits(i)?`<div class="about-plan">AI 已拟好计划，等你确认<button class="lnk" onclick="S.tab='plan';render()">查看计划 ›</button></div>`:"";
   const addDv=i.status!=="取消"&&!(D.deliverables[n]||[]).length?`<a href="#" class="quiet-link" style="margin:0" onclick="dvOpen(${n},0);return false">${i.url?"更换交付链接":"添加交付链接"}</a>`:"";
-  return `<section class="about"><div class="about-h">这件事</div>${desc}${quote}${done}${plan}${bg}<div class="about-chain">${chainView(i)}${addDv?`<div class="about-dv">${addDv}</div>`:""}</div></section>`;
+  const waitLink=aboutWaitLink(i), links=[addDv,waitLink].filter(Boolean).join("");
+  return `<section class="about"><div class="about-h">这件事</div>${desc}${quote}${done}${aboutWait(i)}${plan}${bg}<div class="about-chain">${chainView(i)}${links?`<div class="about-dv">${links}</div>`:""}</div></section>`;
 }
 function editDesc(n){ S.editDesc=n; render(); setTimeout(()=>{ const el=$("#d-desc-in"); if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } },20); }
 async function saveDesc(n){

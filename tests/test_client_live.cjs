@@ -280,5 +280,16 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(cloud.run("cloudDialog()"),/手机已登录/);
   cloud.run("closeAiDialog()"); assert.ok(!cloudPosts.some(b=>b.op==="qr_cancel"),"a phone already signed in is not cancelled by closing");
   await cloud.run("cloudQr()"); cloud.run("closeAiDialog()"); assert.equal(cloudPosts.at(-1).op,"qr_cancel","closing a code nobody used cancels it");
+  // 在等的事: 已告知 / 还没好 / a new one go to /api/reminders, and the list shows the change at once
+  const remState=clone(base), remPosts=[];
+  remState.reminders=[{id:5,kind:"wait",wait_for:"App 审核通过",then_do:"告诉马豪铭",status:"hit",hit:{where:"邮件",at:"2026-11-29 15:02"},days:1,source:"聊天"}];
+  const rem=harness(async(url,opts)=>{ if(url==="/api/state")return response(remState); remPosts.push([url,JSON.parse(opts.body)]); return response({ok:true,id:9}); });
+  await rem.run("load()");
+  await rem.run("remAct(5,'notyet')");
+  assert.deepEqual(remPosts.at(-1),["/api/reminders",{op:"notyet",id:5}]);
+  await rem.run("remAct(5,'done')"); assert.deepEqual(remPosts.at(-1)[1],{op:"done",id:5});
+  rem.run(`document.querySelector('#rem-w-p').value='回复了报价';document.querySelector('#rem-t-p').value='跟进'`);
+  await rem.run(`remSave({person:"王总",watch:true})`);
+  assert.deepEqual(remPosts.at(-1)[1],{op:"add",wait_for:"王总回复了报价",then_do:"跟进",due:null,person:"王总",n:null,rid:"",watch:true});
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

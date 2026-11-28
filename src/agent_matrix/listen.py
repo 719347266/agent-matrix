@@ -759,11 +759,12 @@ class Listener:
         if self.every("schedule", 60):
             self.fixed_times()
         if self.every("memory", 600):
-            try:  # 未决: waiting items whose date has come (local only, no model)
-                from . import memory
-                told = memory.waiting_due(self.root)
+            try:  # 在等的事: a date passed with nothing happening is said once (local only, no model)
+                from . import reminders
+                reminders.migrate_meetings(self.root)
+                told = reminders.due_check(self.root)
                 if told:
-                    log("memory", "waiting due", told)
+                    log("reminders", "due", told)
             except Exception as exc:
                 log("memory failed", type(exc).__name__, str(exc)[:200])
         if self.every("wake", 120):

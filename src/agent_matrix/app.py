@@ -553,6 +553,7 @@ def build_state(root):
             "snapshot_at": str(snap.get("at") or "")[11:16], "items": items, "projects": project_list, "threads": threads, "deliverables": deliverables,
             "worker": worker, "approvals": waiting, "inbox": box, "running": running_sessions, "local_sessions": external,
             "settling_chats": part("正在沟通中", lambda: _settling_chats(root), []),
+            "reminders": part("在等的事", lambda: _reminders_view(root, snap.get("rows") or []), []),
             "conversations": part("对话中心", lambda: _conversations(root, items, running_sessions, external), []),
             "system": {**part("系统状态", lambda: system_info(root), {}), "store": part("存储", lambda: store_info(root), {}),
                        "update": part("版本更新", lambda: _update_status(root), {})}, "bugs": _bugs(root), "broken": broken}
@@ -733,6 +734,33 @@ def store_info(root):
     from . import itemstore
     st = itemstore.status(root)
     return {"local": True, "pending": st["pending"], "failed": st["failed"], "ok_at": str(st.get("ok_at") or "")[5:16].replace("T", " ")}
+
+
+def _reminders_view(root, rows):
+    from . import reminders
+    return reminders.view(root, rows)
+
+
+def reminder_action(root, body):
+    """(status, reply) for 在等的事 on the page: add one, change it, 已告知 / 还没好 / 不等了."""
+    from . import reminders
+    op = str(body.get("op") or "")
+    try:
+        if op == "add":
+            rid = reminders.add(root, body.get("wait_for"), body.get("then_do") or "", person=str(body.get("person") or ""),
+                                record_id=str(body.get("rid") or ""), n=body.get("n"), due=body.get("due") or None,
+                                source="watch" if body.get("watch") else "manual", kind="watch" if body.get("watch") else "wait")
+            return 200, {"ok": True, "id": rid}
+        rid = int(body.get("id") or 0)
+        if op == "edit":
+            reminders.edit(root, rid, **{k: body[k] for k in ("wait_for", "then_do", "due") if k in body})
+        elif op in {"done", "notyet", "cancel"}:
+            reminders.act(root, rid, op)
+        else:
+            return 400, {"ok": False, "reply": "不认识这个操作"}
+    except (ValueError, TypeError) as exc:
+        return 400, {"ok": False, "reply": str(exc) or "提醒没有保存"}
+    return 200, {"ok": True}
 
 
 def memory_view(root, items):
@@ -1838,6 +1866,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/backup/retry":
                 from . import itemstore
                 return self._send(200, {"ok": True, "retried": itemstore.retry_failed(root)})
+            if path == "/api/reminders":   # 在等的事: 「等…就提醒我」
+                return self._send(*reminder_action(root, body))
             if path == "/api/cloud":   # 超级清单账号: sign in through the browser, membership, devices, quotas
                 return self._send(*cloud_action(root, body))
             if path == "/api/settings":

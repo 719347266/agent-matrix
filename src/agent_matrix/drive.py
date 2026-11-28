@@ -858,6 +858,20 @@ def _try_existing_review(root, source_dir, validate, publish, label):
     return True
 
 
+def _write_reminders(root, folder):
+    """reminders.json: what the owner is waiting for, so the extracting AI can say which of them just happened."""
+    from . import reminders
+    try:
+        from .snapshot import _snapshot
+        reminders.sync_items(root, _snapshot(root).get("rows") or [])   # an item parked a moment ago is waited for too
+        reminders.migrate_meetings(root)
+        out = reminders.for_ai(root)
+    except Exception as exc:
+        activity.swallowed(root, "drive._write_reminders", exc)
+        out = []
+    (Path(folder) / "reminders.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def _write_related(root, folder):
     """related_items.json: what a new item may be the same thing as (same_as) or next step of (follows):
     everything still open (with its source chat/person and time), plus what was finished in the last two weeks."""
@@ -955,6 +969,7 @@ def _prepare_meeting(root, config, driver):
                 shutil.copyfile(source / name, folder / name)
         (folder / "review.json").unlink(missing_ok=True)
         _write_related(root, folder)
+        _write_reminders(root, folder)
         topic = str((prep.get("metadata") or {}).get("topic") or m.get("topic") or "会议")
         header = (f"本次会议：{topic}。meeting_id = {mid}，transcript_sha256 = {prep['transcript_sha256']}。\n"
                   f"逐字稿：transcript.md；没完成的事项：{open_name}；review.json 的结构见 review.schema.json。\n"
@@ -1006,6 +1021,7 @@ def _prepare_chat(root, config, driver):
             shutil.copyfile(source / name, folder / name)
     (folder / "review.json").unlink(missing_ok=True)
     _write_related(root, folder)
+    _write_reminders(root, folder)
     try:  # what was said after each candidate, so things already settled are not turned into todos
         from .background import add_followups
         from .workenv import project

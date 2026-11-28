@@ -292,6 +292,7 @@ def _now():
 
 
 def messages(root, limit=80, cid=None):
+    _reminder_notes(root, cid)
     try:
         lines = _log(root, cid).read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -303,6 +304,29 @@ def messages(root, limit=80, cid=None):
         except ValueError:
             continue
     return out
+
+
+def _reminder_notes(root, cid):
+    """An item's conversation: what it was waiting for came (reminders.hit) is said here too, once."""
+    rid = (meta(root, cid) or {}).get("item") if cid else None
+    if not rid:
+        return
+    try:
+        from . import reminders
+        notes = reminders.notes_for(root, rid)
+        if not notes:
+            return
+        said = set()
+        for ln in _log(root, cid).read_text(encoding="utf-8").splitlines() if _log(root, cid).is_file() else []:
+            try:
+                said.add(json.loads(ln).get("reminder"))
+            except ValueError:
+                continue
+        for key, text in notes:
+            if key not in said:
+                _append(root, {"from": "xiaobo", "text": text, "kind": "reminder", "reminder": key}, cid=cid)
+    except Exception:   # the conversation still opens
+        pass
 
 
 def _append(root, msg, cid=None):

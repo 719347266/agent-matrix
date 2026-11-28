@@ -316,6 +316,33 @@ function reset(item) {
   await evaluate("obRole('  做产品，负责 会员和增长 ')"); assert.deepEqual(plain("D.settings.positioning"), {text:"做产品，负责 会员和增长",by:"本人"});
   assert.match(evaluate('S.memTab="about"; memPage()'), /核心职责[\s\S]*value="做产品，负责 会员和增长"/, "and it can be changed later, in 关于你");
   evaluate("S.ob=null");
+  // 在等的事: what happened sits on top with one action; what is still waited for folds into one line
+  evaluate(`D.items.push({n:812,rid:"recW",title:"上线新版（虚构）",status:"卡住",who:"我"}); D.reminders=[
+    {id:1,kind:"wait",wait_for:"App 审核通过",then_do:"告诉马豪铭可以上线了",person:"马豪铭",n:812,title:"上线新版（虚构）",days:3,source:"卡住",status:"hit",hit:{where:"邮件 App Store",at:"2026-11-29 15:02",quote:"您的 App 已通过审核"}},
+    {id:2,kind:"wait",wait_for:"周五的投放数据",then_do:"再定：定价方案",person:"",n:null,days:5,due:"2026-11-20",late:true,source:"会议",status:"open"},
+    {id:3,kind:"watch",wait_for:"王总回复了报价",then_do:"跟进报价",person:"王总",days:1,source:"盯着",status:"open"}]`);
+  let waits = evaluate("waitBlock()");
+  assert.match(waits,/在等的事[\s\S]*1 件已发生/);
+  assert.ok(waits.indexOf("App 审核通过") < waits.indexOf("还在等 1 件"), "what happened first");
+  assert.match(waits,/→ 告诉马豪铭可以上线了[\s\S]*邮件 App Store · 11-29 15:02[\s\S]*remAct\(1,'done'\)">已告知/);
+  assert.doesNotMatch(waits,/王总回复了报价/, "a client watch lives on the client's page, not in today's list");
+  assert.doesNotMatch(waits,/帮我起草消息|还没好/, "the rest is in the expansion");
+  evaluate("S.remOpen=1"); waits = evaluate("waitBlock()");
+  assert.match(waits,/您的 App 已通过审核[\s\S]*remDraft\(1\)">帮我起草消息[\s\S]*remAct\(1,'notyet'\)">还没好/);
+  evaluate("S.remOpen=null");
+  assert.match(evaluate('S.all="今天"; S.dim="recent"; allPage()'),/在等的事/);
+  const about = evaluate("aboutCard(byN(812))");
+  assert.match(about,/<section class="about">[\s\S]*class="about-wait"><span class="k">在等<\/span>[\s\S]*App 审核通过[\s\S]*<\/section>/, "在等 is inside 这件事");
+  assert.doesNotMatch(about,/openItem\(812\)/, "no link to the item it is already in");
+  evaluate("D.reminders=[]"); assert.match(evaluate("aboutCard(byN(812))"),/等某件事后提醒我/);
+  evaluate("S.remAdd={n:812}"); assert.match(evaluate("aboutCard(byN(812))"),/rem-w-i812[\s\S]*然后做什么（选填）[\s\S]*type="date"/);
+  evaluate("S.remAdd=null");
+  evaluate(`D.reminders=[{id:3,kind:"watch",wait_for:"王总回复了报价",then_do:"跟进报价",person:"王总",days:1,source:"盯着",status:"open"}]`);
+  const watched = evaluate(`watchPart({name:"王总",dates:[{id:"d1",what:"合同到期",date:"2027-01-31",yearly:false,remind:[7],on:true,next:"2027-01-31",left:65}]},true)`);
+  for (const label of ["盯着","王总回复了报价","→ 跟进报价","合同到期","＋ 盯一件事","签了合同","提到续费或抱怨","askDates"]) assert.ok(watched.includes(label), label);
+  assert.doesNotMatch(watched,/＋ 回复了报价/, "a preset already watched is not offered again");
+  assert.doesNotMatch(evaluate(`watchPart({name:"李工",dates:[]},false)`),/签了合同|askDates/, "a colleague: no client presets or dates");
+  evaluate("D.reminders=[]; D.items=D.items.filter(i=>i.n!==812)");
   // a newer version: one button, and a mark in the sidebar; a copy under development says why it does not update itself
   evaluate('D.system.update={current:"0.4.0",latest:"0.4.1",newer:true,can:true,kind:"client",checked:"11-20 12:00"}');
   let up = pane("update");
@@ -709,7 +736,7 @@ function reset(item) {
     dates:[{id:"d1",what:"合同到期",date:"2027-01-31",yearly:false,remind:[7],on:true,by:"AI",source:"11-25 续约会",next:"2027-01-31",left:65},
            {id:"d2",what:"生日",date:"03-12",yearly:true,remind:[7],on:false,by:"本人",next:"2027-03-12",left:105}]}]`);
   const client = evaluate("allPage()");
-  for (const label of ["偏商务","曼朗采购负责人","接下来怎么跟进","12-05 前发报价单","11-25 会上TA说等报价再定","记成事项","要记住的日子","合同到期","01-31","一次 · 还有 65 天 · 提前 7 天提醒 · 出处：11-25 续约会",
+  for (const label of ["偏商务","曼朗采购负责人","接下来怎么跟进","12-05 前发报价单","11-25 会上TA说等报价再定","记成事项","盯着","合同到期","01-31","一次 · 还有 65 天 · 提前 7 天提醒 · 出处：11-25 续约会",
                        "每年 · 还有 105 天 · 不提醒","跟小清说","发送"]) assert.ok(client.includes(label), label);
   assert.match(client,/role="switch" aria-checked="true"[^>]*onclick="dateOn\(&quot;王总&quot;,'d1',false\)"/, "a date's reminder switches off in one click");
   assert.match(client,/class="pc-row off"/, "a date not reminded reads dimmer");

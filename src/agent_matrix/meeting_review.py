@@ -56,6 +56,15 @@ class Waiting(Grounded):
     wait_for: str = Field(min_length=1,max_length=60)      # what it waits for, in plain words
     due_date: str | None = None                            # only when the words give a date
     due_phrase: str | None = None
+    then_do: str | None = Field(default=None,max_length=60)  # what to do once it comes ("告诉马豪铭可以上线了")
+
+
+class ReminderHit(BaseModel):
+    """A reminder in reminders.json whose condition this meeting shows has happened, in the speaker's own words."""
+    model_config=ConfigDict(extra="forbid")
+    id: int
+    quote: str = Field(min_length=1,max_length=300)
+    timestamp: str = Field(pattern=r"^\d{1,2}:\d{2}(?::\d{2})?$")
 
 
 MIN_CONFIDENCE=0.8
@@ -70,6 +79,7 @@ class Review(BaseModel):
     requirements: list[Grounded] = Field(default_factory=list)
     open_questions: list[Grounded] = Field(default_factory=list)
     waiting: list[Waiting] = Field(default_factory=list)
+    reminders_hit: list[ReminderHit] = Field(default_factory=list)
     # Accepted for older files only; never stored, shown or turned into tasks.
     suggestions: list[str] = Field(default_factory=list,exclude=True)
 
@@ -175,6 +185,12 @@ def validate_review(review, transcript, meta, owner_aliases=()):
         if w.due_date and (not w.due_phrase or w.due_phrase not in w.reference
                            or w.due_date!=resolve_due(w.due_phrase,parse_time(meta["start_time"]).date())):
             raise MatrixError("等待条件的日期与原话不一致，不能猜填。")
+    from . import reminders
+    for h in review.reminders_hit:
+        found=reminders.check_quote(h.quote,transcript)
+        if not found or h.timestamp not in transcript:
+            raise MatrixError(f"reminders_hit #{h.id} 的原话或时间戳不在逐字稿里，不能编造。")
+        h.quote=found
     return review
 
 
@@ -501,6 +517,12 @@ def publish(config, client, state, review):
     try:  # 经历层: what was decided, asked, required and left waiting, with the words (and old waiting topics come back)
         from . import memory
         memory.record_meeting(client.root,review,meta)
+        from . import reminders   # 在等的事: what this meeting leaves waiting, and what it shows has come
+        reminders.migrate_meetings(client.root,then={w.text:w.then_do for w in review.waiting if w.then_do})
+        for h in review.reminders_hit:
+            if reminders.hit(client.root,h.id,{"message_id":f"meeting:{review.meeting_id}@{h.timestamp}","quote":h.quote,
+                                               "where":f"会议「{str(meta.get('topic') or '会议')[:20]}」","at":str(meta.get("start_time") or "")}):
+                reminders.unpark(config,client,state,reminders.get(client.root,h.id))
         from . import hymem   # 检索增强 (when switched on): the whole outcome of the meeting, to be extracted and reconciled
         parts=[(label,[getattr(e,"title",None) or e.text for e in entries]) for label,entries in
                (("定了",review.decisions),("要求",review.requirements),("还没定",review.open_questions),
