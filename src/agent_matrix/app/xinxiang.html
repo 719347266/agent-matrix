@@ -489,7 +489,8 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .sec-h:first-child{margin-top:10px}
 .src-tag{display:inline-flex;align-items:center;gap:4px;padding:1.5px 7px 1.5px 5px;border-radius:99px;background:var(--subtle);border:1px solid var(--line2);font-size:11.5px;font-weight:500;color:var(--ink2);line-height:1.35;flex:none}
 .src-tag svg,.src-tag .bi{width:13px;height:13px;flex:none}
-.cell .src-icons{display:inline-flex;align-items:center;gap:3px;flex:none;opacity:.88}
+.cell .src-icons,.row-src{display:inline-flex;align-items:center;gap:3px;flex:none;opacity:.88;vertical-align:middle}
+.row-src{margin-right:2px}
 /* Quiet inline tag in headings — NO boxed pills crowding section headers! */
 .sec-h .pill{height:auto;padding:0;background:transparent!important;color:var(--ink3);font-size:13px;font-weight:450;border-radius:0}
 .sec-h .n{font:450 13px var(--mono);color:var(--ink3);opacity:.78}
@@ -2159,7 +2160,7 @@ function row(i, opts={}){
   const shut=["完成","取消"].includes(i.status);
   const acts=opts.noButtons||opts.pick?"":listButtons(i).map(b=>btn(i,b)).join("");
   return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${i.n}')"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:statusGlyph(i)}
-    <div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span>${open}</div><div class="row-subline">${rowDate(i)}${sub(i)}</div></div>
+    <div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span>${open}</div><div class="row-subline">${rowSrc(i)}${rowDate(i)}${sub(i)}</div></div>
     <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
     <div class="acts">${acts}</div></div>${inlineForm(i)}`;
 }
@@ -2371,7 +2372,7 @@ function freshGroups(list){
   return groups.map((g,k)=>{
     const shown=open.has(g.key)!==(auto||k===0), ns=g.items.map(i=>i.n);
     return `<div class="grp"><div class="grp-h" onclick="toggleGroup(${k})" role="button" aria-expanded="${shown}">
-      <span class="fold">${shown?"▾":"▸"}</span><div style="min-width:0"><div class="t">${g.tag?`<span class="pill ${g.tag==="客户"?"amber":g.tag==="会议"?"blue":""}">${esc(g.tag)}</span> `:""}${esc(g.label)}</div>
+      <span class="fold">${shown?"▾":"▸"}</span><div style="min-width:0"><div class="t">${channelIcons(g,1)}${g.tag?`<span class="pill ${g.tag==="客户"?"amber":g.tag==="会议"?"blue":""}">${esc(g.tag)}</span> `:""}${esc(g.label)}</div>
       <div class="s">${g.items.length} 项${g.when?` · ${esc(g.when)}`:""}</div></div>
       <div class="acts" onclick="event.stopPropagation()"><button class="btn" onclick="groupDo([${ns}],'me')">${TERM.act.allMe}</button><button class="btn" onclick="groupDo([${ns}],'ai')">${TERM.act.allAi}</button><button class="btn ghost" onclick="groupDo([${ns}],'cancel')">${TERM.act.allCancel}</button></div></div>
       ${shown?`<div class="list">${g.items.map(i=>row(i)).join("")}</div>`:""}</div>`;
@@ -2604,23 +2605,24 @@ const TAG_CLS={"客户":"amber","会议":"blue"};
 const entTag = e => e.kind===e.name||e.kind==="自己"?"":`<span class="pill ${TAG_CLS[e.kind]||""}">${esc(e.kind)}</span>`;
 const SRC_LABELS={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",mail:"邮箱",jira:"Jira"};
 function itemChannel(i){
-  const q=String(i.quote||""), l=String(i.link||""), s=String(i.source||""), o=originOf(i);
-  if(/^\[微信\s*·/.test(q)||o.friend) return "wechat";
-  if(/^\[企业微信\s*·/.test(q)) return "wecom";
-  if(/^\[钉钉\s*·/.test(q)) return "dingtalk";
-  if(/^\[Slack\s*·/i.test(q)||l.includes("slack.com")) return "slack";
-  if(/^\[(电报|Telegram)\s*·/i.test(q)||l.includes("t.me/")) return "telegram";
-  if(/^\[(邮件|邮箱)\s*·/.test(q)||s==="邮件") return "mail";
-  if(s==="Jira"||l.includes("atlassian.net")) return "jira";
-  if(l.includes("feishu.cn")||l.includes("larksuite.com")||s==="飞书任务"||s==="会议"||(s==="聊天"&&q.startsWith("["))) return "feishu";
+  const q=String(i.quote||""), l=String(i.link||""), s=String(i.source||""), o=originOf(i), g=String(o.group||"");
+  if(/^\[微信\s*·/.test(q)||g.startsWith("微信")||o.friend) return "wechat";
+  if(/^\[企业微信\s*·/.test(q)||g.startsWith("企业微信")||String(o.meeting||"").startsWith("wecom-")) return "wecom";
+  if(/^\[钉钉\s*·/.test(q)||g.startsWith("钉钉")||String(o.meeting||"").startsWith("dingtalk-")) return "dingtalk";
+  if(/^\[Slack\s*·/i.test(q)||g.startsWith("Slack")||l.includes("slack.com")) return "slack";
+  if(/^\[(电报|Telegram)\s*·/i.test(q)||g.startsWith("电报")||l.includes("t.me/")) return "telegram";
+  if(/^\[(邮件|邮箱)\s*·/.test(q)||s==="邮件"||g.startsWith("邮箱")||g.startsWith("邮件")) return "mail";
+  if(s==="Jira"||g==="Jira"||l.includes("atlassian.net")) return "jira";
+  if(l.includes("feishu.cn")||l.includes("larksuite.com")||s==="飞书任务"||g==="飞书任务"||s==="会议"||(s==="聊天"&&q.startsWith("["))) return "feishu";
   return "";
 }
+const rowSrc = i => { const c=itemChannel(i); return c?`<span class="row-src" title="来源：${SRC_LABELS[c]}">${brandIcon(c,13)}</span>`:""; };
 function channelsOf(x){
   if(!x) return [];
   if(Array.isArray(x.sources)&&x.sources.length) return x.sources.filter(c=>SRC_LABELS[c]);
-  const info=x.name?personInfo(x.name):null;
+  const info=x.person||x.kind==="同事"||x.kind==="客户"||x.kind==="好友"?(x.name?personInfo(x.name):null):null;
   if(info&&Array.isArray(info.sources)&&info.sources.length) return info.sources.filter(c=>SRC_LABELS[c]);
-  const seen=new Set(), nm=x.name;
+  const seen=new Set(), nm=x.person?x.name:null;
   const allItems=x.items||[];
   const direct=nm?allItems.filter(i=>originOf(i).person===nm):allItems;
   for(const i of direct){ const c=itemChannel(i); if(c) seen.add(c); }
@@ -2632,13 +2634,13 @@ const channelIcons=(x,max=2)=>{ const cs=channelsOf(x).slice(0,max); return cs.l
 let ENTS=[];   // the entries as last drawn: a click names one by its place in this list
 function recentView(shown,pick){
   const ents=ENTS=entitiesOf(shown), cur=ents.find(e=>e.key===S.ent)||(S.ent?entityFromKey(S.ent):null);
-  const cell=(e,k)=>`<button class="cell ${cur&&cur.key===e.key?"on":""}" data-name="${esc(e.name)}"${hideCell(e.name)} onclick="S.ent=ENTS[${k}].key;render()"><span class="lab">${esc(e.name)}</span>${e.person?channelIcons(e,1):""}<span class="val ${e.need?"need":""}">${e.need||e.items.length}</span></button>`;
+  const cell=(e,k)=>`<button class="cell ${cur&&cur.key===e.key?"on":""}" data-name="${esc(e.name)}"${hideCell(e.name)} onclick="S.ent=ENTS[${k}].key;render()"><span class="lab">${esc(e.name)}</span>${channelIcons(e,1)}<span class="val ${e.need?"need":""}">${e.need||e.items.length}</span></button>`;
   const left=findBox("搜索联系人、会议或群聊")+`<div class="list"><button class="cell ${cur?"":"on"}" onclick="S.ent=null;render()"><span class="lab">全部</span><span class="val">${shown.length}</span></button>${ents.map(cell).join("")}</div>`;
   let right;
   if(cur&&cur.person) right=personPage(cur.person,cur.items,pick,cur.kind);
   else if(cur&&cur.kind==="会议") right=meetingPage(cur,cur.items,pick);
-  else if(cur) right=`<div class="ent-head">${entTag(cur)}<b>${esc(cur.name)}</b></div>`+(cur.items.length?rowsOf(cur.items,pick):emptyList());
-  else right=remind(S.all)+(ents.length?ents.map(e=>`<div class="sec-h">${esc(e.name)}${e.person?channelBadges(e):""}${entTag(e)}<span class="n">${e.items.length}</span></div>${rowsOf(e.items,pick)}`).join("")
+  else if(cur) right=`<div class="ent-head">${channelIcons(cur,1)}${entTag(cur)}<b>${esc(cur.name)}</b></div>`+(cur.items.length?rowsOf(cur.items,pick):emptyList());
+  else right=remind(S.all)+(ents.length?ents.map(e=>`<div class="sec-h">${esc(e.name)}${channelBadges(e)}${entTag(e)}<span class="n">${e.items.length}</span></div>${rowsOf(e.items,pick)}`).join("")
     :emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项"));
   return split(left,right);
 }
