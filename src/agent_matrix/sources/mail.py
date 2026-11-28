@@ -36,7 +36,7 @@ TIMEOUT = 30
 BODY_CHARS = 420
 PRESETS = {
     "gmail": {"name": "Gmail", "host": "imap.gmail.com", "domains": ["gmail.com", "googlemail.com"],
-              "code": "应用专用密码", "help": "https://myaccount.google.com/apppasswords",
+              "code": "应用专用密码", "help": "https://myaccount.google.com/apppasswords", "oauth": "google",
               "steps": "先在 Google 账号里打开「两步验证」，再打开 myaccount.google.com/apppasswords，随便起个名字（如「超级清单」），点「创建」，把显示的 16 位密码填进来。"},
     "qq": {"name": "QQ 邮箱", "host": "imap.qq.com", "domains": ["qq.com", "foxmail.com", "vip.qq.com"],
            "code": "授权码", "help": "https://wx.mail.qq.com/",
@@ -56,6 +56,9 @@ PRESETS = {
     "qiye163": {"name": "网易企业邮", "host": "imap.qiye.163.com", "domains": [],
                 "code": "客户端授权密码", "help": "https://qiye.163.com/",
                 "steps": "网页版企业邮 →「设置」→「客户端设置」→ 开启 IMAP，并在「客户端授权密码」里生成一个填进来。"},
+    "outlook": {"name": "Outlook / Hotmail", "host": "outlook.office365.com",
+                "domains": ["outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.cn", "live.cn"],
+                "code": "", "help": "", "oauth": "microsoft", "steps": "用微软账号授权即可，不需要密码或授权码。"},
     "other": {"name": "其他邮箱", "host": "", "domains": [], "code": "密码或授权码", "help": "",
               "steps": "填邮箱的 IMAP 服务器地址（在邮箱的「设置 → 客户端 / IMAP」里能找到，一般是 imap.你的域名），端口一般是 993。"},
 }
@@ -93,14 +96,16 @@ def host_of(account):
 
 
 def accounts(config):
-    return [a for a in (getattr(config, "mail_accounts", None) or []) if isinstance(a, dict) and a.get("address") and a.get("password")]
+    return [a for a in (getattr(config, "mail_accounts", None) or []) if isinstance(a, dict) and a.get("address")
+            and (a.get("password") or a.get("auth") == "oauth")]
 
 
 def public(account):
     """An account as the page sees it: never the password."""
     p = account.get("provider") or preset_for(account.get("address"))
     return {"address": account.get("address"), "provider": p, "name": PRESETS.get(p, PRESETS["other"])["name"],
-            "host": host_of(account), "enabled": account.get("enabled", True) is not False}
+            "host": host_of(account), "enabled": account.get("enabled", True) is not False,
+            "auth": "oauth" if account.get("auth") == "oauth" else "code"}
 
 
 def mx(domain):
@@ -128,7 +133,7 @@ def reachable(host, port=993, timeout=8):
     return ok
 
 
-def probe(address):
+def probe(address, oauth=None):
     """Before any code is typed: can this mailbox be read at all, and where. {"ok", "provider", "name", "host", "why"?}.
     ok False says why it cannot (Microsoft's sign-in, a server that does not answer)."""
     address = str(address or "").strip().lower()
@@ -137,7 +142,11 @@ def probe(address):
     domain = domain_of(address)
     kind = preset_for(address)
     servers = [] if kind != "other" else mx(domain)
+    oauth = oauth or {}
     if domain in MICROSOFT or any(m.endswith(("outlook.com", "office365.com", "outlook.cn")) for m in servers):
+        if oauth.get("microsoft"):
+            return {"ok": True, "provider": "outlook", "name": PRESETS["outlook"]["name"], "host": PRESETS["outlook"]["host"],
+                    "oauth": "microsoft"}
         return {"ok": False, "provider": "other", "name": "微软邮箱（Outlook / Microsoft 365）", "host": "",
                 "why": "微软邮箱不再允许用密码或授权码给别的程序登录，要走微软自己的账号授权，超级清单现在还接不了。可以在 Outlook 里设置把邮件自动转发到一个 QQ / 163 邮箱，再接那个。"}
     if kind == "other":
@@ -152,7 +161,10 @@ def probe(address):
                     "why": f"没找到这个邮箱的 IMAP 服务器（试过 {host}）。在邮箱的「设置 → 客户端 / IMAP」里找到服务器地址，填在下面。"}
         return {"ok": False, "provider": kind, "name": PRESETS[kind]["name"], "host": host,
                 "why": f"这台电脑现在连不上 {host}：看看网络，或者公司网络是不是挡了 993 端口。"}
-    return {"ok": True, "provider": kind, "name": PRESETS[kind]["name"], "host": host}
+    out = {"ok": True, "provider": kind, "name": PRESETS[kind]["name"], "host": host}
+    if PRESETS[kind].get("oauth") and oauth.get(PRESETS[kind]["oauth"]):
+        out["oauth"] = PRESETS[kind]["oauth"]
+    return out
 
 
 # ---- talking to the server --------------------------------------------------------------------------------
@@ -187,7 +199,14 @@ def connect(account):
             raise MatrixError("连不上 Gmail 的服务器：在国内要开代理，而且要是全局 / TUN 模式。") from None
         raise MatrixError(f"连不上邮箱服务器 {host}（{type(exc).__name__}）：看看网络，或者服务器地址对不对。") from None
     try:
-        imap.login(account["address"], account["password"])
+        if account.get("auth") == "oauth":
+            from .mailoauth import xoauth2
+            if not account.get("_token"):
+                _close(imap)
+                raise MatrixError("这个邮箱还没授权，请点「授权」。")
+            imap.authenticate("XOAUTH2", lambda _: xoauth2(account["address"], account["_token"]))
+        else:
+            imap.login(account["address"], account["password"])
         if "ID" in imap.capabilities:   # 163 / 126 refuse 「Unsafe Login」 to a program that does not say who it is
             try:
                 imap._simple_command("ID", '("name" "SuperList" "version" "1.0" "vendor" "SuperList")')
@@ -195,7 +214,7 @@ def connect(account):
                 pass
     except imaplib.IMAP4.error as exc:
         _close(imap)
-        raise MatrixError(_say(exc)) from None
+        raise MatrixError("邮箱授权已失效，请重新点「授权」。" if account.get("auth") == "oauth" else _say(exc)) from None
     except (OSError, socket.timeout) as exc:
         _close(imap)
         raise MatrixError(f"邮箱连到一半断了（{type(exc).__name__}）。") from None
@@ -354,7 +373,18 @@ def read_account(account, seen, now, *, days=DAYS):
 
 # ---- rounds -------------------------------------------------------------------------------------------------
 
-def collect(config, state, now):
+WANTS_ROOT = True   # the listener passes the project folder: authorized mailboxes keep their tokens under state/
+
+
+def with_token(root, config, account):
+    """The account ready to connect: an authorized one gets a fresh access token (MatrixError when it cannot)."""
+    if account.get("auth") != "oauth":
+        return account
+    from .mailoauth import access_token
+    return {**account, "_token": access_token(root, config, account["address"])}
+
+
+def collect(config, state, now, root=None):
     """What is new in every mailbox that is on. Slow; no lock; no writes."""
     read = {"chats": [], "places": {}, "problems": {}, "read": []}
     for account in accounts(config):
@@ -362,6 +392,7 @@ def collect(config, state, now):
             continue
         address = account["address"].strip().lower()
         try:
+            account = with_token(root, config, account) if root else account
             chats, places = read_account(account, state.get(f"mail:place:{address}") or {}, now)
         except MatrixError as exc:
             read["problems"][address] = str(exc)

@@ -213,7 +213,7 @@ def redact(text, config):
 def error_message(status, raw=''):
     # Inspect provider text only to classify it; never return or log their raw body.
     s = str(raw).lower()
-    if status == 401 or any(x in s for x in ('invalid_api_key', 'invalid api key', 'authentication_error', 'api key not valid')):
+    if status == 401 or any(x in s for x in ('invalid_api_key', 'invalid api key', 'authentication_error', 'api key not valid', 'pass a valid api key')):
         return 'key', 'API Key 不对或已失效，请重新复制当前套餐的 Key。'
     if status == 402 or any(x in s for x in ('insufficient', 'quota', 'balance', '余额', '额度', 'credit')):
         return 'quota', '余额或套餐额度已用完，请到供应商控制台查看额度。'
@@ -264,8 +264,11 @@ def probe(config):
         else:
             url, payload = base + '/responses', {'model': model, 'input': message, 'max_output_tokens': 64}
         data = request_json(url, config.worker_api_key, payload, anthropic=fmt == 'anthropic')
+        code = data.get('code') if isinstance(data.get('code'), int) else 0
         if data.get('error'):
             result['kind'], result['error'] = error_message(400, json.dumps(data['error']))
+        elif code >= 400 or data.get('success') is False:   # some (智谱) answer HTTP 200 with the real status in the body
+            result['kind'], result['error'] = error_message(code or 400, json.dumps(data, ensure_ascii=False))
         else:
             if fmt == 'anthropic':
                 valid = data.get('type') == 'message' and isinstance(data.get('content'), list) and bool(data['content'])

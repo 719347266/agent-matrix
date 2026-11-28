@@ -11,6 +11,7 @@ Only this machine can use it: the server binds 127.0.0.1, checks the Host header
 and requires a per-machine token that is only handed to the page it serves.
 """
 import argparse
+import html
 from datetime import datetime, timedelta
 import json
 import os
@@ -21,7 +22,7 @@ import secrets
 import subprocess
 import sys
 import threading
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 import webbrowser
 
 from contextlib import closing
@@ -807,13 +808,24 @@ def _mail_api(root, body):
     """{"add": {address, password, provider?, host?, port?}} tries it first and keeps it only when it can be read;
     {"test": address}; {"remove": address}; {"enabled": address, "on": bool}. The password never comes back."""
     from .config import load as load_config, save as save_config
+    from .models import MatrixError
     from .sources import mail, outside
     path = Path(root) / "config.yaml"
     config = load_config(path)
     boxes = list(config.mail_accounts or [])
     find = lambda a: next((b for b in boxes if str(b.get("address", "")).strip().lower() == str(a or "").strip().lower()), None)
-    if body.get("probe"):   # typed an address: can it be read at all, and where
-        return mail.probe(body["probe"])
+    from .sources import mailoauth
+    if body.get("probe"):   # typed an address: can it be read at all, and where (and whether one click signs it in)
+        return mail.probe(body["probe"], oauth=mailoauth.available(config))
+    if body.get("oauth_start"):   # 一键授权: the provider's consent page opens in the owner's own browser
+        try:
+            got = mailoauth.start(root, config, str(body["oauth_start"]))
+        except MatrixError as exc:
+            return {"ok": False, "reply": str(exc)}
+        webbrowser.open(got["url"])
+        return {"ok": True, "state": got["state"], "url": got["url"]}
+    if body.get("oauth_status"):
+        return {"ok": True, **mailoauth.status(str(body["oauth_status"]))}
     if body.get("add"):
         new = body["add"]
         address = str(new.get("address") or "").strip()
@@ -843,8 +855,14 @@ def _mail_api(root, body):
         return {"ok": True, "account": mail.public(account)}
     if body.get("test"):
         account = find(body["test"])
-        return mail.check(account) if account else {"ok": False, "error": "没有这个邮箱。"}
+        if not account:
+            return {"ok": False, "error": "没有这个邮箱。"}
+        try:
+            return mail.check(mail.with_token(root, config, account))
+        except MatrixError as exc:
+            return {"ok": False, "error": str(exc)}
     if body.get("remove"):
+        mailoauth.forget(root, body["remove"])
         config.mail_accounts = [b for b in boxes if b is not find(body["remove"])]
         config.mail_enabled = config.mail_enabled and bool(config.mail_accounts)
         save_config(path, config)
@@ -858,6 +876,44 @@ def _mail_api(root, body):
         save_config(path, config)
         return {"ok": True}
     return {"ok": False, "reply": "要做什么？"}
+
+
+def _mail_oauth_back(root, query):
+    """The browser comes back here after 「允许」: keep the tokens, read the mailbox once, add it. A small page says how it went.
+    query: the request path (/oauth/mail?code=…&state=…) or its parsed query."""
+    if isinstance(query, str):
+        query = parse_qs(urlparse(query).query)
+    from .config import load as load_config, save as save_config
+    from .models import MatrixError
+    from .sources import mail, mailoauth, outside
+    one = lambda k: (query.get(k) or [""])[0]
+    state = one("state")
+    page = lambda title, text: (f'<!doctype html><meta charset="utf-8"><title>{html.escape(title)}</title>'
+                                '<body style="font:16px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;color:#222">'
+                                f'<div style="text-align:center"><h2>{html.escape(title)}</h2><p>{html.escape(text)}</p></div>')
+    if one("error"):
+        mailoauth.fail(state, "授权被取消了。")
+        return page("没有授权", "你取消了授权，回到超级清单可以重新点「授权」。")
+    try:
+        path = Path(root) / "config.yaml"
+        config = load_config(path)
+        got = mailoauth.finish(root, config, state, one("code"))
+        address, provider = got["address"], got["provider"]
+        preset = mailoauth.PROVIDERS[provider]["preset"]
+        account = {"address": address, "provider": preset, "auth": "oauth", "host": "", "port": 993, "enabled": True}
+        tried = mail.check(mail.with_token(root, config, account))
+        if not tried.get("ok"):
+            mailoauth.forget(root, address)
+            raise MatrixError(tried.get("error") or "授权成功了，但读不到这个邮箱。")
+        boxes = [b for b in (config.mail_accounts or []) if str(b.get("address", "")).strip().lower() != address]
+        config.mail_accounts, config.mail_enabled = boxes + [account], True
+        save_config(path, config)
+        outside.NOW.set()   # read it now
+        mailoauth.complete(state, address)
+        return page("邮箱已接入", f"{address} 已授权，可以回到超级清单了。")
+    except MatrixError as exc:
+        mailoauth.fail(state, str(exc))
+        return page("没有接入成功", str(exc))
 
 
 def _telegram_forget(root):
@@ -913,7 +969,7 @@ def _telegram_api(root, body):
 
 def outside_view(root, config):
     """{"wecom": {...}, "dingtalk": {...}, "mail": {...}, "telegram": {...}} for the 工具 page and the setup guide."""
-    from .sources import connect, dingtalk, mail, outside, wecom
+    from .sources import connect, dingtalk, mail, mailoauth, outside, wecom
     from .workenv import State
     st = State(Path(root) / "state/state.db")
     try:
@@ -928,7 +984,9 @@ def outside_view(root, config):
                     "status": status[key] or None, "connect": connect.view(key) or None}
     boxes = [{**mail.public(a), "status": mail_status.get(a["address"].strip().lower())} for a in mail.accounts(config)]
     out["mail"] = {"enabled": bool(config.mail_enabled), "accounts": boxes,
-                   "presets": {k: {f: p[f] for f in ("name", "code", "help", "steps", "domains")} for k, p in mail.PRESETS.items()}}
+                   "presets": {k: {**{f: p[f] for f in ("name", "code", "help", "steps", "domains")}, "oauth": p.get("oauth", "")}
+                               for k, p in mail.PRESETS.items()},
+                   "oauth": mailoauth.available(config)}
     out["telegram"] = {"enabled": bool(config.telegram_enabled), "configured": bool(config.telegram_token),
                        "owner_id": config.telegram_owner_id or "", "owner_known": bool(config.telegram_owner_id or tg_owner),
                        "status": status["telegram"] or None}
@@ -1160,6 +1218,9 @@ class Handler(BaseHTTPRequestHandler):
             page = PAGE.read_text(encoding="utf-8")
             page = page.replace("/*__PAGE__*/\"\"", json.dumps(page_version())).replace("/*__TOKEN__*/\"\"", json.dumps(self.server.token))
             return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+        if path == "/oauth/mail":   # back from Google / Microsoft's consent page (the state ties it to the click here)
+            return self._send(200, _mail_oauth_back(self.server.root, self.path).encode("utf-8"),
+                              "text/html; charset=utf-8")
         if path.startswith("/doc/"):  # a deliverable kept on this computer (no Feishu): readable like any document link
             from . import localdoc
             parts = path.split("/")

@@ -79,6 +79,11 @@ class Config(BaseModel):
     # 邮箱 over IMAP (sources/mail.py): [{"address", "password" (授权码 / 应用专用密码), "provider", "host", "port", "enabled"}]
     mail_enabled: bool = False
     mail_accounts: list[dict] = Field(default_factory=list)
+    # 邮箱一键授权 (sources/mailoauth.py): our app ids at Google / Microsoft (public for desktop programs). Empty = the
+    # shipped defaults; none at all = Gmail keeps the 应用专用密码 way and Outlook cannot be added.
+    mail_google_client_id: str = ""
+    mail_google_client_secret: str = ""
+    mail_microsoft_client_id: str = ""
     # 电报 through the owner's own bot (sources/telegram.py), read only.
     # owner_id: the owner's own user id there, so their words count as theirs (Telegram also learns it from the account
     # that connected the bot through Telegram Business; never guessed from who wrote first).
