@@ -341,6 +341,30 @@ def fit(sections, budget=BUDGET, fixed=0):
     return "\n".join(text)
 
 
+MAIL_LINES = 6
+
+
+def mail_exchange(root, row, limit=MAIL_LINES):
+    """An item made from an email: the exchange with that person (their mail and the owner's replies), from what
+    小清 already read here; plus the read-only command for the full text. None for an item from anywhere else."""
+    from . import thread as conversation
+    src = conversation.setting(Path(root), "mail-source:" + str(row.get("record_id") or ""), None)
+    if not isinstance(src, dict) or "|" not in str(src.get("chat_id") or ""):
+        return None
+    from . import db as database
+    from contextlib import closing
+    try:
+        with closing(database.read(Path(root) / "state/state.db")) as db:
+            got = db.execute("SELECT sent_at, sender_name, text FROM chat_candidates WHERE chat_id=? ORDER BY sent_at DESC LIMIT ?",
+                             (src["chat_id"], limit)).fetchall()
+    except Exception:
+        got = []
+    peer = src["chat_id"].split("|", 1)[1]
+    lines = [f"- [{str(at or '')[5:16]}] {'本人' if who == '我' else who}：{text}" for at, who, text in reversed(got)]
+    from .workenv import shim_path
+    return lines + ["", f"全文和更早的往来：`{shim_path()} mail thread {peer}`；读一封全文：`{shim_path()} mail read <id>`（只读）"]
+
+
 def build(root, client, rows, row, now, *, notes="", previous=None, skip_urls=(), copy_to=None, budget=BUDGET):
     """Return the 背景.md text for one item. Every section is optional; missing ones are simply left out."""
     sections = []   # (priority, heading, lines)
@@ -382,6 +406,9 @@ def build(root, client, rows, row, now, *, notes="", previous=None, skip_urls=()
             shutil.copyfile(transcript, Path(copy_to) / "逐字稿.md")
             where = "逐字稿.md（当前文件夹）"
         sections.append((MUST, "## 会议原话前后文", [f"完整逐字稿：`{where}`", "", "```", excerpt, "```"]))
+    mailed = mail_exchange(root, row)
+    if mailed:
+        sections.append((MUST, "## 来源邮件往来（同一个人最近几封：TA 的来信和本人的回信，按时间排）", mailed))
     chat = chat_excerpt(client, row, now)
     if chat:
         sections.append((MUST, "## 来源聊天前后文", ["```", chat, "```"]))

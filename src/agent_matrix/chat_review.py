@@ -393,6 +393,17 @@ def check_reminders(review, by_id, root):
                 raise MatrixError(f"reminders_hit #{h.id} 不在 reminders.json 的在等列表里。")
 
 
+def remember_mail_source(root, record_id, m):
+    """An item made from an email keeps which exchange (owner|other person's address) it came from, so its background
+    can carry the same exchange (background.mail_exchange)."""
+    if not str(m.get("message_id") or "").startswith("mail:") or "|" not in str(m.get("chat_id") or ""):
+        return
+    from . import thread as conversation
+    key = "mail-source:" + record_id
+    if not conversation.setting(Path(root), key, None):
+        conversation.set_setting(Path(root), key, {"chat_id": m["chat_id"], "name": m.get("chat_name") or ""})
+
+
 def apply_reminders(config, client, state, review, batch_by_id):
     """Publish: new reminders kept, hits said (list, the item, its 小清 conversation); a parked item goes back to 待办."""
     from . import reminders
@@ -527,6 +538,7 @@ def publish(config, client, state, review):
             merge_into(gateway, target, title=a.title, source="聊天「" + m["chat_name"][:10] + "」",
                        background=f"{m['sender_name']}：{m['text']}", key=key + ":merge", now=now)
             merged.append(target.get("编号"))
+            remember_mail_source(client.root, target["record_id"], m)
             outcome[a.message_id] = "merged:" + target["record_id"]
             continue
         fields = task_fields(config, a, m)
@@ -534,6 +546,7 @@ def publish(config, client, state, review):
             fields.update({"状态": ["待确认"], "进度": "0/1 待确认"})
         rec_id = gateway.create(fields, key, "chat-review")["record_id_list"][0]
         created.append(rec_id)
+        remember_mail_source(client.root, rec_id, m)
         outcome[a.message_id] = "item:" + rec_id
         # keep in-memory rows current so later actions in the same batch can merge into this new item
         stub = {**fields, "record_id": rec_id, "编号": len(rows) + 1, "状态": fields["状态"][0],

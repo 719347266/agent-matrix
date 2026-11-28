@@ -2224,6 +2224,10 @@ def guide_text(cmd):
 
 def main(argv=None):
     from .config import load
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "mail":   # 查邮件（只读）：xinxiang mail search / read / thread
+        from . import mailtool
+        return mailtool.main(argv[1:])
     p = argparse.ArgumentParser(prog="xinxiang", description="小清驱动协议：任何 AI 都能领活、交活")
     p.add_argument("command", choices=["hello", "next", "step", "say", "submit", "ask", "release", "handoff", "guide", "status", "gate",
                                         "wake-hook", "context"])
