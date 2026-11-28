@@ -109,16 +109,16 @@ function reset(item) {
   for (const label of ["运行中","已写入 12 条，排队 3 条，1 条写入失败","最近错误：401 key 不对"]) assert.ok(pane("data").includes(label), label);
   evaluate('delete D.settings.memory_boost');
   assert.doesNotMatch(pane("tool"),/自动开工|AI 先判断|细调|开发模式/, "接入 is only about what comes in: how the AI works is in AI 做事");
-  assert.match(pane("ai"),/codex 命令行/); assert.doesNotMatch(pane("ai"),/claude 命令行/, "only the engines in use");
+  assert.match(pane("ai"),/checkModels\('codex'\)/); assert.doesNotMatch(pane("ai"),/checkModels\('claude'\)/, "only the engines in use");
   // the page is just who does what: 做事 and 整理 each with its own choice, and only the AIs in use show their own setup
   assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/Cindy \/ 本机 GPT/);
   evaluate('D.settings.engine_sort="cindy"');
   let one = pane("ai");
   assert.doesNotMatch(one,/分给了两个|setAll/, "no box urging one AI for all");
-  assert.match(one,/离线备用引擎/); assert.match(one,/codex 命令行/, "GPT stands in when Cindy cannot be woken: its row shows");
+  assert.match(one,/离线备用引擎/); assert.match(one,/checkModels\('codex'\)/, "GPT stands in when Cindy cannot be woken: its row shows");
   assert.match(one,/即时唤醒 Cindy/);
   evaluate('D.settings.engine_fallback=""');
-  assert.doesNotMatch(pane("ai"),/codex 命令行/, "no GPT row once nothing uses it");
+  assert.doesNotMatch(pane("ai"),/checkModels\('codex'\)/, "no GPT row once nothing uses it");
   evaluate('D.settings.engine_fallback="api"; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   one = pane("ai");
   assert.match(one,/<b>DeepSeek<\/b>/); assert.match(one,/按量 · API Key/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
@@ -184,7 +184,8 @@ function reset(item) {
   }
   evaluate('delete D.settings.provider_setup;S.providerEdit=null;S.aiPick=null;S.apiOpen=undefined');
   one=evaluate('D.settings.engine="cindy";D.settings.engine_sort="cindy"; S.setTab="ai";sysPage()');
-  assert.match(one,/class="chip on" onclick="setSetting\('engine','cindy'\)"/); assert.match(one,/class="chip on" onclick="setSetting\('engine_sort','cindy'\)"/);
+  assert.match(one,/Cindy · 不可用，请选择其他 AI/);
+  assert.doesNotMatch(one,/setSetting\('engine(?:_sort)?','cindy'\)/,"an unavailable choice cannot be activated");
   evaluate('D.settings.engine_sort="codex"');
   evaluate('D.settings={intake_mode:"all"}; D.system={record:{feishu_ready:true,mode:"feishu"}}');
   assert.match(pane("tool"),/openWorkSettings\(\)/, "it points to AI 做事"); assert.match(pane("store"),/飞书多维表格/);
@@ -368,15 +369,25 @@ function reset(item) {
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);
   let any = pane("ai");
-  for (const label of ["已登录订阅（推荐）","执行","小清","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","Claude Code（离线）","setSetting('engine','driver:Claude Code')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
+  for (const label of ["已登录订阅（推荐）","执行","小清","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","离线","setSetting('engine','driver:Antigravity')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
   assert.ok(any.indexOf("已登录订阅") < any.indexOf("任务分工") && any.indexOf("任务分工") < any.indexOf("自定义配置"), "subscriptions first, then who does what, then build your own");
+  assert.doesNotMatch(any,/setSetting\('engine','driver:Claude Code'\)/);
+  const ready=plain('availableRoleAis({cindy:{installed:true,ready:false},drivers:[{name:"登记在线",online:true},{name:"登记离线",online:false}],provider_setup:{profiles:[{id:"good",name:"可用账号",has_key:true,test:{ok:true}},{id:"bad",has_key:true,test:{ok:false}}]}}).map(x=>x[0])');
+  assert.ok(ready.includes("api:good")&&ready.includes("driver:登记在线"));
+  for(const value of ["api:bad","cindy","driver:登记离线"])assert.ok(!ready.includes(value));
+  evaluate('S.found={tools:[{id:"fixture",name:"本机检测应用"},{id:"codex",name:"Codex"}]}');
+  const outside=evaluate('externalPanel({drivers:[{name:"登记应用",online:false}]}, "claude")');
+  for(const label of ["本机检测应用","登记应用","逐步审批","无法统计","漏步","较慢","保持打开"])assert.ok(outside.includes(label),label);
+  assert.doesNotMatch(outside,/Cursor|Antigravity|Cindy|>Codex</);
+  evaluate('S.found=null');
+  assert.doesNotMatch(evaluate('externalPanel({}, "claude")'),/external-line/);
   // several accounts of one AI: the one in use is ticked, another can be picked, added (official login) or removed
   evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",accounts:[
-    {id:"",label:"默认（终端里用的那个）",chosen:false,state:"订阅"},{id:"a2",label:"b@example.com",chosen:true,state:"订阅"},{id:"a3",label:"账号 3",chosen:false,state:"没登录"}]},
+    {id:"",label:"默认账号",chosen:false,state:"订阅"},{id:"a2",label:"b@example.com",chosen:true,state:"订阅"},{id:"a3",label:"账号 3",chosen:false,state:"没登录"}]},
     {name:"gemini",label:"Gemini",installed:false,state:"没装",detail:"这台电脑上没装"}]`);
   const subs = evaluate("subsSection()");
   assert.match(subs, /acct on"><button class="lnk" disabled[^>]*>✓ b@example.com/);
-  assert.match(subs, /subAccount\('choose_account','claude',''\)[^>]*>默认（终端里用的那个）/);
+  assert.match(subs, /subAccount\('choose_account','claude',''\)[^>]*>默认账号/);
   assert.match(subs, /账号 3<\/button><i class="bad">未登录<\/i><button class="lnk" onclick="subLogin\('claude','a3'\)">登录/);
   assert.match(subs, /subAccount\('add_account','claude',''\)">＋ 添加账号/);
   assert.match(subs, /subLogin\('claude','a2'\)">重新登录/, "signing in again is for the account in use");
@@ -385,7 +396,7 @@ function reset(item) {
   let guide = evaluate('S.ob={step:OB.findIndex(x=>x.key==="ai"),started:true}; obView()');
   for (const label of ["AI 接管","Antigravity 在线","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
   assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">Antigravity</);
-  assert.match(evaluate("checkList()"),/执行引擎：Antigravity/); assert.match(evaluate("checkList()"),/按定时任务自动领取任务（gemini-3）/);
+  assert.match(evaluate("checkList()"),/执行引擎：Antigravity/); assert.match(evaluate("checkList()"),/应用打开时可接收任务（gemini-3）/);
   evaluate('D.settings.drivers[0].online=false');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/当前离线（上次在线：11-20 16:40）/);
   evaluate('D.settings={engine:"codex",intake_mode:"manual",me:{name:""},engine_tests:{},drivers:[]}');
@@ -396,8 +407,8 @@ function reset(item) {
   // three local AIs and Cindy, for doing items and for sorting
   evaluate('D.settings={engine:"gemini",engine_sort:"cindy",engine_fallback:"gemini",intake_mode:"all",me:{name:"王小明"},engine_tests:{},cindy:{installed:true,ready:true,same_project:true,projects:[],schedule:{status:"active",hooked:true}}}; D.system={listener:"运行中",engines:{codex:true,claude:true,gemini:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac"}}');
   let ai = pane("ai");
-  for (const label of ["本机 Gemini","gemini 命令行","API Key","setSetting('engine_sort','cindy')","Cindy 定时任务"]) assert.ok(ai.includes(label), label);
-  assert.doesNotMatch(ai,/codex 命令行/, "only the engines in use (Gemini also stands in for Cindy)");
+  for (const label of ["本机 Gemini","checkModels('gemini')","API Key","setSetting('engine_sort','cindy')","Cindy 定时任务"]) assert.ok(ai.includes(label), label);
+  assert.doesNotMatch(ai,/checkModels\('codex'\)/, "only the engines in use (Gemini also stands in for Cindy)");
   assert.deepEqual(plain("setupChecks().filter(x=>['engine','sort'].includes(x.key)).map(x=>[x.key,x.state])"),[["engine","todo"],["sort","ok"]]);
   evaluate('D.system.engines.gemini=false'); assert.match(evaluate("checkList()"),/尚未安装 本机 Gemini/);
   // 经验库: a topic per memory, its index line and its text; the owner edits it, the AI only drafts
@@ -692,9 +703,24 @@ function reset(item) {
   assert.match(evaluate("newsView()"),/重新引导/); evaluate("S.ob=null; S.news=false");
   // no subscription that works here: the guide offers the subscriptions it found, and the paste-a-prompt way for any other AI
   const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.length-1,copied:true}; obView()`);
-  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","可复制引导词接入常用 AI"]) assert.ok(last.includes(label), label);
+  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","外部 AI 接入（不推荐）"]) assert.ok(last.includes(label), label);
   assert.match(evaluate('subDialog("codex")'), /subLogin\(/);
   assert.match(evaluate('subDialog("claude")'), /安装指南/);
+  // Codex: one 「＋ 添加账号」 — it asks which kind (subscription sign-in, or an API address and key), done in the same place
+  evaluate('S.subs=S.subs.map(x=>x.name==="codex"?{...x,state:"第三方中转",accounts:[{id:"",label:"默认账号",chosen:true,state:"第三方中转"}]}:x); S.codexAdd=false; S.codexApiForm=false');
+  let codexDlg = evaluate('subDialog("codex")');
+  assert.equal((codexDlg.match(/添加账号/g)||[]).length, 1, "one way to add an account"); assert.doesNotMatch(codexDlg,/添加 API 账号/);
+  codexDlg = evaluate('S.codexAdd=true; subDialog("codex")');
+  assert.match(codexDlg,/用 ChatGPT 订阅登录/); assert.match(codexDlg,/填写 API 地址和 Key/); assert.doesNotMatch(codexDlg,/id="codex-api-key"/);
+  codexDlg = evaluate('S.codexApiForm=true; subDialog("codex")');
+  assert.match(codexDlg,/id="codex-api-base"/); assert.match(codexDlg,/id="codex-api-key" type="password"/); assert.match(codexDlg,/addCodexApi\(\)/);
+  evaluate('S.codexAdd=false; S.codexApiForm=false');
+  // the item list: what is in progress comes first (an AI at work before 「进行中」), the rest keep their order
+  const order = plain(`[{n:1,status:"未开始",due:"2026-01-01"},{n:2,status:"进行中",due:"2026-03-01"},{n:3,status:"未开始",due:"2026-02-01"},{n:4,status:"进行中",due:"2026-04-01",_ai:true}]
+    .map(i=>({...i,__w:i._ai})).sort((a,b)=>{ const r=i=>i.__w?0:i.status==="进行中"?1:2; return r(a)-r(b)||byDue({...a,status:"x"},{...b,status:"x"}); }).map(i=>i.n)`);
+  assert.deepEqual(order, [4,2,1,3]);
+  assert.deepEqual(plain(`[{n:1,status:"未开始",due:"2026-01-01"},{n:2,status:"进行中",due:"2026-03-01"},{n:3,status:"未开始"}].sort(byDue).map(i=>i.n)`), [2,1,3], "byDue puts 进行中 first");
+  assert.equal(evaluate('liveRank({n:999999,status:"进行中"})'), 1);
   assert.match(last,/<button class="btn pri" disabled onclick="obDone\(\)">/, "the first time, 小清 opens only once the AI has set it up");
   assert.doesNotMatch(last,/先进去用|跳过|>关闭</);
   assert.match(evaluate('D.settings.onboarded=true; obView()'),/>关闭</, "an owner who already uses 小清 can leave the guide");

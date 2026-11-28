@@ -760,13 +760,18 @@ def item_engine(root, record_id):
     chosen = (setting(Path(root), "ai:for", None) or {}).get(record_id) if record_id else None
     profile = (setting(Path(root), "provider:for", {}) or {}).get(record_id)
     if profile and chosen == "api":
-        class ProfileRun(ApiRun):
-            PROFILE_ID = profile
-            def __init__(self, config, *args, **kwargs):
-                from .api_profiles import profile_config
-                super().__init__(profile_config(config, profile), *args, **kwargs)
-        return ProfileRun
+        return profile_run(profile)
     return run_class(chosen) if chosen in ENGINES else engine(root)
+
+
+def profile_run(profile):
+    class ProfileRun(ApiRun):
+        PROFILE_ID = profile
+
+        def __init__(self, config, *args, **kwargs):
+            from .api_profiles import profile_config
+            super().__init__(profile_config(config, profile), *args, **kwargs)
+    return ProfileRun
 
 
 def engine(root, purpose="work"):
@@ -774,11 +779,21 @@ def engine(root, purpose="work"):
     meetings and chats, judging new items and learning rules ("sort"; same as "work" unless chosen)."""
     from . import thread as conversation
     work = conversation.setting(Path(root), "engine", "codex")
-    if work not in ENGINES:   # items done by Cindy or another app: what the built-in driver does, it does with the fallback AI
-        work = fallback_engine(root) or "codex"
-    chosen = conversation.setting(Path(root), "engine_sort", work) if purpose == "sort" else work
-    if chosen not in ENGINES:   # sorting handed to an AI in another app: when the built-in driver stands in, the fallback AI does it
-        chosen = fallback_engine(root) or work
+    role, chosen = "engine", work
+    if purpose == "sort":
+        sort = conversation.setting(Path(root), "engine_sort", None)
+        if sort is not None:
+            role, chosen = "engine_sort", sort
+    if chosen not in ENGINES:
+        fallback = conversation.setting(Path(root), "engine_fallback", None)
+        if fallback in ENGINES:   # done in another app: when the built-in driver stands in, the chosen fallback AI does it
+            role, chosen = "engine_fallback", fallback
+        else:                     # no fallback chosen: the work AI if it is a built-in one, else Codex (as before)
+            role, chosen = ("engine", work) if work in ENGINES else ("engine", "codex")
+    if chosen == "api":
+        profile = conversation.setting(Path(root), role + "_profile", "")
+        if profile:
+            return profile_run(profile)
     return run_class(chosen)
 
 

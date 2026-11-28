@@ -475,6 +475,7 @@ def build_state(root):
         from .engines import API_FORMATS, API_PROVIDERS, api_format, api_target
         from . import api_profiles
         settings["provider_setup"] = api_profiles.view(root, cfg)
+        settings["role_profiles"] = {k: thread.setting(root, k + "_profile", "") for k in api_profiles.ROLE_KEYS}
         listed = modelcheck.known(root, "api") or {}
         settings["api"] = {"provider": cfg.worker_api_provider, "base": cfg.worker_api_base_url, "model": cfg.worker_api_model,
                            "key": bool(cfg.worker_api_key), "target": api_target(cfg), "format": api_format(cfg),
@@ -1739,8 +1740,13 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(400, {"ok": False, "reply": str(exc)})
                     _sync_work_hours(root, run)
                 ai_names = {aidrivers.setting_of(d["name"]) for d in aidrivers.known(root)}
-                if body.get("engine") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:
-                    thread.set_setting(root, "engine", body["engine"])
+                from . import api_profiles
+                for key in (*api_profiles.ROLE_KEYS, "main_ai"):
+                    value = body.get(key)
+                    allowed = {"codex", "claude", "gemini", "api"} | ({""} if key == "engine_fallback" else {"cindy"} | ai_names)
+                    if isinstance(value, str) and (value in allowed or value.startswith("api:")):
+                        roles = ("engine", "engine_sort") if key == "main_ai" else (key,)
+                        api_profiles.select_roles(root, roles, value)
                 from . import approvals
                 if body.get("dev_mode") in approvals.MODES:
                     thread.set_setting(root, "dev_mode", body["dev_mode"])
@@ -1749,18 +1755,12 @@ class Handler(BaseHTTPRequestHandler):
                         thread.set_setting(root, want, bool(body[want]))
                 if "cindy_project" in body:
                     thread.set_setting(root, "cindy_project", str(body["cindy_project"] or "")[:500])
-                if body.get("engine_sort") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:
-                    thread.set_setting(root, "engine_sort", body["engine_sort"])
-                if body.get("main_ai") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:   # one AI drives everything
-                    thread.set_setting(root, "engine", body["main_ai"])
-                    thread.set_setting(root, "engine_sort", body["main_ai"])
+                if "main_ai" in body:
                     try:   # what was waiting (an AI out of its limit …) goes on with the new one at once
                         from .workenv import kick
                         kick(root, force=True)
                     except Exception as exc:
                         activity.swallowed(root, "app.main_ai", exc)
-                if body.get("engine_fallback") in {"codex", "claude", "gemini", "api", ""}:
-                    thread.set_setting(root, "engine_fallback", body["engine_fallback"])
                 if "cindy_wake_url" in body:   # the address of Cindy's webhook trigger, pasted by the owner: tried at once
                     try:
                         hook = aidrivers.set_hook(root, "cindy", str(body["cindy_wake_url"] or ""))

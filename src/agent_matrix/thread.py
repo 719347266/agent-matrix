@@ -241,10 +241,16 @@ def setting(root, key, default=None):
 
 
 def set_setting(root, key, value):
+    set_settings(root, {key: value})
+
+
+def set_settings(root, values):
+    """Store related choices in one transaction."""
     db = _db(root)
     try:
         with db:
-            db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (key, json.dumps(value, ensure_ascii=False)))
+            db.executemany("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)",
+                           [(key, json.dumps(value, ensure_ascii=False)) for key, value in values.items()])
     finally:
         db.close()
 

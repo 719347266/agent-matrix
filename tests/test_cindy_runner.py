@@ -109,6 +109,13 @@ class CindyRunner(unittest.TestCase):
         self.assertIs(engines.engine(self.root, "sort"), engines.GeminiRun)
         set_setting(self.root, "engine_sort", "cindy")                      # what the built-in driver still does uses the work AI
         self.assertIs(engines.engine(self.root, "sort"), engines.GeminiRun)
+        set_setting(self.root, "engine", "cindy")                           # items done in another app, no fallback chosen:
+        set_setting(self.root, "engine_sort", "cindy")                      # the built-in driver stands in with Codex, as before
+        self.assertIs(engines.engine(self.root), engines.CodexRun)
+        self.assertIs(engines.engine(self.root, "sort"), engines.CodexRun)
+        set_setting(self.root, "engine_fallback", "gemini")
+        self.assertIs(engines.engine(self.root, "sort"), engines.GeminiRun)
+        set_setting(self.root, "engine", "gemini"); set_setting(self.root, "engine_sort", None); set_setting(self.root, "engine_fallback", None)
         config = Config(worker_gemini="/x/gemini", worker_gemini_model="gemini-pro", worker_gemini_api_key="k-123")
         run = engines.GeminiRun(config, self.root)
         argv = run.argv()

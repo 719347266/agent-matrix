@@ -161,6 +161,27 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(self.post('/api/item/ai', {'n': 1, 'to': ''})[0], 200)
             self.assertNotIn('fictional-item', thread.setting(self.root, 'provider:for', {}))
 
+    def test_role_choices_use_separate_tested_accounts_and_preserve_unavailable_choices(self):
+        from agent_matrix.engines import engine
+        work, sort = self.add(name='任务账号'), self.add(name='对话账号')
+        self.assertEqual(self.post('/api/settings', {'engine_sort': 'api:' + sort})[0], 400)
+        for pid in (work, sort):
+            self.assertTrue(profiles.test_profile(self.root, pid)['ok'])
+        for key, pid in [('engine', work), ('engine_sort', sort), ('engine_fallback', work)]:
+            self.assertEqual(self.post('/api/settings', {key: 'api:' + pid})[0], 200)
+        self.assertEqual(engine(self.root).PROFILE_ID, work)
+        self.assertEqual(engine(self.root, 'sort').PROFILE_ID, sort)
+        self.assertEqual(item_engine(self.root, 'fictional').PROFILE_ID, work)
+        with self.assertRaises(ValueError):
+            profiles.remove(self.root, sort)
+        self.post('/api/settings', {'engine': 'cindy'})
+        self.assertEqual(engine(self.root).PROFILE_ID, work)
+        self.add(id=sort,key='rotated')
+        self.assertEqual(engine(self.root, 'sort').PROFILE_ID, sort)
+        profiles.set_default(self.root, work)
+        self.assertFalse(thread.setting(self.root, 'engine_sort_profile', ''))
+        self.assertEqual(thread.setting(self.root, 'engine_sort', ''), 'api')
+
     def test_profiles_are_independent_and_never_expose_the_key(self):
         first, second = self.add(name='第一家'), self.add(name='第二家', key='fake-second-key')
         cfg = load(self.root / 'config.yaml')

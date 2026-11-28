@@ -155,6 +155,23 @@ def save_profile(root, body, *, verify=False):
         return pid
 
 
+ROLE_KEYS = ('engine', 'engine_sort', 'engine_fallback')
+
+
+def select_roles(root, roles, value):
+    from . import aistatus, thread
+    from .config import load
+    with LOCK:
+        pid = value.removeprefix('api:') if value.startswith('api:') else ''
+        if pid:
+            cfg = profile_config(load(Path(root) / 'config.yaml'), pid)
+            tested = thread.setting(root, 'provider_test:' + pid, {}) or {}
+            if not tested.get('ok') or tested.get('sig') != signature(cfg) or aistatus.down(root, 'api:' + pid):
+                raise ValueError('该供应商当前不可用，请重新测试或选择其他 AI。')
+        thread.set_settings(root, {**{k: 'api' if pid else value for k in roles},
+                                   **{k + '_profile': pid for k in roles}})
+
+
 def set_default(root, pid):
     from .config import load, save
     from .thread import set_setting, setting
@@ -166,8 +183,7 @@ def set_default(root, pid):
             raise ValueError('请先测试当前配置，连接通过后再设为默认。')
         save(path, cfg)
         set_setting(Path(root), 'engine_test:api', tested)
-        set_setting(Path(root), 'engine', 'api')
-        set_setting(Path(root), 'engine_sort', 'api')
+        select_roles(root, ('engine', 'engine_sort'), 'api')
         from . import aistatus
         aistatus.clear(root, 'api')
 
@@ -178,8 +194,9 @@ def remove(root, pid):
     with LOCK:
         path = Path(root) / 'config.yaml'
         cfg = load(path)
-        if cfg.worker_api_profile == pid or pid in (setting(Path(root), 'provider:for', {}) or {}).values():
-            raise ValueError('这项配置仍是默认供应商或被事项使用，请先换到其他配置。')
+        in_use = any(setting(root, role, '') == 'api' and setting(root, role + '_profile', '') == pid for role in ROLE_KEYS)
+        if in_use or cfg.worker_api_profile == pid or pid in (setting(Path(root), 'provider:for', {}) or {}).values():
+            raise ValueError('这项配置仍是默认供应商，或已用于任务分工和事项，请先换到其他配置。')
         if pid == 'gemini-legacy':
             cfg.worker_gemini_api_key = ''
         cfg.worker_api_profiles = {k: v for k, v in cfg.worker_api_profiles.items() if k != pid}
