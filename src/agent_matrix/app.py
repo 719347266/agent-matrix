@@ -214,21 +214,35 @@ def _conversations(root, items, running, external):
                     "project": c.get("project") or "", "engine": c.get("engine") or "", "who": "你和小清",
                     "status": "回复中" if c.get("thinking") else "", "items": [], "can_open": False})
     seen = set()
-    # Combine running + recent external + persisted historical item sessions (newest first)
+    # Combine running + recent external + persisted historical item sessions (newest first, sessions with real id first)
     all_sessions = list(running or []) + list(external or [])
     for it in items:
         for s in it.get("sessions") or []:
             all_sessions.append({**s, "n": it.get("n")})
+    all_sessions.sort(key=lambda s: (0 if (s.get("session") or s.get("link")) else 1))
+    def _norm_drv(s):
+        raw = f"{s.get('driver') or ''} {s.get('engine') or ''}".lower()
+        for k in ("cindy", "claude", "gpt", "codex", "gemini"):
+            if k in raw:
+                return "gpt" if k == "codex" else k
+        return raw.strip() or "ai"
+
     item_convs = []
+    seen_item_driver = set()
     for s in all_sessions:
         job = s.get("native_job") or s.get("job")
         dedupe = (s.get("driver") or "", s.get("session") or s.get("link") or job or "")
+        n = s.get("n")
+        drv_key = (n, _norm_drv(s)) if n else None
         if not job or job in seen or (dedupe[1] and dedupe in seen):
+            continue
+        if drv_key and not (s.get("session") or s.get("link")) and drv_key in seen_item_driver:
             continue
         seen.add(job)
         if dedupe[1]:
             seen.add(dedupe)
-        n = s.get("n")
+        if drv_key:
+            seen_item_driver.add(drv_key)
         meta = about(n, cwd=s.get("cwd") or "")
         working = s.get("status") in ("open", "running", "sending", "queued") or bool(s.get("working"))
         at = _full_at(s.get("started") or s.get("at"))

@@ -26,8 +26,8 @@ from ..models import MatrixError
 from .chats import classify, muted_chat, owner_words, recent_lines, skipped_chat, skipped_text
 
 MAX_CHATS_PER_ROUND = 4
-OWNER = "我"   # the sender of a private-chat line the owner wrote, when only the chat list tells it
-AMBIGUOUS_HINT = "[提示：此条微信私聊已读、微信未标发送人，多为对方发来后你已看过，少数是你发完又点开窗口；若明显是你指派对方办事（如「你把文件发我」「帮我改下」），不算你的待办]"
+OWNER = "我"   # the sender of a private-chat line the owner wrote, when known
+AMBIGUOUS_HINT = "[提示：此条微信私聊已读、微信未标发送人，可能是对方说的也可能是本人说的；仅当语义明确是对方找本人办事/报问题/交办时才提取，像「要开我发邀请码给你」「你把文件发我」这类主语反转就意思相反或可能是本人说给对方的话不要误建待办]"
 LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\] (.*?): (.*)$", re.S)
 NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)(?:/[^\]]*)?\]")
 ALL = re.compile(r"@(所有人|全体成员|all|All|ALL|everyone)(?![\w])")
@@ -117,11 +117,11 @@ def stale_keys(home=None):
 
 
 def last_senders(cache=None):
-    """{private chat id: "me" | "them"}: who wrote the last message of each private chat, from WeChat's own session
-    table (the decrypted copy wechat-cli keeps after listing chats). The chat list it prints names no sender in a
-    private chat, but the table tells: a message from the other side is unread until the owner reads it, and reading
-    moves last_clear_unread_timestamp past it; the owner's own message is never unread, so it stays after the last
-    clear. A chat where it cannot be told is left out. {} when the copy cannot be read: nobody is guessed."""
+    """{private chat id: "them"}: who wrote the last message of each private chat, from WeChat's own session
+    table (the decrypted copy wechat-cli keeps after listing chats). Only `unread_count > 0` is 100% certain proof
+    that the other side sent it (the owner's own message is never unread). When `unread_count == 0`, neither
+    `clear < last` nor `clear >= last` proves who sent it (an open chat window leaves unread=0 and clear < last even
+    when the other side replies), so read private chats are left unset and tagged with AMBIGUOUS_HINT."""
     base = Path(cache) if cache else Path(tempfile.gettempdir()) / "wechat_cli_cache"
     try:
         path = json.loads((base / "_mtimes.json").read_text(encoding="utf-8"))["session/session.db"]["path"]
@@ -129,21 +129,13 @@ def last_senders(cache=None):
     except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
         return {}
     try:
-        rows = db.execute("SELECT username, unread_count, last_clear_unread_timestamp, last_timestamp FROM SessionTable "
+        rows = db.execute("SELECT username, unread_count FROM SessionTable "
                           "WHERE username NOT LIKE '%@chatroom' AND last_timestamp > 0").fetchall()
     except sqlite3.Error:
         return {}
     finally:
         db.close()
-    out = {}
-    for u, unread, clear, last in rows:
-        if int(unread or 0) > 0:
-            out[str(u)] = "them"            # sure: the owner's own message is never unread
-        elif int(clear or 0) < int(last or 0):
-            out[str(u)] = "me"              # never unread since the last read: the owner's own
-        # read, cleared after it came: mostly the other side, but also the owner's line when the chat was opened
-        # later (checked on real chats: wrong about 1 in 10) → not told, so not filed as the other side's ask
-    return out
+    return {str(u): "them" for u, unread in rows if int(unread or 0) > 0}
 
 
 def _wechat_app():

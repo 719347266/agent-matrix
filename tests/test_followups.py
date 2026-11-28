@@ -46,8 +46,8 @@ class ChatCatchTests(unittest.TestCase):
     def test_active_conversation_settles_before_extraction_and_merges_together(self):
         from agent_matrix.chat_review import partition_settling
         # Rapid back-and-forth in chat A (1 min ago) stays settling; quiet chat B (4 min ago) is ready
-        a1 = {**line("https://github.com/org/repo", minutes_ago=2), "chat_id": "wx_a", "chat_name": "微信 · 煜浩", "chat_mode": "p2p", "sender_name": "煜浩"}
-        a2 = {**line("进不去", minutes_ago=1), "chat_id": "wx_a", "chat_name": "微信 · 煜浩", "chat_mode": "p2p", "sender_name": "煜浩"}
+        a1 = {**line("https://github.com/org/repo", minutes_ago=2), "chat_id": "wx_a", "chat_name": "微信 · 小周", "chat_mode": "p2p", "sender_name": "小周"}
+        a2 = {**line("进不去", minutes_ago=1), "chat_id": "wx_a", "chat_name": "微信 · 小周", "chat_mode": "p2p", "sender_name": "小周"}
         b1 = {**line("明天发一下报价", minutes_ago=4), "chat_id": "wx_b", "chat_name": "微信 · 李工", "chat_mode": "p2p", "sender_name": "李工"}
         # Only active chat A present → held as settling, NOT extracted yet
         self.assertIsNone(ready(CONFIG, [a1, a2], NOW))
@@ -63,7 +63,7 @@ class ChatCatchTests(unittest.TestCase):
         self.assertEqual(len(settled2), 2)
         self.assertEqual(settling2, [])
         # Marathon conversation hitting 12 min span cap settles even if latest message is 1 min ago
-        old_a = {**line("最初的话题", minutes_ago=13), "chat_id": "wx_a", "chat_name": "微信 · 煜浩", "chat_mode": "p2p", "sender_name": "煜浩"}
+        old_a = {**line("最初的话题", minutes_ago=13), "chat_id": "wx_a", "chat_name": "微信 · 小周", "chat_mode": "p2p", "sender_name": "小周"}
         settled3, settling3 = partition_settling(CONFIG, [old_a, a2], NOW)
         self.assertEqual(len(settled3), 2)
         self.assertEqual(settling3, [])

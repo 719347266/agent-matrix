@@ -124,3 +124,58 @@ class ChatPolling(unittest.TestCase):
             with patch.object(drive, "now", return_value=drive.now() + timedelta(minutes=31)):
                 self.assertTrue(drive._chat_due(self.root))
         self.assertEqual(len(inbox.messages(self.root)), 1)
+
+    def test_chat_review_publish_merges_and_resolves_prerequisite_on_next_step(self):
+        from agent_matrix import chat_review, itemlinks, itemstore
+        from agent_matrix.feishu import Feishu
+        cfg = Config(owner_name="王小明", item_store="device")
+        client = Feishu(cfg, root=self.root)
+        client.send_self = lambda text, key=None: {"message_id": "om_sim_1"}
+        now = datetime(2026, 11, 28, 16, 46, tzinfo=TZ)
+        rec148 = itemstore.create(self.root, {
+            "标题": "给小周的邮箱开通 petpet 仓库访问权限",
+            "类型": ["临时"], "状态": ["待确认"], "执行方": ["我"], "进度": "0/1 待确认",
+            "来源": ["聊天"], "原话引用": "[微信 · 小周 2026-11-28 14:36 小周] someone@example.com 在拉一下看看",
+        })
+        n148 = int(itemstore.rows(self.root)[0]["编号"])
+        msgs = [
+            ("wechat:yh1620", "wxid_zhou", "微信 · 小周", "p2p", "小周", "小周", "2026-11-28 16:20",
+             "UI跟一些底层逻辑，我这边都优化过了，你看一下，试一下有没有什么反馈", "[]", "找你的", "pending", None),
+            ("wechat:ljh1", "wxid_lu", "微信 · 小陆", "p2p", "小陆", "小陆", "2026-11-28 16:34",
+             "要开我发邀请码给你", "[]", "找你的", "pending", None),
+            ("wechat:ljh2", "wxid_lu", "微信 · 小陆", "p2p", "小陆", "小陆", "2026-11-28 16:37",
+             "邀请码一堆福利", "[]", "找你的", "pending", None),
+        ]
+        self.state.db.executemany("INSERT INTO chat_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", msgs)
+        self.state.db.commit()
+        prep = chat_review.prepare(cfg, self.state, self.root, now, force=True)
+        review = chat_review.ChatReview(
+            batch_id=prep["batch_id"],
+            actions=[
+                chat_review.ChatAction(
+                    message_id="wechat:yh1620",
+                    title="试用小周优化后的版本并反馈体验和问题",
+                    quote="UI跟一些底层逻辑，我这边都优化过了，你看一下，试一下有没有什么反馈",
+                    commitment_phrase="你看一下，试一下有没有什么反馈",
+                    owner_name="王小明", executor="我", confidence=0.95, follows=n148,
+                ),
+                chat_review.ChatAction(
+                    message_id="wechat:ljh1",
+                    title="决定是否开 某银行 账户，要开就向小陆要邀请码",
+                    quote="要开我发邀请码给你", commitment_phrase="要开我发邀请码给你",
+                    owner_name="王小明", executor="我", confidence=0.9,
+                ),
+            ],
+            skipped=[chat_review.ChatSkip(message_id="wechat:ljh2", kind="并入另一条", why="同一话题补充福利说明")],
+            resolved_items=[chat_review.ChatResolved(
+                n=n148, message_id="wechat:yh1620",
+                evidence="UI跟一些底层逻辑，我这边都优化过了，你看一下，试一下有没有什么反馈",
+            )],
+        )
+        res = chat_review.publish(cfg, client, self.state, review)
+        self.assertTrue(res["ok"])
+        self.assertEqual((res["created"], res["resolved"]), (2, 1))
+        rows = {r["record_id"]: r for r in itemstore.rows(self.root)}
+        self.assertEqual(rows[rec148]["状态"], ["完成"])
+        new_yh = [rid for rid, r in rows.items() if "试用小周" in (r.get("标题") or "")][0]
+        self.assertIn(rec148, itemlinks.upstream(self.root, new_yh))

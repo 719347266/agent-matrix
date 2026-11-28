@@ -481,7 +481,7 @@ def publish(config, client, state, review):
             gateway.update(target, {"状态": ["完成"], "进度": "1/1 已完成",
                                     "完成时间": now.isoformat(timespec="seconds")}, rkey, "chat-resolved")
             from . import donecheck, thread as conversation
-            conversation.close(client.root, target["record_id"], "ai", f"对话里已解决：「{r.evidence}」")
+            conversation.closed(client.root, target["record_id"], "ai", "done", f"对话里已解决：「{r.evidence}」")
             donecheck.announce(client.root, target["record_id"], r.n, target.get("标题"),
                                {"evidence": r.evidence, "where": src_m.get("chat_name") or "聊天", "url": ""})
             resolved_closed.append(r.n)

@@ -477,7 +477,7 @@ function reset(item) {
     {n:14,title:"客户要发票",status:"待确认",who:"我",created:"2026-11-26 10:00",origin:{kind:"聊天",group:"曼朗外部群",person:"王客户",client:true,at:"2026-11-26 10:00"}},
     {n:15,title:"告诉实习生安排",status:"进行中",who:"我",due:TODAY,created:"2026-11-26 09:46",origin:{kind:"聊天",group:"陈娈娇",person:"陈娈娇",client:false,at:"2026-11-26 09:45"},quote:"[陈娈娇 2026-11-26 09:45 陈娈娇] 你直接跟她说一声就行，谢谢~"},
     {n:16,title:"备材料：告诉实习生安排",status:"待验收",who:"AI",parent:15},
-    {n:17,title:"让豪铭加返回按钮",status:"未开始",who:"我",done_hint:{evidence:"[11-25 14:02 李瑞轩] 返回按钮加上了",where:"和李瑞轩的私聊"}}];
+    {n:17,title:"让小何加返回按钮",status:"未开始",who:"我",done_hint:{evidence:"[11-25 14:02 李瑞轩] 返回按钮加上了",where:"和李瑞轩的私聊"}}];
     D.inbox=[{id:9,at:TODAY+"T09:06:00",kind:"system",title:"⚠ AI 员工已经 269 分钟没检查会议和事项了。",read:false}]; S.view="all"; S.all="全部"; S.dim="type"; render()`);
   const groups = plain("freshGroupsOf(D.items.filter(i=>i.status==='待确认')).map(g=>[g.label,g.tag,g.items.map(i=>i.n)])");
   assert.deepEqual(groups,[["王客户","客户",[14]],["陈娈娇","聊天",[13]],["观己日常运营沟通","会议",[11,12]]]);
@@ -996,9 +996,12 @@ function reset(item) {
   const keysCard = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:2,status:{missed:3}}})');
   assert.match(keysCard, /读取钥匙需要更新/); assert.match(keysCard, /已记下 3 个会话，更新后自动补读/); assert.match(keysCard, /onclick="wxRenew\(\)">更新钥匙/);
   assert.match(evaluate('S.wxRenew={busy:true}; wxKeysRow({wechat:{enabled:true,stale:1,status:{}}})'), /更新中…[\s\S]*输入电脑密码/);
-  // 微信无法更新密钥时：不给会失败的更新按钮，改为简洁的同步频率配置，也不进「待处理」
-  const blocked = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:4,status:{blocked:true}}})');
-  assert.match(blocked, /每 25 秒自动同步一次新消息/); assert.match(blocked, /setSyncInterval\('wechat'/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button");
+  // 微信无法更新密钥时：不给会失败的更新按钮，不在微信卡片里重复渲染频率按钮（统一在下方「消息同步频率」调整），也不进「待处理」
+  const blockedSys = '{wechat:{enabled:true,installed:true,stale:4,status:{blocked:true}}}';
+  const blocked = evaluate(`wechatRows({}, ${blockedSys})`);
+  assert.match(blocked, /每 25 秒自动同步一次/); assert.match(blocked, /wechatRetry\(\)/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button"); assert.doesNotMatch(blocked, /setSyncInterval\('wechat'/, "blocked: no duplicate frequency chips inside WeChat card");
+  const polls = evaluate(`pollRows(${blockedSys}, false)`);
+  assert.match(polls, /消息同步频率/); assert.match(polls, /setSyncInterval\('wechat'/);
   evaluate('D.system.wechat={installed:true,enabled:true,stale:4,status:{blocked:true,stale:4}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)").filter(k=>k==="wechat-keys"),[],"blocked is not an actionable problem");
   evaluate('S.wxRenew=null');

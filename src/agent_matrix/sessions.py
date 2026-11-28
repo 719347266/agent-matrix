@@ -308,18 +308,137 @@ def read_rollout(path, limit=150):
     return entries[-limit:]
 
 
-def transcript(root, config, job_id):
-    """What the built-in GPT did in one conversation, for reading in 小清 (also while it is still working)."""
-    job = _job(root, job_id)
-    engine, session, _ = _session_of(job)
-    if engine != "gpt" or not session or not SAFE_ID.fullmatch(session):
-        raise MatrixError("这段对话不是本机 GPT 的，点「打开对话」去它自己的软件里看。")
-    from .workenv import worker_codex_home
-    home = worker_codex_home() or Path.home() / ".codex"
-    files = sorted(home.glob(f"sessions/*/*/*/rollout-*{session}.jsonl"))
+def _read_claude_transcript(sid, limit=120):
+    """Read a Claude Code session JSONL (read-only) as plain chat turns."""
+    base = Path.home() / ".claude/projects"
+    if not base.is_dir():
+        return []
+    files = sorted(base.glob(f"*/{sid}.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not files:
-        raise MatrixError("找不到这段对话的记录。")
-    entries = [e for f in files for e in read_rollout(f)]
+        return []
+    entries = []
+    try:
+        with files[0].open(encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                typ, at = o.get("type"), _when(o.get("timestamp"))
+                if typ == "user" and not o.get("isMeta"):
+                    content = (o.get("message") or {}).get("content")
+                    if isinstance(content, str):
+                        text = content.strip()
+                    elif isinstance(content, list):
+                        text = "\n".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text").strip()
+                    else:
+                        text = ""
+                    text = re.sub(r"<system-reminder>.*?</system-reminder>", "", text, flags=re.S).strip()
+                    if text and not text.startswith(("Caveat:", "[Request interrupted")):
+                        entries.append({"who": "task", "text": text[:6000], "at": at})
+                elif typ == "assistant":
+                    content = (o.get("message") or {}).get("content") or []
+                    if isinstance(content, list):
+                        texts = [c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text" and c.get("text")]
+                        if texts:
+                            entries.append({"who": "ai", "text": "\n".join(texts).strip()[:6000], "at": at})
+                        for c in content:
+                            if isinstance(c, dict) and c.get("type") == "tool_use":
+                                name = c.get("name") or ""
+                                inp = c.get("input") or {}
+                                arg = inp.get("command") or inp.get("file_path") or inp.get("pattern") or inp.get("query") or ""
+                                if name:
+                                    entries.append({"who": "run", "text": f"{name}: {str(arg)[:200]}" if arg else name, "at": at})
+    except OSError:
+        return []
+    return entries[-limit:]
+
+
+def _read_cindy_transcript(sid, limit=120):
+    """Read a Cindy conversation from its local SQLite (read-only) as plain chat turns."""
+    from contextlib import closing
+    import sqlite3
+    from . import db as database
+    base = Path.home() / "Library/Application Support/Cindy"
+    if not base.is_dir():
+        return []
+    for p in sorted(base.glob("cindy-*.db")):
+        try:
+            with closing(database.read(p, timeout=0.3)) as db:
+                rows = db.execute(
+                    "SELECT role, content, created_at FROM messages WHERE session_id=? AND role IN ('user','assistant','tool_use') ORDER BY created_at, rowid",
+                    (sid,),
+                ).fetchall()
+                if not rows:
+                    continue
+                entries = []
+                for role, content, ts in rows:
+                    at = datetime.fromtimestamp(float(ts) / 1000, TZ).strftime("%m-%d %H:%M") if ts else ""
+                    text = ""
+                    raw = str(content or "").strip()
+                    if raw.startswith("{"):
+                        try:
+                            obj = json.loads(raw)
+                            if role == "tool_use":
+                                tname = obj.get("toolName") or obj.get("name") or ""
+                                inp = obj.get("input") or {}
+                                arg = inp.get("command") or inp.get("file_path") or inp.get("query") or ""
+                                text = f"{tname}: {str(arg)[:200]}" if arg else tname
+                            else:
+                                text = str(obj.get("text") or obj.get("content") or "").strip()
+                        except ValueError:
+                            text = raw
+                    else:
+                        text = raw
+                    if not text:
+                        continue
+                    who = "task" if role == "user" else "ai" if role == "assistant" else "run"
+                    entries.append({"who": who, "text": text[:6000], "at": at})
+                return entries[-limit:]
+        except (OSError, sqlite3.Error, ValueError, TypeError):
+            continue
+    return []
+
+
+def transcript(root, config, job_id):
+    """Read an AI conversation (GPT/Codex, Claude Code, or Cindy) inside 小清 — supports job IDs, pickup:<seq>, and local:<src>:<sid>."""
+    jid = str(job_id or "")
+    # 1) External local sessions: local:cindy:<sid> / local:claude:<sid> / local:codex:<sid>
+    if jid.startswith("local:"):
+        parts = jid.split(":", 2)
+        if len(parts) == 3:
+            src, sid = parts[1], parts[2]
+            if not SAFE_ID.fullmatch(sid):   # the id goes into a file pattern: never a path
+                raise MatrixError("这段对话的编号不对。")
+            if src == "cindy":
+                return {"entries": _read_cindy_transcript(sid), "running": False, "title": "", "n": None, "driver": "Cindy"}
+            if src == "claude":
+                return {"entries": _read_claude_transcript(sid), "running": False, "title": "", "n": None, "driver": "Claude"}
+            if src == "codex":
+                files = sorted((Path.home() / ".codex").glob(f"sessions/*/*/*/rollout-*{sid}.jsonl"))
+                entries = [e for f in files for e in read_rollout(f)]
+                return {"entries": entries[-150:], "running": False, "title": "", "n": None, "driver": "GPT"}
+    # 2) Cindy pickup records: pickup:<seq>
+    if jid.startswith("pickup:"):
+        from . import cindy_pickup
+        sid = cindy_pickup.delivered_session(root, int(jid.split(":", 1)[1]))
+        return {"entries": _read_cindy_transcript(sid), "running": False, "title": "", "n": None, "driver": "Cindy"}
+    # 3) Standard job rows in xinxiang.db
+    job = _job(root, jid)
+    engine, session, _ = _session_of(job)
+    driver = job.get("driver") or "AI"
     running = job["status"] == "open"
+    entries = []
+    if engine == "gpt" and session and SAFE_ID.fullmatch(session):
+        from .workenv import worker_codex_home
+        for home in dict.fromkeys(h for h in (worker_codex_home(), Path.home() / ".codex") if h):
+            files = sorted(Path(home).glob(f"sessions/*/*/*/rollout-*{session}.jsonl"))
+            if files:
+                entries = [e for f in files for e in read_rollout(f)]
+                break
+    elif engine == "claude" and session and SAFE_ID.fullmatch(session):
+        entries = _read_claude_transcript(session)
+    elif (engine == "cindy" or "cindy" in driver.lower()) and session:
+        entries = _read_cindy_transcript(session)
     return {"entries": entries[-150:], "running": running, "title": job.get("title") or "", "n": job.get("n"),
-            "driver": job.get("driver") or "本机 GPT"}
+            "driver": driver}

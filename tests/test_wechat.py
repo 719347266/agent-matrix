@@ -154,13 +154,13 @@ class WeChatTests(unittest.TestCase):
         db = sqlite3.connect(db_path)
         db.execute("CREATE TABLE SessionTable (username TEXT, unread_count INT, last_clear_unread_timestamp INT, last_timestamp INT)")
         db.executemany("INSERT INTO SessionTable VALUES (?,?,?,?)", [
-            ("wxid_unread", 2, 100, 200),     # unread: the other side
-            ("wxid_read", 0, 250, 200),       # read after it came: either side (opened later) → not told
-            ("wxid_mine", 0, 150, 200),       # never unread, after the last read: the owner's own
+            ("wxid_unread", 2, 100, 200),     # unread: definitely the other side
+            ("wxid_read", 0, 250, 200),       # read (clear >= last): ambiguous → omitted
+            ("wxid_open_win", 0, 150, 200),   # read (clear < last): also happens when partner replies in an open window → omitted
             ("9@chatroom", 0, 0, 200)])       # groups name their sender already
         db.commit(); db.close()
         (cache / "_mtimes.json").write_text(json.dumps({"session/session.db": {"path": str(db_path)}}))
-        self.assertEqual(wechat.last_senders(cache), {"wxid_unread": "them", "wxid_mine": "me"})
+        self.assertEqual(wechat.last_senders(cache), {"wxid_unread": "them"})
         self.assertEqual(wechat.last_senders(Path(self.root) / "nowhere"), {})
 
     def test_session_stream_captures_read_friend_quote_same_second_and_watched_group_while_filtering_promo(self):

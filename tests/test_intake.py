@@ -65,17 +65,17 @@ class ChatAcceptanceTests(unittest.TestCase):
         # 1) _same_chat_recent merges rapid same-chat follow-ups with shared topic/token, ignores unrelated topic
         now = datetime(2026, 11, 28, 14, 36, tzinfo=TZ)
         rows = [
-            {"record_id": "rec1", "编号": 101, "标题": "查看煜浩发来的 petpet 仓库链接", "状态": "待确认",
-             "原话引用": "[微信 · 煜浩 2026-11-28 14:34 煜浩] https://github.com/org/petpet",
+            {"record_id": "rec1", "编号": 101, "标题": "查看小周发来的 petpet 仓库链接", "状态": "待确认",
+             "原话引用": "[微信 · 小周 2026-11-28 14:34 小周] https://github.com/org/petpet",
              "创建时间": "2026-11-28T14:34:10+08:00"},
             {"record_id": "rec2", "编号": 102, "标题": "确认 vivo 会员弹窗审核材料", "状态": "待确认",
-             "原话引用": "[微信 · 豪铭 2026-11-28 14:12 豪铭] vivo 且有会员弹窗",
+             "原话引用": "[微信 · 小何 2026-11-28 14:12 小何] vivo 且有会员弹窗",
              "创建时间": "2026-11-28T14:12:05+08:00"},
         ]
-        hit = chat_review._same_chat_recent(rows, "微信 · 煜浩", "给煜浩邮箱开通 petpet 仓库访问权限", now)
+        hit = chat_review._same_chat_recent(rows, "微信 · 小周", "给小周邮箱开通 petpet 仓库访问权限", now)
         self.assertIsNotNone(hit)
         self.assertEqual(hit["record_id"], "rec1")
-        miss = chat_review._same_chat_recent(rows, "微信 · 豪铭", "确认邮箱登录是否需要绑定手机号", now)
+        miss = chat_review._same_chat_recent(rows, "微信 · 小何", "确认邮箱登录是否需要绑定手机号", now)
         self.assertIsNone(miss)
         # 2) resolved_items must be grounded in actual message text or after-context
         cfg = Config(**OWNER)
