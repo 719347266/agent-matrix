@@ -163,6 +163,43 @@ def _num(value):
         return None
 
 
+def _conversations(root, items, running, external):
+    """对话中心: 小清's own chats and the AI sessions working (or that worked) on items, as one list, each tagged with
+    which project it is under, who started it, what it is doing, and which items it is about. The UI shows them
+    together so an item's AI conversation can be traced from inside 小清's chat page.
+    Note: an external AI's (Cindy / Claude) full conversation lives in that app — here only its work (task, steps,
+    delivery) and a link to open the original; the built-in GPT and 小清 itself can be read in full in the page."""
+    from . import xiaobo_chat
+    by_n = {i.get("n"): i for i in items}
+
+    def about(n):
+        it = by_n.get(n) or {}
+        origin = it.get("origin") or {}
+        return {"items": [n] if n else [], "project": origin.get("group") or it.get("project") or "",
+                "initiator": {"会议": "会上提出", "聊天": "聊天来的", "手动": "你新建的", "飞书任务": "飞书任务"}.get(origin.get("kind"), "")}
+
+    out = []
+    for c in (xiaobo_chat.conversations(root) or []):   # 和小清的对话
+        out.append({"kind": "xiaobo", "id": c.get("id"), "title": c.get("title"), "at": c.get("at"),
+                    "project": c.get("project") or "", "engine": c.get("engine") or "", "who": "你和小清",
+                    "status": "回复中" if c.get("thinking") else "", "items": [], "can_open": False})
+    seen = set()
+    for s in list(running or []) + list(external or []):   # 事项 AI 会话（运行中 + 最近）
+        job = s.get("native_job") or s.get("job")
+        if not job or job in seen:
+            continue
+        seen.add(job)
+        n = s.get("n")
+        meta = about(n)
+        working = s.get("status") in ("open", "running", "sending", "queued")
+        out.append({"kind": "item", "id": job, "n": n, "title": (by_n.get(n) or {}).get("title") or s.get("title") or "这段对话",
+                    "at": s.get("at") or "", "project": meta["project"], "initiator": meta["initiator"],
+                    "items": meta["items"], "engine": s.get("engine") or "", "driver": s.get("driver") or "",
+                    "status": "回复中" if working else "已结束", "local": bool(s.get("local")),
+                    "can_open": bool(s.get("can_open") or s.get("native_job") or s.get("job"))})
+    return out
+
+
 def build_state(root):
     from . import inbox, positioning, thread, task_calendar
     from .snapshot import _snapshot
@@ -397,6 +434,7 @@ def build_state(root):
             "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) else [],
             "snapshot_at": str(snap.get("at") or "")[11:16], "items": items, "projects": project_list, "threads": threads, "deliverables": deliverables,
             "worker": worker, "approvals": waiting, "inbox": box, "running": running_sessions, "local_sessions": external,
+            "conversations": part("对话中心", lambda: _conversations(root, items, running_sessions, external), []),
             "system": {**part("系统状态", lambda: system_info(root), {}), "store": part("存储", lambda: store_info(root), {}),
                        "update": part("版本更新", lambda: _update_status(root), {})}, "bugs": _bugs(root), "broken": broken}
 
