@@ -188,7 +188,21 @@ def directory(root, self_names, extra=()):
         name = _name(name)
         if not name or name in self_names:
             return None
-        return found.setdefault(name, {"name": name, "messages": 0, "chats": [], "meetings": [], "last": "", "client": False})
+        return found.setdefault(name, {"name": name, "messages": 0, "chats": [], "meetings": [], "sources": [], "last": "", "client": False})
+
+    def add_src(p, src):
+        if src and src not in p["sources"]:
+            p["sources"].append(src)
+
+    def chat_src(chat):
+        s = str(chat or "")
+        if s.startswith("微信 · "): return "wechat"
+        if s.startswith("企业微信 · "): return "wecom"
+        if s.startswith("钉钉 · "): return "dingtalk"
+        if s.startswith("Slack · "): return "slack"
+        if s.startswith(("电报 · ", "Telegram · ")): return "telegram"
+        if s.startswith(("邮箱 · ", "邮件 · ")): return "mail"
+        return "feishu"
 
     rows, external = _chat_rows(root)
 
@@ -214,15 +228,19 @@ def directory(root, self_names, extra=()):
             p["chats"].append(chat)
         if cid in external:
             p["client"] = True
-        if str(chat or "").startswith("微信 · "):
+        src = chat_src(chat)
+        add_src(p, src)
+        if src == "wechat":
             p["wechat"] = True
         else:
             p["work"] = True
     for m in meetings(root):
+        msrc = "wecom" if str(m["id"]).startswith("wecom-") else "dingtalk" if str(m["id"]).startswith("dingtalk-") else "feishu"
         for who in m["people"]:
             p = one(who)
             if p:
                 p["meetings"].append(m["id"])
+                add_src(p, msrc)
                 p["last"] = max(p["last"], m["at"])
     for name in extra | chosen:
         one(name)
@@ -232,7 +250,7 @@ def directory(root, self_names, extra=()):
         kind = tag if tag in people.KINDS else "客户" if p["client"] else "好友" if p.get("wechat") and not p.get("work") else "同事"
         m = meta.get(p["name"]) or {}
         out.append({"name": p["name"], "kind": kind, "guessed": tag not in people.KINDS, "messages": p["messages"],
-                    "chats": p["chats"][:8], "meetings": p["meetings"], "last": p["last"],
+                    "chats": p["chats"][:8], "meetings": p["meetings"], "sources": p["sources"], "last": p["last"],
                     "understood": m.get("at") if _file(root, p["name"]).is_file() else None,
                     "note": str(notes.get(p["name"]) or "")})
     return sorted(out, key=lambda x: x["last"], reverse=True)

@@ -2616,20 +2616,15 @@ function itemChannel(i){
   return "";
 }
 function channelsOf(x){
-  const seen=new Set(), nm=x&&x.name;
-  for(const ch of (x.chats||[])){
-    const t=String(ch||"");
-    if(t.startsWith("微信")) seen.add("wechat");
-    else if(t.startsWith("企业微信")) seen.add("wecom");
-    else if(t.startsWith("钉钉")) seen.add("dingtalk");
-    else if(t.startsWith("Slack")) seen.add("slack");
-    else if(t.startsWith("电报")||t.startsWith("Telegram")) seen.add("telegram");
-    else if(t) seen.add("feishu");
-  }
-  if((x.meetings||[]).length) seen.add("feishu");
+  if(!x) return [];
+  if(Array.isArray(x.sources)&&x.sources.length) return x.sources.filter(c=>SRC_LABELS[c]);
+  const info=x.name?personInfo(x.name):null;
+  if(info&&Array.isArray(info.sources)&&info.sources.length) return info.sources.filter(c=>SRC_LABELS[c]);
+  const seen=new Set(), nm=x.name;
   const allItems=x.items||[];
   const direct=nm?allItems.filter(i=>originOf(i).person===nm):allItems;
-  for(const i of (direct.length?direct:allItems)){ const c=itemChannel(i); if(c) seen.add(c); }
+  for(const i of direct){ const c=itemChannel(i); if(c) seen.add(c); }
+  if((x.meetings||[]).length) seen.add("feishu");
   return [...seen].filter(c=>SRC_LABELS[c]);
 }
 const channelBadges=(x,max=2)=>channelsOf(x).slice(0,max).map(c=>`<span class="src-tag" title="来源：${SRC_LABELS[c]}">${brandIcon(c,13)}<span>${SRC_LABELS[c]}</span></span>`).join("");
@@ -2672,7 +2667,7 @@ let PEOPLE_SHOWN=[];   // the people as last drawn: a click names one by its pla
 function peopleView(shown,pick){
   const {people}=contactsOf(shown); PEOPLE_SHOWN=people;
   const cur=people.find(x=>x.name===S.who)||null;
-  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span>${channelIcons(x,1)}<span class="val ${n?"need":""}">${n?`${n} 项待处理`:x.items.length?`${x.items.length} 项`:(x.last?shortAt(x.last):"")}</span></button>`; };
+  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span>${channelIcons(x,2)}<span class="val ${n?"need":""}">${n?`${n} 项待处理`:x.items.length?`${x.items.length} 项`:(x.last?shortAt(x.last):"")}</span></button>`; };
   const folded=peopleFolded();
   const groups=PEOPLE_KINDS.map(kind=>{ const xs=people.map((x,k)=>[x,k]).filter(([x])=>x.kind===kind), open=!folded.has(kind);
     return xs.length?`<button class="sec-h" aria-expanded="${open}" onclick="foldKind('${kind}')">${kind}<span class="n">${xs.length}</span><span class="chev">›</span></button><div class="list"${open?"":" data-fold"}>${xs.map(([x,k])=>cell(x,k)).join("")}</div>`:""; }).join("");
