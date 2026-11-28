@@ -25,7 +25,7 @@ from .timeutil import TZ
 
 TURN_MINUTES = 8   # a turn may first dig out which project it is and what is known about it
 KEEP = 400
-SESSION = "v2"   # bump when the way 小清 answers changes: today's old conversation is not carried on
+SESSION = "v3"   # bump when the way 小清 answers changes: today's old conversation is not carried on
 _LOCK = threading.Lock()
 _FILE = threading.Lock()
 _RUNNING = {}
@@ -578,7 +578,28 @@ def where_to_look(root, focus=None):
     return "## 找背景的地方\n" + ("\n".join(out) or "- 本人还没允许读本机文件夹")
 
 
-def context(root, said, focus=None):
+def _call_line(root, config=None):
+    """How 小清 should address the owner: prefer colleague nicknames (owner_aliases) when set."""
+    cfg = config
+    if cfg is None:
+        try:
+            from . import config as _cfg
+            cfg = _cfg.load(Path(root) / "config.yaml")
+        except Exception:
+            cfg = None
+    if cfg is None:
+        return ""
+    name = " ".join(str(getattr(cfg, "owner_name", "") or "").split())
+    aliases = [a for a in (" ".join(str(x or "").split()) for x in (getattr(cfg, "owner_aliases", None) or [])) if a]
+    if aliases:
+        extra = f"，本名 {name}" if name and name not in aliases else ""
+        return f"\n- 怎么称呼本人：优先叫「{aliases[0]}」（平常同事常叫：{'、'.join(aliases)}{extra}）；聊天顺口自然地叫这个昵称，不用每句硬喊"
+    if name:
+        return f"\n- 怎么称呼本人：叫「{name}」，聊天自然称呼，不用每句硬喊"
+    return ""
+
+
+def context(root, said, focus=None, config=None):
     """What 小清 reads with the owner's words: now, the owner, the open items with their plans, what waits on the owner,
     the 档案, where the background of a task can be found, and the items the owner named in detail."""
     from . import xiaobo, positioning, thread
@@ -587,7 +608,8 @@ def context(root, said, focus=None):
     now = datetime.now(TZ)
     week = "一二三四五六日"[now.weekday()]
     pos = positioning.get(root).get("text") or "没写"
-    out = [f"## 现在\n- {now.strftime('%Y-%m-%d %H:%M')}（周{week}）\n- 本人主要做：{pos}"]
+    call = _call_line(root, config)
+    out = [f"## 现在\n- {now.strftime('%Y-%m-%d %H:%M')}（周{week}）{call}\n- 本人主要做：{pos}"]
     judged = thread.judgments(root)
     lines, waits = [], []
     for r in sorted(rows, key=lambda r: int(str(r.get("编号") or 0)) if str(r.get("编号") or "").isdigit() else 0, reverse=True):
@@ -693,7 +715,7 @@ def answer(root, config, said, submit=None, run=None, cid=""):
         f"\n  附{'图' if f.get('image') else '件'}：{f['name']}　`{f['path']}`" for f in m.get("files") or []) for m in said)
     if any(m.get("files") for m in said):
         words += "\n\n（附件在本机，直接读；图片用看图的工具看）"
-    now = context(root, said, meta(root, cid))
+    now = context(root, said, meta(root, cid), config=config)
     if thread:
         prompt = (f"本人刚说：\n{words}\n\n（下面是现在的情况，比之前的新）\n\n{now}\n\n"
                   f"照之前的规矩回：要办的事写进 `{ACTIONS_FILE}`，最后直接对他说。")

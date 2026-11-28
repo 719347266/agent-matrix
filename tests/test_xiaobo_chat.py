@@ -152,6 +152,10 @@ class ChatTests(unittest.TestCase):
         talk = (Path(xiaobo_chat.__file__).parent / "prompts" / "talk.md").read_text(encoding="utf-8")
         self.assertIn("捞背景", talk)
         self.assertIn("也不要写进回话", talk, "no 「memory：…」 line at the end of a reply")
+        self.assertIn("自然叫昵称", talk)
+        ctx_nick = xiaobo_chat.context(self.root, [{"text": "早"}], config=Config(owner_name="王明", owner_aliases=["老王", "明哥"]))
+        self.assertIn("优先叫「老王」", ctx_nick)
+        self.assertIn("平常同事常叫：老王、明哥，本名 王明", ctx_nick)
 
     def test_it_knows_which_item_is_meant(self):
         self.assertEqual(xiaobo_chat.mentioned(ROWS, [{"text": "#118 现在怎样了？52 也看看，预算 300 元"}]), [118, 52])

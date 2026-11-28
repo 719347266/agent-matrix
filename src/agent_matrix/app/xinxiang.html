@@ -711,13 +711,16 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .xc{display:flex;flex-direction:column;justify-content:flex-end;gap:18px;padding:24px 26px 18px;max-width:780px;width:100%;margin:0 auto;box-sizing:border-box;flex:1 0 auto}
 .xc.empty-chat{justify-content:center;align-items:center}
 .xc-row{display:flex;gap:12px;align-items:flex-start}.xc-row.me{justify-content:flex-end}
-.xc-row.xb.xc-stage{align-items:flex-start;gap:14px;padding:6px 0 2px;background:transparent;border:0;box-shadow:none}
-.xc-work.live .xc-wh{gap:8px;min-height:22px;font-size:14px;font-weight:520}
-.xc-work.live .xc-wh>span:not(.xc-spin):not(.xc-time){background:linear-gradient(90deg,var(--ink3) 0%,var(--ink) 48%,var(--ink3) 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:xcshimmer 2.1s linear infinite}
+.xc-row.xb.xc-stage{align-items:flex-start;gap:12px;padding:6px 0 4px;background:transparent;border:0;box-shadow:none}
+.xc-row.xb.xc-stage>.xc-turn{padding-top:13px;gap:6px}
+.xc-stage .xc-work.live .xc-wh>.xc-spin{display:none}
+.xb-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.xc-work.live .xc-wh{gap:6px;min-height:22px;align-items:baseline}
+.xc-quip{font-size:13.5px;font-weight:500;line-height:22px;letter-spacing:-.005em;background:linear-gradient(90deg,var(--ink3) 0%,var(--ink) 46%,var(--ink3) 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:xcshimmer 2.4s linear infinite}
 @keyframes xcshimmer{0%{background-position:120% 0}100%{background-position:-100% 0}}
-.xc-work.live .xc-time{margin-left:2px;font:12.5px var(--mono);color:var(--ink3);opacity:.78}
-.xc-work.live .xc-wl{margin:6px 0 4px 5px;padding-left:12px;border-left:1.5px solid var(--line);gap:2px}
-.xc-work.live .xc-act{font-size:13.5px;line-height:1.55;color:var(--ink3);padding:1px 0}
+.xc-work.live .xc-time{margin-left:4px;font:12px/22px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink3);opacity:.72}
+.xc-work.live .xc-wl{margin:4px 0 2px 2px;padding-left:11px;border-left:1.5px solid var(--line);gap:2px}
+.xc-work.live .xc-act{font-size:13px;line-height:1.55;color:var(--ink3);padding:1px 0}
 .xc-mine{display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:78%}
 .xc-b{padding:9px 14px;border-radius:16px;font-size:16px;line-height:1.6;color:var(--ink);background:var(--subtle);word-break:break-word}
 .xc-row.me.queued .xc-b{opacity:.62}
@@ -841,10 +844,10 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .pc-h{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;margin-bottom:6px;font-size:14px}
 .pc-h b,.ck-h b{white-space:nowrap;flex-shrink:0}
 .pc-proj{color:var(--ink2)}.pc-proj i{font-style:normal;color:var(--amber);margin-left:6px}
-.xb-face{width:20px;height:20px;background:url(/xiaobo/idle.png) center/100% no-repeat;flex:none}
+.xb-face{width:20px;height:20px;background:url(/xiaobo/idle.png?v=3) center/100% no-repeat;flex:none}
 /* 小清 moving (pure SMIL motion kit): 1:1 clean framing with enlarged chat presence */
 .xb-av{width:36px;height:36px;flex:none;display:block;object-fit:contain}
-.xb-av.big{width:108px;height:108px}.xb-av.stage-av{width:56px;height:56px}.xb-av.nav-face{width:20px;height:20px}
+.xb-av.big{width:108px;height:108px}.xb-av.stage-av{width:48px;height:48px}.xb-av.nav-face{width:20px;height:20px}
 .xb-mood{position:relative;width:36px;height:36px;flex:none}.xb-mood>*{position:absolute;inset:0;width:36px;height:36px}
 .xb-mood .once{animation:xbonce .25s 3.2s forwards}@keyframes xbonce{to{opacity:0}}
 .pc-goal{font-size:15px;font-weight:600;color:var(--ink);line-height:1.55}.pc-reader{font-size:13px;color:var(--ink3);margin-top:2px}
@@ -1114,7 +1117,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .op-note{font-size:13px;color:var(--ink3);line-height:1.5}
 .op-rel summary{cursor:pointer;font-size:13px;color:var(--ink2)}.op-rel>div{font-size:13px;margin:4px 0 0 2px}
 .d-ask-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px 0 8px;border-radius:99px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);font-size:12.5px;font-weight:550;transition:all .14s var(--ease)}
-.d-ask-btn:before{content:"";width:17px;height:17px;flex:none;background:url(/xiaobo/idle.png) center/124% no-repeat}
+.d-ask-btn:before{content:"";width:17px;height:17px;flex:none;background:url(/xiaobo/idle.png?v=3) center/100% no-repeat}
 .d-ask-btn:hover{border-color:var(--brand-line);background:var(--brand-soft);color:var(--brand)}
 .log{display:flex;flex-direction:column}.log-row{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:6px 2px;border-bottom:1px solid var(--line2);font-size:13.5px;color:var(--ink2)}
 .log-row .at{color:var(--ink3);font-variant-numeric:tabular-nums}.log-row.closed{color:var(--ink)}
@@ -4584,10 +4587,78 @@ function xbWorkRows(rows,live){
   return rows.map((r,k)=>{ const note=/^「/.test(r), now=live&&k===rows.length-1;
     return `<div class="xc-act${note?" note":""}"><span class="st">${now?`<span class="xc-spin"></span>`:note?"":"✓"}</span><span>${esc(note?r.slice(1,-1):r)}</span></div>`; }).join("");
 }
+/* Grokbot 风格趣味思考轮播词库（220 条原创，每轮洗牌不重样，每 3.5 秒自然切换） */
+const XB_QUIPS=[
+  "正在把折角捋平，顺便理清思路…","翻箱倒柜找线索中，灰尘有点大…","给大脑倒杯浓缩美式，马上就好…","正在把散落的便签按颜值排好队…",
+  "把你的问题揉碎了再拼成答案…","正在和注意力机制展开友好协商…","把「待会儿再看」从角落里拎出来…","悄悄给重要事项贴上高光标记…",
+  "在信息的海洋里精准捞针…","正在破解人类自然语言里的言外之意…","把两小时的会议压缩成三行重点…","给待办事项做一次深度马杀鸡…",
+  "正在把「原则上可以」翻译成人话…","神经元全速运转，风扇微微发烫…","把一堆零碎念头串成珍珠项链…","正在核对每个细节，拒绝一本正经胡说…",
+  "翻开记忆抽屉第三层找参考…","把复杂度降维打击成一句话…","正在给时间线做对齐校准…","顺着线索摸过去，快抓到重点了…",
+  "给蓝便签充能中，电量 99%…","正在从字里行间提取隐藏任务…","把模糊的灵感打磨成可执行清单…","正在对焦核心问题，别眨眼…",
+  "把千头万绪梳成清爽的中分头…","正在给优先级做公平公正的裁判…","翻阅历史纪要，顺便擦亮镜片…","把冗长的铺垫先帮你过滤掉…",
+  "正在计算最优路径，避开所有坑…","小清的折角微微一动，有了眉目…","把碎片信息拼成完整拼图…","正在把「回头聊聊」变成明确日期…",
+  "给大脑做一次轻量级垃圾回收…","正在检索上下文里的关键伏笔…","把复杂流程折叠成极简三步…","正在推演下一步的连锁反应…",
+  "替你把没说出口的需求也想到了…","正在给逻辑链条逐环拧紧螺丝…","把聊天记录里的重点一网打尽…","正在挑选最省你时间的那种答法…",
+  "给思考引擎加了一勺灵感燃料…","正在核实事实，拒绝凭空捏造…","把杂乱的桌面瞬间整理成样板间…","正在给关键结论抛光打蜡…",
+  "顺手帮你挡掉三条无关噪音…","正在把「尽快」换算成具体时间点…","给多巴胺和条理性找个平衡点…","正在仔细对照你之前的偏好规则…",
+  "把长篇大论蒸馏成一滴精华…","正在连接两个看似无关的线索…","小清正踮着脚看你的项目文档…","把「好像说过」变成确凿依据…",
+  "正在为你的下一个决定铺平跑道…","给思绪系上安全带，准备起飞…","正在把风险点一个个标成荧光色…","从记忆库里调出最趁手的模板…",
+  "正在用放大镜检查有没有遗漏…","把多线程任务编织成顺滑单线程…","正在给方案做一轮内部头脑风暴…","替你先把弯路在脑子里走一遍…",
+  "正在把散落的待办收进蓝便签里…","给这段回复去掉多余的客套话…","正在确认谁负责、何时交、怎么验…","把「大概齐」进化成「刚刚好」…",
+  "正在默默消化刚才那段海量信息…","给推理过程加点清醒剂…","正在排查潜在冲突，防患未然…","把零散上下文缝合成一张地图…",
+  "小清眯起眼睛，发现了关键突破口…","正在把大象优雅地切成可口小块…","给结论找一个站得住脚的理由…","正在比对不同方案的性价比…",
+  "把堆积的信号排个轻重缓急…","正在把「看情况」变成清晰选项…","给这一页便签折一个完美 45 度角…","正在把废话文学反向翻译成干货…",
+  "从历史踩坑记录里提取避雷针…","正在把你的风格偏好融进字里行间…","给思考进度条偷偷抹了点润滑油…","正在把分散在各处的进度拼起来…",
+  "替你盯着那些快到期的隐形死线…","正在整理一份老板一眼能看懂的结论…","把纠结的问题掰开揉碎看清楚…","正在给每个步骤做可行性体检…",
+  "小清正在脑内白板上疯狂连线…","把看似棘手的事拆成三件小事…","正在给语气调到「礼貌但直接」档…","从字缝里揪出那个被忽略的前提…",
+  "正在核对前置依赖，防止卡脖子…","把「有空再说」温柔地安排上日程…","正在给灵感装上防跑偏护栏…","把海量背景压缩进三秒阅读体验…",
+  "正在检查有没有更好更省事的做法…","给待验收清单逐条打上心理勾…","正在同步所有上下文，不漏半句…","把模糊的焦虑变成清晰的下一步…",
+  "小清转了转眼珠，想到了更妙的写法…","正在给核心观点找最精准的动词…","把繁琐细节藏在背后，只留清清爽爽…","正在推敲措辞，争取一遍过稿…",
+  "给时间颗粒度调到刚刚好…","正在把「大家看看」落实到具体人…","把历史反馈意见一条条对照核验…","正在用第一性原理拆解这件事…",
+  "小清拍了拍便签纸，灵感就位…","正在把一团毛线理出最顺的那根头…","给复杂局势画一张极简作战图…","正在帮你的注意力做断舍离…",
+  "把「下次一定」变成今天就能做完…","正在交叉验证两份材料里的说法…","给这份答复注入一点乔布斯式克制…","正在打捞沉在群聊底部的关键决定…",
+  "把待办列表按紧迫度重新洗牌…","正在把大目标拆成今天可落地的一步…","小清正用蓝光扫描重点段落…","把冗长邮件拧干，只剩纯干货…",
+  "正在模拟你读到第一句时的反应…","给逻辑漏洞悄悄贴上创可贴…","正在核对数据口径，确保前后一致…","把「挺急的」和「真急的」区分开…",
+  "正在给你的精力预算精打细算…","从过往成功交付里借一点好运…","正在把零碎信息熬成一碗浓汤…","给每个结论配齐出处，心里有底…",
+  "小清轻晃了一下脑袋，思路通畅…","正在把隐性成本拉到阳光底下…","把复杂选择收敛成「A 还是 B」…","正在给执行计划做防呆检查…",
+  "替你把重复劳动悄悄打包消化…","正在把文档脉络捋成一根直线…","给大脑腾出内存，专心干这件大事…","正在寻找那个四两拨千斤的支点…",
+  "把「先这样吧」升级成「就这么办」…","正在核对日程缝隙，帮你见缝插针…","小清把折角压了压，进入专注态…","把一堆待确认整理成一次问清…",
+  "正在用极简主义修剪多余枝节…","给关键数字做一次二次复核…","正在把跨部门黑话译成清晰动作…","把散落的文件线索收束到同一处…",
+  "正在为你的下一个里程碑校准罗盘…","给这段分析加一点洞见、减一点水分…","正在检查有没有忘了交代的边界条件…","把看似矛盾的需求找到最大公约数…",
+  "小清偷偷比了个 OK，马上出炉…","正在把拖延症克星装进回复里…","给长链路任务画出最短闭环…","正在翻找你上次提过的那条铁律…",
+  "把杂音静音，只保留真正有用的信号…","正在把想法从草图渲染成成品…","给每个行动项配好清晰的完成标准…","正在确认有没有更优雅的解法…",
+  "把「以后再整理」现在就顺手搞定…","正在给你的待办宇宙建立秩序…","小清的思考泡泡正在咕嘟冒泡…","把散落的知识点连成一张星图…",
+  "正在替你把关，避免返工两次…","给核心结论留出最显眼的 C 位…","正在把信息差抹平到零毫米…","把一团迷雾吹散，露出清晰路径…",
+  "正在用侦探模式复盘前因后果…","给执行步骤排好最顺手的顺序…","正在检查时间冲突，绝不撞车…","把「随便吧」变成贴心推荐选项…",
+  "小清正在给答案系上漂亮的蝴蝶结…","正在从十个角度里挑出最犀利那个…","把复杂现状浓缩成一眼可读摘要…","正在核实交付标准，争取一次验收…",
+  "给你的专注力留出一块清净自留地…","正在把卡点拆解成可沟通的小问题…","把「再研究研究」推进到「可决策」…","正在把历史经验悄悄派上用场…",
+  "小清正在认真打草稿，字迹很工整…","正在给思路做一次快速压力测试…","把看似遥远的目标拉到触手可及…","正在为这段回复减去最后三句废话…",
+  "给关键节点装上温柔的提醒铃…","正在把零散的灵光一闪稳稳接住…","把混乱日程理成呼吸感满满的节奏…","正在核对人物关系和分工边界…",
+  "小清眨了眨眼，找到了最妙的切入点…","正在把高价值动作置顶到第一行…","给每一个「为什么」配上扎实答案…","正在把待办压力转化为掌控感…",
+  "把散落在各处的上下文汇成一条河…","正在对最终输出做一遍质检扫描…","给你的工作日腾出半小时喘息空间…","正在把「好像漏了啥」彻底查清…",
+  "小清把蓝色便签擦得锃亮，准备交付…","正在给这份回答注入 100% 清晰度…","把复杂的技术细节讲得像聊天一样顺…","正在把零碎反馈汇总成行动清单…",
+  "给下一步动作装上清晰的启动按钮…","正在做最后一轮逻辑闭环校验…","把一切化繁为简，马上呈上…","正在核对有没有更好的表达方式…",
+  "小清深吸一口气，结论已经成型…","正在把最关键的那句话放到最前面…","把所有线索收网，大鱼上钩了…","正在把这份思考打磨到刚刚好…",
+  "深夜也在陪你保持思路在线…","清晨第一缕思路正在加载中…","给创意和执行搭一座稳稳的桥…","正在把琐事清场，留出思考空间…",
+  "把每一分钟都花在刀刃上…","正在替你把复杂世界折叠整齐…","小清已经记好重点，马上说给你听…","正在给答案做最后一次微调润色…",
+  "把「有点乱」变成「原来如此」…","正在把你最关心的结果提炼出来…","思路已经对齐，正在组织清爽表达…","最后检查一遍细节，马上就来…"
+];
+const XB_QSEED={since:"",order:[]};
+function xbThinkQuip(secs){
+  const since=String((XB_CHAT.live||{}).since||"");
+  if(XB_QSEED.since!==since||!XB_QSEED.order.length){
+    XB_QSEED.since=since;
+    const arr=XB_QUIPS.map((_,i)=>i);
+    for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; }
+    XB_QSEED.order=arr;
+  }
+  const slot=Math.floor(Math.max(0,secs)/3.5)%XB_QSEED.order.length;
+  return XB_QUIPS[XB_QSEED.order[slot]];
+}
 function xbWorkHead(rows,secs,live){
   const read=rows.filter(r=>/^读 /.test(r)).length, find=rows.filter(r=>/^搜/.test(r)).length;
   const took=secs>=60?`${Math.floor(secs/60)} 分 ${secs%60} 秒`:`${secs} 秒`;
-  return live?`<span class="xc-spin"></span><span>正在工作…</span><span class="xc-time">${secs}s</span>`
+  return live?`<span class="xc-spin"></span><span class="xb-sr">正在工作…</span><span class="xc-quip">${esc(xbThinkQuip(secs))}</span><span class="xc-time">${secs}s</span>`
     :`${XI.layers}<span>已工作 ${took}${read?` · 读取 ${read} 个文件`:""}${find?` · 搜索 ${find} 次`:""}</span>${XI.chev}`;
 }
 function xbLiveInner(){
@@ -5090,7 +5161,16 @@ function xbReact(mood){   // something happened: wake up if dozing, and show it
 }
 function xbLifeStart(){
   if(xbLifeStart.on||typeof document==="undefined"||!document.addEventListener) return; xbLifeStart.on=true;
-  if(typeof Image==="function") for(const m of new Set([...XB_REST,...Object.keys(XB_MOVES),"sleepy","thinking","aiscan","aigen","aidone","morning","focus","noon","afternoon","evening","night","oops"])){ const i=new Image(); i.src=`/xiaobo/${m}.svg`; }   // no blank frame when it changes
+  const allMoods=[...new Set([...XB_REST,...Object.keys(XB_MOVES),"sleepy","thinking","aiscan","aigen","aidone","morning","focus","noon","afternoon","evening","night","oops"])];
+  if(LIVE&&typeof fetch==="function"){
+    try{
+      if(localStorage.getItem("xb.art.v")!=="3"){
+        localStorage.setItem("xb.art.v","3");
+        for(const f of ["idle.png","happy.png","curious.png","oops.png","sleepy.png",...allMoods.map(m=>`${m}.svg`)]) fetch(`/xiaobo/${f}`,{cache:"reload"}).catch(()=>{});
+      }
+    }catch(e){}
+  }
+  if(typeof Image==="function") for(const m of allMoods){ const i=new Image(); i.src=`/xiaobo/${m}.svg`; }   // no blank frame when it changes
   const move=()=>{ setTimeout(()=>{   // calm micro-motion every 24–40s so SMIL loops finish smoothly
       const busy=document.hidden||XB_CHAT.thinking||XB_LIFE.asleep||(XB_LIFE.act&&Date.now()<XB_LIFE.until);
       if(!busy){ const pool=Object.keys(XB_MOVES).filter(m=>m!==XB_LIFE.last&&m!=="hello"&&m!=="happy"); xbAct(pool[Math.floor(Math.random()*pool.length)]); }
