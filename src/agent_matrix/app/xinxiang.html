@@ -4062,7 +4062,7 @@ const vendorOf=id=>providerSetup().catalog.find(v=>v.id===id);
 function aiIcon(id){
   const img=brandIcon(id==="bailian"?"aliyun":id==="google"?"gemini":id,26);
   if(img) return img;
-  const name=id==="hunyuan"?"混元":vendorOf(id)?.name||id;
+  const name=vendorOf(id)?.name||id;
   return `<span aria-hidden="true" class="ai-letter">${esc(name.slice(0,1).toUpperCase())}</span>`;
 }
 function providerEdit(id,model){

@@ -162,13 +162,13 @@ function reset(item) {
   assert.match(evaluate('aiPickView(byN(45))'),/provider:p1/);
   assert.match(evaluate('aiOfItem({...byN(45),ai_for:"api",provider_for:"p1"})'),/智谱套餐/);
   assert.match(evaluate('aiPickView({...byN(45),ai_for:"api",provider_for:"p1"})'), /class="chip on" data-v="provider:p1"/);
-  const vendors=[["kimi","Kimi（月之暗面）"],["ark","火山方舟"],["hunyuan","腾讯混元"],["siliconflow","硅基流动"],["minimax","MiniMax"],["custom","自定义"]];
+  const vendors=[["kimi","Kimi（月之暗面）"],["ark","火山方舟"],["tencent","腾讯云"],["mimo","小米 MiMo"],["siliconflow","硅基流动"],["minimax","MiniMax"],["custom","自定义"]];
   evaluate(`D.settings.provider_setup.catalog.push(...${JSON.stringify(vendors)}.map(([id,name])=>({id,name,plans:D.settings.provider_setup.catalog[0].plans})))`);
   evaluate('providerEdit()');
   const grid=evaluate('providerDialog()');
   assert.match(grid, /vendor-grid[\s\S]*智谱/);
   assert.match(grid, /title="Kimi（月之暗面）"[^>]*>[\s\S]*?src="\/brands\/kimi.png"[\s\S]*?class="vendor-grid-label">Kimi<\/span>/);
-  for(const [id,letter] of [["ark","火"],["hunyuan","混"],["siliconflow","硅"],["minimax","M"],["custom","自"]]){
+  for(const [id,letter] of [["ark","火"],["tencent","腾"],["mimo","小"],["siliconflow","硅"],["minimax","M"],["custom","自"]]){
     assert.match(evaluate(`aiIcon("${id}")`),new RegExp('class="ai-letter">'+letter+'</span>'));
   }
   evaluate('providerPick("provider","kimi")'); assert.match(evaluate('providerDialog()'), /<b>Kimi（月之暗面）<\/b>/);

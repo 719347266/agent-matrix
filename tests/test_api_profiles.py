@@ -317,3 +317,18 @@ class ProfileTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ProbeBodyStatusTests(unittest.TestCase):
+    """Some providers answer HTTP 200 with the real status in the body (智谱), or 400 for a bad key (Google)."""
+
+    def test_a_bad_key_is_said_as_a_bad_key(self):
+        from unittest.mock import patch
+        from agent_matrix import api_profiles
+        from agent_matrix.models import Config
+        cfg = Config(worker_api_key="sk-fake", worker_api_base_url="https://open.bigmodel.cn/api/v1",
+                     worker_api_model="glm-5.4", worker_api_format="openai")
+        with patch.object(api_profiles, "request_json", return_value={"code": 401, "msg": "令牌已过期或验证不正确", "success": False}):
+            out = api_profiles.probe(cfg)
+        self.assertEqual((out["ok"], out["kind"]), (False, "key"))
+        self.assertEqual(api_profiles.error_message(400, '{"error":{"message":"Please pass a valid API key"}}')[0], "key")
