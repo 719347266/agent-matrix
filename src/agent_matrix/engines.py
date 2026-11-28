@@ -340,7 +340,7 @@ class ClaudeRun(CodexRun):
     def argv(self):
         binary = claude_binary(self.config)
         if not binary:
-            raise MatrixError("找不到 Claude 命令行（claude）。在 config.yaml 的 worker_claude 写上它的路径。")
+            raise MatrixError("这台电脑上没找到 Claude Code，请先安装。")
         settings = json.loads(self.SANDBOX)
         if self.OWNER_SETUP:
             settings["autoMemoryDirectory"] = owner_claude_memory()
@@ -582,7 +582,7 @@ class ApiOpenAIRun(CodexRun):
     def argv(self):
         binary = codex_binary(self.config)
         if not binary:
-            raise MatrixError("OpenAI 格式的 API 要用 Codex 命令行来调，这台电脑上没装 Codex。")
+            raise MatrixError("这种接口格式需要 Codex 来执行，这台电脑上还没装 Codex，请先安装。")
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
             raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小清 → API Key」里填。")
@@ -620,7 +620,7 @@ def api_interactive(config, prompt):
     if run.openai:
         binary = codex_binary(config)
         if not binary:
-            raise MatrixError("OpenAI 格式的 API 要用 Codex 命令行来调，这台电脑上没装 Codex。")
+            raise MatrixError("这种接口格式需要 Codex 来执行，这台电脑上还没装 Codex，请先安装。")
         provider = ApiOpenAIRun.argv(run)
         keep = [a for i, a in enumerate(provider) if provider[i - 1] == "-c" and a.startswith("model_provider")]
         argv = [binary, *[x for k in keep for x in ("-c", k)], "-m", model, prompt]

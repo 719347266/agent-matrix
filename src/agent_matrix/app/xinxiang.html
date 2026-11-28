@@ -4501,7 +4501,7 @@ function advancedSection(st,s,w){
   return `<div class="list">`
     +setRow("本机 AI 执行", builtin?`本机 AI 将自动处理队列中的任务${useCindy?"（执行已交由 Cindy，本机仅负责整理）":"（最多并行 10 项）"}。`:"已关闭：本机暂停执行，仅等待外部 AI 领取任务。",toggle("builtin_driver",builtin))
     +setRow("允许本机 Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
-    +setRow("接入外部 AI","支持命令行执行的 AI（如 Claude Code、Cursor）均可接入协作。",`<button class="btn" onclick="copyGuide()">复制接入说明</button>`,
+    +setRow("接入外部 AI","其他 AI 应用可通过提示词接入协作（不推荐，详见「AI 引擎」中的外部 AI 接入）。",`<button class="btn" onclick="copyGuide()">复制接入说明</button>`,
       `<details><summary>查看接入说明${seen?"及近期接入记录":""}</summary><div class="guide" style="padding:10px 0 0"><pre id="guide">${esc(D.guide||"")}</pre>${seen?`<div class="hint" style="margin:0">${seen}</div>`:""}</div></details>`)
     +setRow("后台服务","负责消息同步、事项整理、提醒与数据备份。",`<span class="eng-state ${s.listener==="运行中"?"ok":"bad"}">${esc(s.listener||"未知")}</span>`)
     +`</div>`;
@@ -6132,7 +6132,7 @@ async function unbind(key){
   try{ await api("/api/session/unbind",{key}); await load(); toast("已解除关联，该对话不再自动绑定到此事项"); }
   catch(e){ toast(e.message||"解除关联失败"); }
 }
-const PICKUP_NAME={"cindy":"Cindy","claude":"Claude","terminal-claude":"终端（Claude 命令行）","terminal-codex":"终端（Codex 命令行）","terminal-gemini":"终端（Gemini 命令行）"};
+const PICKUP_NAME={"cindy":"Cindy","claude":"Claude","terminal-claude":"终端 · Claude","terminal-codex":"终端 · Codex","terminal-gemini":"终端 · Gemini"};
 /* another app for this one item, this once: the usual choice in 设置 stays as it is */
 function appPicker(n){
   const apps=(D.settings||{}).apps||{}, usual=(D.settings||{}).pickup_app, others=Object.keys(PICKUP_NAME).filter(k=>apps[k]&&k!==usual);
