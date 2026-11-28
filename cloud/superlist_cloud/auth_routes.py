@@ -4,6 +4,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select, update, or_
 from .db import get_db
+from .request_guard import verified_account
 from .models import OTP, User, Session, now
 from .schemas import CodeRequest, Login, Refresh
 from .security import authenticate, code_hash, rate_limit, lock_bucket, issue_tokens
@@ -18,12 +19,10 @@ router = APIRouter(prefix="/v1/auth", tags=["账号登录"])
 def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
     settings = request.app.state.settings
     enabled(settings, "email")
-    ip = request.client.host if request.client else "unknown"
-    rate_limit(db, "send-ip:" + digest(ip), settings.otp_ip_hour_limit)
     rate_limit(
         db,
         "identity:" + digest(body.destination),
-        settings.otp_hour_limit,
+        settings.otp_hour_limit or settings.auth_account_hour_limit,
         settings.otp_interval,
     )
     code = f"{secrets.randbelow(1000000):06d}"
@@ -56,12 +55,6 @@ def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
 def consume_email_code(body: Login, request: Request, db):
     settings = request.app.state.settings
     enabled(settings, "email")
-    ip = request.client.host if request.client else "unknown"
-    rate_limit(
-        db,
-        "verify-ip:" + digest(ip),
-        settings.otp_ip_hour_limit * settings.otp_attempts,
-    )
     lock_bucket(db, "identity:" + digest(body.destination))
     otp = db.scalar(
         select(OTP)
@@ -97,6 +90,7 @@ def consume_email_code(body: Login, request: Request, db):
 def login(body: Login, request: Request, db=Depends(get_db)):
     verified = consume_email_code(body, request, db)
     user, _ = resolve_identity(db, verified, request.app.state.settings)
+    verified_account(db, request, user.id)
     return new_login(db, user, request.app.state.settings)
 
 

@@ -191,3 +191,82 @@ def test_identity_migration_preserves_existing_account_data(database_url):
             inspect(db).get_table_names()
         )
     engine.dispose()
+
+
+def test_sliding_session_migration_only_extends_live_credentials(database_url):
+    from datetime import timedelta
+    from sqlalchemy import DateTime, bindparam, select, text
+    from superlist_cloud.db import make_engine
+    from superlist_cloud.models import Session, Device, now
+
+    env = {
+        **os.environ,
+        "CLOUD_DATABASE_URL": database_url,
+        "CLOUD_ENVIRONMENT": "test",
+        "CLOUD_SESSION_MAX_DAYS": "100",
+    }
+
+    def migrate(to):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", to],
+            cwd=ROOT,
+            env=env,
+            check=True,
+        )
+
+    migrate("0003")
+    engine = make_engine(database_url)
+    current = now()
+    live = current + timedelta(hours=1)
+    dead = current - timedelta(hours=1)
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO users (id,identity,channel,created_at) VALUES ('migration-test','fictional@example.com','email',:ts)"
+            ).bindparams(bindparam("ts", type_=DateTime())),
+            {"ts": current},
+        )
+        for name, refresh, revoked, expiry in (
+            ("live", live, None, live),
+            ("refresh-expired", dead, None, live),
+            ("revoked", live, dead, live),
+            ("session-expired", live, None, dead),
+        ):
+            db.execute(
+                text(
+                    "INSERT INTO sessions (id,user_id,refresh_hash,refresh_expires_at,revoked_at,expires_at) VALUES (:id,'migration-test',:id,:refresh,:revoked,:expiry)"
+                ).bindparams(
+                    *(
+                        bindparam(k, type_=DateTime())
+                        for k in ("refresh", "expiry", "revoked")
+                    )
+                ),
+                {"id": name, "refresh": refresh, "revoked": revoked, "expiry": expiry},
+            )
+        for name, expiry in (("live", live), ("expired", dead)):
+            db.execute(
+                text(
+                    "INSERT INTO devices (id,user_id,kind,name,binding_hash,binding_expires_at,created_at,last_seen) VALUES (:id,'migration-test','desktop','测试电脑','fictional',:expiry,:ts,:ts)"
+                ).bindparams(
+                    bindparam("ts", type_=DateTime()),
+                    bindparam("expiry", type_=DateTime()),
+                ),
+                {"id": name, "expiry": expiry, "ts": current},
+            )
+    migrate("head")
+    with engine.connect() as db:
+        rows = {r.id: r for r in db.execute(select(Session.__table__))}
+        assert rows["live"].refresh_expires_at >= current + timedelta(days=90)
+        assert rows["live"].absolute_expires_at >= current + timedelta(days=100)
+        assert (
+            rows["refresh-expired"].refresh_expires_at == dead
+            and rows["revoked"].revoked_at == dead
+        )
+        assert rows["session-expired"].expires_at == dead
+        for name in ("refresh-expired", "revoked", "session-expired"):
+            assert rows[name].absolute_expires_at is None
+        proofs = dict(db.execute(select(Device.id, Device.binding_expires_at)).all())
+        assert (
+            proofs["live"] >= current + timedelta(days=30) and proofs["expired"] == dead
+        )
+    engine.dispose()

@@ -8,9 +8,10 @@ from fastapi.responses import HTMLResponse
 from pydantic import Field
 from sqlalchemy import select
 from .db import get_db
+from .request_guard import verified_account, identity_account
 from .models import AuthFlow, TokenReplay, Session, User, LoginIdentity, now
 from .schemas import Strict
-from .security import authenticate, rate_limit, lock_bucket
+from .security import authenticate, lock_bucket
 from .identity_providers import VerifiedIdentity
 from .login_service import enabled, methods, resolve_identity, new_login, identity_view
 from .common import digest, fail, iso
@@ -39,8 +40,6 @@ def adapter(request, provider):
 def start_flow(provider, request, db, auth=None):
     service = adapter(request, provider)
     settings = request.app.state.settings
-    ip = request.client.host if request.client else "unknown"
-    rate_limit(db, "login-start:" + digest(ip), settings.auth_ip_hour_limit)
     if auth and auth.user.deletion_at:
         fail(403, "ACCOUNT_CLOSING", "请先撤销账号注销，再绑定登录身份")
     state, proof, nonce = (
@@ -162,6 +161,13 @@ def callback(
     if flow.identity:
         fail(409, "CALLBACK_USED", "此授权回调已处理，请回到超级清单完成登录")
     verified_result(request, db, flow, code)
+    if not flow.binding_user_id:
+        identity = flow.identity
+        user_id = identity_account(
+            db, provider, identity["tenant"], identity["subject"]
+        )
+        if user_id:
+            verified_account(db, request, user_id)
     # 回调页面不带登录令牌，不重定向到任意客户端 URL；发起端持 flow_token 才能领取。
     return HTMLResponse(
         "<!doctype html><meta charset=utf-8><meta name=referrer content=no-referrer><title>授权完成</title><p>授权已完成，请回到超级清单继续。</p>",
@@ -228,6 +234,7 @@ def complete(provider: str, body: FlowComplete, request: Request, db=Depends(get
             fail(
                 401, "BINDING_SESSION_EXPIRED", "绑定前的登录已失效，请重新登录后再绑定"
             )
+    verified_account(db, request, user.id)
     flow.consumed, flow.identity = True, None
     if flow.binding_user_id:
         return {

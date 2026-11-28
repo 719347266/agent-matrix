@@ -9,7 +9,7 @@ from sqlalchemy import select
 from .db import get_db
 from .models import QRLogin, Session, Device, User, now
 from .schemas import Strict
-from .security import writable, bound, rate_limit
+from .security import writable, bound
 from .quota import active_devices, membership
 from .login_service import enabled, new_login
 from .common import digest, fail, iso
@@ -83,7 +83,6 @@ def create(request: Request, auth=Depends(writable), db=Depends(get_db)):
     enabled(settings, "qr")
     if auth.device.kind != "desktop":
         fail(403, "DESKTOP_REQUIRED", "请在已登录电脑上生成手机登录二维码")
-    rate_limit(db, "qr-create:" + auth.user.id, 30)
     secret = secrets.token_urlsafe(48)
     row = QRLogin(
         user_id=auth.user.id,
@@ -109,10 +108,6 @@ def create(request: Request, auth=Depends(writable), db=Depends(get_db)):
 @router.post("/v1/auth/qr/scan")
 def scan(body: QRScan, request: Request, db=Depends(get_db)):
     enabled(request.app.state.settings, "qr")
-    ip = request.client.host if request.client else "unknown"
-    rate_limit(
-        db, "qr-scan:" + digest(ip), request.app.state.settings.auth_ip_hour_limit
-    )
     row = db.scalar(select(QRLogin).where(QRLogin.qr_hash == digest(body.qr_token)))
     if not row:
         fail(409, "QR_EXPIRED", "二维码不存在或已过期，请重新扫描电脑上的二维码")
@@ -202,7 +197,7 @@ def redeem(body: QRRedeem, request: Request, db=Depends(get_db)):
         kind="mobile",
         name=row.device_name,
         binding_hash=digest(device_token),
-        binding_expires_at=now() + timedelta(days=1),
+        binding_expires_at=now() + timedelta(days=settings.device_proof_days),
     )
     db.add(device)
     db.flush()

@@ -23,7 +23,11 @@ HTTP 使用 JSON 和 HTTPS，WebSocket 使用 WSS。账号级接口用 `Authoriz
 
 ID Token只信任官方固定JWKS，校验RS256、issuer、audience、iat、exp、nonce及必要azp；Apple只信任验签后的邮箱，后续无邮箱时保留首登私密转发邮箱。每个身份按平台+企业+用户唯一，跨企业同userid不是同账号。绑定必须先登录主账号，再走授权证明；不支持自动合并两个已有数据账号。
 
-可选邮箱验证码默认5分钟、每目标60秒最多1次/每小时5次、IP每小时30次、最多验证5次。保留适配器边界，但没有任何手机号发码通道。默认访问令牌 10 分钟，刷新令牌 12 小时，登录会话绝对有效期最长 7 天。每次刷新同时替换访问和刷新令牌，带旧凭证的长连接也会关闭。平台访问token不持久化，回调授权码不进应用访问日志。
+访问令牌默认 1 小时。刷新令牌默认 90 天，成功刷新时重新起算并轮换两枚令牌。登录会话默认无绝对上限，可通过 `CLOUD_SESSION_MAX_DAYS` 指定；配置后返回的 `expires_in` 和刷新期限均不会超过该上限。使用上一枚刷新令牌会撤销该会话。客户端应串行刷新并用新 Bearer 重连长连接。电脑离线权益凭证最长 7 天。
+
+登录接口共用每 IP 每分钟 60 次的窗口。能够识别账号的请求还共用每账号每小时 300 次的窗口，跨登录方式、设备及 IP 计数。平台授权启动阶段只有 IP；服务端验明身份后计入账号。扫码登录及密钥配对还共用每设备每分钟 30 次的窗口。匿名手机扫描或领取已签发的登录码时归于签发电脑；未知码按来源 IP 限制。已认证的密钥配对按设备单独计频，同一 IP 上的其他配对设备有各自额度。客户端轮询扫码状态时建议间隔至少 3 秒。
+
+连续验证失败 30 次临时封禁 5 分钟，返回 429。登录按来源 IP、已识别设备的配对按设备执行；成功验证清零该计数。限频、窗口内配额和期限配置见 README。可选邮箱验证码有效 5 分钟，每枚最多验证 5 次；部署方可单独设置邮件供应商的发码间隔和小时发送量，默认沿用账号小时额度。平台访问 token 不持久化，回调授权码不进应用访问日志。
 
 ## 电脑确认手机扫码登录
 
@@ -44,9 +48,9 @@ ID Token只信任官方固定JWKS，校验RS256、issuer、audience、iat、exp�
 
 | 方法与路径 | 参数 | 返回 | 额外错误/规则 |
 |---|---|---|---|
-| POST `/v1/devices` | JSON `kind`、`name`（1–80 字符） | `device, device_token, usage, limits, warnings` | 首次返回 device_token，请保存在系统钥匙串；重复登记不再返回；409 设备数量超额；同会话同类设备重复登记返回原设备 |
+| POST `/v1/devices` | JSON `kind`、`name`（1–80 字符） | `device, device_token, usage, limits, warnings` | 首次返回有效期 30 天的 device_token，请保存在系统钥匙串；重复登记不再返回；409 设备数量超额；同会话同类设备重复登记返回原设备 |
 | POST `/v1/devices/{device_id}/bind` | JSON `device_token`；新登录的 Bearer | `device,usage,limits,warnings` | 403 恢复凭证无效/设备已撤销；409 会话已绑另一设备；返回轮换后的 device_token，保留原设备 id 与配对 |
-| POST `/v1/devices/proof` | 已绑定的 Bearer | `device_token, expires_at` | 主动轮换当前设备恢复凭证，旧值立即失效，有效期 24 小时 |
+| POST `/v1/devices/proof` | 已绑定的 Bearer | `device_token, expires_at` | 主动轮换当前设备恢复凭证，旧值立即失效，有效期 30 天 |
 | GET `/v1/devices` | 无 | `devices, usage, limits, warnings` | 只列本人设备，包括已撤销记录 |
 | PATCH `/v1/devices/{device_id}` | JSON `name` | 设备对象 | 404 非本人设备 |
 | DELETE `/v1/devices/{device_id}` | 无 | `message` | 撤销该设备会话/推送令牌，并删除该设备的配对及待取密文 |

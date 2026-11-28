@@ -41,7 +41,7 @@ def maintain(sessions):
             db.scalars(select(User).where(User.deletion_at <= now()).with_for_update())
         )
         for user in users:
-            keys = ["qr-create:" + user.id, "identity:" + digest(user.identity)]
+            keys = ["login-account:" + user.id, "identity:" + digest(user.identity)]
             emails = [user.identity]
             for identity in db.scalars(
                 select(LoginIdentity).where(LoginIdentity.user_id == user.id)
@@ -58,10 +58,11 @@ def maintain(sessions):
             from .models import Device
 
             keys.extend(
-                "relay-send:" + device
+                prefix + device
                 for device in db.scalars(
                     select(Device.id).where(Device.user_id == user.id)
                 )
+                for prefix in ("relay-send:", "pair-device:", "ban:device:")
             )
             db.execute(delete(RateBucket).where(RateBucket.key.in_(keys)))
             db.execute(delete(OTP).where(OTP.identity.in_(emails)))

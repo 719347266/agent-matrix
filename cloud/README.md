@@ -29,6 +29,23 @@ export CLOUD_DATABASE_URL=sqlite:///./data/dev.db
 CLOUD_TEST_DATABASE_URL='postgresql+psycopg://tester@127.0.0.1:55439/postgres' .venv/bin/python -m pytest -q
 ```
 
+## 登录期限与限频
+
+| 配置项 | 默认值 | 生效范围 |
+|---|---:|---|
+| `CLOUD_ACCESS_MINUTES` | 60 分钟 | API 和 WebSocket 访问令牌 |
+| `CLOUD_REFRESH_DAYS` | 90 天 | 从每次成功登录或刷新重新起算 |
+| `CLOUD_SESSION_MAX_DAYS` | 0（不限） | 正整数表示自登录起固定的最长期限，签发和刷新均受其约束 |
+| `CLOUD_DEVICE_PROOF_DAYS` | 30 天 | 登记设备、扫码登记手机、恢复设备或主动轮换时签发 |
+| `CLOUD_AUTH_IP_MINUTE_LIMIT` | 60 次/分钟 | 同一来源 IP 的登录请求合计 |
+| `CLOUD_AUTH_ACCOUNT_HOUR_LIMIT` | 300 次/小时 | 能识别账号的登录请求跨 IP、设备和方式合计 |
+| `CLOUD_PAIR_DEVICE_MINUTE_LIMIT` | 30 次/分钟 | 同一设备的扫码登录及密钥配对操作合计 |
+| `CLOUD_FAILURE_LIMIT` / `CLOUD_BAN_MINUTES` | 30 次 / 5 分钟 | 登录按来源 IP、可识别设备的配对按设备累计连续失败 |
+
+只要在 90 天窗口届满前刷新成功，就能继续使用同一会话。客户端应在访问令牌到期时串行刷新，并原子替换两枚令牌、用新令牌重连 WebSocket。上一枚刷新令牌被重复使用时该会话会撤销。电脑离线会员权益凭证另计，最长 7 天。匿名平台授权启动时只能判断 IP，服务端验明身份后才计入账号额度。
+
+升级到 0004 时，仍有效的刷新凭证和设备证明从迁移时起进入新窗口；已经过期或撤销的凭证继续失效。若显式设置会话绝对上限，存量有效会话从迁移时起计算，新会话从登录时起计算。旧部署若显式设置过 `CLOUD_REFRESH_DAYS`，请核对其新含义为滑动刷新天数。
+
 ## 业务数据与权益
 
 | 档位 | 微信会话 | 会议 / 自然月 | 参考月价 / 年价 |

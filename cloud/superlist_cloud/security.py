@@ -62,9 +62,15 @@ def issue_tokens(db, session, settings):
     secret = secrets.token_urlsafe(48)
     session.previous_hash = session.refresh_hash or None
     session.refresh_hash = digest(secret)
-    session.refresh_expires_at = min(session.expires_at, now() + timedelta(hours=12))
+    issued = now()
+    expiry = issued + timedelta(days=settings.refresh_days)
+    if session.absolute_expires_at:
+        expiry = min(expiry, session.absolute_expires_at)
+    session.refresh_expires_at = session.expires_at = expiry
     db.flush()
-    issued = now().replace(tzinfo=UTC)
+    access_expiry = min(issued + timedelta(minutes=settings.access_minutes), expiry)
+    expires_in = int((access_expiry - issued).total_seconds())
+    issued = issued.replace(tzinfo=UTC)
     token = jwt.encode(
         {
             "jti": digest("access:" + session.refresh_hash),
@@ -72,7 +78,7 @@ def issue_tokens(db, session, settings):
             "sid": session.id,
             "type": "access",
             "iat": issued,
-            "exp": issued + timedelta(minutes=settings.access_minutes),
+            "exp": access_expiry.replace(tzinfo=UTC),
             "iss": f"superlist:{settings.region}",
             "aud": "superlist-api",
         },
@@ -83,7 +89,7 @@ def issue_tokens(db, session, settings):
         "access_token": token,
         "refresh_token": secret,
         "token_type": "bearer",
-        "expires_in": settings.access_minutes * 60,
+        "expires_in": expires_in,
         "device_id": session.device_id,
     }
 

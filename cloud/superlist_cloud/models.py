@@ -99,6 +99,7 @@ class Session(Base):
     device_id: Mapped[str | None] = mapped_column(
         ForeignKey("devices.id", ondelete="CASCADE"), index=True
     )
+    absolute_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     refresh_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     refresh_hash: Mapped[str] = mapped_column(String(64), unique=True)
     previous_hash: Mapped[str | None] = mapped_column(String(64), index=True)

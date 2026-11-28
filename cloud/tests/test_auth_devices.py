@@ -161,11 +161,11 @@ def test_validation_and_missing_auth_are_chinese(client):
     )
 
 
-def test_otp_hourly_and_ip_caps(app, client):
+def test_email_destination_quota_and_shared_ip_minute_cap(app, client):
     from superlist_cloud.models import RateBucket
 
     app.state.settings.otp_hour_limit = 2
-    app.state.settings.otp_ip_hour_limit = 3
+    app.state.settings.auth_ip_minute_limit = 4
     body = {"channel": "email", "destination": "fictional-caps@example.com"}
     for _ in range(2):
         with app.state.sessions.begin() as db:

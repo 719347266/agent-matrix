@@ -1,7 +1,7 @@
 from datetime import timedelta
 import secrets
 import hmac
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select, update, delete
 from .db import get_db
 from .models import Device, Session, PushToken, RelayPair, now
@@ -27,7 +27,9 @@ def device_view(device, read_only=False):
 
 
 @router.post("")
-def register(body: DeviceCreate, auth=Depends(authenticate), db=Depends(get_db)):
+def register(
+    body: DeviceCreate, request: Request, auth=Depends(authenticate), db=Depends(get_db)
+):
     if auth.user.deletion_at:
         fail(403, "ACCOUNT_CLOSING", "请先撤销账号注销，再登记新设备")
     if auth.device:
@@ -47,7 +49,8 @@ def register(body: DeviceCreate, auth=Depends(authenticate), db=Depends(get_db))
         kind=body.kind,
         name=body.name,
         binding_hash=digest(device_token),
-        binding_expires_at=now() + timedelta(days=1),
+        binding_expires_at=now()
+        + timedelta(days=request.app.state.settings.device_proof_days),
     )
     db.add(device)
     db.flush()
@@ -61,7 +64,11 @@ def register(body: DeviceCreate, auth=Depends(authenticate), db=Depends(get_db))
 
 @router.post("/{device_id}/bind")
 def rebind(
-    device_id: str, body: DeviceBind, auth=Depends(authenticate), db=Depends(get_db)
+    device_id: str,
+    body: DeviceBind,
+    request: Request,
+    auth=Depends(authenticate),
+    db=Depends(get_db),
 ):
     device = owned(db, Device, device_id, auth.user.id)
     if (
@@ -81,7 +88,9 @@ def rebind(
     device.last_seen = now()
     token = secrets.token_urlsafe(48)
     device.binding_hash = digest(token)
-    device.binding_expires_at = now() + timedelta(days=1)
+    device.binding_expires_at = now() + timedelta(
+        days=request.app.state.settings.device_proof_days
+    )
     return {
         "device_token": token,
         "device": device_view(device),
@@ -90,12 +99,14 @@ def rebind(
 
 
 @router.post("/proof")
-def rotate_proof(auth=Depends(bound)):
+def rotate_proof(request: Request, auth=Depends(bound)):
     if auth.user.deletion_at:
         fail(403, "ACCOUNT_CLOSING", "请先撤销注销，再更新设备恢复凭证")
     token = secrets.token_urlsafe(48)
     auth.device.binding_hash = digest(token)
-    auth.device.binding_expires_at = now() + timedelta(days=1)
+    auth.device.binding_expires_at = now() + timedelta(
+        days=request.app.state.settings.device_proof_days
+    )
     return {"device_token": token, "expires_at": iso(auth.device.binding_expires_at)}
 
 

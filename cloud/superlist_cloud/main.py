@@ -10,7 +10,7 @@ from .config import Settings
 from .db import make_engine, session_factory
 from .quota import load_plans
 from .entitlements import signing_key
-from .request_guard import AuthGuard
+from .request_guard import AuthGuard, PROTECTED
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from .adapters import (
     DevelopmentCodeSender,
@@ -114,7 +114,7 @@ def create_app(
     ):
         app.include_router(module.router)
 
-    app.add_middleware(AuthGuard, sessions=app.state.sessions, settings=settings)
+    app.add_middleware(AuthGuard)
 
     @app.middleware("http")
     async def headers(request, call_next):
@@ -146,6 +146,8 @@ def create_app(
                         status_code=413,
                     )
             request._body = bytes(body)
+            if PROTECTED.fullmatch(request.url.path.rstrip("/")):
+                request.scope["auth_guard_body"] = request._body
         return await call_next(request)
 
     @app.middleware("http")

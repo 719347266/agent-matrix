@@ -14,17 +14,21 @@ class Settings(BaseSettings):
     public_url: str = "http://localhost:8000"
     jwt_secret: str = "development-only-change-this-secret-before-deployment"
     entitlement_private_key: str = ""
-    access_minutes: int = Field(default=10, ge=1, le=15)
-    refresh_days: int = Field(default=7, ge=1, le=7)
+    access_minutes: int = Field(default=60, ge=1)
+    refresh_days: int = Field(default=90, ge=1)
+    session_max_days: int = Field(default=0, ge=0)  # 0 表示无绝对上限
+    device_proof_days: int = Field(default=30, ge=1)
     login_profile: str = "cn"
     enabled_login_methods: list[str] | None = None
     email_login_enabled: bool = False
     trusted_proxies: list[str] = []
-    failure_limit: int = Field(default=8, ge=2, le=50)
-    ban_minutes: int = Field(default=15, ge=1, le=60)
+    failure_limit: int = Field(default=30, ge=1)
+    ban_minutes: int = Field(default=5, ge=1)
     auth_flow_seconds: int = Field(default=300, ge=60, le=600)
     qr_seconds: int = Field(default=180, ge=30, le=300)
-    auth_ip_hour_limit: int = Field(default=60, ge=1)
+    auth_ip_minute_limit: int = Field(default=60, ge=1)
+    auth_account_hour_limit: int = Field(default=300, ge=1)
+    pair_device_minute_limit: int = Field(default=30, ge=1)
     dingtalk_client_id: str = ""
     dingtalk_client_secret: str = ""
     dingtalk_corp_id: str = ""
@@ -43,9 +47,8 @@ class Settings(BaseSettings):
     jverification_master_secret: str = ""
     jverification_private_key: str = ""
     otp_seconds: int = Field(default=300, ge=60)
-    otp_interval: int = Field(default=60, ge=1)
-    otp_hour_limit: int = Field(default=5, ge=1)
-    otp_ip_hour_limit: int = Field(default=30, ge=1)
+    otp_interval: int = Field(default=0, ge=0)
+    otp_hour_limit: int | None = Field(default=None, ge=1)
     otp_attempts: int = Field(default=5, ge=1, le=10)
     cancellation_days: int = Field(default=7, ge=1, le=30)
     trial_days: int = Field(default=14, ge=0)

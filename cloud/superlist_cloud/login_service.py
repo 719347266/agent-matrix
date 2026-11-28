@@ -111,7 +111,11 @@ def new_login(db, user, settings, device_id=None):
         user_id=user.id,
         device_id=device_id,
         refresh_hash="",
-        expires_at=now() + timedelta(days=settings.refresh_days),
+        absolute_expires_at=(
+            now() + timedelta(days=settings.session_max_days)
+            if settings.session_max_days
+            else None
+        ),
     )
     db.add(session)
     return {
