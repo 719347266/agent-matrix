@@ -262,3 +262,58 @@ class MeetingClaim(Base):
 
 
 Index("ix_changes_retention", Change.user_id, Change.created_at)
+
+
+class LoginIdentity(Base):
+    __tablename__ = "login_identities"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    provider: Mapped[str] = mapped_column(String(24))
+    tenant: Mapped[str] = mapped_column(String(200))
+    subject: Mapped[str] = mapped_column(String(254))
+    email: Mapped[str | None] = mapped_column(String(254))
+    email_private: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    __table_args__ = (UniqueConstraint("provider", "tenant", "subject"),)
+
+
+class AuthFlow(Base):
+    __tablename__ = "auth_flows"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(24))
+    proof_hash: Mapped[str] = mapped_column(String(64))
+    nonce: Mapped[str] = mapped_column(String(64))
+    binding_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    binding_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE")
+    )
+    identity: Mapped[dict | None] = mapped_column(JSON)
+    consumed: Mapped[bool] = mapped_column(Boolean, default=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TokenReplay(Base):
+    __tablename__ = "auth_token_replays"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class QRLogin(Base):
+    __tablename__ = "qr_logins"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    desktop_session_id: Mapped[str] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE")
+    )
+    qr_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    scan_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    confirmation_code: Mapped[str | None] = mapped_column(String(8))
+    device_name: Mapped[str | None] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    expires_at: Mapped[datetime] = mapped_column(DateTime)

@@ -52,7 +52,7 @@ def rate_limit(db, key, limit, interval=0):
         fail(
             429,
             "RATE_LIMIT",
-            "操作太频繁，请稍后再试；验证码每分钟最多发送一次，每小时次数有限",
+            "操作太频繁，请稍后再试；每小时请求次数有限",
         )
     bucket.count += 1
     bucket.last_at = current

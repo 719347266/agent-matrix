@@ -7,21 +7,20 @@ log = logging.getLogger("superlist.delivery")
 
 
 class CodeSender(Protocol):
-    def send(self, channel: str, destination: str, code: str) -> None: ...
+    def send(self, destination: str, code: str) -> None: ...
 
 
 class DevelopmentCodeSender:
-    def send(self, channel, destination, code):
+    def send(self, destination, code):
         log.warning(
-            "仅开发环境验证码 channel=%s destination=%s code=%s",
-            channel,
+            "仅开发环境邮箱验证码 destination=%s code=%s",
             destination,
             code,
         )
 
 
 class DisabledCodeSender:
-    def send(self, channel, destination, code):
+    def send(self, destination, code):
         raise NotImplementedError("正式环境验证码发送服务尚未配置，请联系管理员")
 
 

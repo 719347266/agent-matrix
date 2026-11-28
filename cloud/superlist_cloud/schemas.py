@@ -22,17 +22,14 @@ class Strict(BaseModel):
 
 
 class CodeRequest(Strict):
-    channel: Literal["email", "phone"]
+    channel: Literal["email"] = "email"
     destination: str = Field(min_length=3, max_length=254)
 
     @model_validator(mode="after")
     def normalize(self):
-        if self.channel == "email":
-            self.destination = str(
-                TypeAdapter(EmailStr).validate_python(self.destination)
-            ).lower()
-        elif not re.fullmatch(r"\+[1-9][0-9]{7,14}", self.destination):
-            raise ValueError("手机号请使用带国家区号的格式，如 +8613800000000")
+        self.destination = str(
+            TypeAdapter(EmailStr).validate_python(self.destination)
+        ).lower()
         return self
 
 

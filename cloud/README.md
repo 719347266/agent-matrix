@@ -4,7 +4,7 @@
 
 ## 已有能力
 
-- 手机号 / 邮箱验证码注册登录、访问和刷新凭证、刷新轮换、退出与撤销。
+- 国内钉钉/飞书/企业微信、本机号码认证；海外Google/Apple ID Token校验；账号绑定；电脑确认手机扫码登录。邮箱验证码默认关闭，不发短信。
 - 电脑 / 手机登记、额度、改名、踢下线、最近在线时间。
 - 三档会员、14 天高级试用、微信会话和每月会议额度、存储额度、Ed25519 离线权益凭证。
 - 独立平台 AI 点数包、可叠加的余额和消费账本、按操作扣点、防重复发放/扣费、自带 AI 免费不限。保留可配置月度额度模式。
@@ -14,7 +14,7 @@
 - 附件额度预留、开发磁盘存储、私有 S3/OSS 兼容适配器、手机推送登记。
 - 全量 JSON + 附件 ZIP 导出、7 天注销冷静期、到期彻底清理。
 
-Apple / Google 登录保留 501 接口。正式验证码和推送适配器默认禁用；不会误把开发日志当作发送成功。未接收款、未注册外部账号。
+登录配置、各平台流程和申请清单见 [LOGIN.md](LOGIN.md)。平台未配置时返回中文503；Google/Apple已实现服务端ID Token校验。正式可选邮箱发送和推送适配器默认禁用。未接收款、未注册外部账号。
 
 ## 本地运行（SQLite）
 
@@ -28,7 +28,7 @@ python3.12 -m venv .venv
 .venv/bin/uvicorn superlist_cloud.main:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
-不建 `.env` 时使用开发默认配置，只监听本机，数据在 `cloud/data/`。开发验证码打印到服务日志，HTTP 响应不返回验证码。不要把开发默认签名密钥带到部署环境。
+不建 `.env` 时使用开发默认配置，只监听本机，数据在 `cloud/data/`。本机想用邮箱测试时显式设置 CLOUD_EMAIL_LOGIN_ENABLED=true；开发邮箱验证码写入服务日志，HTTP不返回验证码。默认邮箱关闭，其它平台需要应用配置。不要把开发默认签名密钥带到部署环境。
 
 - 健康检查：`http://localhost:8000/health`
 - 交互接口说明：`http://localhost:8000/docs`
@@ -68,7 +68,7 @@ docker compose up --build -d
 docker compose logs -f api
 ```
 
-Compose 启动数据库、一次性迁移、API 和维护进程；数据库与附件各有持久卷，API 只绑定宿主机 `127.0.0.1:8000`。数据库不对宿主机暴露端口。开发阶段日志中查看验证码；`docker compose down` 不删数据，**不要误用 `down -v`**。
+Compose 启动数据库、一次性迁移、API 和维护进程；数据库与附件各有持久卷，API 只绑定宿主机 `127.0.0.1:8000`。数据库不对宿主机暴露端口。开发阶段仅显式开启邮箱登录后在日志查看邮箱验证码；`docker compose down` 不删数据，**不要误用 `down -v`**。
 
 ## 测试
 
@@ -84,7 +84,7 @@ CLOUD_TEST_DATABASE_URL='postgresql+psycopg://test_user:TEST_PASSWORD@127.0.0.1:
 .venv/bin/python -m unittest discover -s tests
 ```
 
-测试数据库账号需要创建 schema 的权限，不应指向生产库。覆盖验证码限频限次、登录撤销、A/B 账号读写隔离、并发版本冲突、存储预留并发、并发指令领取、点数并发、跨月不结转、降级、附件、导出与清除。迁移做 upgrade / check / downgrade / upgrade 往返测试。S3 使用协议替身，不调用真实存储服务。
+测试数据库账号需要创建 schema 的权限，不应指向生产库。覆盖可选邮箱验证码限频限次、平台身份校验与扫码单次领取、登录撤销、A/B 账号读写隔离、并发版本冲突、存储预留并发、并发指令领取、点数并发、跨月不结转、降级、附件、导出与清除。迁移做 upgrade / check / downgrade / upgrade 往返测试。S3 使用协议替身，不调用真实存储服务。
 
 ## 会员和点数配置
 
@@ -150,7 +150,7 @@ Compose 内运行：`docker compose exec api superlist-cloud ...`。本期不自
 
 ## 同步、额度和删除约定
 
-1. 先验证码登录，再登记当前设备。会话在服务端绑定设备，不信任正文里的设备身份。首次登记返回 device_token，客户端保存在系统钥匙串；重新验证码登录后用原 device_id 和 device_token 调 /v1/devices/{device_id}/bind，保留设备身份和排队指令，不重复占名额。凭证遗失或设备被撤销时才重新登记。
+1. 先完成已启用平台登录，再登记当前设备（电脑确认的手机扫码登录会自动登记）。会话在服务端绑定设备，不信任正文里的设备身份。首次登记返回 device_token，客户端保存在系统钥匙串；重新登录后用原 device_id 和 device_token 调 /v1/devices/{device_id}/bind，保留设备身份和排队指令，不重复占名额。凭证遗失或设备被撤销时才重新登记。
 2. `id`、`mutation_id` 由客户端生成，建议 UUID。离线保留操作队列；首次上传 `base_version=0`，修改带最近云端版本。冲突不自动合并，返回云端版本，由第二期客户端处理。
 3. 同账号写事务锁用户行，顺序发放游标，不同账号独立。SQLite 用 `BEGIN IMMEDIATE` 供开发使用，生产必须 PostgreSQL。
 4. 初次/游标过期：从 `/sync/snapshot` 第一页取得基准游标，按 id 翻完后，从**第一页**游标拉增量，按版本号应用；不能用最后一页游标。页间新增/修改/删除由增量补齐；若再次遇到 410，重新开始快照。本地未同步修改必须保留。
@@ -199,11 +199,149 @@ CLOUD_ENV_FILE=.env.global docker compose --env-file .env.global -p superlist-gl
 - JSON 正文 4 MB，附件默认 50 MB；配置上传超时、连接限制，避免慢上传长期持有账号锁。导出需足够临时磁盘（至少账号附件总量）和较长超时；大账号后续可扩展异步导出。
 - 禁止公网访问 `/internal/`，内部仍需服务密钥。生产访问日志不记录验证码、正文、Authorization、服务密钥。
 - 数据库/磁盘/对象存储启用静态加密和最小权限。S3 桶不得公开；`pending/` 前缀设 1 天清理兜底，正式对象不擅自过期。开启桶版本保留时，云端生命周期还须清除已注销数据的旧版本。
-- 正式验证码/推送实现 `adapters.py` 接口，用自定义工厂给 `create_app(code_sender=..., push_sender=...)` 注入；生产默认 503。注册账号和购买供应商不在第一期范围。
+- 正式可选邮箱发码/推送实现 `adapters.py` 接口，用自定义工厂给 `create_app(code_sender=..., push_sender=...)` 注入；生产默认 503。注册账号和购买供应商不在第一期范围。
 - 数据库与附件备份同区域存放、加密、定期演练恢复；备份/注销最终删除期限写进隐私政策。维护失败需运维告警。
 - 多副本先将附件切 S3 或共享存储；实例共享数据库、档位配置、签名密钥，单机磁盘不能直接扩容。
 - 迁移先备份，升级 `alembic upgrade head`；`downgrade base` 会删除服务表，仅用于测试。
 
 ## 待拍板
 
-参考价格是否定稿、独立点数包的价格/点数/有效期、执行失败退款政策；正式短信/邮件/推送与存储供应商；结算时区、备份/注销保留期。功能全开、自带 AI 免费不限、微信/会议/存储默认额度已按最新要求落地。
+参考价格是否定稿、独立点数包的价格/点数/有效期、执行失败退款政策；平台应用、号码认证/可选邮件/推送与存储供应商；结算时区、备份/注销保留期。功能全开、自带 AI 免费不限、微信/会议/存储默认额度已按最新要求落地。
+
+## 部署到单台云服务器（京东云，文档方案）
+
+这部分只说明以后如何部署，没有连接任何服务器。目标是用户自己的单台京东云 Linux 云主机，数据库和附件都在该主机；PostgreSQL 运行在 Compose 容器里，数据卷在本机磁盘，不使用外部云数据库。国内/海外仍须分开地区部署，不能把“同一台服务器”理解为国内外数据混存。
+
+### 1. 服务器和域名
+
+准备 Ubuntu 24.04 LTS 等受支持 Linux、足够磁盘、固定公网IP、SSH管理账号、已解析到服务器的域名。中国大陆提供公网服务的备案和域名要求由用户确认。京东云安全组只开放80/443，SSH只允许管理员IP；5432和8000不开放公网。安装官方 Docker Engine + Compose v2，以及 Nginx、Certbot（免费 Let's Encrypt 证书）。本节的域名都是示例，执行前换成自己的值。
+
+把仓库的 cloud/ 放到 /opt/superlist/cloud，按前文生成0600的.env、JWT随机密钥和Ed25519私钥。至少设置：
+
+```dotenv
+CLOUD_ENVIRONMENT=production
+CLOUD_REGION=cn
+CLOUD_LOGIN_PROFILE=cn
+CLOUD_EMAIL_LOGIN_ENABLED=false
+CLOUD_PUBLIC_URL=https://list.example.com
+CLOUD_BILLING_TIMEZONE=Asia/Shanghai
+CLOUD_STORAGE_BACKEND=local
+CLOUD_STORAGE_PATH=/app/data/attachments
+```
+
+填写独立POSTGRES_PASSWORD、CLOUD_JWT_SECRET、CLOUD_ENTITLEMENT_PRIVATE_KEY；其它平台凭据见 [LOGIN.md](LOGIN.md)。没有平台凭据也可以启动，但对应登录明确返回503；不得把环境改成development绕过生产守卫。先执行 `docker compose up --build -d`，再 `curl --fail http://127.0.0.1:8000/health`。
+
+### 2. Nginx反代和免费HTTPS
+
+Nginx先安装HTTP站点，使用 Certbot nginx 插件签发并自动续期证书。新建 /etc/nginx/conf.d/superlist-log.conf，避免把OAuth授权码/状态记入URL日志：
+
+```nginx
+log_format superlist_safe '$remote_addr $request_method $uri $status $body_bytes_sent';
+```
+
+HTTP站点 /etc/nginx/sites-available/superlist（在sites-enabled创建链接后先 nginx -t）：
+
+```nginx
+server {
+    listen 80;
+    server_name list.example.com;
+    access_log /var/log/nginx/superlist-access.log superlist_safe;
+    error_log /var/log/nginx/superlist-error.log warn;
+    client_max_body_size 51m;
+    client_body_timeout 60s;
+
+    location ^~ /internal/ { return 404; }
+    # 私有接口说明不是必需公网资源；要给开发者使用时可在内网访问。
+    location = /docs { return 404; }
+    location = /redoc { return 404; }
+    location = /openapi.json { return 404; }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 覆盖来路伪造的头，不追加任意客户端提供的地址。
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 60s;
+        proxy_request_buffering on;
+    }
+}
+```
+
+```bash
+sudo nginx -t
+sudo systemctl reload nginx
+sudo certbot --nginx -d list.example.com --redirect
+sudo certbot renew --dry-run
+sudo systemctl status certbot.timer
+```
+
+Certbot自动建立443 TLS块并把80重定向到HTTPS；确认443块仍有 /internal/ 拒绝规则与安全日志格式。80需保留给证书续期。平台回调中包含一次性code，Nginx错误日志也可能带完整请求URI，排障日志须限制访问和保留期，不得公开上传。服务器校时必须正常（ID Token到期校验依赖时钟）。
+
+### 3. 只信任固定代理地址
+
+API默认不信任代理头。要正确按用户IP限频，给Compose使用不冲突的固定私有网段，然后只信任宿主机在该网段的网关地址。示例 docker-compose.override.yml（如果网段与现网冲突，管理员选择其它私有网段并同步修改两处）：
+
+```yaml
+services:
+  api:
+    command: ["uvicorn", "superlist_cloud.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "172.30.21.1", "--no-access-log"]
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.21.0/24
+          gateway: 172.30.21.1
+```
+
+重建应用容器后，从外部真实客户端验证IP识别；如果Docker实际源地址不是该网关，应填现场确认的固定代理IP，不能设置星号信任所有地址。保留回环8000绑定，让外部无法绕过Nginx；安全组不开放8000。服务本身会脱敏Uvicorn查询参数并抑制HTTP库的敏感请求日志，但反向代理仍必须独立配置。
+
+### 4. 本机磁盘附件与日后切京东云对象存储
+
+当前Compose的 attachments 数据卷保存 /app/data/attachments，文件都位于 objects/{user_id}/{attachment_id}。配置磁盘容量告警，系统盘/数据盘开启云厂商支持的静态加密；备份别放同一份故障域。单机出故障时服务会离线，这是第一期单机方案的实际边界。
+
+日后开通京东云支持S3兼容API的私有桶，获取对应区域的确切endpoint/region，创建只允许该桶的最小权限服务凭据。先用测试桶检查本服务预签名POST、HEAD、COPY、GET、DELETE是否全部兼容；不能只凭“兼容S3”字样就跳过联调。
+
+正式切换前停止API与维护进程，保留数据库及磁盘备份，把本机附件按原相对对象键完整复制进新桶（必须保留 objects/ 前缀，不给账号或文件重新编号）；校验对象清单、数量、大小及内容摘要。再修改：
+
+```dotenv
+CLOUD_STORAGE_BACKEND=s3
+CLOUD_S3_ENDPOINT=https://该区域控制台提供的S3兼容地址
+CLOUD_S3_BUCKET=私有桶名称
+CLOUD_S3_REGION=控制台要求的区域
+CLOUD_S3_ACCESS_KEY=最小权限访问标识
+CLOUD_S3_SECRET_KEY=通过安全方式注入
+```
+
+重启API/维护进程，在虚构测试账号验证上传、完成、下载、恢复、导出和注销；旧本机附件保留至验证完成和回退窗口结束。数据库 object_key 不改，避免产生孤儿记录。设置 pending/ 临时对象生命周期，正式对象不自动过期；对象版本保留与注销策略协调。浏览器直传如需CORS，只允许可信App/Web来源，不开放公共读写。
+
+### 5. 每日备份与恢复演练
+
+先准备root专用0600环境文件、0700的备份目录，备份应加密后复制到用户控制的另一块磁盘或同区域备份存储。下面是本地备份脚本示例，放到 /usr/local/sbin/superlist-backup，权限0700；不把真实密钥写进脚本。脚本有短暂维护窗口，以获取数据库与附件的一致副本：
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+exec 9>/var/lock/superlist-backup.lock
+flock -n 9 || exit 0
+cd /opt/superlist/cloud
+umask 077
+backup_dir="/var/backups/superlist/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$backup_dir"
+# 备份前进入维护窗口；如运维人工已停机，不应由此脚本擅自启动。
+docker compose stop api maintenance
+trap 'docker compose start api maintenance' EXIT
+docker compose exec -T postgres pg_dump -U superlist -d superlist -Fc > "$backup_dir/database.dump"
+docker compose run --rm --no-deps --user 0 --entrypoint tar api -C /app/data -czf - attachments > "$backup_dir/attachments.tar.gz"
+docker compose exec -T postgres pg_restore --list < "$backup_dir/database.dump" > "$backup_dir/database.list"
+tar -tzf "$backup_dir/attachments.tar.gz" > "$backup_dir/attachments.list"
+sha256sum "$backup_dir/database.dump" "$backup_dir/attachments.tar.gz" > "$backup_dir/SHA256SUMS"
+# 此后接上用户选定的加密和异机上传方式；上传成功并核验前不要删本机副本。
+```
+
+此示例假定API/维护进程平时均在运行。只在确认此运行策略后启用cron，例如 `0 3 * * * /usr/local/sbin/superlist-backup`。为失败配置告警；“有文件”不等于“可恢复”。配置保留周期并写入隐私政策，尤其注销数据在旧备份中的最终销毁时间；不能无限保留。
+
+每月至少在隔离测试环境恢复一次：同版本空数据库用 pg_restore --no-owner，附件解压回对应卷并设置容器uid10001的读取权限，检查迁移版本、虚构账号登录、清单、附件下载/导出。绝不对运行中的生产库执行清空恢复。签名密钥和.env单独安全备份，不把未加密密钥夹在业务备份里。账号注销后的备份处置要遵守已向用户承诺的保留期。

@@ -11,6 +11,7 @@ from .models import (
     Device,
     Command,
     Attachment,
+    LoginIdentity,
     Subscription,
     CreditLedger,
     CreditGrant,
@@ -27,6 +28,7 @@ from .sync_routes import record_view
 from .device_routes import device_view
 from .command_routes import command_view
 from .attachment_routes import attachment_view
+from .login_service import identity_view
 from .billing import subscription_view, ledger_view, grant_view
 
 router = APIRouter(prefix="/v1/account", tags=["导出与注销"])
@@ -58,6 +60,7 @@ def export(request: Request, auth=Depends(authenticate), db=Depends(get_db)):
                 data.write(b',"subscription":')
                 data.write(encoded(subscription_view(subscription)))
                 queries = [
+                    ("login_identities", LoginIdentity, identity_view),
                     ("records", Record, record_view),
                     (
                         "history",

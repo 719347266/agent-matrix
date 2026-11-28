@@ -14,7 +14,7 @@ class CodeRecorder:
     def __init__(self):
         self.codes = {}
 
-    def send(self, channel, destination, code):
+    def send(self, destination, code):
         self.codes[destination] = code
 
 
@@ -57,6 +57,7 @@ def app(database_url, tmp_path):
         storage_path=tmp_path / "objects",
         jwt_secret="fictional-test-secret-not-for-production-123456",
         otp_interval=1,
+        email_login_enabled=True,
     )
     app = create_app(settings, code_sender=CodeRecorder(), push_sender=PushRecorder())
     Base.metadata.create_all(app.state.engine)
@@ -134,13 +135,13 @@ def account(app, client):
         with app.state.sessions.begin() as db:
             for bucket in db.scalars(select(RateBucket)):
                 bucket.last_at = now() - timedelta(minutes=2)
-        channel = "phone" if destination.startswith("+") else "email"
+        channel = "email"
         response = client.post(
-            "/v1/auth/code", json={"channel": channel, "destination": destination}
+            "/v1/auth/email/code", json={"channel": channel, "destination": destination}
         )
         assert response.status_code == 200, response.text
         response = client.post(
-            "/v1/auth/login",
+            "/v1/auth/email/login",
             json={
                 "channel": channel,
                 "destination": destination,

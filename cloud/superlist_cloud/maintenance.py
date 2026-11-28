@@ -11,6 +11,10 @@ from .models import (
     OTP,
     RateBucket,
     Session,
+    LoginIdentity,
+    AuthFlow,
+    QRLogin,
+    TokenReplay,
     now,
 )
 from .quota import membership
@@ -41,7 +45,15 @@ def maintain(sessions, storage, plans):
                 # 必须全部对象删除成功后才删除数据库，失败下次可重试。
                 for obj in attachments:
                     storage.delete(obj.object_key)
-                db.execute(delete(OTP).where(OTP.identity == identity))
+                emails = list(
+                    db.scalars(
+                        select(LoginIdentity.subject).where(
+                            LoginIdentity.user_id == user.id,
+                            LoginIdentity.provider == "email",
+                        )
+                    )
+                )
+                db.execute(delete(OTP).where(OTP.identity.in_([identity, *emails])))
                 db.execute(
                     delete(RateBucket).where(
                         RateBucket.key == "identity:" + digest(identity)
@@ -121,6 +133,9 @@ def maintain(sessions, storage, plans):
                 } and cmd.expires_at < now() - timedelta(days=30):
                     db.delete(cmd)
     with sessions.begin() as db:
+        db.execute(delete(AuthFlow).where(AuthFlow.expires_at < now()))
+        db.execute(delete(QRLogin).where(QRLogin.expires_at < now()))
+        db.execute(delete(TokenReplay).where(TokenReplay.expires_at < now()))
         db.execute(delete(OTP).where(OTP.expires_at < now() - timedelta(days=1)))
         db.execute(
             delete(RateBucket).where(RateBucket.last_at < now() - timedelta(days=2))

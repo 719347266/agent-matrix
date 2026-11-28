@@ -114,7 +114,7 @@ def test_production_configuration_guard():
 def test_unconfigured_production_senders_fail_closed(app, client, account):
     app.state.code_sender = DisabledCodeSender()
     response = client.post(
-        "/v1/auth/code",
+        "/v1/auth/email/code",
         json={"channel": "email", "destination": "fictional-disabled@example.com"},
     )
     assert response.status_code == 503
@@ -158,10 +158,74 @@ def test_health_and_openapi(client):
 
 
 def test_body_limit(client):
-    assert client.post("/v1/auth/code", content=b"x" * 4_000_001).status_code == 413
+    assert (
+        client.post("/v1/auth/email/code", content=b"x" * 4_000_001).status_code == 413
+    )
     assert (
         client.post(
-            "/v1/auth/code", content=iter([b"x" * 2_000_001, b"x" * 2_000_001])
+            "/v1/auth/email/code", content=iter([b"x" * 2_000_001, b"x" * 2_000_001])
         ).status_code
         == 413
     )
+
+
+def test_identity_migration_preserves_existing_account_data(database_url):
+    from sqlalchemy import select
+    from superlist_cloud.db import make_engine, session_factory
+    from superlist_cloud.models import User, Subscription, Record, LoginIdentity, now
+
+    env = {
+        **os.environ,
+        "CLOUD_DATABASE_URL": database_url,
+        "CLOUD_ENVIRONMENT": "test",
+    }
+
+    def migrate(revision):
+        response = subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", revision],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert response.returncode == 0, response.stdout + response.stderr
+
+    migrate("0001")
+    engine = make_engine(database_url)
+    sessions = session_factory(engine)
+    with sessions.begin() as db:
+        user = User(identity="fictional-migrated@example.com", channel="email")
+        db.add(user)
+        db.flush()
+        user_id = user.id
+        db.add(
+            Subscription(user_id=user.id, plan="basic", channel="admin", trial=False)
+        )
+        db.add(
+            Record(
+                user_id=user.id,
+                id="retained-item",
+                kind="item",
+                version=1,
+                updated_at=now(),
+                device_id="fictional-device",
+                content={"title": "迁移保留虚构数据"},
+                size_bytes=60,
+                created_sequence=1,
+            )
+        )
+    migrate("head")
+    with sessions() as db:
+        identity = db.scalar(
+            select(LoginIdentity).where(LoginIdentity.user_id == user_id)
+        )
+        assert (
+            identity.provider == "email"
+            and identity.subject == "fictional-migrated@example.com"
+        )
+        assert (
+            db.get(Record, (user_id, "retained-item")).content["title"]
+            == "迁移保留虚构数据"
+        )
+        assert db.get(Subscription, user_id).plan == "basic"
+    engine.dispose()

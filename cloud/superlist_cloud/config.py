@@ -16,6 +16,29 @@ class Settings(BaseSettings):
     entitlement_private_key: str = ""
     access_minutes: int = Field(default=15, ge=1, le=60)
     refresh_days: int = Field(default=30, ge=1, le=90)
+    login_profile: str = "cn"
+    enabled_login_methods: list[str] | None = None
+    email_login_enabled: bool = False
+    auth_flow_seconds: int = Field(default=300, ge=60, le=600)
+    qr_seconds: int = Field(default=180, ge=30, le=300)
+    auth_ip_hour_limit: int = Field(default=60, ge=1)
+    dingtalk_client_id: str = ""
+    dingtalk_client_secret: str = ""
+    dingtalk_corp_id: str = ""
+    feishu_client_id: str = ""
+    feishu_client_secret: str = ""
+    feishu_tenant_key: str = ""
+    wecom_corp_id: str = ""
+    wecom_agent_id: str = ""
+    wecom_secret: str = ""
+    google_client_ids: list[str] = []
+    apple_client_ids: list[str] = []
+    carrier_provider: str = "aliyun"
+    aliyun_access_key_id: str = ""
+    aliyun_access_key_secret: str = ""
+    jverification_app_key: str = ""
+    jverification_master_secret: str = ""
+    jverification_private_key: str = ""
     otp_seconds: int = Field(default=300, ge=60)
     otp_interval: int = Field(default=60, ge=1)
     otp_hour_limit: int = Field(default=5, ge=1)
@@ -41,6 +64,16 @@ class Settings(BaseSettings):
         from zoneinfo import ZoneInfo
 
         ZoneInfo(self.billing_timezone)
+        allowed = {"dingtalk", "feishu", "wecom", "carrier", "google", "apple", "qr"}
+        if self.login_profile not in {"cn", "global"}:
+            raise ValueError("登录部署配置须为 cn 或 global")
+        if (
+            self.enabled_login_methods is not None
+            and not set(self.enabled_login_methods) <= allowed
+        ):
+            raise ValueError("登录方式配置包含不支持的类型；邮箱请使用独立开关")
+        if self.carrier_provider not in {"aliyun", "jverification"}:
+            raise ValueError("号码认证服务商须为 aliyun 或 jverification")
         if len(self.jwt_secret) < 32:
             raise ValueError("请设置至少 32 字符的 CLOUD_JWT_SECRET")
         if self.internal_api_key and len(self.internal_api_key) < 32:

@@ -4,17 +4,20 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select, update, or_
 from .db import get_db
-from .models import OTP, User, Session, Subscription, now
+from .models import OTP, User, Session, now
 from .schemas import CodeRequest, Login, Refresh
 from .security import authenticate, code_hash, rate_limit, lock_bucket, issue_tokens
-from .common import fail, digest, iso
+from .common import fail, digest
+from .login_service import enabled, resolve_identity, new_login
+from .identity_providers import VerifiedIdentity
 
 router = APIRouter(prefix="/v1/auth", tags=["账号登录"])
 
 
-@router.post("/code")
+@router.post("/email/code")
 def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
     settings = request.app.state.settings
+    enabled(settings, "email")
     ip = request.client.host if request.client else "unknown"
     rate_limit(db, "send-ip:" + digest(ip), settings.otp_ip_hour_limit)
     rate_limit(
@@ -37,7 +40,7 @@ def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
     # 先提交限频和验证码；发送失败也消耗发送额度，避免下游被无限调用。
     db.commit()
     try:
-        request.app.state.code_sender.send(body.channel, body.destination, code)
+        request.app.state.code_sender.send(body.destination, code)
     except Exception:
         fail(
             503,
@@ -50,9 +53,9 @@ def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
     }
 
 
-@router.post("/login")
-def login(body: Login, request: Request, db=Depends(get_db)):
+def consume_email_code(body: Login, request: Request, db):
     settings = request.app.state.settings
+    enabled(settings, "email")
     ip = request.client.host if request.client else "unknown"
     rate_limit(
         db,
@@ -87,38 +90,32 @@ def login(body: Login, request: Request, db=Depends(get_db)):
             remaining_attempts=max(0, settings.otp_attempts - otp.attempts),
         )
     otp.consumed = True
-    user = db.scalar(
-        select(User).where(User.identity == body.destination).with_for_update()
-    )
-    if not user:
-        user = User(identity=body.destination, channel=body.channel)
-        db.add(user)
-        db.flush()
-        db.add(
-            Subscription(
-                user_id=user.id,
-                plan="premium" if settings.trial_days else "free",
-                trial=bool(settings.trial_days),
-                channel="trial" if settings.trial_days else "default",
-                period_ends_at=now() + timedelta(days=settings.trial_days)
-                if settings.trial_days
-                else None,
-                expires_at=now() + timedelta(days=settings.trial_days)
-                if settings.trial_days
-                else None,
-            )
-        )
-    if user.deletion_at and user.deletion_at <= now():
-        db.commit()
-        fail(403, "ACCOUNT_CLOSED", "账号已进入注销清理阶段，请联系管理员")
-    session = Session(
-        user_id=user.id,
-        refresh_hash="",
-        expires_at=now() + timedelta(days=settings.refresh_days),
-    )
-    db.add(session)
-    tokens = issue_tokens(db, session, settings)
-    return {**tokens, "user_id": user.id, "deletion_at": iso(user.deletion_at)}
+    return VerifiedIdentity("email", "email", body.destination, body.destination)
+
+
+@router.post("/email/login")
+def login(body: Login, request: Request, db=Depends(get_db)):
+    verified = consume_email_code(body, request, db)
+    user, _ = resolve_identity(db, verified, request.app.state.settings)
+    return new_login(db, user, request.app.state.settings)
+
+
+@router.post("/email/bind")
+def bind_email(
+    body: Login, request: Request, auth=Depends(authenticate), db=Depends(get_db)
+):
+    user_id, session_id = auth.user.id, auth.session.id
+    db.commit()  # 邮箱验证先锁验证码；不持用户锁等待，避免与并发登录形成逆序锁。
+    verified = consume_email_code(body, request, db)
+    db.commit()  # 先消耗一次性邮箱证明并释放认证锁，随后按身份 -> 用户的统一顺序锁定。
+    user, identity = resolve_identity(db, verified, request.app.state.settings, user_id)
+    db.expire_all()
+    session = db.get(Session, session_id)
+    if not session or session.revoked_at or session.expires_at <= now():
+        fail(401, "BINDING_SESSION_EXPIRED", "绑定前的登录已失效，请重新登录后再绑定")
+    from .login_service import identity_view
+
+    return {"message": "邮箱登录已绑定到当前账号", "identity": identity_view(identity)}
 
 
 @router.post("/refresh")
@@ -165,16 +162,3 @@ def logout_all(auth=Depends(authenticate), db=Depends(get_db)):
         update(Session).where(Session.user_id == auth.user.id).values(revoked_at=now())
     )
     return {"message": "所有登录凭证已撤销"}
-
-
-@router.post("/oauth/{provider}")
-def oauth_placeholder(provider: str):
-    if provider not in {"apple", "google"}:
-        fail(
-            404, "PROVIDER_UNKNOWN", "未找到这个登录方式，请使用邮箱或手机号验证码登录"
-        )
-    fail(
-        501,
-        "OAUTH_NOT_CONFIGURED",
-        "这个登录方式尚未开放，请使用邮箱或手机号验证码登录",
-    )

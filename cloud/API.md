@@ -4,7 +4,7 @@
 
 ## 通用约定
 
-- 除验证码、登录、刷新、公钥、健康检查和 OAuth 占位外，传 `Authorization: Bearer ACCESS_TOKEN`。
+- 除登录方式发现、授权启动/完成/回调、扫码扫描/领取、可选邮箱发码/登录、刷新、公钥、健康检查外，传 `Authorization: Bearer ACCESS_TOKEN`。
 - 登录后先 `POST /v1/devices` 登记当前设备；同步、指令、附件、推送、微信/会议额度要求已绑定设备。账号、会员、点数、导出、设备管理只需登录。
 - 写清单要求账号不在注销冷静期、设备没有超额只读；功能开关和手机操作许可由配置决定。默认三档功能全开，设备数不限。
 - 时间为 ISO 8601 UTC；字节为整数。`null` 额度代表不限；所有错误文案都是中文。JSON 不接受未声明字段，默认最多 4 MB，批次最多 100 条。
@@ -18,18 +18,41 @@
 - 返回的 `warnings` 形如 `[{"resource":"monthly_meetings","used":8,"limit":10,"message":"本月会议场数已达到额度的 80%"}]`。提醒不自动删除数据。
 - 单对象路径传返回的 id。常规分页 `limit` 默认 100、1–500；按 id 分页的 `after_id` 初始为空；返回 `has_more` 和 `next_after_id`。在分页同时写入新对象时，重新刷新列表；清单一致性使用专门的同步游标，不拿普通列表分页做同步。
 
-## 登录
+## 登录与身份绑定（0.2.0）
+
+详细流程、安全约束、平台申请资料和每个供应商的配置见 [LOGIN.md](LOGIN.md)。短信已删除，旧 /v1/auth/code、/v1/auth/login 和 OAuth 501 占位接口不存在。邮箱默认关闭。登录部署配置可分别启用 cn / global 的方式，关闭或缺配置时503，不会假登录。
 
 | 方法与路径 | 参数 | 返回 | 额外错误/规则 |
 |---|---|---|---|
-| POST `/v1/auth/code` | JSON `channel=email/phone`、`destination` | `message, expires_in` | 429 限频；503 未配置/发送失败。不回传验证码 |
-| POST `/v1/auth/login` | 上述两字段 + 六位字符串 `code` | `access_token, refresh_token, token_type, expires_in, device_id, user_id, deletion_at` | 400 `CODE_INCORRECT/CODE_EXPIRED`；新账号自动创建并试用 premium 14 天 |
-| POST `/v1/auth/refresh` | JSON `refresh_token` | 新访问/刷新凭证、`expires_in, device_id` | 401 旧刷新凭证重放会撤销这次会话；客户端必须原子替换、串行刷新 |
-| POST `/v1/auth/logout` | 无 | `message` | 立即撤销本次访问和刷新凭证 |
-| POST `/v1/auth/logout-all` | 无 | `message` | 撤销账号所有会话，设备记录保留 |
-| POST `/v1/auth/oauth/{provider}` | 路径 `apple/google`，无正文 | 501 中文错误 | 其它 provider 返回 404；未实现真实 OAuth |
+| GET /v1/auth/methods | 无 | profile, region, methods:[{provider,configured}] | 默认国内 dingtalk/feishu/wecom/carrier/qr；海外 google/apple/qr；邮箱须开独立开关 |
+| POST /v1/auth/{provider}/start | 无 | state,flow_token,nonce,expires_at,purpose；企业平台另有authorization_url，OIDC另有client_ids，本机号码另有carrier_provider | provider=dingtalk/feishu/wecom/google/apple/carrier；503未启用/缺配置，429启动限频；默认5分钟有效 |
+| GET /v1/auth/oauth/{provider}/callback | 查询 code,state | 中文HTML完成页面，不含登录令牌 | 仅企业平台；服务端换身份；无效/过期state返回400，重复回调409，平台失败401/403/503 |
+| POST /v1/auth/{provider}/complete | JSON state,flow_token；按平台选 code / id_token / carrier_token，已收到网页回调时不需code | access_token,refresh_token,token_type,expires_in,device_id,user_id,deletion_at；绑定时改为message,identity | 401证明不匹配/签名受众过期nonce错误/凭证重放；400流过期已用；409授权尚未完成/身份已绑另一账号 |
+| POST /v1/account/identities/{provider}/start | 原账号Bearer，无正文 | 与登录启动相同，purpose=bind | 完成仍走auth complete，绑定固定在发起账号，不接收目标user_id；会话被撤销则401 |
+| GET /v1/account/identities | 原账号Bearer | identities:[{id,provider,tenant,subject,email,email_private,created_at}] | 只看本人；不返回平台token；不按相同邮箱自动合并 |
+| POST /v1/auth/email/code | JSON destination，可选channel固定email | message,expires_in | 默认503关闭；开启后仍有限频/发送失败503；不返回验证码 |
+| POST /v1/auth/email/login | JSON destination,code（六位），可选channel=email | 访问/刷新凭证及user_id | 400验证码错误/超次数/过期；新账号14天premium试用 |
+| POST /v1/auth/email/bind | 原账号Bearer；JSON destination,code，可选channel=email | message,identity | 必须重新验证邮箱；409已绑定其他账号；邮箱关闭503 |
+| POST /v1/auth/refresh | JSON refresh_token | 新访问/刷新凭证、expires_in,device_id | 旧刷新凭证重放撤销该会话；客户端原子替换、串行刷新 |
+| POST /v1/auth/logout | Bearer，无 | message | 立即撤销本次会话 |
+| POST /v1/auth/logout-all | Bearer，无 | message | 撤销全部会话，不移除设备记录 |
 
-邮箱去除空白并转小写；手机号必须是带 `+` 国家区号的 E.164 格式。默认验证码 5 分钟有效、同目标每 60 秒最多 1 次、每小时 5 次、每个 IP 每小时 30 次，最多尝试 5 次；验证本身也按 IP 限频。配置可调。验证码以带服务密钥的摘要保存，只能用一次。默认访问令牌 15 分钟、会话最长 30 天，刷新不延长绝对会话期限。
+ID Token只信任官方固定JWKS，校验RS256、issuer、audience、iat、exp、nonce及必要azp；Apple只信任验签后的邮箱，后续无邮箱时保留首登私密转发邮箱。每个身份按平台+企业+用户唯一，跨企业同userid不是同账号。绑定必须先登录主账号，再走授权证明；不支持自动合并两个已有数据账号。
+
+可选邮箱验证码默认5分钟、每目标60秒最多1次/每小时5次、IP每小时30次、最多验证5次。保留适配器边界，但没有任何手机号发码通道。默认访问令牌15分钟、会话绝对期限30天。平台访问token不持久化，回调授权码不进应用访问日志。
+
+## 电脑确认手机扫码登录
+
+| 方法与路径 | 参数 | 返回 | 额外错误/规则 |
+|---|---|---|---|
+| POST /v1/auth/qr/create | 已登录已登记电脑Bearer，无正文 | id,status,expires_at,qr_payload:{type,version,region,server,qr_token} | 默认3分钟，客户端把payload编码为二维码，不含访问/刷新凭证 |
+| POST /v1/auth/qr/scan | JSON qr_token,device_name | scan_token,confirmation_code,expires_at,message | 无Bearer；每二维码一次扫描；409过期/重复/取消，401原电脑已退出 |
+| GET /v1/auth/qr/{qr_id} | 原电脑Bearer | id,status,device_name,confirmation_code,expires_at | 仅生成它的电脑会话可查；其他账号404，同账号其他会话403；不返回scan_token |
+| POST /v1/auth/qr/{qr_id}/confirm | 原电脑Bearer；JSON confirmation_code（6位） | 状态对象 | 两端核对后才确认；409确认码/状态不匹配 |
+| POST /v1/auth/qr/{qr_id}/cancel | 原电脑Bearer，无正文 | 状态对象 | 已领取后409，须踢手机设备撤销登录 |
+| POST /v1/auth/qr/redeem | JSON scan_token | 手机自己的访问/刷新凭证、user_id,device_id,device_token | 409等待电脑确认/超时/已用/手机额度不够；401原电脑退出或被吊销；并发仅一份成功 |
+
+状态pending→scanned→confirmed→consumed；取消为cancelled，到期查询显示expired。手机先核对二维码服务器/区域属于其可信部署，再提交scan；不能自动信任任意二维码域名。扫描响应或领取响应丢失时重新生成二维码，不用已消费的二维码重发令牌。恢复凭证保存在手机系统钥匙串；手机会话与电脑相互独立。
 
 ## 设备与会员
 
@@ -164,9 +187,9 @@ request_id 在该账号的指令记录存续期内去重；已结束指令在其
 | 方法与路径 | 参数 | 返回 | 额外错误/规则 |
 |---|---|---|---|
 | GET `/v1/account` | 无 | `id,identity,channel,created_at,deletion_at` | 不返回任何令牌摘要 |
-| GET `/v1/account/export` | 无 | `application/zip` 下载 | data.json（账号、订阅、清单、历史、设备、指令、附件清单、点数账本/包/分摊、微信授权、会议申请）+ attachments/{id} 文件；503任一附件读取失败，不静默漏数据 |
+| GET `/v1/account/export` | 无 | `application/zip` 下载 | data.json（账号、登录身份、订阅、清单、历史、设备、指令、附件清单、点数账本/包/分摊、微信授权、会议申请）+ attachments/{id} 文件；503任一附件读取失败，不静默漏数据 |
 | POST `/v1/account/deletion` | JSON `confirmation:"确认注销超级清单账号"` | `deletion_at,message` | 默认7天冷静期；重复申请不延长；期间只读/导出/撤销 |
 | DELETE `/v1/account/deletion` | 无 | `message` | 冷静期内撤销；到期后403，不能借撤销复活已清理账号 |
 | GET `/health` | 无，公开 | `status:"ok",region` | 检查数据库连接 |
 
-冷静期到期后账号即不可登录；维护进程每十分钟清理一次，附件先删除成功，再级联删除账号关联表、验证码及身份限频数据。对象存储故障保留数据库以便重试，日志不写个人数据。云备份和 S3 历史版本的最终销毁由部署策略负责，见 README。导出不包含访问/刷新凭证、验证码、推送令牌、对象存储授权。
+冷静期到期后账号即不可登录；维护进程每十分钟清理一次，附件先删除成功，再级联删除账号关联表、验证码及身份限频数据。对象存储故障保留数据库以便重试，日志不写个人数据。云备份和 S3 历史版本的最终销毁由部署策略负责，见 README。导出不包含访问/刷新凭证、验证码、平台访问令牌、扫码/授权领取秘密、推送令牌、对象存储授权。

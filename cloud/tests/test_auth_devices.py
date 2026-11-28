@@ -1,34 +1,31 @@
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
-import pytest
 from sqlalchemy import select
 from superlist_cloud.models import OTP, Subscription, now
 
 
-def test_email_login_trial_and_phone(account):
+def test_email_login_trial(account):
     user = account()
     info = user.get("/v1/membership").json()
     assert info["plan"] == "premium"
     assert info["subscription"]["trial"] is True
-    phone = account(destination="+12025550123")
-    assert phone.get("/v1/account").json()["channel"] == "phone"
 
 
 def test_otp_rate_limit_and_attempts(app, client):
     body = {"channel": "email", "destination": "fictional-otp@example.com"}
-    assert client.post("/v1/auth/code", json=body).status_code == 200
-    assert "code" not in client.post("/v1/auth/code", json=body).json()
-    assert client.post("/v1/auth/code", json=body).status_code == 429
+    assert client.post("/v1/auth/email/code", json=body).status_code == 200
+    assert "code" not in client.post("/v1/auth/email/code", json=body).json()
+    assert client.post("/v1/auth/email/code", json=body).status_code == 429
     actual = app.state.code_sender.codes[body["destination"]]
     wrong = "000000" if actual != "000000" else "999999"
     for expected in range(4, -1, -1):
-        response = client.post("/v1/auth/login", json={**body, "code": wrong})
+        response = client.post("/v1/auth/email/login", json={**body, "code": wrong})
         assert response.status_code == 400
         assert response.json()["error"]["remaining_attempts"] == expected
     assert (
-        client.post("/v1/auth/login", json={**body, "code": actual}).json()["error"][
-            "code"
-        ]
+        client.post("/v1/auth/email/login", json={**body, "code": actual}).json()[
+            "error"
+        ]["code"]
         == "CODE_EXPIRED"
     )
     with app.state.sessions() as db:
@@ -42,9 +39,9 @@ def test_otp_expiry_and_single_use(app, client, account):
         "destination": user.destination,
         "code": app.state.code_sender.codes[user.destination],
     }
-    assert client.post("/v1/auth/login", json=body).status_code == 400
+    assert client.post("/v1/auth/email/login", json=body).status_code == 400
     client.post(
-        "/v1/auth/code",
+        "/v1/auth/email/code",
         json={"channel": "email", "destination": "fictional-expire@example.com"},
     )
     with app.state.sessions.begin() as db:
@@ -54,7 +51,7 @@ def test_otp_expiry_and_single_use(app, client, account):
         otp.expires_at = now() - timedelta(seconds=1)
     assert (
         client.post(
-            "/v1/auth/login",
+            "/v1/auth/email/login",
             json={
                 "channel": "email",
                 "destination": "fictional-expire@example.com",
@@ -66,11 +63,12 @@ def test_otp_expiry_and_single_use(app, client, account):
 
 
 def test_parallel_code_requests_share_database_limit(app, client):
-    body = {"channel": "phone", "destination": "+12025550124"}
+    body = {"channel": "email", "destination": "fictional-parallel@example.com"}
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(
             pool.map(
-                lambda _: client.post("/v1/auth/code", json=body).status_code, range(2)
+                lambda _: client.post("/v1/auth/email/code", json=body).status_code,
+                range(2),
             )
         )
     assert sorted(results) == [200, 429]
@@ -150,19 +148,10 @@ def test_logout_all(account):
     assert second.get("/v1/account").status_code == 401
 
 
-@pytest.mark.parametrize(
-    "provider,status", [("apple", 501), ("google", 501), ("unknown", 404)]
-)
-def test_oauth_interface(client, provider, status):
-    response = client.post("/v1/auth/oauth/" + provider)
-    assert response.status_code == status
-    assert "请" in response.json()["error"]["message"]
-
-
 def test_validation_and_missing_auth_are_chinese(client):
     assert client.get("/v1/account").json()["error"]["message"] == "请先登录超级清单"
     response = client.post(
-        "/v1/auth/code", json={"channel": "phone", "destination": "123"}
+        "/v1/auth/email/code", json={"channel": "email", "destination": "not-an-email"}
     )
     assert response.status_code == 422
     assert "格式不正确" in response.json()["error"]["message"]
@@ -182,20 +171,22 @@ def test_otp_hourly_and_ip_caps(app, client):
         with app.state.sessions.begin() as db:
             for bucket in db.scalars(select(RateBucket)):
                 bucket.last_at = now() - timedelta(minutes=2)
-        assert client.post("/v1/auth/code", json=body).status_code == 200
+        assert client.post("/v1/auth/email/code", json=body).status_code == 200
     with app.state.sessions.begin() as db:
         for bucket in db.scalars(select(RateBucket)):
             bucket.last_at = now() - timedelta(minutes=2)
-    assert client.post("/v1/auth/code", json=body).status_code == 429
+    assert client.post("/v1/auth/email/code", json=body).status_code == 429
     assert (
         client.post(
-            "/v1/auth/code", json={**body, "destination": "fictional-caps2@example.com"}
+            "/v1/auth/email/code",
+            json={**body, "destination": "fictional-caps2@example.com"},
         ).status_code
         == 200
     )
     assert (
         client.post(
-            "/v1/auth/code", json={**body, "destination": "fictional-caps3@example.com"}
+            "/v1/auth/email/code",
+            json={**body, "destination": "fictional-caps3@example.com"},
         ).status_code
         == 429
     )

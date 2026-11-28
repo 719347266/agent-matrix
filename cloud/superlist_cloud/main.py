@@ -28,13 +28,40 @@ from . import (
     account_routes,
     credit_routes,
     allowance_routes,
+    federated_routes,
+    qr_routes,
 )
 
 log = logging.getLogger("superlist")
 
 
-def create_app(settings=None, *, code_sender=None, push_sender=None, storage=None):
+class RedactAccessQuery(logging.Filter):
+    def filter(self, record):
+        if isinstance(record.args, tuple) and len(record.args) >= 3:
+            args = list(record.args)
+            if isinstance(args[2], str):
+                args[2] = args[2].split("?", 1)[0]
+            record.args = tuple(args)
+        return True
+
+
+def create_app(
+    settings=None,
+    *,
+    code_sender=None,
+    push_sender=None,
+    storage=None,
+    identity_providers=None,
+):
     settings = settings or Settings()
+    if not any(
+        isinstance(f, RedactAccessQuery)
+        for f in logging.getLogger("uvicorn.access").filters
+    ):
+        logging.getLogger("uvicorn.access").addFilter(RedactAccessQuery())
+    # 外部平台有些接口只能把短期 app token 放查询参数，禁止 HTTP 库记录 URL。
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     engine = make_engine(settings.database_url)
 
     @asynccontextmanager
@@ -44,7 +71,7 @@ def create_app(settings=None, *, code_sender=None, push_sender=None, storage=Non
 
     app = FastAPI(
         title="超级清单云端服务",
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
         description="云端是清单正本；来源凭据不接收、不同步。",
     )
@@ -64,6 +91,20 @@ def create_app(settings=None, *, code_sender=None, push_sender=None, storage=Non
         if settings.storage_backend == "s3"
         else LocalStorage(settings.storage_path)
     )
+    from .identity_providers import EnterpriseOAuth, OIDCVerifier
+    from .carrier import AliyunCarrier, JVerificationCarrier
+
+    app.state.identity_providers = {
+        **{
+            name: EnterpriseOAuth(settings, name)
+            for name in ("dingtalk", "feishu", "wecom")
+        },
+        **{name: OIDCVerifier(settings, name) for name in ("google", "apple")},
+        "carrier": AliyunCarrier(settings)
+        if settings.carrier_provider == "aliyun"
+        else JVerificationCarrier(settings),
+        **(identity_providers or {}),
+    }
     for module in (
         auth_routes,
         device_routes,
@@ -75,6 +116,8 @@ def create_app(settings=None, *, code_sender=None, push_sender=None, storage=Non
         account_routes,
         credit_routes,
         allowance_routes,
+        federated_routes,
+        qr_routes,
     ):
         app.include_router(module.router)
 
