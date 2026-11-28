@@ -58,6 +58,11 @@ class MeetingQueue:
         return [{"meeting_id": mid, "topic": json.loads(meta).get("topic"), "status": status}
                 for mid, meta, status, due in rows if parse_time(due) <= now]
 
+    def quota_waiting(self, now):
+        """Meetings held back because the month's meetings were used up: kept, sorted out once there is room."""
+        rows = self.db.execute("SELECT meeting_id,next_check,transcript_path FROM meeting_queue WHERE status='quota_wait'")
+        return [{"meeting_id": mid, "transcript_path": path} for mid, due, path in rows if parse_time(due) <= now]
+
     def put(self, meta, now):
         mid = meta.get("meeting_id", "")
         if not re.fullmatch(r"\d{10,30}", mid):
@@ -244,6 +249,8 @@ def fetch_ready(config, client, queue, now):
         try:
             prepare(config, client, queue, mid)
         except MatrixError as exc:
+            if getattr(exc, "code", None) == "meeting_quota":
+                continue   # waits as quota_wait: not a failure, nothing to say again
             defer(queue, mid, now)
             if getattr(exc, "code", None) == "no_permission":
                 queue.update(mid, next_check=(now + timedelta(minutes=5)).isoformat())
@@ -299,6 +306,7 @@ def prepare(config, client, queue, mid):
             queue.update(mid,next_check=(datetime.now(TZ)+timedelta(minutes=30)).isoformat())
             return {"meeting_id":mid,"transcript_path":str(path),"transcript_sha256":row["transcript_sha256"],"metadata":row["metadata"]}
         raise MatrixError("缓存逐字稿与记录不一致，不覆盖已有文件。")
+    hold_for_quota(client.root, queue, mid, row["metadata"])
     directory = client.root/"state/meeting-transcripts"/mid
     directory.mkdir(parents=True,exist_ok=True)
     os.chmod(directory,0o700)
@@ -355,6 +363,32 @@ def prepare(config, client, queue, mid):
         open_path=None
     return {"meeting_id":mid,"transcript_path":str(path),"transcript_sha256":digest,"metadata":meta,
             "open_items_path":str(open_path) if open_path else None}
+
+
+def hold_for_quota(root, queue, mid, meta):
+    """Ask for this meeting's place in the month's quota before its words are read. Used up: it waits, not lost."""
+    from . import cloudaccount
+    if cloudaccount.meeting_allow(root, mid, (meta or {}).get("topic", "")):
+        return
+    queue.update(mid, status="quota_wait", next_check=(datetime.now(TZ) + timedelta(hours=1)).isoformat())
+    exc = MatrixError("本月整理会议的场数已用完，这场会议已记下，额度恢复后自动整理。")
+    exc.code = "meeting_quota"
+    raise exc
+
+
+def release_quota(root, queue, now):
+    """Held meetings go on once there is room again (a new month, a higher plan). Returns those released."""
+    from . import cloudaccount
+    out = []
+    for row in queue.quota_waiting(now):
+        mid = row["meeting_id"]
+        meta = (queue.get(mid) or {}).get("metadata") or {}
+        if cloudaccount.meeting_allow(root, mid, meta.get("topic", "")):
+            queue.update(mid, status="prepared" if row["transcript_path"] else "ready", next_check=now.isoformat())
+            out.append(mid)
+        else:
+            queue.update(mid, next_check=(now + timedelta(hours=1)).isoformat())
+    return out
 
 
 def main(argv=None):

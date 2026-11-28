@@ -68,8 +68,8 @@ function reset(item) {
   // the menu says what is chosen now, and a page only shows what follows from the choices made
   evaluate('D.settings={engine:"cindy",engine_sort:"codex",intake_mode:"manual"}; D.system={record:{feishu_ready:false,mode:"device"},store:{local:true}}');
   const menu = evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0];
-  for (const label of ["AI 引擎","数据接入","运行时间","AI 执行","数据与通知","运行日志","问题反馈","版本与更新","更多","未接入","Cindy","仅本地存储","平衡"]) assert.ok(menu.includes(label), label);
-  assert.equal((menu.match(/class="cell /g)||[]).length, 9, "nine places in the settings, no more");
+  for (const label of ["账号","我的会员","设备","未登录","免费版","AI 引擎","数据接入","运行时间","AI 执行","数据与通知","运行日志","问题反馈","版本与更新","更多","未接入","Cindy","仅本地存储","平衡"]) assert.ok(menu.includes(label), label);
+  assert.equal((menu.match(/class="cell /g)||[]).length, 12, "twelve places in the settings (账号、会员、设备 first), no more");
   // 运行时间: the same grouped rows as every settings page. Two ways; the days, hours and the after-hours switch only for 上班时间
   evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 没设上班时间",detail:"还没设上班时间，现在 24 小时都在运行。"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');
@@ -260,7 +260,54 @@ function reset(item) {
   evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 飞书/);
   evaluate('D.settings.want_feishu=false');
-  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","run","ai"], "who you are, where work comes from, what the AI may look at, your role, when 小清 runs, then the AI");
+  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","account","tools","know","role","run","ai"], "who you are, the account (may be skipped), where work comes from, what the AI may look at, your role, when 小清 runs, then the AI");
+  // 超级清单账号: sign-in by region in the browser; signed out it runs as the free plan on this computer
+  const cloudFree={servers:{},regions:{cn:"国内",global:"海外"},methods:{cn:[{provider:"dingtalk",name:"钉钉"},{provider:"feishu",name:"飞书"},{provider:"wecom",name:"企业微信"}],global:[{provider:"google",name:"Google"},{provider:"apple",name:"Apple"}]},
+    logged_in:false,limits:{name:"免费版",wechat_conversations:5,monthly_meetings:10},usage:{wechat:{used:4,limit:5},meetings:{used:2,limit:10}},wechat_held:0,meetings_waiting:0};
+  evaluate(`D.settings.cloud=${JSON.stringify(cloudFree)}`);
+  assert.match(pane("account"),/账号服务尚未开通/);
+  evaluate('D.settings.cloud.servers={cn:true,global:true}; S.cloudRegion="cn"');
+  let acct = pane("account");
+  for (const label of ["钉钉","飞书","企业微信","cloudLogin('cn','dingtalk')","国内","海外","免费版"]) assert.ok(acct.includes(label), label);
+  assert.doesNotMatch(acct,/本机号码|Google|退出登录/, "one region at a time; the phone-number sign-in is only on the phone");
+  evaluate('S.cloudRegion="global"'); assert.match(pane("account"),/cloudLogin\('global','apple'\)/);
+  evaluate('S.cloudLogin={provider:"apple"}'); assert.match(pane("account"),/等待浏览器授权[\s\S]*cloudCancel\(\)/); evaluate('S.cloudLogin=null');
+  let member = pane("member");
+  for (const label of ["免费版","未登录","微信会话","4 / 5","已用 80%","会议（本月）","2 / 10","升级"]) assert.ok(member.includes(label), label);
+  assert.doesNotMatch(member,/AI 点数/, "points come with an account");
+  evaluate('S.cloudDlg={kind:"plans"}'); const plans=evaluate("cloudDialog()");
+  for (const label of ["基础会员","50 个","高级会员","不限","在线购买尚未开通"]) assert.ok(plans.includes(label), label);
+  assert.doesNotMatch(plans,/支付|付款|购买<\/button>/, "no payment");
+  evaluate('S.cloudDlg=null');
+  assert.match(pane("devices"),/登录后可管理/);
+  const signedIn={...cloudFree,servers:{cn:true},logged_in:true,region:"cn",provider:"dingtalk",provider_name:"钉钉",label:"钉钉账号",device_id:"d1",plan:"premium",plan_name:"高级会员",trial:true,days_left:12,
+    limits:{name:"高级会员",wechat_conversations:null,monthly_meetings:null},usage:{wechat:{used:7,limit:null},meetings:{used:3,limit:null}},credits:{remaining:900,limit:1000,used:100},
+    devices:[{id:"d1",kind:"desktop",name:"工作电脑",online:true},{id:"m1",kind:"mobile",name:"虚构的手机",online:false,last_seen:"2026-11-28T08:00:00Z"},{id:"old",kind:"mobile",name:"已下线",revoked_at:"2026-11-01T00:00:00Z"}]};
+  evaluate(`D.settings.cloud=${JSON.stringify(signedIn)}`);
+  acct = pane("account");
+  for (const label of ["钉钉账号","钉钉 · 国内","手机扫码登录","显示二维码","退出登录"]) assert.ok(acct.includes(label), label);
+  assert.doesNotMatch(acct,/token|cloudLogin\(/i);
+  member = pane("member");
+  for (const label of ["高级会员","试用剩余 12 天","7 · 不限","AI 点数","余额 900"]) assert.ok(member.includes(label), label);
+  let devs = pane("devices");
+  for (const label of ["工作电脑","这台电脑","虚构的手机","手机 · 最近在线","添加手机","管理"]) assert.ok(devs.includes(label), label);
+  assert.doesNotMatch(devs,/已下线/, "a device kicked out is not listed");
+  evaluate('S.cloudDlg={kind:"device",id:"m1"}'); assert.match(evaluate("cloudDialog()"),/value="虚构的手机"[\s\S]*cloudRemove\('m1',false\)[\s\S]*cloudRename\('m1'\)/);
+  evaluate('S.cloudDlg={kind:"qr",q:{id:"q1",status:"scanned",device_name:"虚构的手机",confirmation_code:"123456",svg:"<svg></svg>"}}');
+  assert.match(evaluate("cloudDialog()"),/「虚构的手机」请求登录[\s\S]*123 456[\s\S]*不是我，取消[\s\S]*确认登录/);
+  // over the WeChat quota: a card, and the owner picks which to keep (no more than the plan allows)
+  evaluate('D.settings.cloud.wechat_held=2; S.cloudDlg={kind:"wechat",w:{limit:2,used:2,chats:[{id:"a",name:"虚构群甲",allowed:true},{id:"b",name:"虚构群乙",allowed:true},{id:"c",name:"虚构好友",allowed:false,held:true}],other:0},keep:["a","b"]}');
+  assert.match(evaluate("quotaCard()"),/2 个微信会话超出额度/);
+  let wxPick = evaluate("cloudDialog()");
+  assert.match(wxPick,/已选 2 \/ 2/); assert.match(wxPick,/<input type="checkbox"  disabled onchange="cloudWxToggle\(&quot;c&quot;\)/, "the plan is full: the third cannot be ticked");
+  evaluate('cloudWxToggle("b"); cloudWxToggle("c")'); assert.deepEqual(plain("S.cloudDlg.keep"),["a","c"]);
+  assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/我的会员<\/span><span class="val">高级会员 · 微信超出额度/);
+  evaluate('S.cloudDlg=null; D.settings.cloud.wechat_held=0'); assert.equal(evaluate("quotaCard()"),"");
+  evaluate('S.ob={step:1,started:true}'); let obAcct = evaluate("obView()");
+  assert.match(obAcct,/登录账号（可跳过）[\s\S]*钉钉账号[\s\S]*已登录/);
+  evaluate(`D.settings.cloud=${JSON.stringify({...cloudFree,servers:{cn:true}})}`); obAcct = evaluate("obView()");
+  assert.match(obAcct,/cloudLogin\('cn','feishu'\)[\s\S]*>跳过<\/button>/, "signed out: the step says 跳过");
+  evaluate('S.ob=null; delete D.settings.cloud');
   // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小清 says so
   evaluate(`D.settings.positioning={text:"产品",by:"AI"}; S.ob={step:OB.findIndex(x=>x.key==="role")}`);
   let rolePg = evaluate("obView()");

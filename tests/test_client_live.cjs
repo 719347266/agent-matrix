@@ -247,5 +247,38 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.doesNotMatch(form(),/id="provider-save"[^>]*disabled/,"editing can keep a saved key at the same address");
   provider.run('providerInput("key","invalid key")');
   assert.match(form(),/id="provider-save"[^>]*disabled/,"an invalid replacement key disables saving");
+  // 超级清单账号: sign-in opens the browser, the page asks until it is done; WeChat picks and the phone QR go to the same endpoint
+  const cloudState=clone(base), cloudPosts=[]; let polls=0;
+  cloudState.settings={cloud:{servers:{cn:true},regions:{cn:"国内"},methods:{cn:[{provider:"feishu",name:"飞书"}]},logged_in:false,limits:{},usage:{wechat:{},meetings:{}}}};
+  const cloud=harness(async(url,opts)=>{
+    if(url==="/api/state")return response(cloudState);
+    const b=JSON.parse(opts.body); cloudPosts.push(b);
+    if(b.op==="login")return response({ok:true,url:"http://127.0.0.1:8000/dev/authorize/feishu?state=x",provider:"feishu"});
+    if(b.op==="poll"){ polls++; if(polls===1)return {ok:false,status:503,json:async()=>({ok:false,reply:"账号服务暂时连不上"})};
+      if(polls===2)return response({ok:true,state:"pending"}); cloudState.settings.cloud={...cloudState.settings.cloud,logged_in:true,label:"飞书账号",provider:"feishu"}; return response({ok:true,state:"done"}); }
+    if(b.op==="wechat")return response({ok:true,limit:1,used:2,chats:[{id:"x1",name:"虚构群",allowed:true},{id:"x2",name:"虚构好友",allowed:true}],other:0});
+    if(b.op==="qr")return response({ok:true,id:"q9",status:"pending",svg:"<svg>qr</svg>",expires_at:"x"});
+    if(b.op==="qr_status")return response({ok:true,id:"q9",status:"scanned",device_name:"虚构手机",confirmation_code:"654321"});
+    if(b.op==="qr_confirm")return response({ok:true,id:"q9",status:"confirmed"});
+    return response({ok:true,cloud:cloudState.settings.cloud});
+  });
+  await cloud.run("load()");
+  await cloud.run("cloudLogin('cn','feishu')");
+  assert.deepEqual(cloudPosts[0],{op:"login",region:"cn",provider:"feishu"});
+  assert.match(cloud.run("accountPage()"),/等待浏览器授权/);
+  assert.equal(cloud.run("S.cloudLogin.provider"),"feishu","the account service could not be reached for a moment: still waiting");
+  await cloud.run("cloudPoll()"); await cloud.run("cloudPoll()");
+  assert.equal(cloud.run("S.cloudLogin"),null); assert.match(cloud.run("accountPage()"),/飞书账号[\s\S]*退出登录/);
+  await cloud.run("cloudWechat()");
+  assert.deepEqual(clone(cloud.run("S.cloudDlg.keep")),["x1"],"no more kept than the plan allows");
+  cloud.run('cloudWxToggle("x1"); cloudWxToggle("x2")');
+  await cloud.run("cloudWxSave()");
+  assert.deepEqual(cloudPosts.at(-1),{op:"wechat_keep",keep:["x2"]}); assert.equal(cloud.run("S.cloudDlg"),null);
+  await cloud.run("cloudQr()"); assert.match(cloud.run("cloudDialog()"),/<svg>qr<\/svg>/);
+  await cloud.run("cloudQrPoll()"); assert.match(cloud.run("cloudDialog()"),/654 321/);
+  await cloud.run("cloudQrConfirm()"); assert.deepEqual(cloudPosts.at(-1),{op:"qr_confirm",id:"q9",code:"654321"});
+  assert.match(cloud.run("cloudDialog()"),/手机已登录/);
+  cloud.run("closeAiDialog()"); assert.ok(!cloudPosts.some(b=>b.op==="qr_cancel"),"a phone already signed in is not cancelled by closing");
+  await cloud.run("cloudQr()"); cloud.run("closeAiDialog()"); assert.equal(cloudPosts.at(-1).op,"qr_cancel","closing a code nobody used cancels it");
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

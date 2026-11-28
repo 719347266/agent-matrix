@@ -9,7 +9,7 @@ HTTP 使用 JSON 和 HTTPS，WebSocket 使用 WSS。账号级接口用 `Authoriz
 | 方法与路径 | 参数 | 返回 | 额外错误/规则 |
 |---|---|---|---|
 | GET /v1/auth/methods | 无 | profile, region, methods:[{provider,configured}] | 默认国内 dingtalk/feishu/wecom/carrier/qr；海外 google/apple/qr；邮箱须开独立开关 |
-| POST /v1/auth/{provider}/start | 无 | state,flow_token,nonce,expires_at,purpose；企业平台另有authorization_url，OIDC另有client_ids，本机号码另有carrier_provider | provider=dingtalk/feishu/wecom/google/apple/carrier；503未启用/缺配置，429启动限频；默认5分钟有效 |
+| POST /v1/auth/{provider}/start | 无 | state,flow_token,nonce,expires_at,purpose；企业平台另有authorization_url（Google/Apple 适配器支持网页授权时也返回），OIDC另有client_ids，本机号码另有carrier_provider | provider=dingtalk/feishu/wecom/google/apple/carrier；503未启用/缺配置，429启动限频；默认5分钟有效 |
 | GET /v1/auth/oauth/{provider}/callback | 查询 code,state | 中文HTML完成页面，不含登录令牌 | 仅企业平台；服务端换身份；无效/过期state返回400，重复回调409，平台失败401/403/503 |
 | POST /v1/auth/{provider}/complete | JSON state,flow_token；按平台选 code / id_token / carrier_token，已收到网页回调时不需code | access_token,refresh_token,token_type,expires_in,device_id,user_id,deletion_at；绑定时改为message,identity | 401证明不匹配/签名受众过期nonce错误/凭证重放；400流过期已用；409授权尚未完成/身份已绑另一账号 |
 | POST /v1/account/identities/{provider}/start | 原账号Bearer，无正文 | 与登录启动相同，purpose=bind | 完成仍走auth complete，绑定固定在发起账号，不接收目标user_id；会话被撤销则401 |

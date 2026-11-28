@@ -1540,6 +1540,25 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .ai-mask{z-index:58}
 .ai-mask,.ai-mask .ob,#onboard .ob-mask,#onboard .ob{animation:none}
 .ai-dialog{min-width:0;overflow-wrap:anywhere}
+.cloud-ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.cloud-regions{margin:0 0 8px 2px}
+.cloud-note{font-size:13px;color:var(--ink2);background:var(--subtle);border-radius:9px;padding:8px 12px;margin:0 0 14px}.cloud-note.bad{color:var(--red)}
+.usage-line .ai-line-info small{min-height:14px}
+.usage-meter{flex:0 1 120px;min-width:40px;height:6px;border-radius:3px;background:var(--subtle);overflow:hidden}
+.usage-meter i{display:block;height:100%;background:var(--brand);border-radius:3px}.usage-meter.warn i{background:var(--orange,#ff9500)}
+.usage-val{font-size:13px;color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:56px;text-align:right}.usage-val.warn{color:var(--orange,#ff9500);font-weight:600}
+.usage-line .ai-line-info small:not(:empty){color:var(--ink3)}
+.ai-line .warn{color:var(--orange,#ff9500)}
+.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.plan-card{display:grid;gap:4px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;color:var(--ink2);min-width:0}
+.plan-card b{color:var(--ink);font-size:14px}.plan-card em{font-style:normal;color:var(--ink);margin-top:4px}.plan-card.on{border-color:var(--brand)}
+.qr-box{width:min(240px,100%);margin:0 auto 10px;aspect-ratio:1}.qr-box svg{width:100%;height:100%;display:block;border-radius:6px}
+.qr-code-confirm{font:600 30px/1.2 var(--mono);letter-spacing:4px;text-align:center;margin:10px 0 14px;color:var(--ink)}
+.wx-list{max-height:min(46vh,360px);overflow:auto;border:1px solid var(--line);border-radius:10px;margin:10px 0 12px}
+.wx-pick{display:flex;align-items:center;gap:10px;padding:9px 12px;font-size:14px;cursor:pointer;min-width:0}.wx-pick+.wx-pick{border-top:1px solid var(--line2)}
+.wx-pick span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wx-pick small{color:var(--ink3);font-size:12px;white-space:nowrap}
+.quota-card{margin-bottom:12px}
+@media(max-width:520px){.plan-grid{grid-template-columns:1fr}.usage-meter{display:none}}
 .ai-dialog .ob-h{margin-bottom:18px}.ai-dialog .ob-h h2:focus{outline:none}
 .vendor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .vendor-grid button{display:flex;align-items:center;gap:8px;min-width:0;min-height:52px;padding:8px 9px;font-size:13px;line-height:1.35}
@@ -1639,7 +1658,7 @@ async function api(path, body, ms=12000){
 }
 let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=null;
 /* never reload under the owner's hands: something typed and not yet sent, or the first-run guide is open */
-function midEdit(){ return !!S.providerEdit||!!S.aiDetail||!!S.sourceDialog||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
+function midEdit(){ return !!S.cloudDlg||!!S.providerEdit||!!S.aiDetail||!!S.sourceDialog||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
 async function load(){
   const seq=++loadSequence;
   try{ const data=await api("/api/state"); if(seq!==loadSequence)return;
@@ -3528,6 +3547,10 @@ const OB=[
     return `<label class="ob-field"><span>你的姓名</span><input id="ob-name" data-draft="ob-name" value="${esc(me.name||"")}" placeholder="与同事日常称呼保持一致"></label>
       <label class="ob-field"><span>常用别名</span><input id="ob-alias" data-draft="ob-alias" value="${esc((me.aliases||[]).join("、"))}" placeholder="选填，多个以顿号分隔"></label>
       <p class="hint" style="margin:2px 2px 0">会议与聊天中提及上述称呼时，将自动识别为你的事项。</p>`; }},
+  {key:"account",title:"登录账号（可跳过）",sub:"登录后可在手机上查看清单，会员权益跟着账号走。不登录也能使用，数据只保存在这台电脑。",body:()=>{
+    const c=cloudView();
+    if(c.logged_in) return `<div class="ai-current">${cloudIcon(c.provider)}<b>${esc(c.label)}</b><span class="ai-current-state"><span class="ai-dot ok"></span>已登录</span></div>`;
+    return cloudLoginRows(c,true); }},
   {key:"tools",title:"选择工作来源",sub:"选择常用的来源，也可以稍后在设置中接入。",body:(st,s)=>{
     const direct=DIRECT_SOURCES.map(id=>{
       const [tone,state]=srcStatus(id,st,s);
@@ -3584,6 +3607,7 @@ const obWaiting=list=>list.filter(x=>!OB_BACKGROUND.includes(x.k)&&(x.state==="w
 function obStepMood(key, ready){
   if(key==="me") return "hello";
   if(key==="tools") return "curious";
+  if(key==="account") return cloudView().logged_in?"aidone":"hello";
   if(key==="know") return xbAllowed()?"aidone":"aiscan";
   if(key==="role") return "focus";
   if(key==="run") return xbTimeMood();
@@ -3607,7 +3631,7 @@ function obView(){
     </div>
     <div class="ob-body">${step.body(st,D.system||{})}</div>
     <div class="ob-foot">${free?`<button class="btn ghost" onclick="obDone()">${last?"关闭":"跳过"}</button>`:""}<span style="flex:1"></span>
-      ${i?`<button class="btn" onclick="obGo(-1)">上一步</button>`:""}${last?`<button class="btn pri" ${ready?"":"disabled"} onclick="obDone()">${ready?"开始使用":"完成配置后开始"}</button>`:step.key==="know"&&!xbAllowed()?`<button class="btn pri" disabled>全部授权后继续</button>`:`<button class="btn pri" onclick="obGo(1)">下一步</button>`}</div></div></div>`;
+      ${i?`<button class="btn" onclick="obGo(-1)">上一步</button>`:""}${last?`<button class="btn pri" ${ready?"":"disabled"} onclick="obDone()">${ready?"开始使用":"完成配置后开始"}</button>`:step.key==="know"&&!xbAllowed()?`<button class="btn pri" disabled>全部授权后继续</button>`:`<button class="btn pri" onclick="obGo(1)">${step.key==="account"&&!cloudView().logged_in?"跳过":"下一步"}</button>`}</div></div></div>`;
 }
 /* new: the guide. Went through an older guide and the AI never got to know them: the guide again. Already known: only what is new */
 function guideFor(st,P){ P=P||{}; const known=!!(P.text||P.draft), old=(st.guide_version||0)<GUIDE_VERSION;
@@ -3625,7 +3649,7 @@ async function newsClose(){ S.news=false; render(); await guideSeen(); }
 const setRow=(title,desc,ctl,below="")=>`<div class="set-row"><div><div class="k">${title}</div>${desc?`<div class="d">${desc}</div>`:""}</div><div class="ctl">${ctl||""}</div>${below?`<div class="below">${below}</div>`:""}</div>`;
 const setSec=(id,title,hint,rows,icon="")=>`<div class="set-sec" id="set-${id}">${title?`<div class="sec-h">${icon?`<span class="sec-h-brand">${icon}<span>${title}</span></span>`:title}</div>`:""}${hint?`<p class="hint">${hint}</p>`:""}<div class="list">${rows}</div></div>`;
 const choice=(key,cur,opts)=>`<div class="chips">${opts.map(([v,l,ok])=>{ const ic=brandIcon(v,15); return ok===false?`<button class="chip" disabled title="本机未安装">${ic}<span>${l}（未安装）</span></button>`:`<button class="chip ${cur===v?"on":""}" onclick="setSetting('${key}','${v}')">${ic}<span>${l}</span></button>`; }).join("")}</div>`;
-const SET_IC={clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>',work:'<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>',bug:'<path d="M9 8a3 3 0 0 1 6 0M7 11h10v4a5 5 0 0 1-10 0zM4 13h3M17 13h3M5 19l2.5-2M19 19l-2.5-2M5 8l2.5 2M19 8l-2.5 2"/>',update:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',tool:'<path d="M4 7h16M4 12h16M4 17h10"/>',inbox:'<path d="M4 13l2-8h12l2 8v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/>',ai:'<rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/>',chat:'<path d="M5 5h14v10H9l-4 4z"/>',
+const SET_IC={user:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',star:'<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.4l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>',device:'<rect x="3" y="5" width="13" height="9" rx="1.5"/><path d="M7 18h5M9.5 14v4"/><rect x="17" y="8" width="5" height="11" rx="1.2"/>',clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>',work:'<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>',bug:'<path d="M9 8a3 3 0 0 1 6 0M7 11h10v4a5 5 0 0 1-10 0zM4 13h3M17 13h3M5 19l2.5-2M19 19l-2.5-2M5 8l2.5 2M19 8l-2.5 2"/>',update:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',tool:'<path d="M4 7h16M4 12h16M4 17h10"/>',inbox:'<path d="M4 13l2-8h12l2 8v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/>',ai:'<rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/>',chat:'<path d="M5 5h14v10H9l-4 4z"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20h4"/>',db:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',eye:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>',guide:'<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.2L12 16.8 6.4 20l1.6-6.2-5-4.3 6.5-.5z"/>',adv:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>'};
 const engName = v => String(v||"").startsWith("api:")?(((D.settings||{}).provider_setup||{}).profiles||[]).find(p=>p.id===String(v).slice(4))?.name||"供应商 API":String(v||"").startsWith("driver:")?String(v).slice(7):v==="api"&&defaultProvider(D.settings)?defaultProvider(D.settings).name:v==="api"&&(((D.settings||{}).api||{}).target||[])[0]?`${D.settings.api.target[0]} API`:(ENGINE_NAME[v]||v||"");   // an AI that said hello goes by its own name
 const ENGINE_NAME={cindy:"Cindy",codex:"本机 GPT",claude:"本机 Claude",gemini:"本机 Gemini",api:"API Key"}, STORE_NAME={feishu:"飞书多维表格",notion:"Notion",device:"仅本地存储"}, THEME_NAME={auto:"跟随系统",light:"浅色",dark:"深色"};
@@ -3633,7 +3657,9 @@ const ENGINE_NAME={cindy:"Cindy",codex:"本机 GPT",claude:"本机 Claude",gemin
 function setMenu(st,s){ const r=s.record||{};
   const probs=setupProblems(), left=probs.filter(x=>x.tab==="ai").length, toolLeft=probs.filter(x=>x.tab==="tool").length, upd=s.update||{}, waiting=(D.bugs||[]).filter(b=>b.status==="open").length;
   const tools=Object.keys(SRC_LABELS).filter(k=>srcStatus(k,st,s)[0]).map(k=>SRC_LABELS[k]+(srcStatus(k,st,s)[0]==="bad"?"（无法读取）":"")).join("、");
-  return [["",[["ai","ai",left?"#ff3b30":"#5856d6","AI 引擎",[...new Set([engName(st.engine||"codex"),engName(st.engine_sort||st.engine||"codex")])].join(" / ")+(left?` · 待配置 ${left} 项`:"")],
+  const c=cloudView(), acct=c.logged_in?(c.offline?"暂时连不上":c.label||"已登录"):"未登录";
+  return [["",[["account","user","#007aff","账号",acct],["member","star",c.wechat_held||c.selection_required?"#ff3b30":"#ff9500","我的会员",(c.logged_in?c.plan_name||c.limits?.name:"免费版")+(c.wechat_held||c.selection_required?" · 微信超出额度":"")],["devices","device","#34c759","设备",c.logged_in?`${(c.devices||[]).filter(d=>!d.revoked_at).length} 台`:""]]],
+    ["",[["ai","ai",left?"#ff3b30":"#5856d6","AI 引擎",[...new Set([engName(st.engine||"codex"),engName(st.engine_sort||st.engine||"codex")])].join(" / ")+(left?` · 待配置 ${left} 项`:"")],
       ["tool","tool",toolLeft?"#ff3b30":"#007aff","数据接入",(tools||"未接入")+(toolLeft?` · 待配置 ${toolLeft} 项`:"")],
       ["run","clock","#34c759","运行时间",runSummary(st.run)],
       ["work","work","#af52de","AI 执行",(isDev()?"开发模式 · ":"")+modeName(wsNow().preset)],
@@ -3914,7 +3940,161 @@ async function updateNow(){
   catch(e){ S.updating=false; toast("启动更新失败，无法连接本地服务"); }
   render(); setTimeout(()=>{ S.updating=false; },180000);   // the page reloads itself once the new version is up
 }
+/* 超级清单账号：登录（浏览器授权）、会员与额度、设备、手机扫码登录。页面只拿到是否登录、档位和用量，拿不到任何登录凭证 */
+const cloudSeen=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } };
+const cloudView=()=>(D.settings||{}).cloud||{servers:{},methods:{},usage:{wechat:{},meetings:{}},limits:{}};
+const CLOUD_ICON={google:"G",apple:"A"};
+function cloudIcon(p,size=26){ if(CLOUD_ICONS[p]) return `<span aria-hidden="true" class="ai-letter cloud-ic"><svg viewBox="0 0 24 24">${CLOUD_ICONS[p]}</svg></span>`; return brandIcon(p,size)||`<span aria-hidden="true" class="ai-letter">${esc(CLOUD_ICON[p]||String(p||"?").slice(0,1).toUpperCase())}</span>`; }
+function cloudRegion(c){ const have=Object.keys(c.servers||{}); return have.includes(S.cloudRegion)?S.cloudRegion:have.includes(c.region)?c.region:have[0]||"cn"; }
+function cloudLoginRows(c,inGuide){
+  const have=Object.keys(c.servers||{});
+  if(!have.length) return `<div class="ai-list"><div class="ai-line">${cloudIcon("cloud")}<span class="ai-line-info" style="cursor:default"><span><b>账号服务尚未开通</b><small>按免费版在本机运行</small></span></span></div></div>`;
+  const region=cloudRegion(c), wait=S.cloudLogin;
+  const seg=have.length>1?`<div class="vendor-segments cloud-regions" role="group" aria-label="地区">${have.map(r=>`<button aria-pressed="${r===region}" onclick="S.cloudRegion='${r}';render()">${esc((c.regions||{})[r]||r)}</button>`).join("")}</div>`:"";
+  const rows=(c.methods[region]||[]).map(m=>{
+    const busy=wait&&wait.provider===m.provider;
+    return `<div class="ai-line">${cloudIcon(m.provider)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(m.name)}</b><small>${busy?"等待浏览器授权…":"在浏览器中授权"}</small></span></span>${busy?`<button class="btn" onclick="cloudCancel()">取消</button>`:`<button class="btn ${inGuide?"":"pri"}" ${wait?"disabled":""} onclick="cloudLogin('${region}','${m.provider}')">登录</button>`}</div>`;}).join("");
+  return `${seg}<div class="ai-list">${rows}</div>${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}`;
+}
+function cloudOffline(c){ return c.offline?`<div class="cloud-note bad">账号服务暂时连不上，本机功能照常使用。</div>`:c.error?`<div class="cloud-note bad">${esc(c.error)}</div>`:""; }
+/* opening an account page asks the account service once a minute at most; the page itself never waits for it */
+function cloudFresh(c){
+  if(!LIVE||!c.logged_in||Date.now()-(S.cloudAt||0)<60000) return;
+  S.cloudAt=Date.now(); setTimeout(()=>cloudCall({op:"refresh"}).then(render).catch(()=>{}),0);
+}
+function accountPage(){
+  const c=cloudView(); cloudFresh(c);
+  if(!c.logged_in) return `${c.notice?`<div class="cloud-note">${esc(c.notice)}</div>`:""}<div class="ai-group"><h3>登录</h3>${cloudLoginRows(c)}</div><p class="hint" style="margin:-8px 3px 0">未登录时按免费版在本机运行，数据只保存在这台电脑。</p>`;
+  const where=[c.provider_name,(c.regions||{})[c.region]].filter(Boolean).join(" · ");
+  return `${cloudOffline(c)}<div class="ai-group"><div class="ai-current">${cloudIcon(c.provider)}<b title="${esc(c.label)}">${esc(c.label)}</b><span class="ai-current-state"><span class="ai-dot ${c.offline?"bad":"ok"}"></span>${esc(where)}</span></div></div>
+    <div class="ai-group"><h3>手机</h3><div class="ai-list"><div class="ai-line">${cloudIcon("phone")}<span class="ai-line-info" style="cursor:default"><span><b>手机扫码登录</b><small>用手机扫描电脑上的二维码</small></span></span><button class="btn" ${c.offline?"disabled":""} onclick="cloudQr()">显示二维码</button></div></div></div>
+    <div class="vendor-actions"><button class="btn" onclick="cloudLogout()">退出登录</button></div>`;
+}
+const cloudPct=(u,l)=>l?Math.min(100,Math.round(u*100/l)):0;
+function usageLine(name,u,l,extra="",shown=""){
+  const pct=l==null?0:cloudPct(u,l), warn=l!=null&&l>0&&u>=l*0.8;
+  const val=shown||(l==null?`${u} · 不限`:`${u} / ${l}`);
+  return `<div class="ai-line usage-line"><span class="ai-line-info" style="cursor:default"><span><b>${esc(name)}</b><small>${warn?(u>=l?"已用完":"已用 80%"):extra||"&nbsp;"}</small></span></span><span class="usage-meter${warn?" warn":""}" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="usage-val${warn?" warn":""}">${esc(val)}</span></div>`;
+}
+function memberPage(){
+  const c=cloudView(); cloudFresh(c); const u=c.usage||{}, w=u.wechat||{}, m=u.meetings||{};
+  const plan=c.logged_in?c.plan_name||c.limits.name:"免费版";
+  const left=!c.logged_in?"未登录":c.trial&&c.days_left!=null?`试用剩余 ${c.days_left} 天`:c.days_left!=null?`剩余 ${c.days_left} 天`:c.plan==="free"?"":"长期有效";
+  const held=c.selection_required||c.wechat_held?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>${c.selection_required?"微信会话超出额度":`${c.wechat_held} 个会话暂不读取`}</b><small>选择要保留的会话</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="cloudWechat()">选择</button></div>`:"";
+  const waiting=c.meetings_waiting?`<div class="ai-line">${cloudIcon("meeting")}<span class="ai-line-info" style="cursor:default"><span><b>${c.meetings_waiting} 场会议等待额度</b><small>额度恢复后自动整理</small></span></span></div>`:"";
+  const cr=c.credits||{}, credits=!c.logged_in?"":cr.limit>0?usageLine("AI 点数",cr.used??0,cr.limit,`余额 ${cr.remaining??0}`):usageLine("AI 点数",0,null,"自带 AI 不消耗点数",`余额 ${cr.remaining??0}`);
+  return `${c.logged_in?cloudOffline(c):""}<div class="ai-group"><h3>当前档位</h3><div class="ai-current">${cloudIcon("member")}<b>${esc(plan)}</b><span class="ai-current-state">${esc(left)}</span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级</button></div></div>
+    <div class="ai-group"><h3>本月用量</h3><div class="ai-list">${usageLine("微信会话",w.used||0,w.limit)}${usageLine("会议（本月）",m.used||0,m.limit)}${credits}${held}${waiting}</div></div>
+    ${!c.logged_in?`<div class="vendor-actions"><button class="btn" onclick="S.setTab='account';render()">登录账号</button></div>`:""}`;
+}
+function devicesPage(){
+  const c=cloudView(); cloudFresh(c);
+  if(!c.logged_in) return `<div class="ai-group"><div class="ai-list"><div class="ai-line">${cloudIcon("desktop")}<span class="ai-line-info" style="cursor:default"><span><b>这台电脑</b><small>登录后可管理账号下的电脑和手机</small></span></span><button class="btn" onclick="S.setTab='account';render()">登录</button></div></div></div>`;
+  const list=(c.devices||[]).filter(d=>!d.revoked_at);
+  const rows=list.map(d=>{ const me=d.id===c.device_id, sub=[d.kind==="mobile"?"手机":"电脑",me?"这台电脑":d.online?"在线":d.last_seen?`最近在线 ${fmtSeen(d.last_seen)}`:"离线"].join(" · ");
+    return `<div class="ai-line">${cloudIcon(d.kind==="mobile"?"phone":"desktop")}<button type="button" class="ai-line-info" onclick="S.cloudDlg={kind:'device',id:'${esc(d.id)}'};render()" aria-label="${esc(d.name)}，管理"><span><b>${esc(d.name)}</b><small>${esc(sub)}</small></span></button><span class="ai-dot ${me||d.online?"ok":""}" role="img" aria-label="${me||d.online?"在线":"离线"}"></span><button class="btn" onclick="S.cloudDlg={kind:'device',id:'${esc(d.id)}'};render()">管理</button></div>`; }).join("");
+  return `${cloudOffline(c)}<div class="ai-group"><div class="ai-list">${rows||`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>暂无设备</b><small>&nbsp;</small></span></span></div>`}<button class="ai-add" ${c.offline?"disabled":""} onclick="cloudQr()"><span>＋</span>添加手机</button></div></div>`;
+}
+function fmtSeen(iso){ const d=new Date(iso); if(isNaN(d)) return ""; const p=n=>String(n).padStart(2,"0"); return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+const CLOUD_ICONS={phone:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',desktop:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',member:'<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/>',meeting:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',cloud:'<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>'};
+function cloudDialog(){
+  const d=S.cloudDlg, c=cloudView();
+  if(d.kind==="plans") return aiDialog("会员档位",`<div class="plan-grid">${[["免费版","5 个","10 场","免费"],["基础会员","50 个","60 场","¥9.9 / 月"],["高级会员","不限","不限","¥29 / 月"]].map(([n,w,m,p])=>`<div class="plan-card${(c.plan_name||"免费版")===n?" on":""}"><b>${n}</b><span>微信会话 ${w}</span><span>会议 ${m} / 月</span><em>${p}</em></div>`).join("")}</div><p class="vendor-note">在线购买尚未开通。需要升级请联系我们开通。</p><div class="vendor-actions"><button class="btn pri" onclick="closeAiDialog()">知道了</button></div>`);
+  if(d.kind==="device"){ const x=(c.devices||[]).find(v=>v.id===d.id)||{}, me=x.id===c.device_id;
+    return aiDialog(x.name||"设备",`<div class="vendor-form"><label class="v-field">名称<input id="cloud-dev-name" data-draft="cloud-dev-${esc(d.id)}" maxlength="80" value="${esc(x.name||"")}"></label>
+      <div class="vendor-actions"><button class="lnk quiet" style="color:var(--red)" ${d.busy?"disabled":""} onclick="cloudRemove('${esc(d.id)}',${me})">${me?"让这台电脑下线":"下线"}</button><button class="btn" onclick="closeAiDialog()">取消</button><button class="btn pri" ${d.busy?"disabled":""} onclick="cloudRename('${esc(d.id)}')">保存</button></div></div>`); }
+  if(d.kind==="qr"){
+    const q=d.q||{}, st=q.status;
+    const body=!q.svg?`<p class="vendor-note">${d.error?esc(d.error):"正在生成二维码…"}</p>`
+      :st==="scanned"?`<p class="vendor-note">「${esc(q.device_name||"手机")}」请求登录。请确认手机上显示的确认码与下方一致，不是你本人操作请取消。</p><div class="qr-code-confirm">${esc(String(q.confirmation_code||"").replace(/(\d{3})(\d{3})/,"$1 $2"))}</div><div class="vendor-actions"><button class="btn" onclick="cloudQrCancel()">不是我，取消</button><button class="btn pri" ${d.busy?"disabled":""} onclick="cloudQrConfirm()">确认登录</button></div>`
+      :st==="confirmed"||st==="consumed"?`<p class="vendor-note">手机已登录。</p><div class="vendor-actions"><button class="btn pri" onclick="closeAiDialog()">完成</button></div>`
+      :st==="expired"||st==="cancelled"?`<p class="vendor-note">二维码已${st==="expired"?"过期":"取消"}。</p><div class="vendor-actions"><button class="btn pri" onclick="cloudQr()">重新生成</button></div>`
+      :`<div class="qr-box">${q.svg}</div><p class="vendor-note" style="text-align:center">用超级清单手机版扫描，3 分钟内有效</p>`;
+    return aiDialog("手机扫码登录",body);
+  }
+  if(d.kind==="wechat"){ const w=d.w;
+    if(!w) return aiDialog("选择保留的微信会话",`<p class="vendor-note">${d.error?esc(d.error):"正在读取…"}</p>`);
+    const keep=d.keep, lim=w.limit, n=keep.length;
+    const rows=w.chats.map(x=>`<label class="wx-pick"><input type="checkbox" ${keep.includes(x.id)?"checked":""} ${lim!=null&&n>=lim&&!keep.includes(x.id)?"disabled":""} onchange="cloudWxToggle(${esc(JSON.stringify(x.id))})"><span>${esc(x.name)}</span><small>${x.allowed?"正在读取":"暂不读取"}</small></label>`).join("");
+    return aiDialog("选择保留的微信会话",`<p class="vendor-note">当前档位最多读取 ${lim==null?"不限":lim} 个会话，未选的不再读取，已有事项不受影响。${w.other?`另有 ${w.other} 个会话在其他电脑上读取，保存后将停止。`:""}</p><div class="wx-list">${rows||`<p class="vendor-note">暂无会话</p>`}</div>
+      <div class="vendor-actions"><span class="hint" style="margin:0 auto 0 0">已选 ${n}${lim==null?"":` / ${lim}`}</span><button class="btn" onclick="closeAiDialog()">取消</button><button class="btn pri" ${d.busy?"disabled":""} onclick="cloudWxSave()">保存</button></div>`);
+  }
+  return "";
+}
+async function cloudCall(body,ms=20000){ const r=await api("/api/cloud",body,ms); if(r.cloud&&D.settings) D.settings.cloud=r.cloud; return r; }
+async function cloudLogin(region,provider){
+  if(!LIVE) return toast("演示模式下暂不支持登录");
+  try{ const r=await cloudCall({op:"login",region,provider}); S.cloudLogin={provider}; S.cloudLoginUrl=r.url; render(); cloudPoll(); }
+  catch(e){ toast(e.message||"登录未开始"); }
+}
+async function cloudPoll(){
+  clearTimeout(cloudPoll.t); if(!S.cloudLogin) return;
+  try{ const r=await cloudCall({op:"poll"});
+    if(r.state==="done"){ S.cloudLogin=null; S.cloudLoginUrl=""; toast("已登录"); await load(); return; }
+    if(r.state==="expired"){ S.cloudLogin=null; S.cloudLoginUrl=""; toast("授权已过期，请重新登录"); render(); return; } }
+  catch(e){ if(e.status!==503){ S.cloudLogin=null; S.cloudLoginUrl=""; toast(e.message||"登录未完成"); render(); return; } }
+  cloudPoll.t=setTimeout(cloudPoll,2000);
+}
+async function cloudCancel(){ clearTimeout(cloudPoll.t); S.cloudLogin=null; S.cloudLoginUrl=""; render(); try{ await cloudCall({op:"cancel"}); }catch(e){} }
+async function cloudLogout(){
+  if(!(await openConfirm({title:"退出登录",body:"退出后按免费版额度在本机运行，本机数据不受影响。",confirmText:"退出登录"}))) return;
+  try{ await cloudCall({op:"logout"}); toast("已退出登录"); await load(); }catch(e){ toast(e.message||"退出失败"); }
+}
+async function cloudRename(id){
+  const d=S.cloudDlg, name=$("#cloud-dev-name").value.trim(); if(!name) return $("#cloud-dev-name").focus();
+  d.busy=true; render();
+  try{ await cloudCall({op:"rename",id,name}); drafts.delete("cloud-dev-"+id); S.cloudDlg=null; toast("已保存"); await load(); }catch(e){ d.busy=false; toast(e.message||"保存失败"); render(); }
+}
+async function cloudRemove(id,me){
+  if(!(await openConfirm({title:me?"让这台电脑下线":"让设备下线",body:me?"这台电脑将退出登录，本机数据不受影响。":"该设备将退出登录，需要重新登录才能使用。",confirmText:"下线",danger:true}))) return;
+  try{ await cloudCall({op:"remove",id}); S.cloudDlg=null; toast("已下线"); await load(); }catch(e){ toast(e.message||"操作失败"); }
+}
+async function cloudQr(){
+  if(!LIVE) return toast("演示模式下暂不支持");
+  clearTimeout(cloudQrPoll.t); S.cloudDlg={kind:"qr"}; render();
+  try{ const r=await cloudCall({op:"qr"}); if(S.cloudDlg?.kind!=="qr") return; S.cloudDlg.q=r; render(); cloudQrPoll.t=setTimeout(cloudQrPoll,3000); }
+  catch(e){ if(S.cloudDlg) S.cloudDlg.error=e.message||"二维码生成失败"; render(); }
+}
+async function cloudQrPoll(){
+  const d=S.cloudDlg; if(d?.kind!=="qr"||!d.q?.id) return;
+  try{ const r=await cloudCall({op:"qr_status",id:d.q.id}); if(S.cloudDlg!==d) return; d.q={...d.q,...r}; render();
+    if(["confirmed","consumed","expired","cancelled"].includes(r.status)){ if(r.status!=="expired"&&r.status!=="cancelled") load(); if(r.status!=="confirmed") return; } }
+  catch(e){}
+  cloudQrPoll.t=setTimeout(cloudQrPoll,3000);
+}
+async function cloudQrConfirm(){
+  const d=S.cloudDlg; d.busy=true; render();
+  try{ const r=await cloudCall({op:"qr_confirm",id:d.q.id,code:d.q.confirmation_code}); d.q={...d.q,...r}; }catch(e){ toast(e.message||"确认失败"); }
+  d.busy=false; render();
+}
+async function cloudQrCancel(){
+  const d=S.cloudDlg; clearTimeout(cloudQrPoll.t);
+  try{ if(d?.q?.id) await cloudCall({op:"qr_cancel",id:d.q.id}); }catch(e){}
+  S.cloudDlg=null; render();
+}
+async function cloudWechat(){
+  S.cloudDlg={kind:"wechat"}; render();
+  if(!LIVE){ S.cloudDlg.error="演示模式下暂不支持"; return render(); }
+  try{ const w=await cloudCall({op:"wechat"}); if(S.cloudDlg?.kind!=="wechat") return; S.cloudDlg.w=w; S.cloudDlg.keep=w.chats.filter(x=>x.allowed).map(x=>x.id).slice(0,w.limit??undefined); render(); }
+  catch(e){ S.cloudDlg.error=e.message||"读取失败"; render(); }
+}
+function cloudWxToggle(id){ const d=S.cloudDlg, i=d.keep.indexOf(id); if(i>=0) d.keep.splice(i,1); else if(d.w.limit==null||d.keep.length<d.w.limit) d.keep.push(id); render(); }
+async function cloudWxSave(){
+  const d=S.cloudDlg; d.busy=true; render();
+  try{ await cloudCall({op:"wechat_keep",keep:d.keep}); S.cloudDlg=null; cloudSeen("xx.wxHeldSeen",""); toast("已保存，未选的会话不再读取"); await load(); }
+  catch(e){ d.busy=false; toast(e.message||"保存失败"); render(); }
+}
+/* 微信会话超出额度：弹出一次让用户自己挑，之后在顶部留一条提示 */
+function quotaCard(){
+  const c=cloudView(); if(!(c.selection_required||c.wechat_held)) return "";
+  const key=`${c.selection_required?"s":""}${c.wechat_held}`;
+  if(LIVE&&!S.cloudDlg&&!S.ob&&cloudSeen("xx.wxHeldSeen")!==key){ cloudSeen("xx.wxHeldSeen",key); setTimeout(cloudWechat,0); }
+  return `<div class="sum bad quota-card"><div><b>${c.selection_required?"微信会话超出额度":`${c.wechat_held} 个微信会话超出额度，暂不读取`}</b><br><span>选择要保留的会话，未选的不再读取。</span></div><button class="btn pri" onclick="cloudWechat()">选择</button></div>`;
+}
 const SET_PAGES={
+  account:(st,s,w)=>["账号","",accountPage()],
+  member:(st,s,w)=>["我的会员","",memberPage()],
+  devices:(st,s,w)=>["设备","",devicesPage()],
   ai:(st,s,w)=>["AI 引擎","",aiPage(st,s)],
   run:(st,s,w)=>["运行时间","设置小清同步消息与执行任务的生效时段。",runChooser(st,false)],
   work:(st,s,w)=>["AI 执行","配置外部事项自动接入规则与 AI 执行策略（开工、撰写前、完成后），可选择预设方案或逐项自定义。",workPage()],
@@ -4081,6 +4261,7 @@ function sourceDialog(){
 function closeAiDialog(){
   if(S.providerBusy) return;
   if(S.sourceDialog){ S.sourceDialog=null; S.mailPass=""; S.mailForm=null; S.tgForm=null; }
+  if(S.cloudDlg){ const q=S.cloudDlg.kind==="qr"&&S.cloudDlg.q; clearTimeout(cloudQrPoll.t); if(q&&q.id&&["pending","scanned"].includes(q.status)) cloudCall({op:"qr_cancel",id:q.id}).catch(()=>{}); S.cloudDlg=null; }
   S.providerEdit=null; S.aiDetail=null; S.providerError=""; render();
 }
 function providerPick(field,value){
@@ -6265,7 +6446,7 @@ function render(){
   const page=S.q?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];
   putHTML("#health",healthDot());
   const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
-  let changed=putHTML("#main",healthPanel()+outageCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
+  let changed=putHTML("#main",healthPanel()+outageCard()+quotaCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
   const hp=document.querySelector(".health-panel"), hb=$("#health");
   if(hp&&hb&&scroller&&hb.getBoundingClientRect&&scroller.getBoundingClientRect){
     const hr=hb.getBoundingClientRect(), mr=scroller.getBoundingClientRect();
@@ -6276,7 +6457,7 @@ function render(){
   changed=putHTML("#detail",split?itemView(item):"")||changed;
   const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
-  const aiModal=S.providerEdit?providerDialog():S.aiDetail?subDialog(S.aiDetail):S.sourceDialog?sourceDialog():"";
+  const aiModal=S.providerEdit?providerDialog():S.aiDetail?subDialog(S.aiDetail):S.sourceDialog?sourceDialog():S.cloudDlg?cloudDialog():"";
   changed=putHTML("#adder",aiModal|| (S.adding?addView():S.moving?moveView():S.bugging?bugView():""))||changed;
   if(changed&&scroller&&S._where===where&&scroller.scrollTop!==keepTop) scroller.scrollTop=keepTop;   // a refresh does not move the page
   S._where=where;

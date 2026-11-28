@@ -65,6 +65,9 @@ class Config(BaseModel):
     # Fields shown in front of the title, e.g. App Plan → 「[Pro] LGS-83 …」: [{"id": "customfield_11423", "name": "App Plan"}].
     jira_title_fields: list[dict[str, str]] = Field(default_factory=list)
     # WeChat as a chat source, read on this computer through the wechat-cli command (the owner's own local messages).
+    # 超级清单账号服务（云端只管账号、会员与设备）：国内、海外各一个地址；空 = 未开通，按免费版在本机运行
+    cloud_cn_url: str = ""
+    cloud_global_url: str = ""
     wechat_enabled: bool = False
     wechat_binary: str = ""          # path to wechat-cli; empty = find it on PATH
     # 企业微信 and 钉钉, read on this computer through their own commands (sources/wecom.py, sources/dingtalk.py):

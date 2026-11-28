@@ -265,6 +265,51 @@ def _conversations(root, items, running, external):
     return out + item_convs[:80]
 
 
+def cloud_action(root, body):
+    """(status, reply) for one account action from the page. Tokens and keys never go into a reply."""
+    from . import cloudaccount as ca
+    from .config import load as load_config
+    op, config = str(body.get("op") or ""), load_config(root / "config.yaml")
+    try:
+        if op == "methods":
+            return 200, {"ok": True, "methods": ca.methods(root, config, str(body.get("region") or "cn"))}
+        if op == "login":
+            out = ca.start_login(root, config, str(body.get("region") or ""), str(body.get("provider") or ""))
+            webbrowser.open(out["url"])
+            return 200, {"ok": True, **out}
+        if op == "poll":
+            return 200, {"ok": True, **ca.poll_login(root)}
+        if op == "cancel":
+            ca.cancel_login(root)
+        elif op == "logout":
+            ca.logout(root)
+        elif op == "refresh":
+            ca.sync(root)
+        elif op == "rename":
+            ca.rename_device(root, str(body.get("id") or ""), body.get("name"))
+            ca.sync(root)
+        elif op == "remove":
+            ca.remove_device(root, str(body.get("id") or ""))
+            ca.sync(root)
+        elif op == "qr":
+            return 200, {"ok": True, **ca.phone_qr(root)}
+        elif op == "qr_status":
+            return 200, {"ok": True, **ca.phone_qr_status(root, str(body.get("id") or ""))}
+        elif op == "qr_confirm":
+            return 200, {"ok": True, **ca.phone_qr_confirm(root, str(body.get("id") or ""), body.get("code"))}
+        elif op == "qr_cancel":
+            return 200, {"ok": True, **ca.phone_qr_cancel(root, str(body.get("id") or ""))}
+        elif op == "wechat":
+            return 200, {"ok": True, **ca.wechat_choices(root)}
+        elif op == "wechat_keep":
+            return 200, {"ok": True, **ca.wechat_choose(root, list(body.get("keep") or []))}
+        else:
+            return 400, {"ok": False, "reply": "不认识这个操作"}
+    except ca.CloudError as exc:
+        return (503 if isinstance(exc, ca.Unreachable) else 400), {"ok": False, "reply": exc.message, "code": exc.code}
+    return 200, {"ok": True, "cloud": ca.view(root, config)}
+
+
 def build_state(root):
     from . import inbox, positioning, thread, task_calendar
     from .snapshot import _snapshot
@@ -469,6 +514,8 @@ def build_state(root):
         settings["setup_prompt"] = setupshim.prompt(root)   # the one message the owner pastes to their own AI
         settings["part_prompts"] = {part: setupshim.part_prompt(part) for part in setupshim.PARTS}   # one part to a second AI
         settings["setup"] = setup_view(root)   # what the owner asked the driving AI to set up, and how far it got
+        from . import cloudaccount   # 超级清单账号: what the page shows, read from this computer only (no network, no tokens)
+        settings["cloud"] = cloudaccount.view(root, cfg)
         settings["gemini_key"] = bool(cfg.worker_gemini_api_key)   # only whether one is set; the key itself never leaves the config
         from . import worktime   # 运行时间: the owner's choice, and whether 小清 runs right now
         settings["run"] = {**worktime.get(root), "state": worktime.state(root)}
@@ -1728,6 +1775,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/backup/retry":
                 from . import itemstore
                 return self._send(200, {"ok": True, "retried": itemstore.retry_failed(root)})
+            if path == "/api/cloud":   # 超级清单账号: sign in through the browser, membership, devices, quotas
+                return self._send(*cloud_action(root, body))
             if path == "/api/settings":
                 from . import thread
                 from . import aidrivers

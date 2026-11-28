@@ -18,7 +18,9 @@ export CLOUD_DATABASE_URL=sqlite:///./data/dev.db
 .venv/bin/uvicorn superlist_cloud.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log --ws-max-size 90000
 ```
 
-健康检查 `curl --fail http://127.0.0.1:8000/health`。另开终端在同一目录用相同的数据库配置启动 `.venv/bin/python -m superlist_cloud.maintenance_runner`。维护进程每 30 秒清除过期数据。开机、恢复备份或维护进程中断后应先执行一次 `superlist-cloud maintain`，监控维护进程存活与积压到期行数。
+健康检查 `curl --fail http://127.0.0.1:8000/health`。
+
+本机看电脑版界面时，可改用带平台登录替身的工厂 `superlist_cloud.dev_preview:create_app`（同样加 `--factory`）。它只能在 `CLOUD_ENVIRONMENT=development` 下启动，钉钉、飞书、企业微信、Google、Apple 的授权页由本服务自己出，只能以虚构身份授权，之后走与正式平台相同的回调和领取流程。正式部署不要使用。电脑版在 config.yaml 中用 `cloud_cn_url` / `cloud_global_url` 指向国内、海外服务，只接受 HTTPS 或本机地址。另开终端在同一目录用相同的数据库配置启动 `.venv/bin/python -m superlist_cloud.maintenance_runner`。维护进程每 30 秒清除过期数据。开机、恢复备份或维护进程中断后应先执行一次 `superlist-cloud maintain`，监控维护进程存活与积压到期行数。
 
 国内默认钉钉、飞书、企业微信、本机号码和扫码，海外默认 Google、Apple 和扫码。开发时可显式设置 `CLOUD_EMAIL_LOGIN_ENABLED=true`，邮箱验证码只写开发日志。未配置的平台返回中文 503。生产环境须注入相应供应商适配器才可发送邮箱或推送通知。
 

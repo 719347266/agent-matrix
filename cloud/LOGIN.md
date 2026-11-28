@@ -6,7 +6,7 @@
 
 `CLOUD_LOGIN_PROFILE=cn` 默认钉钉、飞书、企业微信、本机号码、电脑扫码；`global` 默认 Google、Apple、电脑扫码。`CLOUD_ENABLED_LOGIN_METHODS` 可用 JSON 数组覆盖；`CLOUD_EMAIL_LOGIN_ENABLED=true` 才额外开启邮箱。区域隔离仍由 `CLOUD_REGION`、独立数据库、签名密钥和部署负责；登录 profile 不会打通国内外账号。
 
-`GET /v1/auth/methods` 无需登录，返回启用方式和 `configured` 状态。未启用返回 503 LOGIN_DISABLED；已启用但缺少应用凭据返回 503 LOGIN_NOT_CONFIGURED。默认开发环境也没有假平台身份或固定登录码，不会在配置缺失时悄悄创建账号。测试用明确注入的协议替身，不连接真实平台。
+`GET /v1/auth/methods` 无需登录，返回启用方式和 `configured` 状态。未启用返回 503 LOGIN_DISABLED；已启用但缺少应用凭据返回 503 LOGIN_NOT_CONFIGURED。默认开发环境也没有假平台身份或固定登录码，不会在配置缺失时悄悄创建账号。测试用明确注入的协议替身，不连接真实平台。本机看界面可用 `superlist_cloud.dev_preview:create_app` 显式启动带登录替身的开发服务（只能在 development 运行，授权页为本服务自己的虚构身份页，见 README）。
 
 ## 统一授权流程
 
@@ -31,6 +31,8 @@ complete 字段：`state` 32–64 字符、`flow_token` 32–128 字符；只提
 
 ## 海外 Google / Apple
 
+电脑上没有原生 SDK，只能走浏览器授权。适配器声明 `browser_flow = True` 时，start 也返回 `authorization_url`，平台回调到 `/v1/auth/oauth/{provider}/callback`，由服务端用授权码换取并校验身份，电脑仍用 flow_token 领取。目前只有开发替身声明了网页授权；正式的 Google / Apple 网页授权（Google Web 客户端密钥、Apple Services ID 与 p8 私钥）尚未实现，未实现前电脑上点这两种方式会提示暂不支持。
+
 服务端从固定官方 HTTPS JWKS 地址获取公钥并短时缓存，校验 RS256、kid、签名、issuer、audience、iat、exp、nonce，配置多个 App client id 时也校验 azp。不会跟随 token 中的 jku/x5u 下载任意公钥。Google 的 issuer 接受官方两种形式，Apple 只接受 https://appleid.apple.com。
 
 Google 以 google + global + sub 识别。Apple 以 apple + global + sub 识别；只保存验签 token 中 email_verified 为真的邮箱，支持私密转发邮箱和 is_private_email。Apple 后续不提供邮箱时保留首登邮箱。客户端首次拿到的 user 表单/显示名不作为可信身份；同邮箱不会与 Google 或其它账号自动合并。Apple 应用转移导致 sub 迁移属于后续运维迁移，不把旧 sub 和新 sub 猜测为同一人。
@@ -53,7 +55,7 @@ Google 以 google + global + sub 识别。Apple 以 apple + global + sub 识别�
 4. 手机 `POST /v1/auth/qr/redeem` 交 scan_token，电脑确认前返回409；确认后原子创建新的 mobile 设备和独立会话，返回访问/刷新凭证、device_id、device_token。并发领取只有一个成功。手机将恢复凭证放系统钥匙串。
 5. 原电脑可 `POST /v1/auth/qr/{id}/cancel`。超时、取消、原电脑会话退出/被踢、账号注销均不能领取。已领取后要撤销手机登录，应从设备列表踢下线；不能再“取消二维码”回滚已经发出的手机会话。
 
-API 不直接生成位图，不要求云端依赖图形库；二维码图像由后续客户端根据 qr_payload 生成。这次没有改电脑版和手机界面。
+API 不直接生成位图，不要求云端依赖图形库；二维码图像由客户端根据 qr_payload 生成。电脑版已实现：设置 → 账号 →「手机扫码登录」显示二维码，手机扫描后电脑显示手机名称和确认码，用户核对后确认或取消。
 
 ## 平台申请清单（不要把密钥发进聊天）
 

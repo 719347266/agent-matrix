@@ -106,9 +106,11 @@ def put_meeting(root, state, source, key, meta, text, now):
         pass
     digest = sha256(path.read_bytes()).hexdigest()
     meta = {**meta, "meeting_id": mid, "source": source, "source_label": LABEL.get(source, source)}
+    from .. import cloudaccount   # the month's meetings used up: kept here as quota_wait, sorted out once there is room
+    status = "prepared" if cloudaccount.meeting_allow(root, mid, meta.get("topic", "")) else "quota_wait"
     state.db.execute("INSERT OR IGNORE INTO meeting_queue(meeting_id,metadata,status,next_check,transcript_path,transcript_sha256) "
-                     "VALUES(?,?,'prepared',?,?,?)",
-                     (mid, json.dumps(meta, ensure_ascii=False), now.isoformat(), str(path.relative_to(Path(root))), digest))
+                     "VALUES(?,?,?,?,?,?)",
+                     (mid, json.dumps(meta, ensure_ascii=False), status, now.isoformat(), str(path.relative_to(Path(root))), digest))
     state.db.commit()
     return mid
 

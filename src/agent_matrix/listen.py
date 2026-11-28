@@ -79,6 +79,33 @@ def _poll_sec(root, source, default_sec, *, lo=60, hi=3600):
     return default_sec
 
 
+class WechatGate:
+    """Conversations over the plan's quota are not read: their history is never asked for, and nothing of them is
+    filed (cursors stay, so a conversation the owner keeps later is read from where it stopped)."""
+
+    def __init__(self, root, wechat):
+        self.root, self.wechat, self.held, self.names, self._senders = root, wechat, set(), {}, None
+
+    def run(self, cli, *args, **kw):
+        from . import cloudaccount
+        if len(args) > 1 and args[0] == "history" and not cloudaccount.wechat_allow(self.root, args[1], self.names.get(args[1], "")):
+            self.held.add(args[1])
+            return {"messages": []}
+        out = self.wechat._run(cli, *args, **kw)
+        if args and args[0] == "sessions" and isinstance(out, list):
+            self.names = {s.get("username"): s.get("chat") for s in out if isinstance(s, dict)}
+        return out
+
+    def get(self, chat_id, default=None):   # who wrote each private chat's last line, read only when asked
+        if self._senders is None:
+            self._senders = self.wechat.last_senders()
+        return self._senders.get(chat_id, default)
+
+    def keep(self, chats):
+        from . import cloudaccount
+        return [c for c in chats if c["id"] not in self.held and cloudaccount.wechat_allow(self.root, c["id"], c.get("name", ""))]
+
+
 def wechat_loop(root, path, wake=None):
     """WeChat is read in its own thread: the command takes minutes, so nothing waits for it and the project lock
     is only held for the moment the result is filed."""
@@ -123,11 +150,13 @@ def wechat_loop(root, path, wake=None):
             try:
                 # a full import reads every readable chat of the last week in one pass (no 4-per-round trickle);
                 # when macOS WeChat 4.x locks new message_N.db shards, switch to fast session.db-only streaming
+                gate = WechatGate(root, wechat)
                 read = wechat.collect(config, seen, now, missed=missed,
                                       since_hours=24 * 7 if full else 2,
                                       max_chats=200 if full else (60 if fast_mode else wechat.MAX_CHATS_PER_ROUND),
                                       sessions_limit=200 if full else (80 if fast_mode else 40),
-                                      watched=watched, fast_session_only=fast_mode, sigs=sigs)
+                                      watched=watched, fast_session_only=fast_mode, sigs=sigs, run=gate.run, senders=gate)
+                read["chats"] = gate.keep(read["chats"])
             except MatrixError as exc:
                 state = State(root / "state/state.db")
                 try:
@@ -163,6 +192,31 @@ def wechat_loop(root, path, wake=None):
                 wake(config)
         except Exception as exc:
             log("wechat failed", type(exc).__name__, str(exc)[:200])
+
+
+def cloud_loop(root, stop=None):
+    """超级清单账号: once a minute a heartbeat and what was counted offline (a full refresh every 5 minutes), and
+    meetings held for the month's quota go on once there is room. Nothing here stops the local work."""
+    from . import cloudaccount
+    from .meeting_watch import MeetingQueue, release_quota
+    n = 0
+    while not (stop and stop.is_set()):
+        try:
+            if cloudaccount.account(root):
+                cloudaccount.sync(root, full=n % 5 == 0)
+            if n % 5 == 0 and (root / "state/state.db").exists():
+                with exclusive_lock(root / "state", wait=5):
+                    state = State(root / "state/state.db")
+                    try:
+                        released = release_quota(root, MeetingQueue(state), datetime.now(TZ))
+                    finally:
+                        state.close()
+                if released:
+                    log("cloud", "会议额度恢复，继续整理", len(released))
+        except Exception as exc:
+            log("cloud failed", type(exc).__name__, str(exc)[:160])
+        n += 1
+        (stop.wait if stop else time.sleep)(60)
 
 
 def outside_loop(root, path, wake=None):
@@ -773,6 +827,7 @@ class Listener:
         threading.Thread(target=wechat_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-wechat").start()
         threading.Thread(target=outside_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-outside").start()
         threading.Thread(target=hymem_loop, args=(self.root, self.path), daemon=True, name="xinxiang-hymem").start()
+        threading.Thread(target=cloud_loop, args=(self.root,), daemon=True, name="xinxiang-cloud").start()
         from .approval_push import slack_loop
         threading.Thread(target=slack_loop, args=(self.root, self.path, log, lambda p: self.inbox.put(("slack.item", p)),
                                                      lambda e: self.inbox.put(("slack.text", e))), daemon=True, name="xinxiang-slack-approval").start()

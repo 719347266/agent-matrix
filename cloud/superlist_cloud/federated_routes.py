@@ -18,6 +18,12 @@ from .common import digest, fail, iso
 
 router = APIRouter(tags=["平台登录与绑定"])
 PROVIDERS = {"dingtalk", "feishu", "wecom", "google", "apple", "carrier"}
+ENTERPRISE = {"dingtalk", "feishu", "wecom"}
+
+
+def browser_flow(service, provider):
+    """企业平台固定走网页回调；其它平台仅当适配器声明支持网页授权（例如电脑浏览器登录）时才走。"""
+    return provider in ENTERPRISE or bool(getattr(service, "browser_flow", False))
 
 
 class FlowComplete(Strict):
@@ -64,11 +70,11 @@ def start_flow(provider, request, db, auth=None):
         "expires_at": iso(flow.expires_at),
         "purpose": "bind" if auth else "login",
     }
-    if provider in {"dingtalk", "feishu", "wecom"}:
+    if browser_flow(service, provider):
         result["authorization_url"] = service.authorization_url(state, nonce)
-    elif provider in {"google", "apple"}:
+    if provider in {"google", "apple"}:
         result["client_ids"] = getattr(settings, provider + "_client_ids")
-    else:
+    elif provider == "carrier":
         result["carrier_provider"] = settings.carrier_provider
     return result
 
@@ -84,14 +90,14 @@ def get_flow(db, state, provider):
     return flow
 
 
-def verified_result(request, db, flow, credential):
+def verified_result(request, db, flow, credential, via_callback=False):
     service = adapter(request, flow.provider)
     fingerprint = digest(flow.provider + ":" + credential)
     lock_bucket(db, "auth-replay:" + fingerprint)
     if db.get(TokenReplay, fingerprint):
         fail(401, "PROVIDER_TOKEN_REPLAY", "这个平台凭证已使用，请重新获取授权后再试")
     try:
-        if flow.provider in {"google", "apple"}:
+        if flow.provider in {"google", "apple"} and not via_callback:
             verified = service.verify(id_token=credential, nonce=flow.nonce)
         elif flow.provider == "carrier":
             verified = service.verify(carrier_token=credential)
@@ -155,12 +161,13 @@ def callback(
     code: str = Query(min_length=1, max_length=4096),
     db=Depends(get_db),
 ):
-    if provider not in {"dingtalk", "feishu", "wecom"}:
+    service = request.app.state.identity_providers.get(provider)
+    if provider not in PROVIDERS or provider == "carrier" or not browser_flow(service, provider):
         fail(404, "CALLBACK_UNKNOWN", "此平台不使用网页授权回调，请在应用中完成登录")
     flow = get_flow(db, state, provider)
     if flow.identity:
         fail(409, "CALLBACK_USED", "此授权回调已处理，请回到超级清单完成登录")
-    verified_result(request, db, flow, code)
+    verified_result(request, db, flow, code, via_callback=True)
     if not flow.binding_user_id:
         identity = flow.identity
         user_id = identity_account(
