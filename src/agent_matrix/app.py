@@ -163,19 +163,49 @@ def _num(value):
         return None
 
 
-def _conversations(root, items, running, external):
-    """对话中心: 小清's own chats and the AI sessions working (or that worked) on items, as one list, each tagged with
-    which project it is under, who started it, what it is doing, and which items it is about. The UI shows them
-    together so an item's AI conversation can be traced from inside 小清's chat page.
-    Note: an external AI's (Cindy / Claude) full conversation lives in that app — here only its work (task, steps,
-    delivery) and a link to open the original; the built-in GPT and 小清 itself can be read in full in the page."""
-    from . import xiaobo_chat
-    by_n = {i.get("n"): i for i in items}
+def _full_at(value, now=None):
+    """Session times come as 'YYYY-MM-DD HH:MM[:SS]' or (local sessions) 'MM-DD HH:MM': one comparable form,
+    'YYYY-MM-DD HH:MM'. A month-day without a year is this year, or last year when that would be in the future."""
+    text = str(value or "").replace("T", " ").strip()
+    if re.match(r"^\d{4}-\d{2}-\d{2}", text):
+        return text[:16]
+    if re.match(r"^\d{2}-\d{2}", text):
+        now = now or datetime.now(TZ)
+        year = now.year - (1 if text[:5] > now.strftime("%m-%d") else 0)
+        return f"{year}-{text}"[:16]
+    return text[:16]
 
-    def about(n):
+
+def _conversations(root, items, running, external):
+    """对话中心: 小清's own chats and ALL AI sessions working (or that worked) on items (Claude / Codex / Cindy / Gemini),
+    each tagged with its real unified project name, status, item number, and native open link so every task run can be
+    traced by project from inside 小清's chat sidebar."""
+    from . import projects as proj_store, xiaobo_chat
+    by_n = {i.get("n"): i for i in items}
+    proj_names = {p["id"]: p["name"] for p in proj_store.all(root)}
+
+    def proj_of_item(it):
+        if not it:
+            return ""
+        pid = it.get("project")
+        if pid in proj_names:
+            return proj_names[pid]
+        if isinstance(pid, str) and pid.strip():
+            return pid.strip()
+        p_plan = ((it.get("plan") or {}).get("plan") or {}).get("project") or {}
+        if isinstance(p_plan, dict) and p_plan.get("name"):
+            return str(p_plan["name"])
+        return str((it.get("origin") or {}).get("group") or "")
+
+    def about(n, cwd=""):
         it = by_n.get(n) or {}
         origin = it.get("origin") or {}
-        return {"items": [n] if n else [], "project": origin.get("group") or it.get("project") or "",
+        pname = proj_of_item(it)
+        if not pname and cwd:
+            hit = proj_store.find_by_folder(root, cwd)
+            if hit:
+                pname = hit["name"]
+        return {"items": [n] if n else [], "project": pname,
                 "initiator": {"会议": "会上提出", "聊天": "聊天来的", "手动": "你新建的", "飞书任务": "飞书任务"}.get(origin.get("kind"), "")}
 
     out = []
@@ -184,20 +214,36 @@ def _conversations(root, items, running, external):
                     "project": c.get("project") or "", "engine": c.get("engine") or "", "who": "你和小清",
                     "status": "回复中" if c.get("thinking") else "", "items": [], "can_open": False})
     seen = set()
-    for s in list(running or []) + list(external or []):   # 事项 AI 会话（运行中 + 最近）
+    # Combine running + recent external + persisted historical item sessions (newest first)
+    all_sessions = list(running or []) + list(external or [])
+    for it in items:
+        for s in it.get("sessions") or []:
+            all_sessions.append({**s, "n": it.get("n")})
+    item_convs = []
+    for s in all_sessions:
         job = s.get("native_job") or s.get("job")
-        if not job or job in seen:
+        dedupe = (s.get("driver") or "", s.get("session") or s.get("link") or job or "")
+        if not job or job in seen or (dedupe[1] and dedupe in seen):
             continue
         seen.add(job)
+        if dedupe[1]:
+            seen.add(dedupe)
         n = s.get("n")
-        meta = about(n)
-        working = s.get("status") in ("open", "running", "sending", "queued")
-        out.append({"kind": "item", "id": job, "n": n, "title": (by_n.get(n) or {}).get("title") or s.get("title") or "这段对话",
-                    "at": s.get("at") or "", "project": meta["project"], "initiator": meta["initiator"],
-                    "items": meta["items"], "engine": s.get("engine") or "", "driver": s.get("driver") or "",
-                    "status": "回复中" if working else "已结束", "local": bool(s.get("local")),
-                    "can_open": bool(s.get("can_open") or s.get("native_job") or s.get("job"))})
-    return out
+        meta = about(n, cwd=s.get("cwd") or "")
+        working = s.get("status") in ("open", "running", "sending", "queued") or bool(s.get("working"))
+        at = _full_at(s.get("started") or s.get("at"))
+        item_convs.append({
+            "kind": "item", "id": job, "n": n,
+            "title": (by_n.get(n) or {}).get("title") or s.get("title") or "这段对话",
+            "at": at, "project": meta["project"], "initiator": meta["initiator"],
+            "items": meta["items"], "engine": s.get("engine") or "", "driver": s.get("driver") or "",
+            "status": "回复中" if working else "已结束",
+            "working": working, "local": bool(s.get("local")),
+            "can_open": bool(s.get("can_open") or s.get("native_job") or s.get("job")),
+        })
+    item_convs.sort(key=lambda x: x["at"], reverse=True)               # newest first,
+    item_convs.sort(key=lambda x: not x["working"])                     # the ones still working on top (stable)
+    return out + item_convs[:80]
 
 
 def build_state(root):
@@ -1473,13 +1519,20 @@ class Handler(BaseHTTPRequestHandler):
                 if not donecheck.dismiss(root, str(body.get("rid") or "")):
                     return self._send(400, {"ok": False, "reply": "这件事没有待确认的「看起来办完了」。"})
                 return self._send(200, {"ok": True})
-            if path == "/api/projects":  # the owner's projects: add one, rename one, take one away
-                from . import projects
+            if path == "/api/projects":  # the owner's projects: add one, rename one, bind folder, or take one away
+                from . import projects, xiaobo
                 from .models import MatrixError
                 try:
-                    made = projects.create(root, body["add"]) if body.get("add") else None
+                    made = projects.create(root, body["add"], folder=body.get("folder")) if body.get("add") else None
                     if body.get("rename"):
-                        projects.rename(root, body["rename"], body.get("name"))
+                        old = projects.rename(root, body["rename"], body.get("name"))
+                        if old:
+                            try:
+                                xiaobo.rename_dossier(root, old, projects._name(body.get("name")))
+                            except (OSError, ValueError) as exc:
+                                activity.swallowed(root, "app.projects.rename_dossier", exc)
+                    if "folder" in body and body.get("id"):
+                        projects.set_folder(root, body["id"], body.get("folder"))
                     if body.get("remove"):
                         projects.remove(root, body["remove"])
                 except MatrixError as exc:

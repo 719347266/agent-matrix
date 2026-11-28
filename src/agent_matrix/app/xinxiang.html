@@ -808,6 +808,19 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xs-item:hover{background:var(--hover)}.xs-item.on{background:var(--sheet);box-shadow:var(--shadow-xs)}
 .xs-item .t{font-size:14px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}.xs-item.on .t{font-weight:620}
 .xs-item > .m{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;width:100%;font-size:12px;color:var(--ink3)}.xs-item > .m i{font-style:normal;color:var(--brand);background:var(--brand-soft);padding:1px 7px;border-radius:99px;font-weight:520;max-width:132px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xs-item > .m .w{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
+.xs-projs{display:flex;flex-wrap:wrap;gap:5px;padding:0 1px}
+.xs-p{all:unset;box-sizing:border-box;font-size:12px;padding:3px 9px;border-radius:99px;color:var(--ink2);background:var(--sheet);border:1px solid var(--line2);cursor:pointer;max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s,color .12s,border-color .12s}
+.xs-p:hover{background:var(--hover);color:var(--ink)}
+.xs-p.on{background:var(--brand-soft);color:var(--brand);border-color:color-mix(in srgb,var(--brand) 30%,transparent);font-weight:560}
+.xs-sec{font-size:11.5px;font-weight:600;color:var(--ink3);padding:10px 8px 4px;letter-spacing:.02em;display:flex;align-items:center;justify-content:space-between}
+.xs-work{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:10px;cursor:pointer;transition:background .13s var(--ease)}
+.xs-work:hover{background:var(--hover)}
+.xs-work .wt{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:500;color:var(--ink)}
+.xs-work .wt > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.xs-work .wm{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink3)}
+.xs-work .wm i{font-style:normal;color:var(--brand);background:var(--brand-soft);padding:1px 6px;border-radius:99px;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xs-open{all:unset;margin-left:auto;font-size:11.5px;color:var(--brand);padding:1px 5px;border-radius:6px;cursor:pointer;flex:none}
+.xs-open:hover{background:var(--brand-soft)}
 .xs-empty{font-size:13.5px;color:var(--ink3);padding:10px 12px}
 .xc-main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden}
 /* 对话顶上：标题、项目，与左侧「新对话」基线齐平 */
@@ -2451,8 +2464,9 @@ function allPage(){
   const body=!list.length?'<div class="list"><div class="empty">暂无事项</div></div>'
     :cur==="all"&&P.length?P.map(p=>group(p,list.filter(i=>i.project===p.id))).join("")+group({name:"未归类"},list.filter(i=>!i.project))
     :`<div class="list">${rows(list)}</div>`;
+  const folderTag=here&&here.folder?`<span class="pill" title="${esc(here.folder)}">${esc(here.folder.split("/").filter(Boolean).pop()||here.folder)}</span>`:"";
   const manage=!here?"":S.renaming?`<input id="proj-rename" data-draft="proj-rename" value="${esc(here.name)}" maxlength="20" style="height:30px;width:150px" onkeydown="if(event.key==='Enter')renameProject(${here.id});if(event.key==='Escape'){S.renaming=false;render()}"><button class="btn pri" onclick="renameProject(${here.id})">保存</button>`
-    :`<button class="btn ghost" onclick="S.renaming=true;render()">重命名</button><button class="btn ghost" onclick="confirmRemoveProject(${here.id},'${esc(here.name).replace(/'/g,"\\'")}')">删除项目</button>`;
+    :`${folderTag}<button class="btn ghost" onclick="bindProjectFolder(${here.id},'${esc(here.name).replace(/'/g,"\\'")}','${esc(here.folder||"").replace(/'/g,"\\'")}')">${here.folder?"更换目录":"绑定目录"}</button><button class="btn ghost" onclick="S.renaming=true;render()">重命名</button><button class="btn ghost" onclick="confirmRemoveProject(${here.id},'${esc(here.name).replace(/'/g,"\\'")}')">删除项目</button>`;
   const add=S.newProj?`<input id="proj-name" data-draft="proj-name" maxlength="20" placeholder="输入项目名称" aria-label="新项目名称" style="height:30px;width:150px" onkeydown="if(event.key==='Enter')newProject(null,'proj-name');if(event.key==='Escape'){S.newProj=false;render()}"><button class="btn pri" onclick="newProject(null,'proj-name')">创建</button>`:"";
   const head=`<div class="proj-head">${chips}${manage}
         ${P.length?`<button class="btn" onclick="S.picking=!S.picking;S.pick=new Set();render()">${pick?"完成":"多选"}</button>`:""}</div>`;
@@ -4661,13 +4675,40 @@ async function loadChat(){
   clearTimeout(loadChat.h); if(XB_CHAT.thinking&&S.view==="xiaobo") loadChat.h=setTimeout(loadChat,700);
 }
 const xbCid=()=>XB_CHAT.cid==null?{}:{cid:XB_CHAT.cid};
-/* 左边：全部对话，最新的在上，最上面开新对话；右边顶上：这段对话叫什么、按哪个项目来 */
+/* 左边：按项目筛选全部对话（和小清聊的 + 原生 Claude / Codex / Cindy 做事的对话），支持直接新建项目和跳转原对话 */
 function xbSide(){
-  const list=XB_CHAT.convs||[], day=t=>{ const d=String(t||"").slice(0,10); return d===TODAY?String(t).slice(11,16):d.slice(5); };
+  const projs=(D&&D.projects)||[], fp=S.xbProj||"";
+  const matchP=p=>!fp||String(p||"")===fp;
+  const list=(XB_CHAT.convs||[]).filter(x=>matchP(x.project));
+  const works=((D&&D.conversations)||[]).filter(c=>c.kind==="item"&&matchP(c.project));
+  const day=t=>{ const s=String(t||""); const d=s.slice(0,10); return d===TODAY?s.slice(11,16):d.length>=10?d.slice(5):s.slice(0,11); };
+  const projBar=`<div class="xs-projs"><button class="xs-p${fp?"":" on"}" onclick="S.xbProj='';render()">全部</button>${projs.map(p=>`<button class="xs-p${fp===p.name?" on":""}" onclick="S.xbProj=${esc(JSON.stringify(fp===p.name?"":p.name))};render()" title="${esc(p.folder?`${p.name} · ${p.folder}`:p.name)}">${esc(p.name)}</button>`).join("")}<button class="xs-p" onclick="quickNewProject()" title="新建项目">＋ 项目</button></div>`;
   const rows=list.length?list.map(x=>`<button class="xs-item${x.id===XB_CHAT.cid?" on":""}" onclick="xbSwitch('${esc(x.id)}')" title="${esc(x.title)}">
       <span class="t">${esc(x.title)}</span><span class="m">${x.project?`<i>${esc(x.project)}</i>`:""}<span class="w">${x.thinking?`<span class="xc-spin"></span>`:esc(day(x.at))}</span></span></button>`).join("")
-    :`<div class="xs-empty">暂无对话记录</div>`;
-  return `<aside class="xc-side"><button class="btn xs-new" onclick="xbNew()">${XI.plus}<span>新对话</span></button><div class="xs-list">${rows}</div></aside>`;
+    :`<div class="xs-empty">${fp?`「${esc(fp)}」下暂无小清对话`:"暂无对话记录"}</div>`;
+  const wRows=works.length?`<div class="xs-sec"><span>AI 做事记录</span><span>${works.length}</span></div>`+works.slice(0,30).map(c=>{
+    const open=c.can_open?`<button class="xs-open" onclick="event.stopPropagation();openSession(${esc(JSON.stringify(c.id))},true)" title="在原生 AI 中打开这段对话">原对话 ↗</button>`:"";
+    const go=c.n?`openItem(${c.n})`:`openSession(${esc(JSON.stringify(c.id))},true)`;
+    const tag=c.n?`#${c.n} `:"";
+    return `<div class="xs-work" role="button" tabindex="0" onclick="${go}" title="${esc(tag+(c.title||""))}">
+      <div class="wt">${brandIcon(c.engine||c.driver||"claude",14)}<span>${esc(tag+(c.title||""))}</span></div>
+      <div class="wm">${c.project?`<i>${esc(c.project)}</i>`:""}<span>${esc(c.driver||c.engine||"AI")}${c.working?" · 工作中":""}</span>${open}</div></div>`;
+  }).join(""):"";
+  return `<aside class="xc-side"><button class="btn xs-new" onclick="xbNew()">${XI.plus}<span>新对话</span></button>${projBar}<div class="xs-list">${rows}${wRows}</div></aside>`;
+}
+async function quickNewProject(){
+  const name=await openPrompt({title:"新建项目",body:"项目名将同时用于事项分组、背景档案与 AI 对话归类。",placeholder:"例如：官网改版 / 客户方案",confirmText:"创建"});
+  if(!name||!name.trim()) return;
+  if(!LIVE){ (D.projects ||= []).push({id:Date.now(),name:name.trim(),color:"#5856d6",folder:""}); S.xbProj=name.trim(); return render(); }
+  try{ const r=await api("/api/projects",{add:name.trim()}); D.projects=r.projects||D.projects; S.xbProj=name.trim(); toast(`已创建项目「${name.trim()}」`); render(); }
+  catch(e){ toast(e.message||"创建失败"); }
+}
+async function bindProjectFolder(id,name,cur){
+  const folder=await openPrompt({title:`为「${name}」绑定本机目录`,body:"绑定后，本机 Claude / Codex 做该项目的任务会自动带上目录背景，原生对话也能自动归类（留空即取消绑定）。",placeholder:"例如：~/Projects/官网改版",defaultValue:cur||"",confirmText:"保存"});
+  if(folder===null) return;
+  if(!LIVE){ const p=(D.projects||[]).find(x=>x.id===id); if(p) p.folder=folder.trim(); return render(); }
+  try{ const r=await api("/api/projects",{id,folder:folder.trim()}); D.projects=r.projects||D.projects; toast(folder.trim()?`已绑定目录到「${name}」`:`已取消「${name}」的目录绑定`); render(); }
+  catch(e){ toast(e.message||"绑定失败"); }
 }
 function xbHead(){
   const c=XB_CHAT.conv||{}, mine=(XB_CHAT.convs||[]).find(x=>x.id===XB_CHAT.cid)||{};

@@ -335,7 +335,8 @@ def evidence(root, person, rows=(), cap=9000):
     name = person["name"]
     chats = []
     for cid, chat, mode, sender, at, text, _status in _chat_rows(root)[0]:
-        if _name(sender) == name or (mode == "p2p" and _name(chat) == name):
+        chat_partner = re.sub(r"^(?:微信|企业微信|钉钉|邮箱) · ", "", _name(chat))
+        if _name(sender) == name or (mode == "p2p" and chat_partner == name):
             where = "私聊" if mode == "p2p" else f"群「{chat}」"
             chats.append(f"[{str(at)[:16]} {where} {sender}] {' '.join(str(text or '').split())[:300]}")
     chats = sorted(chats)[-60:]
@@ -354,6 +355,10 @@ def evidence(root, person, rows=(), cap=9000):
         if name in text:
             items.append(f"- #{_one(r.get('编号'))} {_one(r.get('标题'))}（{_one(r.get('状态'))}）")
     parts = [f"# {name}", f"- 小清的分组：{person.get('kind') or '同事'}" + ("（本人标的）" if not person.get("guessed", True) else "（程序猜的）")]
+    from . import projects as proj_store
+    pnames = [p["name"] for p in proj_store.all(root)]
+    if pnames:
+        parts.append("- 现有项目：" + "、".join(pnames))
     if person.get("note"):
         parts += ["", "## 本人写的（以这里为准）", person["note"]]
     old = understanding(root, name)

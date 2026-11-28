@@ -478,7 +478,16 @@ def _dossier_path(root, name):
 
 
 def dossiers(root):
-    out = []
+    """Unified project/client/routine dossiers: merges Markdown files under state/xiaobo/档案 with active projects
+    (including any bound local folder) so plan.md & triage.md always see one consistent project list."""
+    from . import projects as proj_store
+    proj_by_name = {}
+    try:
+        for p in proj_store.all(root):
+            proj_by_name[p["name"]] = p
+    except Exception:
+        pass
+    out, seen = [], set()
     for f in sorted((home(root) / "档案").glob("*.md")):
         try:
             text = f.read_text(encoding="utf-8")
@@ -486,9 +495,30 @@ def dossiers(root):
             continue
         m = re.search(r"^类型[:：]\s*(\S+)", text, re.M)
         lines = [ln.strip("# ").strip() for ln in text.splitlines() if ln.strip() and not ln.startswith("类型")]
-        out.append({"name": f.stem, "kind": m.group(1) if m else "项目", "path": str(f),
-                    "summary": " ".join(lines[1:4])[:160], "updated": datetime.fromtimestamp(f.stat().st_mtime, TZ).strftime("%m-%d")})
+        entry = {"name": f.stem, "kind": m.group(1) if m else "项目", "path": str(f),
+                 "summary": " ".join(lines[1:4])[:160], "updated": datetime.fromtimestamp(f.stat().st_mtime, TZ).strftime("%m-%d")}
+        if f.stem in proj_by_name and proj_by_name[f.stem].get("folder"):
+            entry["folder"] = proj_by_name[f.stem]["folder"]
+        out.append(entry)
+        seen.add(f.stem)
+    for name, p in proj_by_name.items():
+        if name not in seen:
+            entry = {"name": name, "kind": "项目", "path": str(_dossier_path(root, name)),
+                     "summary": "（尚未沉淀背景，可在本轮补充）", "updated": ""}
+            if p.get("folder"):
+                entry["folder"] = p["folder"]
+            out.append(entry)
     return out
+
+
+def rename_dossier(root, old, new):
+    """A renamed project keeps its 档案 (and its history): the file moves to the new name unless one is there already."""
+    src, dst = _dossier_path(root, old), _dossier_path(root, new)
+    if src.is_file() and not dst.is_file():
+        src.rename(dst)
+        hist, dst_hist = src.parent / ".history" / src.stem, dst.parent / ".history" / dst.stem
+        if hist.is_dir() and not dst_hist.exists():
+            hist.rename(dst_hist)
 
 
 def write_dossier(root, name, kind, text):
@@ -610,10 +640,14 @@ def _discovered(root, max_age_hours=24):
 
 
 def folders(root):
+    """The folders 小清 may read (never write): the owner's own picks, the folders bound to a project, and with
+    everything allowed the project folders found on this computer."""
     from .thread import setting
+    from . import projects as proj_store
     value = setting(Path(root), "xiaobo_folders", [])
     own = [str(p) for p in value if isinstance(p, str)] if isinstance(value, list) else []
-    return list(dict.fromkeys([*own, *(_discovered(root) if access(root) else [])]))
+    bound = [p["folder"] for p in proj_store.all(root) if p.get("folder") and Path(p["folder"]).is_dir()]
+    return list(dict.fromkeys([*own, *bound, *(_discovered(root) if access(root) else [])]))
 
 
 def set_folders(root, paths):
@@ -735,6 +769,45 @@ def _cwd_of(log):
     return ""
 
 
+def _all_cindy_sessions(cut, limit=30):
+    """Read recent Cindy conversations (read-only SQLite) so 小清 can recall the owner's Cindy work memory."""
+    from contextlib import closing
+    import sqlite3
+    from . import db as database
+    base = Path.home() / "Library/Application Support/Cindy"
+    if not base.is_dir():
+        return [], []
+    out, dbs = [], []
+    cut_ms = int(cut * 1000)
+    for p in sorted(base.glob("cindy-*.db")):
+        try:
+            with closing(database.read(p, timeout=0.2)) as db:
+                cols = {c[1] for c in db.execute("PRAGMA table_info(sessions)")}
+                if not {"id", "title"}.issubset(cols):
+                    continue
+                pick = lambda name: name if name in cols else "NULL"
+                rows = db.execute(f"""
+                    SELECT id, title, {pick("working_dir")}, {pick("project_dir")}, {pick("summary")},
+                           {pick("list_preview")}, coalesce({pick("last_activity_at")}, {pick("updated_at")}, 0)
+                    FROM sessions
+                    WHERE ({pick("hidden_at")} IS NULL)
+                      AND coalesce({pick("last_activity_at")}, {pick("updated_at")}, 0) >= ?
+                    ORDER BY coalesce({pick("last_activity_at")}, {pick("updated_at")}, 0) DESC LIMIT ?
+                """, (cut_ms, limit)).fetchall()
+                if rows:
+                    dbs.append({"db": str(p), "count": len(rows), "latest": float(rows[0][6] or 0) / 1000})
+                for sid, title, cwd, pdir, summary, preview, at_ms in rows:
+                    at = float(at_ms or 0) / 1000
+                    first = " ".join(str(summary or title or preview or "").split())[:100]
+                    if not first:
+                        continue
+                    out.append({"ai": "Cindy", "folder": str(pdir or cwd or ""), "path": f"cindy://session/{sid}",
+                                "db": str(p), "sid": str(sid), "at": at, "first": first})
+        except (OSError, sqlite3.Error, ValueError, TypeError):
+            continue
+    return out, dbs
+
+
 def session_dirs(root, days=90, limit=30):
     """会话目录.json: with everything allowed, where the owner's conversations with other AIs are, by folder: which AI,
     the folder they were in, how many, the latest, and the folder of logs to search by topic (grep)."""
@@ -754,24 +827,30 @@ def session_dirs(root, days=90, limit=30):
     codex = Path.home() / ".codex" / "sessions"
     if codex.is_dir():
         out.append({"ai": "Codex", "logs": str(codex), "folder": "（每个会话第一行写着它在哪个文件夹）", "count": None, "latest": ""})
+    _, cindy_dbs = _all_cindy_sessions(cut, limit=50)
+    for info in cindy_dbs:
+        out.append({"ai": "Cindy", "logs": info["db"], "folder": "（SQLite 只读：sessions / messages 表可按关键词查询）",
+                    "count": info["count"], "latest": datetime.fromtimestamp(info["latest"], TZ).strftime("%m-%d") if info["latest"] else ""})
     return out
 
 
 def sessions(root, limit=40, days=60):
-    """会话.json: the owner's recent conversations with other AIs, newest first: which AI, which folder, where the log
-    is, when, and the first thing the owner asked. Only listed; read only when needed. With everything allowed, all of
-    them; otherwise only those in the folders the owner added."""
+    """会话.json: the owner's recent conversations with other AIs (Claude Code, Codex, Cindy), newest first:
+    which AI, which folder, where the log is, when, and the first/summary line. Only listed; read only when needed."""
     cut = datetime.now(TZ).timestamp() - days * 86400
     if access(root):
         out = [{**s, "folder": ""} for s in _all_claude_logs(cut)]
+        cindy_list, _ = _all_cindy_sessions(cut, limit=min(25, limit))
+        out.extend(cindy_list)
         out.sort(key=lambda s: s["at"], reverse=True)
         out = out[:limit]
         for s in out:
-            s["folder"] = _cwd_of(s["path"])
-            s["first"] = _first_user_line(s["path"])
+            if s.get("ai") != "Cindy":
+                s["folder"] = _cwd_of(s["path"])
+                s["first"] = _first_user_line(s["path"])
             s["at"] = datetime.fromtimestamp(s["at"], TZ).strftime("%m-%d %H:%M")
             s.pop("dir", None)
-        return [s for s in out if s["first"]]
+        return [s for s in out if s.get("first")]
     picked = folders(root)
     if not picked:
         return []

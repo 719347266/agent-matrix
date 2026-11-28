@@ -6,6 +6,7 @@ it follows the items it is strung to, or it goes where its title clearly belongs
 guess, so a wrong one is one click to fix, and every placement the owner makes sharpens the next guess.
 """
 from datetime import datetime
+from pathlib import Path
 
 from . import db as database
 from . import itemlinks
@@ -15,6 +16,7 @@ from .timeutil import TZ
 
 COLORS = ["#5856d6", "#ff9500", "#34c759", "#ff2d55", "#00c7be", "#af52de", "#007aff", "#ffcc00"]
 OWNER, GUESS = "本人", "猜"
+FOLDERS_KEY = "projects:folders"
 
 
 def _db(root):
@@ -32,17 +34,73 @@ def _name(name):
     return name
 
 
+def folders_map(root):
+    """{str(project_id): '/abs/path/to/folder'} for projects bound to a local workspace folder."""
+    from .thread import setting
+    value = setting(root, FOLDERS_KEY, {}) or {}
+    return {str(k): str(v) for k, v in value.items() if str(v or "").strip()} if isinstance(value, dict) else {}
+
+
+def set_folder(root, project_id, path):
+    """Bind or clear a local folder for a project (optional; validated to be an existing directory)."""
+    from .thread import set_setting
+    pid = str(int(project_id))
+    cur = folders_map(root)
+    clean = str(path or "").strip().strip('"').strip("'")
+    if not clean:
+        cur.pop(pid, None)
+        set_setting(root, FOLDERS_KEY, cur)
+        return ""
+    p = Path(clean).expanduser()
+    if not p.is_dir():
+        raise MatrixError("找不到这个文件夹，请检查路径是否存在。")
+    cur[pid] = str(p.resolve())
+    set_setting(root, FOLDERS_KEY, cur)
+    return cur[pid]
+
+
+def folder_of(root, project_id):
+    if not project_id:
+        return ""
+    p = folders_map(root).get(str(int(project_id)), "")
+    return p if p and Path(p).is_dir() else ""
+
+
+def find_by_folder(root, cwd):
+    """Return the project dict whose bound folder contains `cwd`, if any."""
+    if not cwd:
+        return None
+    try:
+        target = Path(str(cwd)).resolve()
+    except OSError:
+        return None
+    best, best_len = None, -1
+    for p in all(root):
+        f = p.get("folder")
+        if not f:
+            continue
+        try:
+            fp = Path(f).resolve()
+            if target == fp or target.is_relative_to(fp):
+                if len(str(fp)) > best_len:
+                    best, best_len = p, len(str(fp))
+        except OSError:
+            continue
+    return best
+
+
 def all(root):
+    fmap = folders_map(root)
     db = _db(root)
     try:
-        return [{"id": i, "name": n, "color": c} for i, n, c in
+        return [{"id": i, "name": n, "color": c, "folder": fmap.get(str(i), "")} for i, n, c in
                 db.execute("SELECT id, name, color FROM projects WHERE active=1 ORDER BY id")]
     finally:
         db.close()
 
 
-def create(root, name):
-    """A new project; a name used before comes back as the same project."""
+def create(root, name, folder=None):
+    """A new project; a name used before comes back as the same project. Its 档案 shows up in xiaobo.dossiers by name."""
     name = _name(name)
     db = _db(root)
     try:
@@ -50,32 +108,62 @@ def create(root, name):
             used = db.execute("SELECT count(*) FROM projects").fetchone()[0]
             db.execute("INSERT INTO projects (name, color, created) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET active=1",
                        (name, COLORS[used % len(COLORS)], _now()))
-            return db.execute("SELECT id FROM projects WHERE name=?", (name,)).fetchone()[0]
+            pid = db.execute("SELECT id FROM projects WHERE name=?", (name,)).fetchone()[0]
     finally:
         db.close()
+    if folder:
+        set_folder(root, pid, folder)
+    return pid
 
 
 def rename(root, project_id, name):
     name = _name(name)
+    old_name = ""
     db = _db(root)
     try:
         with db:
+            row = db.execute("SELECT name FROM projects WHERE id=?", (int(project_id),)).fetchone()
+            old_name = row[0] if row else ""
             if db.execute("SELECT 1 FROM projects WHERE name=? AND id<>?", (name, int(project_id))).fetchone():
                 raise MatrixError("已经有一个叫这个名字的项目。")
             db.execute("UPDATE projects SET name=? WHERE id=?", (name, int(project_id)))
     finally:
         db.close()
+    return old_name
 
 
 def remove(root, project_id):
     """The project goes; its items are simply unsorted again."""
+    pid = int(project_id)
     db = _db(root)
     try:
         with db:
-            db.execute("UPDATE projects SET active=0 WHERE id=?", (int(project_id),))
-            db.execute("DELETE FROM item_projects WHERE project_id=?", (int(project_id),))
+            db.execute("UPDATE projects SET active=0 WHERE id=?", (pid,))
+            db.execute("DELETE FROM item_projects WHERE project_id=?", (pid,))
     finally:
         db.close()
+    try:
+        set_folder(root, pid, "")
+    except Exception:
+        pass
+
+
+def project_for_item(root, rid, rows=()):
+    """Resolve the unified project dict ({id, name, color, folder}) for an item, or None."""
+    live = {p["id"]: p for p in all(root)}
+    if not live or not rid:
+        return None
+    pid = chosen(root).get(rid)
+    if pid is not None:
+        return live.get(pid)  # 0 = explicitly unsorted
+    pid = ai_picks(root).get(rid)
+    if pid in live:
+        return live[pid]
+    if rows:
+        placed = place(root, rows).get(rid)
+        if placed and placed[0] in live:
+            return live[placed[0]]
+    return None
 
 
 def assign(root, record_ids, project_id):

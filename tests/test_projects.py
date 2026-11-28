@@ -62,6 +62,54 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(projects.place(self.root, ROWS), {})                # its items are unsorted again
         self.assertEqual(projects.chosen(self.root), {})
 
+    def test_unified_project_dossier_folder_binding_and_conversations(self):
+        from unittest.mock import patch
+        from agent_matrix import app, engines, xiaobo
+        from agent_matrix.models import Config
+        proj_dir = self.root / "demo-repo"
+        proj_dir.mkdir()
+        pid = projects.create(self.root, "示例 App", folder=str(proj_dir))
+        # Backing dossier created automatically and visible in xiaobo.dossiers with folder
+        doss = {d["name"]: d for d in xiaobo.dossiers(self.root)}
+        self.assertIn("示例 App", doss)
+        self.assertEqual(Path(doss["示例 App"]["folder"]).resolve(), proj_dir.resolve())
+        # find_by_folder matches nested subdirs inside bound folder
+        sub = proj_dir / "src"
+        sub.mkdir()
+        self.assertEqual(projects.find_by_folder(self.root, str(sub))["name"], "示例 App")
+        # the bound folder is one 小清 may read (the plan lists it as read-only), never one the AI may write into:
+        # the item AI writes only inside its own work folder, so no --add-dir
+        self.assertTrue(xiaobo.allowed(self.root, str(sub)))
+        work = self.root / "work-item"
+        work.mkdir()
+        with patch("agent_matrix.engines.claude_binary", return_value="/usr/local/bin/claude"):
+            argv = engines.ClaudeRun(Config(), work).argv()
+        self.assertNotIn("--add-dir", argv)
+        # renaming the project carries its 档案 along
+        xiaobo.write_dossier(self.root, "示例 App", "项目", "# 示例 App\n\n背景")
+        old = projects.rename(self.root, pid, "示例 App 2")
+        xiaobo.rename_dossier(self.root, old, "示例 App 2")
+        self.assertTrue(xiaobo._dossier_path(self.root, "示例 App 2").is_file())
+        self.assertFalse(xiaobo._dossier_path(self.root, "示例 App").is_file())
+        projects.rename(self.root, pid, "示例 App")
+        xiaobo.rename_dossier(self.root, "示例 App 2", "示例 App")
+        # _conversations maps integer project ID → real project name & keeps persisted historical sessions
+        items = [{"n": 10, "rid": "r1", "title": "测试任务", "project": pid,
+                  "sessions": [{"job": "item-r1-abc", "driver": "本机 Claude", "engine": "claude",
+                                "session": "sid-1", "status": "done", "started": "11-28 15:00", "can_open": True}]}]
+        ext = [{"job": "local:claude:ext1", "driver": "Claude 命令行", "engine": "claude",
+                "title": "原生调试", "cwd": str(sub), "status": "idle", "local": True, "can_open": True}]
+        items[0]["sessions"].append({"job": "item-r1-old", "driver": "本机 Claude", "engine": "claude", "session": "sid-0",
+                                     "status": "done", "started": "2026-01-02 09:00", "can_open": True})
+        convs = app._conversations(self.root, items, [], ext)
+        by_id = {c["id"]: c for c in convs}
+        # one time form whatever the source wrote ('MM-DD HH:MM' or a full date), so newest really is first
+        self.assertRegex(by_id["item-r1-abc"]["at"], r"^\d{4}-11-28 15:00$")
+        order = [c["id"] for c in convs if c["kind"] == "item"]
+        self.assertLess(order.index("item-r1-abc"), order.index("item-r1-old"))
+        self.assertEqual(by_id["item-r1-abc"]["project"], "示例 App")
+        self.assertEqual(by_id["local:claude:ext1"]["project"], "示例 App")
+
 
 if __name__ == "__main__":
     unittest.main()

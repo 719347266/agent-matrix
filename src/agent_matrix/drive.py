@@ -158,6 +158,10 @@ def _prepare_triage(root, config, driver):
     from . import versions as version_store   # the versions a new item may belong to
     (folder / "versions.json").write_text(json.dumps([{"project": v["project"], "version": v["name"], "status": v["status_label"], "note": v["note"]}
                                                       for v in version_store.all(root) if v["status"] != "done"], ensure_ascii=False, indent=1), encoding="utf-8")
+    from . import projects as proj_store, xiaobo
+    doss = {d["name"]: d.get("summary") or "" for d in xiaobo.dossiers(root)}
+    (folder / "projects.json").write_text(json.dumps([{"name": p["name"], "folder": p.get("folder") or "", "summary": doss.get(p["name"], "")}
+                                                      for p in proj_store.all(root)], ensure_ascii=False, indent=1), encoding="utf-8")
     return {"id": f"triage-{stamp}", "kind": "triage", "title": f"判断新进来的 {len(items)} 件事", "folder": str(folder),
             "ref": {"items": items, "numbers": numbers}, "output": ["triage.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
             "instructions": promptfile.read(root, "triage.md")}
@@ -1142,6 +1146,16 @@ def _submit_plan(root, config, job):
             xiaobo.write_dossier(root, plan["project"]["name"], plan["project"]["kind"], dossier)
         except (OSError, ValueError) as exc:
             activity.swallowed(root, "drive._submit_plan.dossier", exc)
+    # Keep unified project assignment in sync when the plan clearly identifies an existing project
+    try:
+        from . import projects as proj_store
+        pname = (plan.get("project") or {}).get("name") or ""
+        if pname and rid not in proj_store.chosen(root):
+            hit = proj_store.find(root, pname)
+            if hit:
+                proj_store.ai_pick(root, rid, hit["id"])
+    except Exception as exc:
+        activity.swallowed(root, "drive._submit_plan.project", exc)
     n = job.get("n")
     if owner:
         return _submit_owner_brief(root, job, plan)
@@ -1980,6 +1994,14 @@ def _submit_triage(root, job):
             continue  # closing something needs a reason (and, for done, the words that prove it)
         url = str(v.get("url") or "") if str(v.get("url") or "").startswith("http") else ""
         n = item["n"]
+        # Cross-channel duplicate: triage may set merge_into (existing open item number) to fold facts cleanly instead of discarding
+        merge_to = v.get("merge_into") if isinstance(v.get("merge_into"), int) and v.get("merge_into") != n else None
+        if merge_to and str(merge_to) in job["ref"].get("numbers", {}):
+            if _reply_command(root, f"{n} 合并到 {merge_to}"):
+                conversation.judge(root, item["record_id"], "skip", reason or f"与 #{merge_to} 同一件事，已合并")
+                conversation.add(root, item["record_id"], "ai", "say", f"判断：与 #{merge_to} 是同一件事，已自动合并。{reason}", driver=job.get("driver"))
+                applied.append({"n": n, "decision": "skip", "merged_into": merge_to})
+                continue
         # from a meeting: talk, not a handoff. The AI only suggests; the item stays 待确认 until the owner says 「AI做」.
         # the owner chose 「先问我」: the same, for everything
         held = decision in {"ai", "prep"} and (item.get("source") == "会议" or ask_first)
@@ -1992,6 +2014,19 @@ def _submit_triage(root, job):
         from . import specs
         kind = kind if decision in {"ai", "prep"} and kind in specs.kinds(root) else ""
         conversation.judge(root, item["record_id"], decision, reason, reach, kind)
+        # Assign to unified project when triage names one from projects.json
+        pname = str((v or {}).get("project") or "").strip() or (
+            str((v.get("version") or {}).get("project") or "").strip() if isinstance(v.get("version"), dict) else ""
+        )
+        if pname and decision not in {"done", "skip"}:
+            try:
+                from . import projects as proj_store
+                if item["record_id"] not in proj_store.chosen(root):
+                    hit = proj_store.find(root, pname)
+                    if hit:
+                        proj_store.ai_pick(root, item["record_id"], hit["id"])
+            except Exception as exc:
+                activity.swallowed(root, "drive._submit_triage.project", exc)
         links = expected = 0
         if decision not in {"done", "skip"}:   # only for work still to do: what comes before, after and is expected
             try:
