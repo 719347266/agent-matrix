@@ -480,16 +480,23 @@ def publish(config, client, state, review):
             rkey = f"chat:resolve:{r.message_id}:{r.n}"
             gateway.update(target, {"状态": ["完成"], "进度": "1/1 已完成",
                                     "完成时间": now.isoformat(timespec="seconds")}, rkey, "chat-resolved")
-            from . import thread as conversation
+            from . import donecheck, thread as conversation
             conversation.close(client.root, target["record_id"], "ai", f"对话里已解决：「{r.evidence}」")
-            conversation.add(client.root, target["record_id"], "ai", "say",
-                             f"聊天里这件事已经解决（「{r.evidence}」），已自动标为完成；如果还没完，点「恢复」即可。")
+            donecheck.announce(client.root, target["record_id"], r.n, target.get("标题"),
+                               {"evidence": r.evidence, "where": src_m.get("chat_name") or "聊天", "url": ""})
             resolved_closed.append(r.n)
         else:
-            from . import donecheck, thread as conversation
+            from . import donecheck, reply, thread as conversation
             hint = donecheck.accept(client.root, {"record_id": target["record_id"], "after": [r.evidence]},
                                     {"done": True, "evidence": r.evidence, "where": src_m.get("chat_name") or "聊天"}, now)
-            if hint:
+            # the chat shows it done (words checked above): closed the way the owner would, and the owner is told
+            said = reply.handle(config, client, state, f"{r.n} 无交付", source="ai",
+                                message_ref=f"chat-resolve:{r.message_id}") if hint else ""
+            if hint and "✓" in str(said or ""):
+                conversation.judge(client.root, target["record_id"], "done", "聊天里已经办完")
+                donecheck.announce(client.root, target["record_id"], r.n, target.get("标题"), hint)
+                resolved_closed.append(r.n)
+            elif hint:
                 conversation.add(client.root, target["record_id"], "ai", "say",
                                  f"看起来已经办完了：{hint['evidence']}\n出处：{hint['where']}\n点「完成」关掉；没办完就点「没办完」。")
                 resolved_hinted.append(r.n)

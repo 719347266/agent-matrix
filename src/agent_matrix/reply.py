@@ -241,6 +241,8 @@ class Applier:
             if self.client is not None:
                 from .thread import forget_judgment
                 forget_judgment(self.client.root, row["record_id"])
+                from . import donecheck
+                donecheck.dismiss(self.client.root, row["record_id"])   # closed on its own and brought back: not again on the same words
             return f"#{n} {name} → 恢复了，回到「新进来」等你定 ✓"
         if op.verb == "revise":
             if st == "取消":

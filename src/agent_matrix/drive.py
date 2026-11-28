@@ -221,12 +221,19 @@ def _submit_donecheck(root, job):
             continue
         hint = donecheck.accept(root, item, v, now())
         if hint:
+            # the words hold up: closed the way the owner would, and the owner is told in the list
+            commands = [f"{item['n']} 完成", f"{item['n']} + {hint['url']}"] if hint["url"] else [f"{item['n']} 无交付"]
+            if all([_reply_command(root, c) for c in commands]):
+                conversation.judge(root, item["record_id"], "done", "已经办完了")
+                donecheck.announce(root, item["record_id"], item["n"], item.get("title"), hint)
+                found.append(item["n"])
+                continue
             conversation.add(root, item["record_id"], "ai", "say", f"看起来已经办完了：{hint['evidence']}"
                              + (f"\n出处：{hint['where']}" if hint["where"] else "") + (f"\n{hint['url']}" if hint["url"] else "")
                              + "\n点「完成」关掉；没办完就点「没办完」。", driver=job.get("driver"))
             found.append(item["n"])
     donecheck.mark_checked(root, [i["record_id"] for i in job["ref"]["items"]], now())
-    activity.log(root, "detect", f"看了你的 {len(by_n)} 件事办完没有" + (f"：#{'、#'.join(map(str, found))} 看起来办完了" if found else "：都还没办完"))
+    activity.log(root, "detect", f"看了你的 {len(by_n)} 件事办完没有" + (f"：#{'、#'.join(map(str, found))} 已经办完" if found else "：都还没办完"))
     _close(root, job, "done")
     return {"ok": True, "status": "done", "done": found}
 

@@ -5,7 +5,9 @@ promise, documents the AI finds), so the ones already done can be closed with on
     accept(...)            the AI's verdict, kept only with words that are really there (or a link it found)
     hints / dismiss        what the page shows; 「没办完」 drops it and the same words are not suggested again
 
-The AI only suggests. Closing is the owner's tap (the ordinary 「完成」 command).
+When the words hold up, the item is closed the way the owner would (the ordinary 「完成」 command, run by the
+caller) and the owner is told in the list (announce): what was closed, the words that show it, where they were, and
+that 「恢复」 brings it back. A restored item is not closed again on the same words (dismiss).
 """
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -92,6 +94,22 @@ def accept(root, item, verdict, now):
     hints[item["record_id"]] = hint
     _put(root, HINTS, hints)
     return hint
+
+
+def announce(root, rid, n, title, hint):
+    """The owner is told an item was closed on its own: in the item's conversation and as one notice in the list."""
+    from . import inbox, thread as conversation
+    title = title[0] if isinstance(title, list) and title else title
+    title = title.get("text") if isinstance(title, dict) else title
+    where = f"（{hint['where']}）" if hint.get("where") else ""
+    link = f"\n{hint['url']}" if hint.get("url") else ""
+    conversation.add(root, rid, "ai", "say", f"已经办完了，帮你划掉了：「{hint['evidence']}」{where}{link}\n没办完的话点「恢复」。")
+    inbox.add(root, f"auto-done:{rid}:{_squash(hint['evidence'])[:40]}",
+              f"✓ 帮你划掉了 #{n} {str(title or '')[:40]}\n依据：「{hint['evidence']}」{where}{link}\n没办完的话，打开这件事点「恢复」。",
+              kind="done")
+    value = _get(root, HINTS)
+    value[rid] = {**value.get(rid, hint), "closed": True}
+    _put(root, HINTS, value)
 
 
 def hints(root):

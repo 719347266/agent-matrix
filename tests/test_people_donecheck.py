@@ -120,10 +120,36 @@ class DoneCheck(unittest.TestCase):
                                                            {"n": 2, "done": True, "evidence": "排好了"}], ensure_ascii=False), encoding="utf-8")
         job = drive._open(self.root, {"id": "donecheck-1", "kind": "donecheck", "title": "t", "folder": str(folder),
                                       "ref": {"items": items}, "output": ["donecheck.json"], "instructions": "x"}, "本机 GPT")
-        out = drive.submit(self.root, None, job["id"])
+        from unittest.mock import patch
+        typed = []
+        with patch.object(drive, "_reply_command", side_effect=lambda root, c: typed.append(c) or True):
+            out = drive.submit(self.root, None, job["id"])
         self.assertEqual((out["status"], out["done"]), ("done", [1]))
+        self.assertEqual(typed, ["1 无交付"])                       # closed the way the owner would, only the one with real words
         self.assertEqual(set(donecheck._get(self.root, donecheck.CHECKED)), {"a", "b"})
         self.assertNotIn("b", donecheck.hints(self.root))
+        self.assertTrue(donecheck.hints(self.root)["a"]["closed"])
+        from agent_matrix import inbox
+        told = [m for m in inbox.messages(self.root) if "#1" in (m.get("title") or "") + (m.get("summary") or "")]
+        self.assertEqual(len(told), 1, "the owner is told in the list")
+        self.assertIn("返回按钮加上了", told[0]["summary"])
+        # brought back by the owner: the same words do not close it again
+        self.assertTrue(donecheck.dismiss(self.root, "a"))
+        self.assertIsNone(donecheck.accept(self.root, items[0], {"done": True, "evidence": "返回按钮加上了"}, self.now))
+
+    def test_when_closing_does_not_go_through_it_stays_a_hint(self):
+        from unittest.mock import patch
+        from agent_matrix import drive, inbox
+        folder = self.root / "job2"
+        folder.mkdir()
+        items = [{"n": 3, "record_id": "c", "title": "发报价", "after": ["[11-25 15:00 我] 报价已发给陈总"]}]
+        (folder / "donecheck.json").write_text(json.dumps([{"n": 3, "done": True, "evidence": "报价已发给陈总"}], ensure_ascii=False), encoding="utf-8")
+        job = drive._open(self.root, {"id": "donecheck-2", "kind": "donecheck", "title": "t", "folder": str(folder),
+                                      "ref": {"items": items}, "output": ["donecheck.json"], "instructions": "x"}, "本机 GPT")
+        with patch.object(drive, "_reply_command", return_value=False):
+            drive.submit(self.root, None, job["id"])
+        self.assertNotIn("closed", donecheck.hints(self.root)["c"])
+        self.assertEqual(inbox.messages(self.root), [])
 
 
 if __name__ == "__main__":
