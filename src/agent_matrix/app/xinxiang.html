@@ -456,24 +456,24 @@ button:disabled{opacity:.44;cursor:not-allowed}
 
 .read-col{min-width:0;max-width:800px}
 
-/* Clean Minimal Left Directory Rail for 最近 / 通讯录 / 项目 */
-.proj-grid{display:grid;grid-template-columns:188px minmax(0,1fr);gap:28px;align-items:start;margin:4px 0 0}
+/* Distinct Tinted Left Directory Rail vs. Pure-White Right Canvas for 最近 / 通讯录 / 项目 */
+.proj-grid{display:grid;grid-template-columns:204px minmax(0,1fr);gap:22px;align-items:start;margin:6px 0 0}
 .proj-grid > *{min-width:0}
-.proj-list{position:sticky;top:64px;min-width:0;padding:2px 14px 24px 0;border-right:1px solid var(--line2)}
-.proj-grid > div:last-child{padding:0 0 24px;min-width:0}
-.who-q{width:100%;margin:0 0 8px;height:32px;padding:0 10px;font-size:13.5px;background:var(--subtle);border:1px solid transparent;border-radius:8px;transition:border-color .15s var(--ease)}
+.proj-list{position:sticky;top:64px;min-width:0;padding:10px 10px 16px;background:var(--subtle);border:1px solid var(--line2);border-radius:14px}
+.proj-grid > div:last-child{padding:2px 0 24px;min-width:0}
+.who-q{width:100%;margin:0 0 10px;height:32px;padding:0 10px;font-size:13.5px;background:var(--sheet);border:1px solid var(--line);border-radius:8px;transition:border-color .15s var(--ease)}
 .who-q:focus{background:var(--sheet);border-color:var(--line-strong)}
 .pdot{width:7px;height:7px;border-radius:2px;flex:none;display:inline-block}
 
-.proj-list .list{background:transparent;border:0;box-shadow:none;border-radius:0;overflow:visible;display:flex;flex-direction:column;gap:1px}
-.proj-list .sec-h{margin:14px 8px 4px;padding:0;border:0;font-size:12.5px;color:var(--ink3)}
-.proj-list button.sec-h{width:calc(100% - 16px);background:none;cursor:pointer;font-family:inherit;text-align:left;align-items:center}
+.proj-list .list{background:transparent;border:0;box-shadow:none;border-radius:0;overflow:visible;display:flex;flex-direction:column;gap:2px}
+.proj-list .sec-h{margin:12px 6px 4px;padding:0;border:0;font-size:12.5px;color:var(--ink3)}
+.proj-list button.sec-h{width:calc(100% - 12px);background:none;cursor:pointer;font-family:inherit;text-align:left;align-items:center}
 .proj-list button.sec-h:hover{color:var(--ink2)}.proj-list button.sec-h .chev{margin-left:auto;font-size:13px;transition:transform .15s;transform:rotate(90deg)}
 .proj-list button.sec-h[aria-expanded=false] .chev{transform:none}.proj-list:not(.q) .list[data-fold]{display:none}
 .proj-list .sec-h:first-child{margin-top:2px}
-.proj-list .cell{border:0;border-radius:8px;min-height:34px;padding:6px 10px;font-size:14px;color:var(--ink2)}
-.proj-list .cell:hover{background:var(--hover);color:var(--ink)}
-.proj-list .cell.on{background:var(--sel);color:var(--ink);font-weight:580}
+.proj-list .cell{border:0;border-radius:9px;min-height:34px;padding:6px 10px;font-size:14px;color:var(--ink2)}
+.proj-list .cell:hover{background:color-mix(in srgb,var(--sheet) 65%,transparent);color:var(--ink)}
+.proj-list .cell.on{background:var(--sheet);color:var(--ink);font-weight:580;box-shadow:var(--shadow-xs)}
 .proj-list .cell.on:before,.proj-list .cell.on:after{display:none}
 
 /* Full-width 分类 Workspace + Quiet Jump Strip */
@@ -2750,14 +2750,15 @@ function personPage(name,items,pick,kind){
   const empty=p.asked?"已加入队列，AI 空闲时将自动生成画像。":p.enough===false?"当前互动记录较少，积累足够信息后 AI 将自动生成。":"AI 空闲时将自动生成画像。";
   const ms=(D.meetings||[]).filter(m=>p.meetings.includes(m.id));
   const line=oneLine(p);
-  const more=!open?"":`<div class="pc-sec"><div class="pc-t">AI 人物画像${when?`<span class="hint" style="margin:0 0 0 8px">${when}</span>`:""}<span style="flex:1"></span>${p.asked?"":`<button class="btn ghost" onclick="askPerson(${q})">${p.text?"重新生成":"立即生成"}</button>`}</div>
+  const more=!open?"":`<div class="pc-sec"><div class="pc-t">联系人身份<span class="hint" style="margin:0 0 0 8px">修改后将同步更新左侧分组与跟进方式</span><span style="flex:1"></span><span class="seg" title="修改联系人身份">${PEOPLE_KINDS.map(k=>`<button class="${p.kind===k?"on":""}" onclick="markPerson(${q},'${k}')">${k}</button>`).join("")}</span></div></div>
+    <div class="pc-sec"><div class="pc-t">AI 人物画像${when?`<span class="hint" style="margin:0 0 0 8px">${when}</span>`:""}<span style="flex:1"></span>${p.asked?"":`<button class="btn ghost" onclick="askPerson(${q})">${p.text?"重新生成":"立即生成"}</button>`}</div>
       ${p.text?`<div class="md">${mdLite(client?withoutSec(p.text,FOLLOW):p.text)}</div>`:`<div class="hint" style="margin:0">${empty}</div>`}</div>
     <div class="pc-sec"><div class="pc-t">个人备注<span class="hint" style="margin:0 0 0 8px">AI 处理与TA相关的事项时优先参考此备注</span></div>
       <div class="pc-note"><textarea id="pnote" data-draft="pnote:${esc(name)}" rows="2" maxlength="1000" placeholder="例如：产品负责人，汇报需结论先行；对外报价须先确认">${esc(p.note||"")}</textarea><button class="btn" onclick="savePersonNote(${q})">保存</button></div></div>
     ${ms.length?`<div class="pc-sec"><div class="pc-t">共同参会记录<span class="hint" style="margin:0 0 0 8px">${ms.length} 场</span></div><div class="chips">${ms.slice(0,12).map(m=>`<button class="btn ghost" onclick="openMeeting('${esc(m.id)}')">${shortAt(m.at)} ${esc(m.topic)}</button>`).join("")}</div></div>`:""}`;
   return `<div class="person-card ${open?"open":""}">
-    <div class="pc-h"><b>${esc(name)}</b>${channelBadges({...p,items})}${client&&p.style?`<span class="pc-style">${esc(p.style)}</span>`:""}${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
-      <span class="seg" title="手动标注联系人分类">${PEOPLE_KINDS.map(k=>`<button class="${p.kind===k?"on":""}" onclick="markPerson(${q},'${k}')">${k}</button>`).join("")}</span><button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
+    <div class="pc-h"><b>${esc(name)}</b><span class="pill ${p.kind==="客户"?"amber":""}">${esc(p.kind)}</span>${channelBadges({...p,items})}${client&&p.style?`<span class="pc-style">${esc(p.style)}</span>`:""}${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
+      <button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
     ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${client?clientPart(p):""}${more}</div>`
     +`<div class="sec-h">关联事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList(S.all==="全部"?"暂无事项":`「${esc(S.all)}」下暂无事项，可切换至「全部」查看`));
 }
