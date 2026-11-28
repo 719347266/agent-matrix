@@ -187,6 +187,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   const pos=fields.map(id=>form().indexOf('id="'+id+'"'));
   assert.ok(pos.every((n,i)=>n>=0&&(!i||n>pos[i-1])));
   assert.doesNotMatch(form(),/套餐类型|<details/);
+  assert.match(form(),/id="provider-key"[^>]*placeholder="粘贴 API Key"/);
   assert.match(form(),/id="provider-save"[^>]*disabled/);
   provider.run('providerInput("base","https://example.invalid/anthropic")');
   assert.equal(provider.run("S.providerEdit.format"),"anthropic");

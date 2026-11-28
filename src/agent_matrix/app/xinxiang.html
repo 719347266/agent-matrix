@@ -1532,6 +1532,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .ai-dialog .ob-h{margin-bottom:18px}.ai-dialog .ob-h h2:focus{outline:none}
 .vendor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .vendor-grid button{display:flex;align-items:center;gap:8px;min-width:0;min-height:52px;padding:8px 9px;font-size:13px;line-height:1.35}
+.vendor-grid-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vendor-form{border:0;margin:0;padding:0;min-width:0;display:grid;gap:13px}
 .vendor-name,.vendor-actions{display:flex;align-items:center;gap:9px}
 .vendor-name button{margin-left:auto}
@@ -4041,8 +4042,9 @@ const defaultProvider=st=>st?.provider_setup?.profiles.find(p=>p.id===st.provide
 const vendorOf=id=>providerSetup().catalog.find(v=>v.id===id);
 function aiIcon(id){
   const img=brandIcon(id==="bailian"?"aliyun":id,26);
-  const letter={ark:"A",minimax:"M",hunyuan:"H",siliconflow:"S",openrouter:"O",custom:"C"};
-  return img||`<span aria-hidden="true" class="ai-letter">${letter[id]||String(id).slice(0,1).toUpperCase()}</span>`;
+  if(img) return img;
+  const name=id==="hunyuan"?"混元":vendorOf(id)?.name||id;
+  return `<span aria-hidden="true" class="ai-letter">${esc(name.slice(0,1).toUpperCase())}</span>`;
 }
 function providerEdit(id,model){
   const old=providerSetup().profiles.find(p=>p.id===id);
@@ -4143,7 +4145,7 @@ function aiDialog(title,body){
 }
 function providerDialog(){
   const e=S.providerEdit, a=providerSetup(), v=vendorOf(e.provider);
-  if(!v) return aiDialog("添加供应商",`<div class="vendor-grid">${a.catalog.map(x=>`<button onclick="providerPick('provider','${x.id}')">${aiIcon(x.id)}<span>${esc(x.name)}</span></button>`).join("")}</div>`);
+  if(!v) return aiDialog("添加供应商",`<div class="vendor-grid">${a.catalog.map(x=>`<button title="${esc(x.name)}" onclick="providerPick('provider','${x.id}')">${aiIcon(x.id)}<span class="vendor-grid-label">${x.id==="kimi"?"Kimi":esc(x.name)}</span></button>`).join("")}</div>`);
   const p=v.plans[e.plan], fmt=e.format||p.format, model=e.model??p.models[0], busy=!!S.providerBusy;
   const models=[...new Set([...p.models,...(e.fetchedModels||[]),model].filter(Boolean))], custom=e.customModel||!models.length;
   const selected=(a,b)=>a===b?"selected":"";
@@ -4155,7 +4157,7 @@ function providerDialog(){
     <div class="vendor-name">${aiIcon(v.id)}<b>${esc(v.name)}</b>${e.id?"":'<button class="lnk" onclick="providerEdit()">重选供应商</button>'}</div>
     ${v.id!=="custom"?`<div class="v-field"><span>套餐类型</span><div class="vendor-segments">${Object.entries(v.plans).map(planButton).join("")}</div></div>`:""}
     <label class="v-field"><span>接入地址</span><input id="provider-base" value="${esc(e.base_url||'')}" oninput="providerInput('base',this.value)" onchange="queueModelLookup()" placeholder="https://…/v1" autocomplete="off"></label>
-    <label class="v-field" for="provider-key"><span>API Key</span><input id="provider-key" data-profile="${esc([e.id,e.provider,e.plan].join('|'))}" type="password" autocomplete="new-password" oninput="providerInput('key',this.value)" onchange="queueModelLookup()" placeholder="${e.has_key?'已填 ····'+esc(e.key_last4||'')+'，留空保留':'粘贴当前套餐的 Key'}"></label>
+    <label class="v-field" for="provider-key"><span>API Key</span><input id="provider-key" data-profile="${esc([e.id,e.provider,e.plan].join('|'))}" type="password" autocomplete="new-password" oninput="providerInput('key',this.value)" onchange="queueModelLookup()" placeholder="${e.has_key?'已填 ····'+esc(e.key_last4||'')+'，留空保留':v.id==='custom'?'粘贴 API Key':'粘贴当前套餐的 Key'}"></label>
     <label class="v-field"><span>接口格式</span><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries(formats).map(([k,l])=>`<option value="${k}" ${selected(k,fmt)}>${l}</option>`).join("")}</select></label>
     <div class="v-field"><label for="provider-model">模型</label><div class="vendor-model-controls"><select id="provider-model" onchange="S.providerEdit.customModel=!this.value;S.providerEdit.model=this.value;render()">${models.map(m=>`<option value="${esc(m)}" ${!custom&&selected(m,model)}>${esc(m)}${p.models.includes(m)?"（推荐）":""}</option>`).join("")}<option value="" ${custom?'selected':''}>手动输入模型名…</option></select><button class="btn" id="provider-fetch" ${!providerCredentialsReady(e)||e.listState==="loading"?"disabled":""} onclick="fetchProviderModels()">获取模型</button></div></div>
     ${custom?`<input id="provider-custom-model" aria-label="模型名称" value="${esc(model||'')}" oninput="providerInput('model',this.value)" placeholder="控制台中的模型名">`:""}
