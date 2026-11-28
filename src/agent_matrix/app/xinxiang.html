@@ -1393,6 +1393,11 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .chk.ok .mark{background:var(--green-dot)}.chk.bad .mark{background:var(--dot)}.chk.todo .mark{background:var(--amber-dot)}.chk.off .mark{background:none;border:1.5px solid var(--ink3);color:var(--ink3)}
 .chk .k{font-weight:600;font-size:15px}.chk .d{font-size:13.5px;color:var(--ink3);margin-top:2px}.chk.bad .d,.chk.todo .d{color:var(--ink2)}
 .chk .ctl{display:flex;gap:6px;align-items:center}
+.offhours{display:flex;align-items:center;gap:8px;margin:8px 0 12px;padding:8px 12px;border-radius:10px;background:var(--subtle);color:var(--ink2);font-size:13px;line-height:1.5}
+.offhours svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;opacity:.8}
+.offhours span{flex:1;min-width:0}
+.offhours .lnk{flex:none;font-size:12.5px;color:var(--ink3)}
+.offhours .lnk:hover{color:var(--ink)}
 .sum{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r-lg);margin:10px 0 14px;background:var(--inspector);border:1px solid var(--line)}
 .settle-sec{margin-top:20px}
 .settle-sec .sec-h{display:flex;align-items:center;gap:6px}
@@ -2743,7 +2748,7 @@ function allPage(){
   const bar=`<div class="list-bar two-row"><div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="setAllScope('${k}')">${k}</button>`).join("")}</div>${dimSeg(by)}</div>`;
   const chips="";
   const shown=D.items.filter(i=>!i.hidden&&topLevel(i)&&F[S.all](i)), inP=(i,k)=>k==="all"||(i.project||0)===k;
-  const dim=bar, top=S.all==="今天"?todayTop()+waitBlock():"";
+  const dim=bar, top=offHoursBar()+(S.all==="今天"?todayTop()+waitBlock():"");
   const bottom=(S.all!=="已结束"?settlingBlock():"")+(S.all==="今天"?closedByAI():S.all==="全部"?laterBlock():"")+`<div class="ws-foot">${wsSwitch()}</div>`;
   if(by==="recent") return top+dim+recentView(shown,pick)+bottom;
   if(by==="people") return top+dim+peopleView(shown,pick)+bottom;
@@ -2782,6 +2787,18 @@ async function flushSettling(){
   if(!LIVE) return toast("演示模式下已模拟收进");
   try{ await api("/api/chat/flush",{}); toast("正在收进待办…"); setTimeout(load,1500); }
   catch(e){ toast(e.message||"操作失败"); }
+}
+/* 下班了：事项页最上面一句话说清现在的状态。开了「下班后盯着要紧事」就说急事会告诉你；没开就说不再收新事；
+   你下班时间还在用，小清先照常做，离开后再停 */
+function offHoursBar(){
+  const r=((D||{}).settings||{}).run||{}, x=r.state||{};
+  if(!r.chosen||r.mode==="always"||!["after_hours","owner"].includes(x.why)) return "";
+  const urgent=r.mode==="urgent", when=x.when||"";
+  const start=when?`${when} 照常开始，先补上夜里的消息。`:"";
+  const lead=x.why==="owner"?"现在是下班时间，你在用，小清先照常做"
+    :urgent?"已下班。有紧急消息（@你、私聊、催你的）我会通知你":"已下班，不再扫描新消息、不收新事项";
+  const tail=x.why==="owner"?`；你离开后${urgent?"只盯紧急消息":"就停下"}。`:`。${start}`;
+  return `<div class="offhours" role="status"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/></svg><span>${esc(lead+tail)}</span><button class="lnk" onclick="S.setTab='run';go('sys')">调整</button></div>`;
 }
 /* 今天的最上面：未完成的配置项，以及配置进行中 */
 /* 在等的事：「等…就提醒我」。已发生的高亮、只放一个主操作（已告知）；其余收进展开 */

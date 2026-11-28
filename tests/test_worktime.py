@@ -61,6 +61,7 @@ class StateTests(unittest.TestCase):
             self.assertTrue(worktime.urgent_only(root, THU_23))
             self.assertEqual(st["text"], "下班 · 只盯急事")
             self.assertIn("08:30 正常开始", st["detail"])
+            self.assertEqual((st["why"], st["when"]), ("after_hours", "明天 08:30"), "the page says when it starts again")
 
     def test_choices_are_checked(self):
         with Root() as root:

@@ -87,6 +87,16 @@ function reset(item) {
   // whether 小清 runs now: a line at the bottom left, a few words; the whole sentence on hover; nothing next to the title
   evaluate('D.system.listener="运行中"'); assert.match(evaluate("runLine()"),/class="run-line off" onclick="S.setTab='run';go\('sys'\)" title="下班了，已停；明天 08:30 开始[^"]*"><i><\/i><span>已停 · 明天 08:30 开始/);
   assert.match(evaluate("sideHTML()"),/run-line/); assert.doesNotMatch(evaluate("healthDot(0)")||"",/run/);
+  // 下班了：事项页最上面一句话；开了「盯着要紧事」说急事会通知，没开说不再收新事；你在用就先照常做；上班或一直运行时不出现
+  evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,why:"after_hours",when:"明天 08:30",text:"已停 · 明天 08:30 开始"}}`);
+  assert.match(evaluate("offHoursBar()"),/已下班，不再扫描新消息、不收新事项。明天 08:30 照常开始/);
+  assert.match(evaluate('S.view="all"; S.all="全部"; allPage()'),/class="offhours"/);
+  evaluate(`D.settings.run.mode="urgent"; D.settings.run.state={...D.settings.run.state,urgent:true}`);
+  assert.match(evaluate("offHoursBar()"),/已下班。有紧急消息（@你、私聊、催你的）我会通知你。明天 08:30/);
+  evaluate(`D.settings.run.state={on:true,why:"owner",when:"明天 08:30"}`);
+  assert.match(evaluate("offHoursBar()"),/现在是下班时间，你在用，小清先照常做；你离开后只盯紧急消息/);
+  evaluate(`D.settings.run.state={on:true,why:"",text:"运行中 · 18:30 下班"}`); assert.equal(evaluate("offHoursBar()"),"");
+  evaluate(`D.settings.run.mode="always"; D.settings.run.state={on:true,why:""}`); assert.equal(evaluate("offHoursBar()"),""); evaluate(`D.settings.run.mode="work"`);
   evaluate(`D.settings.run.state={on:true,text:"运行中 · 18:30 下班",detail:"上班时间，正常运行"}`); assert.match(evaluate("runLine()"),/class="run-line on"[\s\S]*运行中 · 18:30 下班/);
   evaluate('D.system.listener="没在运行"'); assert.match(evaluate("runLine()"),/已暂停 · 后台服务未运行/);
   assert.ok(plain('OB.map(o=>o.key)').includes("run"), "the guide asks it too");
