@@ -485,8 +485,11 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .jump-chip.hot .n{color:var(--red)}
 
 /* ========== SERENE EDITORIAL TASK ROWS (Zero Button Walls, Zero #124 Noise!) ========== */
-.sec-h{display:flex;align-items:baseline;gap:8px;margin:28px 0 4px;padding:0 0 8px;border-bottom:1px solid var(--line2);font-size:14px;font-weight:600;color:var(--ink2);letter-spacing:0;position:relative}
+.sec-h{display:flex;align-items:center;gap:8px;margin:28px 0 4px;padding:0 0 8px;border-bottom:1px solid var(--line2);font-size:14px;font-weight:600;color:var(--ink2);letter-spacing:0;position:relative}
 .sec-h:first-child{margin-top:10px}
+.src-tag{display:inline-flex;align-items:center;gap:4px;padding:1.5px 7px 1.5px 5px;border-radius:99px;background:var(--subtle);border:1px solid var(--line2);font-size:11.5px;font-weight:500;color:var(--ink2);line-height:1.35;flex:none}
+.src-tag svg,.src-tag .bi{width:13px;height:13px;flex:none}
+.cell .src-icons{display:inline-flex;align-items:center;gap:3px;flex:none;opacity:.88}
 /* Quiet inline tag in headings — NO boxed pills crowding section headers! */
 .sec-h .pill{height:auto;padding:0;background:transparent!important;color:var(--ink3);font-size:13px;font-weight:450;border-radius:0}
 .sec-h .n{font:450 13px var(--mono);color:var(--ink3);opacity:.78}
@@ -2599,16 +2602,48 @@ function entitiesOf(list){
 }
 const TAG_CLS={"客户":"amber","会议":"blue"};
 const entTag = e => e.kind===e.name||e.kind==="自己"?"":`<span class="pill ${TAG_CLS[e.kind]||""}">${esc(e.kind)}</span>`;
+const SRC_LABELS={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",mail:"邮箱",jira:"Jira"};
+function itemChannel(i){
+  const q=String(i.quote||""), l=String(i.link||""), s=String(i.source||""), o=originOf(i);
+  if(/^\[微信\s*·/.test(q)||o.friend) return "wechat";
+  if(/^\[企业微信\s*·/.test(q)) return "wecom";
+  if(/^\[钉钉\s*·/.test(q)) return "dingtalk";
+  if(/^\[Slack\s*·/i.test(q)||l.includes("slack.com")) return "slack";
+  if(/^\[(电报|Telegram)\s*·/i.test(q)||l.includes("t.me/")) return "telegram";
+  if(/^\[(邮件|邮箱)\s*·/.test(q)||s==="邮件") return "mail";
+  if(s==="Jira"||l.includes("atlassian.net")) return "jira";
+  if(l.includes("feishu.cn")||l.includes("larksuite.com")||s==="飞书任务"||s==="会议"||(s==="聊天"&&q.startsWith("["))) return "feishu";
+  return "";
+}
+function channelsOf(x){
+  const seen=new Set(), nm=x&&x.name;
+  for(const ch of (x.chats||[])){
+    const t=String(ch||"");
+    if(t.startsWith("微信")) seen.add("wechat");
+    else if(t.startsWith("企业微信")) seen.add("wecom");
+    else if(t.startsWith("钉钉")) seen.add("dingtalk");
+    else if(t.startsWith("Slack")) seen.add("slack");
+    else if(t.startsWith("电报")||t.startsWith("Telegram")) seen.add("telegram");
+    else if(t) seen.add("feishu");
+  }
+  if((x.meetings||[]).length) seen.add("feishu");
+  const allItems=x.items||[];
+  const direct=nm?allItems.filter(i=>originOf(i).person===nm):allItems;
+  for(const i of (direct.length?direct:allItems)){ const c=itemChannel(i); if(c) seen.add(c); }
+  return [...seen].filter(c=>SRC_LABELS[c]);
+}
+const channelBadges=(x,max=2)=>channelsOf(x).slice(0,max).map(c=>`<span class="src-tag" title="来源：${SRC_LABELS[c]}">${brandIcon(c,13)}<span>${SRC_LABELS[c]}</span></span>`).join("");
+const channelIcons=(x,max=2)=>{ const cs=channelsOf(x).slice(0,max); return cs.length?`<span class="src-icons" title="${cs.map(c=>SRC_LABELS[c]).join(" / ")}">${cs.map(c=>brandIcon(c,13)).join("")}</span>`:""; };
 let ENTS=[];   // the entries as last drawn: a click names one by its place in this list
 function recentView(shown,pick){
   const ents=ENTS=entitiesOf(shown), cur=ents.find(e=>e.key===S.ent)||(S.ent?entityFromKey(S.ent):null);
-  const cell=(e,k)=>`<button class="cell ${cur&&cur.key===e.key?"on":""}" data-name="${esc(e.name)}"${hideCell(e.name)} onclick="S.ent=ENTS[${k}].key;render()"><span class="lab">${esc(e.name)}</span><span class="val ${e.need?"need":""}">${e.need||e.items.length}</span></button>`;
+  const cell=(e,k)=>`<button class="cell ${cur&&cur.key===e.key?"on":""}" data-name="${esc(e.name)}"${hideCell(e.name)} onclick="S.ent=ENTS[${k}].key;render()"><span class="lab">${esc(e.name)}</span>${e.person?channelIcons(e,1):""}<span class="val ${e.need?"need":""}">${e.need||e.items.length}</span></button>`;
   const left=findBox("搜索联系人、会议或群聊")+`<div class="list"><button class="cell ${cur?"":"on"}" onclick="S.ent=null;render()"><span class="lab">全部</span><span class="val">${shown.length}</span></button>${ents.map(cell).join("")}</div>`;
   let right;
   if(cur&&cur.person) right=personPage(cur.person,cur.items,pick,cur.kind);
   else if(cur&&cur.kind==="会议") right=meetingPage(cur,cur.items,pick);
   else if(cur) right=`<div class="ent-head">${entTag(cur)}<b>${esc(cur.name)}</b></div>`+(cur.items.length?rowsOf(cur.items,pick):emptyList());
-  else right=remind(S.all)+(ents.length?ents.map(e=>`<div class="sec-h">${esc(e.name)}${entTag(e)}<span class="n">${e.items.length}</span></div>${rowsOf(e.items,pick)}`).join("")
+  else right=remind(S.all)+(ents.length?ents.map(e=>`<div class="sec-h">${esc(e.name)}${e.person?channelBadges(e):""}${entTag(e)}<span class="n">${e.items.length}</span></div>${rowsOf(e.items,pick)}`).join("")
     :emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项"));
   return split(left,right);
 }
@@ -2637,13 +2672,13 @@ let PEOPLE_SHOWN=[];   // the people as last drawn: a click names one by its pla
 function peopleView(shown,pick){
   const {people}=contactsOf(shown); PEOPLE_SHOWN=people;
   const cur=people.find(x=>x.name===S.who)||null;
-  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span><span class="val ${n?"need":""}">${n?`${n} 项待处理`:x.items.length?`${x.items.length} 项`:(x.last?shortAt(x.last):"")}</span></button>`; };
+  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span>${channelIcons(x,1)}<span class="val ${n?"need":""}">${n?`${n} 项待处理`:x.items.length?`${x.items.length} 项`:(x.last?shortAt(x.last):"")}</span></button>`; };
   const folded=peopleFolded();
   const groups=PEOPLE_KINDS.map(kind=>{ const xs=people.map((x,k)=>[x,k]).filter(([x])=>x.kind===kind), open=!folded.has(kind);
     return xs.length?`<button class="sec-h" aria-expanded="${open}" onclick="foldKind('${kind}')">${kind}<span class="n">${xs.length}</span><span class="chev">›</span></button><div class="list"${open?"":" data-fold"}>${xs.map(([x,k])=>cell(x,k)).join("")}</div>`:""; }).join("");
   const left=findBox("搜索联系人")+(groups||emptyList("暂无联系人记录"));
   const right=cur?personPage(cur.name,cur.items,pick,cur.kind)
-    :people.some(x=>x.items.length)?people.filter(x=>x.items.length).map(x=>`<div class="sec-h">${x.kind==="客户"?'<span class="pill amber">客户</span>':""}${esc(x.name)}<span class="n">${x.items.length}</span></div>${rowsOf(x.items,pick)}`).join("")
+    :people.some(x=>x.items.length)?people.filter(x=>x.items.length).map(x=>`<div class="sec-h">${x.kind==="客户"?'<span class="pill amber">客户</span>':""}${esc(x.name)}${channelBadges(x)}<span class="n">${x.items.length}</span></div>${rowsOf(x.items,pick)}`).join("")
     :emptyList("从左侧选择联系人，查看简介与关联事项");
   return split(left,right);
 }
@@ -2721,7 +2756,7 @@ function personPage(name,items,pick,kind){
       <div class="pc-note"><textarea id="pnote" data-draft="pnote:${esc(name)}" rows="2" maxlength="1000" placeholder="例如：产品负责人，汇报需结论先行；对外报价须先确认">${esc(p.note||"")}</textarea><button class="btn" onclick="savePersonNote(${q})">保存</button></div></div>
     ${ms.length?`<div class="pc-sec"><div class="pc-t">共同参会记录<span class="hint" style="margin:0 0 0 8px">${ms.length} 场</span></div><div class="chips">${ms.slice(0,12).map(m=>`<button class="btn ghost" onclick="openMeeting('${esc(m.id)}')">${shortAt(m.at)} ${esc(m.topic)}</button>`).join("")}</div></div>`:""}`;
   return `<div class="person-card ${open?"open":""}">
-    <div class="pc-h"><b>${esc(name)}</b>${client&&p.style?`<span class="pc-style">${esc(p.style)}</span>`:""}${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
+    <div class="pc-h"><b>${esc(name)}</b>${channelBadges({...p,items})}${client&&p.style?`<span class="pc-style">${esc(p.style)}</span>`:""}${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
       <span class="seg" title="手动标注联系人分类">${PEOPLE_KINDS.map(k=>`<button class="${p.kind===k?"on":""}" onclick="markPerson(${q},'${k}')">${k}</button>`).join("")}</span><button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
     ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${client?clientPart(p):""}${more}</div>`
     +`<div class="sec-h">关联事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList(S.all==="全部"?"暂无事项":`「${esc(S.all)}」下暂无事项，可切换至「全部」查看`));
