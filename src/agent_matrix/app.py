@@ -1914,6 +1914,14 @@ class _Server(ThreadingHTTPServer):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
+    def handle_error(self, request, client_address):
+        # the page or a poller closed the connection mid-response (very common with the webview and 运行日志 polling):
+        # harmless, so do not dump a whole traceback into the log the owner now watches
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionError, BrokenPipeError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
 
 def make_server(root, port):
     server = _Server(("127.0.0.1", port), Handler)
