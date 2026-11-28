@@ -731,6 +731,47 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .d-meta .who{display:none}
 .quiet-link{font-size:13px;color:var(--ink3);margin-left:6px}.quiet-link:hover{color:var(--brand)}
 
+/* 事项详情：标题与小标签可直接改；「这件事」在 AI 内容之上 */
+.d-no{font-size:13px;font-weight:500;color:var(--ink3)}
+.d-title.editable{cursor:text;border-radius:8px;margin-left:-6px;margin-right:-6px;padding:2px 6px;transition:background .12s var(--ease)}
+.d-title.editable:hover{background:var(--hover)}
+.d-title .pen{font-size:13px;font-weight:400;color:var(--ink3);margin-left:8px;opacity:0;transition:opacity .12s var(--ease)}
+.d-title.editable:hover .pen,.d-title.editable:focus .pen{opacity:1}
+.d-title-in{display:block;width:100%;box-sizing:border-box;font-size:21px;font-weight:650;letter-spacing:-.02em;line-height:1.4;margin:10px 0 6px;padding:2px 6px;border-radius:8px}
+.d-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:2px}
+.mchip{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0;height:26px;padding:0 10px;border-radius:var(--r-pill);border:1px solid var(--line2);background:transparent;color:var(--ink2);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s var(--ease),border-color .12s var(--ease)}
+.mchip:hover,.mchip.on{background:var(--hover);border-color:var(--line-strong)}
+.mchip.muted{color:var(--ink3);border-style:dashed}
+.mchip.late{color:var(--red);border-color:color-mix(in srgb,var(--red) 35%,transparent)}
+.mchip.flat{cursor:default;border-color:transparent;padding:0 4px;color:var(--ink3)}.mchip.flat:hover{background:transparent}
+.mchip.flat a{color:var(--ink3)}.mchip.flat a:hover{color:var(--brand)}
+.mchip em{font-style:normal;font-size:11.5px;color:var(--ink3)}
+.mchip .who{width:16px;height:16px;font-size:10px}
+.chip-menu{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 0;padding:8px;border:1px solid var(--line2);border-radius:12px;background:var(--sheet);box-shadow:var(--shadow-xs)}
+.cm-opt{height:28px;padding:0 12px;border-radius:8px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.cm-opt:hover{background:var(--hover)}.cm-opt.on{background:var(--brand-soft);color:var(--brand);font-weight:560}
+.cm-date{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink3);padding:0 4px}
+.cm-date input{height:28px;font-size:13px}
+.about{margin:14px 26px 0;padding:14px 16px 12px;border:1px solid var(--line2);border-radius:14px;background:var(--sheet)}
+.about-h{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--ink3);margin-bottom:6px}
+.about-desc{font-size:14.5px;line-height:1.65;color:var(--ink);white-space:pre-wrap;border-radius:8px;margin:0 -6px;padding:2px 6px;cursor:text;transition:background .12s var(--ease)}
+.about-desc:hover{background:var(--hover)}.about-desc.empty{color:var(--ink3)}
+.about-in{display:block;width:100%;box-sizing:border-box;font-size:14.5px;line-height:1.65}
+.about-acts{margin-top:8px}
+.about-quote{margin:10px 0 0;padding:6px 0 6px 12px;border-left:2px solid var(--line-strong);color:var(--ink2);font-size:13.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.about-quote .lnk{margin-left:6px}
+.about-row{display:flex;gap:10px;margin-top:10px;font-size:13.5px;color:var(--ink2);line-height:1.6}.about-row .k{flex:none;color:var(--ink3)}
+.about-plan{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--brand-soft);color:var(--brand);font-size:13.5px}
+.about-more{margin-top:10px}.about-more>summary{cursor:pointer;font-size:13px;color:var(--ink3);list-style:none}
+.about-more>summary::-webkit-details-marker{display:none}.about-more>summary::before{content:"›";display:inline-block;margin-right:6px;transition:transform .15s var(--ease)}
+.about-more[open]>summary::before{transform:rotate(90deg)}
+.about-more .item-background{padding:6px 0 0}.about-more .item-background>h3{display:none}
+.about-chain{margin-top:8px;font-size:13px}.about-chain .chain{margin:0}
+.log-fold{margin-top:14px;border-top:1px solid var(--line2);padding-top:10px}.log-fold>summary{cursor:pointer;font-size:13px;color:var(--ink3)}
+.plan-how{margin-top:12px;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;display:flex;flex-direction:column;gap:8px;font-size:13.5px}
+.plan-how .mr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.plan-how .k{color:var(--ink3);min-width:5.5em;font-size:13px}.plan-how .v{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.work-foot{margin-top:14px;font-size:13px}
+.about-dv{margin-top:6px}
 .d-more{margin:12px 26px 0;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-md);background:var(--sheet);font-size:13.5px;display:flex;flex-direction:column;gap:8px}
 .d-more .mr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .d-more .k{color:var(--ink3);min-width:5.5em;font-size:13px}
@@ -2007,7 +2048,8 @@ const avatar = i => `<span class="who ${i.who==="AI"?"ai":i.who==="我"?"me":""}
 
 /* ---------- actions ---------- */
 const CMD={usable:n=>`${n} 过`,elsewhere:n=>`${n} 完成`,restore:n=>`${n} 恢复`,approve:n=>`${n} 过`,reject:(n,t)=>`${n} 退 ${t}`,revise:(n,t)=>`${n} 改 ${t}`,add:(n,t)=>`${n} + ${t}`,me:n=>`${n} 我来`,ai:n=>`${n} AI做`,prep:n=>`${n} AI备`,cancel:n=>`${n} 不做`,
-  done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,block:(n,t)=>`${n} 卡住 ${t}`,answer:(n,t)=>`${n} + ${t}`};
+  done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,block:(n,t)=>`${n} 卡住 ${t}`,answer:(n,t)=>`${n} + ${t}`,
+  rename:(n,t)=>`${n} 改名：${t}`,describe:(n,t)=>`${n} 说明：${String(t).replace(/\s*\n\s*/g," ")}`,undate:n=>`${n} 截止未定`,delegate:(n,t)=>`${n} 给 ${t}`};
 /* one row, at most two quiet actions; everything else is in the detail panel */
 function rowButtons(i){
   const A=TERM.act;
@@ -2151,7 +2193,7 @@ async function apply(n,k,arg){
     return;
   }
   const i=byN(n);
-  const words={usable:"直接采用",elsewhere:"已自行处理",restore:"恢复",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日调整为 "+arg,link:"交付链接更新为 "+arg,first:"优先处理",cont:"按现有资料继续",block:"挂起等待："+arg}[k];
+  const words={rename:"标题改为："+arg,describe:"说明改为："+arg,undate:"清除截止日",delegate:"交给 "+arg,usable:"直接采用",elsewhere:"已自行处理",restore:"恢复",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日调整为 "+arg,link:"交付链接更新为 "+arg,first:"优先处理",cont:"按现有资料继续",block:"挂起等待："+arg}[k];
   say(n,"me","feedback",words);
   if(k==="restore"){ i.status="待确认"; i.finished=null; i.blocker=null; if(D.judgments) delete D.judgments[n]; }
   if(["cancel","done","approve"].includes(k) && n===DEMO_N){ S.working=false; clearInterval(demoWork.h); }
@@ -2164,6 +2206,10 @@ async function apply(n,k,arg){
   if(k==="ai"){ i.who="AI"; if(i.status==="待确认") i.status="未开始"; }
   if(k==="cancel") i.status="取消";
   if(k==="date") i.due_note=arg;
+  if(k==="rename") i.title=arg;
+  if(k==="describe") i.next=arg;
+  if(k==="undate") i.due=null;
+  if(k==="delegate"){ i.who="别人"; i.owner_name=arg; }
   if(k==="link") i.url=arg;
   toast("操作已模拟生效（演示模式，不影响真实数据）");
   render();
@@ -5040,7 +5086,7 @@ function storeLine(t, mode){
 async function retryBackup(){ try{ await api("/api/backup/retry",{}); toast("已重新排队备份"); }catch(e){ toast("无法连接本地服务"); } load(); }
 
 /* ---------- one item: what it is, what to do now, the whole conversation ---------- */
-function openItem(n){ if(!byN(n)) return; if(S.item!==n){ S.tab="talk"; S.more=null; } S.item=n; S.inline=null; markItemRead(n); render(); const d=$("#detail");
+function openItem(n){ if(!byN(n)) return; if(S.item!==n){ S.tab=null; S.chip=null; S.editTitle=null; S.editDesc=null; } S.item=n; S.inline=null; markItemRead(n); render(); const d=$("#detail");
   // opens at the top: where it stands and what can be done come first; the conversation is below
   if(d) d.scrollTop=0; if(!wide()) window.scrollTo(0,0); }
 function closeItem(){ S.item=null; S.inline=null; render(); }
@@ -5814,20 +5860,100 @@ function composer(i){
     <textarea id="saybox" data-draft="say-${n}" aria-label="和 AI 说这件事" placeholder="说明具体要求交由 AI 处理，也可直接输入「完成」「周五」「取消」" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();sendSay()}"></textarea>
     <div class="bot"><span>${what}，⌘↩ 发送</span><span class="btns"><button class="btn ghost" onclick="sendNote(false)" title="仅保存为本地备注，不发送给 AI">仅记备注</button><button class="btn pri" ${busy||cancelled?"disabled":""} onclick="sendSay()">发给 AI</button></span></div></div>`;
 }
+/* ---------- 事项详情：这件事本身在最上面，标题、截止、负责、项目都能直接改；AI 的计划和工作记录放在下面的分页 ---------- */
+const DETAIL_TABS={talk:"progress",log:"progress",sessions:"work",prompt:"work"};   // older tab names still land somewhere sensible
 function itemView(i){
-  const tab=S.tab||"talk", talk=(D.threads[i.n]||[]).filter(m=>m.from!=="system"&&m.kind!=="step").length, sess=(i.sessions||[]).length;
-  const logs=(D.threads[i.n]||[]).filter(m=>m.from==="system"||m.kind==="step").length;
-  const tabs=[["talk","对话",talk],["log","日志",logs],["source","来源",0],["prompt","AI 收到的说明",0],...(sess?[["sessions","AI 会话",sess]]:[])];
-  const cur=tabs.some(([k])=>k===tab)?tab:"talk";
-  return `<div class="d-head"><div class="d-top">${wide()?`<button class="d-close" onclick="closeItem()" aria-label="关闭详情" title="关闭 (Esc)">×</button>`:`<button class="btn ghost" onclick="closeItem()" aria-label="关闭详情">← 返回</button>`}<span class="num">#${i.n}</span>${pill(i)}<span style="flex:1"></span>
-      <button class="d-ask-btn" onclick="askXiaobo(${i.n})" title="带着这条事项去和小清聊">问小清</button>
-      <button class="btn ghost" onclick="S.more=S.more===${i.n}?null:${i.n};render()" aria-expanded="${S.more===i.n}">${S.more===i.n?"收起":"更多"}</button></div>
-    <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div>
+  const want=DETAIL_TABS[S.tab]||S.tab||(planWaits(i)?"plan":"progress");   // a plan waiting for the owner opens on it
+  const th=D.threads[i.n]||[], said=th.filter(m=>m.from!=="system"&&m.kind!=="step").length, sess=(i.sessions||[]).length;
+  const live=!["完成","取消"].includes(i.status), hasPlan=(live&&i.who!=="我")||!!(i.plan&&live)||!!(i.work||{}).outline;
+  const tabs=[["progress","进展",said],...(hasPlan?[["plan","AI 计划",0]]:[]),["source","来源",0],["work","AI 工作记录",sess]];
+  const cur=tabs.some(([k])=>k===want)?want:"progress";
+  const body=cur==="plan"?planTab(i):cur==="source"?sourceTab(i):cur==="work"?workTab(i):progressTab(i);
+  return `<div class="d-head"><div class="d-top">${wide()?`<button class="d-close" onclick="closeItem()" aria-label="关闭详情" title="关闭 (Esc)">×</button>`:`<button class="btn ghost" onclick="closeItem()" aria-label="关闭详情">← 返回</button>`}<span class="d-no">#${i.n}</span>${pill(i)}<span style="flex:1"></span>
+      <button class="d-ask-btn" onclick="askXiaobo(${i.n})" title="带着这条事项去和小清聊">问小清</button></div>
+    ${titleView(i)}${metaChips(i)}
     <div class="d-quick acts">${quickDoc(i)}${detailButtons(i).map(b=>btn(i,b)).join("")}</div></div>
-    ${moreView(i)}${aiPickView(i)}${opPanel(i)}${planCard(i)}${outlineCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
+    ${aiPickView(i)}${opPanel(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${aboutCard(i)}${replyView(i)}${noticeView(i)}
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
-    <div class="d-body">${cur==="sessions"?sessionsTab(i):cur==="source"?sourceTab(i):cur==="prompt"?promptTab(i):cur==="log"?logTab(i):thread(i)+replyState(i)}</div><div class="spacer"></div>
-    ${cur==="talk"?composer(i):""}`;
+    <div class="d-body">${body}</div><div class="spacer"></div>
+    ${cur==="progress"?composer(i):""}`;
+}
+/* 标题：点一下就能改，回车保存，Esc 放弃 */
+function titleView(i){
+  if(S.editTitle===i.n) return `<input id="d-title-in" class="d-title-in" value="${esc(i.title)}" maxlength="120" aria-label="事项标题"
+    onkeydown="if(event.key==='Enter'){event.preventDefault();saveTitle(${i.n})}if(event.key==='Escape'){S.editTitle=null;render()}" onblur="saveTitle(${i.n})">`;
+  return `<div class="d-title editable" role="button" tabindex="0" title="点击修改标题" onclick="editTitle(${i.n})" onkeydown="if(event.key==='Enter')editTitle(${i.n})">${esc(i.title)}<span class="pen" aria-hidden="true">✎</span></div>`;
+}
+function editTitle(n){ S.editTitle=n; render(); setTimeout(()=>{ const el=$("#d-title-in"); if(el){ el.focus(); el.select(); } },20); }
+async function saveTitle(n){
+  if(S.editTitle!==n) return;
+  const v=String(($("#d-title-in")||{}).value||"").replace(/\s+/g," ").trim(), i=byN(n); S.editTitle=null;
+  if(!i||!v||v===i.title) return render();
+  i.title=v; render(); await apply(n,"rename",v);
+}
+/* 负责、截止、项目：每个都是一个可点的小标签，点开就地改 */
+function metaChips(i){
+  const d=due(i), pj=projOf(i.project), open=!["完成","取消"].includes(i.status), on=k=>S.chip&&S.chip.n===i.n&&S.chip.kind===k;
+  const chip=(k,html,cls="")=>`<button class="mchip ${cls}${on(k)?" on":""}" aria-expanded="${on(k)}" onclick="toggleChip(${i.n},'${k}')">${html}</button>`;
+  const parts=[
+    open?chip("who",`${avatar(i)}${esc(whoText(i)||"待定负责")}`):`<span class="mchip flat">${avatar(i)}${esc(whoText(i))}</span>`,
+    open?chip("due",d?esc(d):"截止日",late(i)?"late":d?"":"muted"):"",
+    `<button class="mchip" onclick="S.moving=[${i.n}];render()" title="更换项目">${projDot(pj)}${esc(pj?pj.name:"未归类")}${pj&&i.project_by==="猜"?`<em>AI 推测</em>`:""}</button>`,
+    i.version?`<span class="mchip flat">${esc(i.version.name)}</span>`:"",
+    (i.source||i.source_url)?`<span class="mchip flat">${i.source_url?`<a href="${esc(i.source_url)}" target="_blank" rel="noopener">来自${esc(i.source||"来源")} ↗</a>`:`来自${esc(i.source)}`}</span>`:"",
+    closedText(i)?`<span class="mchip flat">${closedText(i)}</span>`:""].filter(Boolean).join("");
+  return `<div class="d-chips">${parts}</div>${chipMenu(i)}`;
+}
+function toggleChip(n,kind){ S.chip=S.chip&&S.chip.n===n&&S.chip.kind===kind?null:{n,kind}; render(); }
+function chipMenu(i){
+  if(!S.chip||S.chip.n!==i.n) return "";
+  const n=i.n, opt=(label,call,cur=false)=>`<button class="cm-opt${cur?" on":""}" onclick="S.chip=null;${call}">${label}</button>`;
+  if(S.chip.kind==="who") return `<div class="chip-menu" role="menu">${opt("我负责",`apply(${n},'me')`,i.who==="我")}${opt("交给 AI",`apply(${n},'ai')`,i.who==="AI")}${opt("交给别人…",`delegateTo(${n})`,i.who==="别人")}</div>`;
+  if(S.chip.kind==="due") return `<div class="chip-menu" role="menu">${["今天","明天","周五","下周一"].map(t=>opt(t,`apply(${n},'date','${t}')`)).join("")}
+    <label class="cm-date">选日期<input type="date" value="${esc(i.due||"")}" onchange="S.chip=null;apply(${n},'date',this.value)"></label>${i.due?opt("清除",`apply(${n},'undate')`):""}</div>`;
+  return "";
+}
+async function delegateTo(n){
+  const who=await openPrompt({title:"交给谁",placeholder:"同事的名字",confirmText:"确定"});
+  if(who&&who.trim()) apply(n,"delegate",who.trim()); else render();
+}
+/* 「这件事」：要做什么（能改）、原话、做到什么算完、背景、前后关联——这些比 AI 的计划重要，放在最前面 */
+function aboutCard(i){
+  const n=i.n, said=String(i.next||"").trim(), text=said===String(i.title||"").trim()?"":said, editing=S.editDesc===n;   // the same words as the title add nothing
+  const desc=editing?`<textarea id="d-desc-in" class="about-in" rows="${Math.min(8,Math.max(3,fitRows(text)))}" aria-label="这件事要做什么" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey))saveDesc(${n});if(event.key==='Escape'){S.editDesc=null;render()}">${esc(text)}</textarea>
+      <div class="acts about-acts"><button class="btn pri" onclick="saveDesc(${n})">保存</button><button class="btn ghost" onclick="S.editDesc=null;render()">取消</button></div>`
+    :`<div class="about-desc${text?"":" empty"}" role="button" tabindex="0" title="点击修改" onclick="editDesc(${n})" onkeydown="if(event.key==='Enter')editDesc(${n})">${text?linkify(text):"写下这件事要做什么"}</div>`;
+  const quote=i.quote?`<blockquote class="about-quote">${esc(i.quote.length>260?i.quote.slice(0,260)+"…":i.quote)}${i.quote.length>260?`<button class="lnk" onclick="S.tab='source';render()">看全文</button>`:""}</blockquote>`:"";
+  const done=i.criterion?`<div class="about-row"><span class="k">做到</span><span>${esc(i.criterion)}</span></div>`:"";
+  const bg=String(i.extra||"").trim()?`<details class="about-more"${S.bgOpen===n?" open":""} ontoggle="S.bgOpen=this.open?${n}:null"><summary>背景与要求</summary>${itemBackground(i)}</details>`:"";
+  const plan=planWaits(i)?`<div class="about-plan">AI 已拟好计划，等你确认<button class="lnk" onclick="S.tab='plan';render()">查看计划 ›</button></div>`:"";
+  const addDv=i.status!=="取消"&&!(D.deliverables[n]||[]).length?`<a href="#" class="quiet-link" style="margin:0" onclick="dvOpen(${n},0);return false">${i.url?"更换交付链接":"添加交付链接"}</a>`:"";
+  return `<section class="about"><div class="about-h">这件事</div>${desc}${quote}${done}${plan}${bg}<div class="about-chain">${chainView(i)}${addDv?`<div class="about-dv">${addDv}</div>`:""}</div></section>`;
+}
+function editDesc(n){ S.editDesc=n; render(); setTimeout(()=>{ const el=$("#d-desc-in"); if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } },20); }
+async function saveDesc(n){
+  const v=String(($("#d-desc-in")||{}).value||"").trim(), i=byN(n); S.editDesc=null;
+  if(!i||v===String(i.next||"").trim()) return render();
+  if(!v){ render(); return toast("说明不能为空"); }
+  i.next=v; render(); await apply(n,"describe",v);
+}
+/* 分页：进展（和 AI 的来回 + 折叠的操作记录）、AI 计划、来源、AI 工作记录 */
+function progressTab(i){
+  const logs=(D.threads[i.n]||[]).filter(m=>m.from==="system"||m.kind==="step").length;
+  return thread(i)+replyState(i)+(logs?`<details class="log-fold"${S.logOpen===i.n?" open":""} ontoggle="S.logOpen=this.open?${i.n}:null"><summary>操作记录（${logs}）</summary>${logTab(i)}</details>`:"");
+}
+function planTab(i){
+  const keep=S.planOpen; S.planOpen=i.n; const plan=planCard(i).replace(/<button class="lnk" onclick="S\.planOpen=[^"]*">[^<]*<\/button>/,""); S.planOpen=keep;   // the whole plan, no fold toggle
+  const open=!["完成","取消"].includes(i.status);
+  const w=i.work||{}, outline=w.waiting_outline?"":outlineCard(i);
+  const rows=[...(i.who==="AI"&&open?[["执行引擎",aiOfItem(i)]]:[]),...(open?[["执行策略",itemModeSeg(i)+(w.kind?`<span class="hint" style="margin:0">类型：${esc(w.kind)} · 规格：${esc(w.spec||"")}</span>`:"")]]:[])];
+  const how=rows.length?`<div class="plan-how">${rows.map(([k,v])=>`<div class="mr"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}</div>`:"";
+  return (plan||outline?plan+outline:`<div class="hint" style="margin:0">这件事还没有 AI 计划。</div>`)+how;
+}
+function workTab(i){
+  const open=S.promptOpen===i.rid||S.tab==="prompt";   // asked for by name (the old 「AI 收到的说明」 tab): shown open
+  return sessionsTab(i)+`<details class="log-fold"${open?" open":""} ontoggle="S.promptOpen=this.open?'${i.rid}':null;if(this.open)render()"><summary>AI 收到的说明</summary>${open?promptTab(i):""}</details>
+    <div class="work-foot"><a href="#" class="quiet-link" onclick="pickUp(${i.n});return false">在 ${esc(pickupName())} 中继续做这件事</a></div>`;
 }
 /* 交给 AI 的说明：这件事最近一次交给 AI 时，AI 收到的完整文字（原样） */
 const PROMPTS={};

@@ -79,6 +79,17 @@ class ApplyTests(unittest.TestCase):
             out += a.apply(op)
         return out
 
+    def test_the_owner_edits_title_description_and_due_from_the_detail(self):
+        a = applier([row(8, "未开始", "我", 截止日="2026-11-20 00:00"), row(9, "完成", "AI")])
+        self.assertIn("标题改为「周五前发报价」", self.run_text(a, "8 改名：周五前发报价")[0])
+        self.assertIn("说明已更新", self.run_text(a, "8 说明：先确认折扣再发")[0])
+        self.assertIn("截止日已清除", self.run_text(a, "8 截止未定")[0])
+        self.assertIn("本来就没有截止日", self.run_text(a, "8 截止未定")[0])
+        got = a.gateway.data["rec8"]
+        self.assertEqual((got["标题"], got["下一步动作"], got["截止日"]), ("周五前发报价", "先确认折扣再发", None))
+        self.assertIn("标题改为", self.run_text(a, "9 改名 已完成的也能改名")[0], "a finished item can still be renamed")
+        self.assertEqual(parse("8 改名：周五前发", TODAY)[0][0].verb, "rename", "a date in a new title is not a reschedule")
+
     def test_only_delivered_ai_work_can_pass_and_pass_unlocks_parent(self):
         parent = row(3, "卡住", "我", 卡点="等#24验收备稿")
         child = row(24, "待验收", 父事项=[{"id": "rec3"}], 交付物链接="https://x.feishu.cn/docx/abc")
