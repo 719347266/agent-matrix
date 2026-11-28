@@ -2212,22 +2212,30 @@ function inboxRow(m,list){
       <div class="meta"><span class="due">${esc(ago(m.at))}</span></div><div class="acts">${acts}</div></div>${one?inlineForm(one):open?msgBody(m):""}`;
 }
 function inboxPage(){
-  const sys=S.inboxTab==="system";
-  // one row per item: its newest message
-  const seen=new Set(), groups={need:[],today:[],old:[]};
+  const tab=S.inboxTab||"";
+  const tabs=`<div class="seg" role="tablist">${[["","全部动态"],["brief","简报"],["system","系统消息"],["log","运行日志"]].map(([k,l])=>`<button class="${tab===k?"on":""}" role="tab" aria-selected="${tab===k}" onclick="S.inboxTab='${k}';render()">${l}</button>`).join("")}</div>`;
+  if(tab==="log") return `<div class="list-bar">${tabs}</div>${runlogPage()}`;
+  const sys=tab==="system", briefOnly=tab==="brief";
+  // one row per item: its newest message; no redundant 「待我处理」 (handled on the 事项 page)
+  const seen=new Set(), todayRows=[], oldRows=[];
   for(const m of D.inbox){
-    if(isNotice(m)!==sys) continue;   // the system's own notices have their own tab (the status dot opens it)
+    if(isNotice(m)!==sys) continue;
+    if(briefOnly&&!(REPORTS.has(m.kind)||m.kind==="prep")) continue;
     const one=itemOf(m), key=one?"n"+one.n:"m"+m.id;
     if(seen.has(key)) continue; seen.add(key);
-    groups[sys?"today":inboxBucket(m)].push(inboxRow(m,D.inbox));
+    const isTodayMsg=sys||String(m.at||"").slice(0,10)===TODAY||!m.read||m.id===S.openMsg;
+    (isTodayMsg?todayRows:oldRows).push(inboxRow(m,D.inbox));
   }
   const sec=(title,rows,empty)=>rows.length||empty?`<div class="sec-h">${title}<span class="n">${rows.length||""}</span></div><div class="list">${rows.join("")||`<div class="empty">${empty}</div>`}</div>`:"";
-  const tabs=`<div class="seg" role="tablist">${[["","消息"],["system","系统"]].map(([k,l])=>`<button class="${(sys?"system":"")===k?"on":""}" role="tab" aria-selected="${(sys?"system":"")===k}" onclick="S.inboxTab='${k}';render()">${l}</button>`).join("")}</div>`;
   if(sys) return `<div class="list-bar">${tabs}</div>
-    <p class="hint">系统运行日志：常规异常会自动重试或切换备用引擎；仅需人工介入的登录或授权问题会在右上角状态提示中显示。</p>${sec("系统消息",groups.today,"暂无系统消息")}`;
-  const older=groups.old.length?(S.inboxOld?sec("更早",groups.old,""):`<p class="hint" style="margin:14px 2px 0"><a href="#" onclick="S.inboxOld=true;render();return false">展开更早消息（${groups.old.length} 条）</a></p>`):"";
+    <p class="hint">系统运行通知：常规异常会自动重试或切换备用引擎；完整实时日志请切到上方「运行日志」。</p>${sec("系统消息",todayRows,"暂无系统消息")}`;
+  if(briefOnly){
+    const allBriefs=[...todayRows,...oldRows];
+    return `<div class="list-bar">${tabs}</div>${sec("早晚报、周报与会前简报",allBriefs,"暂无简报")}`;
+  }
+  const older=oldRows.length?(S.inboxOld?sec("更早动态",oldRows,""):`<p class="hint" style="margin:14px 2px 0"><a href="#" onclick="S.inboxOld=true;render();return false">展开更早动态（${oldRows.length} 条）</a></p>`):"";
   return `<div class="list-bar">${tabs}${unreadCount()?`<button class="btn ghost" style="margin-left:auto" onclick="readAll()">全部标为已读</button>`:""}</div>
-    ${sec("待我处理",groups.need,"当前暂无待处理事项")}${sec("今天",groups.today,"今日暂无新消息")}${older}`;
+    ${sec("今天",todayRows,"今日暂无新动态")}${older}`;
 }
 function readMsg(id){
   const m=D.inbox.find(x=>x.id===id); if(!m) return;
@@ -2512,10 +2520,11 @@ function healthPanel(){
 const projOf = id => (D.projects||[]).find(p=>p.id===id);
 const projDot = p => `<span class="pdot" style="background:${p&&p.color?esc(p.color):"var(--ink3)"}"></span>`;
 function allPage(){
-  const F={"今天":isToday,"全部":isOpen,"已结束":i=>!isOpen(i)};
+  const F={"今天":isToday,"待验收":i=>live(i)&&i.status==="待验收","全部":isOpen,"已结束":i=>!isOpen(i)};
   if(!F[S.all]) S.all="今天";
+  const revCnt=D.items.filter(i=>!i.hidden&&topLevel(i)&&live(i)&&i.status==="待验收").length;
   const P=D.projects||[], cur=S.proj==="all"||S.proj===0||projOf(S.proj)?S.proj:"all", pick=!!S.picking, by=dimNow();
-  const bar=`<div class="list-bar"><div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="S.all='${k}';render()">${k}</button>`).join("")}</div>${dimSeg(by)}</div>`;
+  const bar=`<div class="list-bar"><div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="S.all='${k}';render()">${k}${k==="待验收"&&revCnt?` <span style="opacity:.65;font-size:12px">${revCnt}</span>`:""}</button>`).join("")}</div>${dimSeg(by)}</div>`;
   const chips="";
   const shown=D.items.filter(i=>!i.hidden&&topLevel(i)&&F[S.all](i)), inP=(i,k)=>k==="all"||(i.project||0)===k;
   const dim=bar, top=S.all==="今天"?todayTop():"";
@@ -3772,8 +3781,9 @@ function runlogDraw(){
   body.innerHTML=runlogBodyHTML();
   if(S.runlog.atBottom) wrap.scrollTop=wrap.scrollHeight;
 }
+const runlogActive = () => (S.view==="sys"&&(SET_ALIAS[S.setTab]||S.setTab||"ai")==="runlog") || (S.view==="inbox"&&S.inboxTab==="log");
 async function runlogPoll(){
-  if(S.view!=="sys"||(SET_ALIAS[S.setTab]||S.setTab||"ai")!=="runlog"){ if(S.runlog) S.runlog.timer=null; return; }  // left the page: stop
+  if(!runlogActive()){ if(S.runlog) S.runlog.timer=null; return; }  // left the page: stop
   S.runlog.timer=1;
   if(!S.runlog.paused){
     try{
@@ -3785,7 +3795,7 @@ async function runlogPoll(){
       } else if(r){ S.runlog.err=r.error||"读日志失败"; }
     }catch(e){ S.runlog.err="连不上本地服务"; }
   }
-  if(S.view==="sys"&&(SET_ALIAS[S.setTab]||S.setTab||"ai")==="runlog") S.runlog.timer=setTimeout(runlogPoll,2000);
+  if(runlogActive()) S.runlog.timer=setTimeout(runlogPoll,2000);
   else S.runlog.timer=null;
 }
 function sysPage(){ const s=D.system||{}, st=D.settings||{}, w=D.worker||{}, menu=setMenu(st,s);

@@ -781,12 +781,16 @@ function reset(item) {
   assert.deepEqual(plain("D.inbox.map(inboxBucket)"), ["need","today","today","old","today"]);
   assert.equal(evaluate('inboxBucket({kind:"blocked",at:"2026-11-15T09:00:00",title:"AI 卡住，需要你补材料",refs:[],read:true})'),"old","an old question about an item that is gone asks nothing of the owner");
   page=evaluate("S.inboxOld=false; inboxPage()");
-  assert.match(page,/待我处理[\s\S]*#65 标签更新[\s\S]*今天[\s\S]*#74 加到总表/);
-  assert.match(page,/来自聊天/); assert.match(page,/展开更早消息（1 条）/);
+  assert.doesNotMatch(page,/>待我处理</,"no redundant 待我处理 section in 消息");
+  assert.match(page,/全部动态[\s\S]*简报[\s\S]*系统消息[\s\S]*运行日志/);
+  assert.match(page,/今天[\s\S]*#65 标签更新[\s\S]*#74 加到总表/);
+  assert.match(page,/来自聊天/); assert.match(page,/展开更早动态（1 条）/);
   assert.doesNotMatch(page,/和录音对不上/, "the system's own notices are not in the owner's messages");
+  assert.match(evaluate('S.inboxTab="brief"; inboxPage()'),/13:00 复盘会/);
+  assert.match(evaluate('S.inboxTab="log"; inboxPage()'),/id="runlog-wrap"/);
   assert.match(evaluate('S.inboxTab="system"; inboxPage()'),/与录音不符，未采纳/); evaluate('S.inboxTab=""');
   assert.doesNotMatch(page,/校验拦掉|展开 74 看原话|13:00 复盘会/);
-  assert.match(evaluate('S.inboxTab=""; S.inboxOld=true; inboxPage()'),/更早[\s\S]*13:00 复盘会/);
+  assert.match(evaluate('S.inboxTab=""; S.inboxOld=true; inboxPage()'),/更早动态[\s\S]*13:00 复盘会/);
   // 交给 AI 的说明: the item detail shows the words the AI got, as they were
   evaluate('D.items=[{n:61,rid:"rec61",title:"写需求",status:"待验收",who:"AI"}]; PROMPTS.rec61={text:"## 共同规矩\\n读者没参加那场会",at:"11-26 15:00"}; S.tab="prompt"');
   const sent = evaluate("itemView(byN(61))");
