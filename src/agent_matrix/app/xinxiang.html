@@ -3215,6 +3215,7 @@ async function guideSeen(){ D.settings={...(D.settings||{}),guide_version:GUIDE_
 const BRAND_IMG=new Set(["feishu","wecom","dingtalk","wechat","slack","jira","mail","qq","163","gmail","exmail","aliyun","icloud","notion","claude","codex","gpt","gemini","cindy","cursor","antigravity","terminal","deepseek","kimi","zhipu"]);
 const BRAND_BARE=new Set(["slack","jira","notion","gemini","gmail","qq","163","exmail","aliyun","deepseek","kimi","zhipu"]);
 const BRAND_UTIL={
+  telegram:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#2AABEE"/><path d="M5.4 11.7l11.6-4.5c.54-.2 1 .13.83.94l-1.98 9.32c-.14.66-.54.82-1.1.51l-3-2.22-1.45 1.4c-.16.16-.3.3-.6.3l.21-3.06 5.57-5.03c.24-.21-.05-.33-.38-.12l-6.88 4.33-2.96-.93c-.64-.2-.66-.64.14-.95z" fill="#fff"/></svg>',
   api:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--subtle)"/><circle cx="9.2" cy="12" r="2.9" fill="none" stroke="var(--ink2)" stroke-width="1.8"/><path d="M12.1 12h6.4M16 12v2.4M18.4 12v1.8" stroke="var(--ink2)" stroke-width="1.8" stroke-linecap="round"/></svg>',
   device:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--subtle)"/><rect x="5.2" y="6.2" width="13.6" height="9.2" rx="1.6" fill="none" stroke="var(--ink2)" stroke-width="1.7"/><path d="M3.8 17.6h16.4" stroke="var(--ink2)" stroke-width="1.7" stroke-linecap="round"/></svg>'
 };
@@ -3226,6 +3227,7 @@ function brandKey(raw){
   if(s.includes("dingtalk")||s.includes("钉钉")) return "dingtalk";
   if(s.includes("wechat")||s.includes("微信")) return "wechat";
   if(s.includes("slack")) return "slack";
+  if(s.includes("telegram")||s.includes("电报")) return "telegram";
   if(s.includes("jira")) return "jira";
   if(s.includes("gmail")) return "gmail";
   if(s.includes("mail")||s.includes("邮箱")) return "mail";
@@ -4112,6 +4114,48 @@ async function mailTest(address){
   S.mailChk[address]=r; render();
 }
 async function mailRemove(address){ if(!(await openConfirm({title:`移除邮箱 ${address}`,body:"移除后不再读取该邮箱，已收录的事项不受影响。",confirmText:"移除",danger:true}))) return; await mailApi({remove:address}); }
+/* 电报：本人自己的机器人（@BotFather 给的 token），只读；token 只存在本机，页面拿不到 */
+const tgOn=s=>!!((s.telegram||{}).enabled&&(s.telegram||{}).configured);
+function telegramRows(s){
+  const g=s.telegram||{}, t=g.status||{}, f=S.tgForm, chk=S.tgChk;
+  if(g.configured&&!f){
+    const desc=t.ok===false?`<span style="color:var(--red)">${esc(t.error||"读取失败")}</span>`
+      :`${t.bot?`@${esc(t.bot)}。`:""}${g.enabled?`每 ${fmtInterval(srcIntervalSec(s,"telegram"))}同步一次机器人所在的群、发给机器人的话，以及通过 Telegram Business 连接的私聊。`:"已暂停。"}${t.at?`最近同步 ${esc(t.at)}`:""}`;
+    const tried=!chk?"":chk.busy?`<div class="d">正在检测…</div>`:chk.ok?`<div class="d">读取正常 ✓${chk.note?`　${esc(chk.note)}`:""}</div>`:`<div class="d" style="color:var(--red)">${esc(chk.error||"读取失败")}</div>`;
+    const who=g.owner_known?"":`<div class="d">还没认出哪个账号是你：点「修改」填上你的电报 ID，或用 Telegram Business 连接机器人。</div>`;
+    return setRow("读电报",desc,`${switchCtl(g.enabled,`tgApi({on:${!g.enabled}})`)}<button class="btn" ${chk&&chk.busy?"disabled":""} onclick="tgTest()">检测读取</button><button class="btn ghost" onclick="S.tgForm={owner:'${esc(g.owner_id||"")}'};render()">修改</button><button class="btn ghost" onclick="tgRemove()">移除</button>`,tried+who);
+  }
+  if(!f) return setRow("接入电报","收录群里和私聊中别人找你的事。",`<button class="btn pri" onclick="S.tgForm={};render()">接入</button>`);
+  const form=`<div class="mail-form">
+    <div class="d"><b>1.</b> 在电报里找 @BotFather，发 /newbot，起好名字后会给你一串 token。</div>
+    <div class="d"><b>2.</b> 要看到群里所有消息：给 @BotFather 发 /setprivacy，选你的机器人 → Disable，再把机器人拉进群。</div>
+    <div class="d"><b>3.</b> 有电报会员：设置 → Telegram Business → 聊天机器人，选你的机器人，你自己的私聊也能收进来。</div>
+    <label class="ob-field"><span>机器人 token</span><input id="tg-token" type="password" autocomplete="off" placeholder="${g.configured?"留空则沿用已保存的":"123456789:AA…"}" onkeydown="if(event.key==='Enter')tgSave()"></label>
+    <label class="ob-field"><span>你的电报 ID（选填）</span><input id="tg-owner" inputmode="numeric" value="${esc(f.owner||"")}" placeholder="给 @userinfobot 发一句话就能看到"></label>
+    <div class="d">只读，不会以机器人或你的名义发消息；token 只保存在本机。</div>
+    ${f.error?`<div class="d" style="color:var(--red)">${esc(f.error)}</div>`:""}
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn pri" ${f.busy?"disabled":""} onclick="tgSave()">${f.busy?"正在检测…":"检测并保存"}</button><button class="btn ghost" onclick="S.tgForm=null;render()">取消</button></div></div>`;
+  return setRow("接入电报","","",form);
+}
+async function tgApi(body){
+  if(!LIVE) return toast("演示模式下无法接入");
+  try{ const r=await api("/api/telegram",body,60000); if(r.ok===false) throw new Error(r.reply||r.error||"操作失败"); await load(); return r; }catch(e){ toast(e.message||"无法连接本地服务"); }
+}
+async function tgSave(){
+  const token=(($("#tg-token")||{}).value||"").trim(), owner_id=(($("#tg-owner")||{}).value||"").trim();
+  if(!token&&!((D.system||{}).telegram||{}).configured) return toast("请填写机器人 token");
+  if(!LIVE) return toast("演示模式下无法接入");
+  S.tgForm={...(S.tgForm||{}),owner:owner_id,busy:true,error:""}; render();
+  let r; try{ r=await api("/api/telegram",{save:{token,owner_id}},60000); }catch(e){ r={ok:false,reply:"无法连接本地服务"}; }
+  if(r.ok){ S.tgForm=null; S.tgChk=r.note?{ok:true,note:r.note}:null; toast(`电报已接入${r.bot?`：@${r.bot}`:""}`); await load(); }
+  else { S.tgForm={...S.tgForm,busy:false,error:r.reply||"这个 token 用不了"}; render(); }
+}
+async function tgTest(){
+  S.tgChk={busy:true}; render();
+  let r; try{ r=await api("/api/telegram",{test:true},60000); }catch(e){ r={ok:false,error:"无法连接本地服务"}; }
+  S.tgChk=r; render();
+}
+async function tgRemove(){ if(!(await openConfirm({title:"移除电报",body:"移除后不再读取电报，已收录的事项不受影响。",confirmText:"移除",danger:true}))) return; S.tgChk=null; await tgApi({remove:true}); }
 /* 微信读取钥匙过期：微信新开了聊天记录文件，最近的消息读不到。一个按钮：系统自己的密码框，更新后自动补读 */
 const wxStale=s=>{ const w=(s||{}).wechat||{}; return !!(w.enabled&&(w.stale||((w.status||{}).stale))); };
 // 微信新版（及当前 macOS 上的 4.x）不允许其他程序读取聊天记录，钥匙没法更新：这是微信自身的限制，不是用户能点开的
@@ -4306,6 +4350,7 @@ function srcStatus(id,st,s){
   if(id==="slack") return s.slack?["ok","已接入"]:["","未接入"];
   if(id==="jira") return s.jira?["ok","已接入"]:["","未接入"];
   if(id==="mail"){ const b=((s.mail||{}).accounts||[]); return mailOn(s)?["ok",`已接入 ${b.length} 个`]:(b.length?["warn","已暂停"]:["","未接入"]); }
+  if(id==="telegram"){ const g=s.telegram||{}; if(!g.configured) return ["","未接入"]; if(!g.enabled) return ["warn","已暂停"]; return (g.status||{}).ok===false?["bad","读取异常"]:["ok","已接入"]; }
   return ["",""];
 }
 function srcCard(id,name,st,s,rows){
@@ -4321,7 +4366,8 @@ function pollRows(s,fs){
     ["wecom","企业微信",workOn(s,"wecom"),[60,300,900,1800,3600]],
     ["dingtalk","钉钉",workOn(s,"dingtalk"),[60,300,900,1800,3600]],
     ["slack","Slack",!!s.slack,[60,300,600,900,1800,3600]],
-    ["mail","邮箱",mailOn(s),[300,900,1800,3600]]
+    ["mail","邮箱",mailOn(s),[300,900,1800,3600]],
+    ["telegram","电报",tgOn(s),[60,300,900,1800,3600]]
   ];
   const active=defs.filter(x=>x[2]);
   if(!active.length) return "";
@@ -4332,7 +4378,7 @@ function pollRows(s,fs){
   return setRow("消息同步频率","每个已接入工具均自带合理默认扫描间隔，也可按需单独调整。频率越高响应越快，但接口与本机消耗也略高。","",list);
 }
 function toolPage(st,s){
-  const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s);
+  const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s)||tgOn(s);
   const feishu=!fs?connectRow("feishu","飞书","开完会、私聊和群里别人找你的事、分给你的飞书任务，自动收进来。")
     :(r.feishu_broken?setRow("飞书读取异常",`${esc(r.feishu_broken.why||"原因未知")}（自 ${esc(r.feishu_broken.since||"刚才")} 起）。会议、聊天与飞书任务暂无法同步，重新授权登录即可恢复。`,`<span class="eng-state bad">无法读取</span>${fixBtn("feishu","由小清修复")}`):"")
      +setRow("推送状态","","",pushLine(s))
@@ -4341,7 +4387,7 @@ function toolPage(st,s){
      +setRow("读飞书任务","分给你的飞书任务同步进来。",toggle("feishu_tasks_enabled",on.tasks));
   const cards=srcCard("feishu","飞书",st,s,feishu)+srcCard("wecom","企业微信",st,s,workRows("wecom"))
    +srcCard("dingtalk","钉钉",st,s,workRows("dingtalk"))+srcCard("wechat","微信",st,s,wechatRows(st,s))
-   +srcCard("slack","Slack",st,s,slackRow(s))+srcCard("jira","Jira",st,s,jiraRow(s))+srcCard("mail","邮箱",st,s,mailRows(s));
+   +srcCard("slack","Slack",st,s,slackRow(s))+srcCard("jira","Jira",st,s,jiraRow(s))+srcCard("mail","邮箱",st,s,mailRows(s))+srcCard("telegram","电报",st,s,telegramRows(s));
   return problemRows("tool",["feishu","wechat","tools"])
    +(manual&&any?`<p class="hint" style="margin:2px 2px 12px">当前已暂停自动接入，以下来源暂不自动同步。</p>`:"")
    +`<div class="src-cards">${cards}</div>`

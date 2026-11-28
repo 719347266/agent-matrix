@@ -94,5 +94,56 @@ class TelegramTests(Base):
         self.assertIn("token", telegram._say(401, "Unauthorized"))
 
 
+class TelegramSettingsTests(unittest.TestCase):
+    """The setup card: a token is kept only when it works, and never comes back to the page."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / "state").mkdir()
+        from agent_matrix.config import save
+        save(self.root / "config.yaml", Config(owner_name="王小明"))
+
+    def api(self, body, check=None):
+        from agent_matrix import app
+        with patch.object(telegram, "check", check or (lambda config: {"ok": True, "bot": "my_helper_bot", "privacy": False})):
+            return app._telegram_api(self.root, body)
+
+    def config(self):
+        from agent_matrix.config import load
+        return load(self.root / "config.yaml")
+
+    def test_a_working_token_is_kept_and_never_shown(self):
+        from agent_matrix import app
+        good = "123456789:" + "A" * 35
+        self.assertFalse(self.api({"save": {"token": "not-a-token"}})["ok"])
+        self.assertFalse(self.api({"save": {"token": good}}, lambda c: {"ok": False, "error": "机器人 token 不对"})["ok"])
+        self.assertEqual(self.config().telegram_token, "", "a token that does not work is not kept")
+        out = self.api({"save": {"token": good, "owner_id": " 111 "}})
+        self.assertEqual((out["ok"], out["bot"]), (True, "my_helper_bot"))
+        c = self.config()
+        self.assertEqual((c.telegram_token, c.telegram_owner_id, c.telegram_enabled), (good, "111", True))
+        view = app.outside_view(self.root, c)["telegram"]
+        self.assertEqual((view["configured"], view["enabled"], view["owner_known"]), (True, True, True))
+        self.assertNotIn(good, str(view))
+        self.assertTrue(self.api({"save": {"token": "", "owner_id": "222"}})["ok"])   # empty box: the saved token stays
+        self.assertEqual((self.config().telegram_token, self.config().telegram_owner_id), (good, "222"))
+        self.assertTrue(self.api({"on": False})["ok"])
+        self.assertFalse(self.config().telegram_enabled)
+        self.assertTrue(self.api({"remove": True})["ok"])
+        self.assertEqual((self.config().telegram_token, self.config().telegram_enabled), ("", False))
+
+    def test_another_bot_starts_over(self):
+        st = State(self.root / "state/state.db")
+        st.set(telegram.OFFSET, 99)
+        st.set(telegram.ME, {"username": "old_bot"})
+        st.close()
+        self.api({"save": {"token": "123456789:" + "B" * 35}})
+        st = State(self.root / "state/state.db")
+        self.assertEqual((st.get(telegram.OFFSET), st.get(telegram.ME)), (None, None))
+        st.close()
+
+
 if __name__ == "__main__":
     unittest.main()

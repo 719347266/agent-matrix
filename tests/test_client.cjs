@@ -308,6 +308,18 @@ function reset(item) {
   const fOpen = evaluate('srcIsOpen("feishu",D.settings,D.system)'), jOpen = evaluate('srcIsOpen("jira",D.settings,D.system)');
   assert.equal(fOpen,false,"接好的飞书默认收起"); assert.equal(jOpen,true,"未接入的 Jira 默认展开");
   assert.equal(evaluate('S.srcOpen={feishu:true}; srcIsOpen("feishu",D.settings,D.system)'),true,"手动展开优先"); evaluate('S.srcOpen={}');
+  // 电报：没接入时一个「接入」，点开是三步说明和 token 框；接好后显示机器人名、开关、检测、移除；token 不回到页面
+  assert.match(raw,/data-src="telegram"/); assert.equal(evaluate('srcIsOpen("telegram",D.settings,D.system)'),true,"未接入的电报默认展开");
+  assert.match(evaluate('telegramRows({telegram:{}})'),/onclick="S.tgForm=\{\};render\(\)">接入/);
+  const tgForm = evaluate('S.tgForm={}; telegramRows({telegram:{}})');
+  assert.match(tgForm,/@BotFather/); assert.match(tgForm,/\/setprivacy/); assert.match(tgForm,/Telegram Business/); assert.match(tgForm,/id="tg-token" type="password"/);
+  evaluate('S.tgForm=null');
+  const tgOk = evaluate('telegramRows({telegram:{configured:true,enabled:true,owner_known:true,status:{ok:true,bot:"my_helper_bot",at:"11-28 18:30"}}})');
+  assert.match(tgOk,/@my_helper_bot/); assert.match(tgOk,/tgTest\(\)/); assert.match(tgOk,/tgRemove\(\)/); assert.doesNotMatch(tgOk,/还没认出/);
+  assert.match(evaluate('telegramRows({telegram:{configured:true,enabled:true,owner_known:false,status:{}}})'),/还没认出哪个账号是你/);
+  assert.match(evaluate('telegramRows({telegram:{configured:true,enabled:true,status:{ok:false,error:"机器人 token 不对"}}})'),/机器人 token 不对/);
+  assert.deepEqual(plain('srcStatus("telegram",{}, {telegram:{configured:true,enabled:false}})'),["warn","已暂停"]);
+  assert.match(evaluate('brandIcon("telegram",20)'),/#2AABEE/);
   // any AI the message was sent to: it says who it is, shows up by name, and is missed when it stops asking
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);

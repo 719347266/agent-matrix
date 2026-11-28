@@ -803,14 +803,66 @@ def _mail_api(root, body):
     return {"ok": False, "reply": "要做什么？"}
 
 
+def _telegram_forget(root):
+    from .sources import telegram
+    from .workenv import State
+    st = State(Path(root) / "state/state.db")
+    try:
+        for key in (telegram.OFFSET, telegram.ME, "telegram:owner", "telegram:status"):
+            st.set(key, None)
+    finally:
+        st.close()
+
+
+def _telegram_api(root, body):
+    """{"save": {token?, owner_id?}} tries the token first and keeps it only when it works (an empty token box keeps
+    the one saved); {"test": true}; {"on": bool}; {"remove": true}. The token never comes back to the page."""
+    from .config import load as load_config, save as save_config
+    from .sources import outside, telegram
+    path = Path(root) / "config.yaml"
+    config = load_config(path)
+    if body.get("save") is not None:
+        new = body["save"] or {}
+        tok = str(new.get("token") or "").strip() or config.telegram_token
+        owner = re.sub(r"\D", "", str(new.get("owner_id") if new.get("owner_id") is not None else config.telegram_owner_id))
+        if not tok:
+            return {"ok": False, "reply": "还没填机器人 token。"}
+        if not re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", tok):
+            return {"ok": False, "reply": "这不像电报机器人的 token（应形如 123456789:AA…，在 @BotFather 里拿）。"}
+        got = telegram.check(config.model_copy(update={"telegram_token": tok}))
+        if not got.get("ok"):
+            return {"ok": False, "reply": got.get("error") or "这个 token 用不了。"}
+        if tok != config.telegram_token:
+            _telegram_forget(root)   # another bot: its place and name start over
+        config.telegram_token, config.telegram_owner_id, config.telegram_enabled = tok, owner, True
+        save_config(path, config)
+        outside.NOW.set()   # read it now, not in five minutes
+        return {"ok": True, **{k: got[k] for k in ("bot", "privacy", "note") if k in got}}
+    if body.get("test"):
+        return telegram.check(config)
+    if body.get("on") is not None:
+        if body["on"] and not config.telegram_token:
+            return {"ok": False, "reply": "还没填机器人 token。"}
+        config.telegram_enabled = bool(body["on"])
+        save_config(path, config)
+        return {"ok": True}
+    if body.get("remove"):
+        config.telegram_token, config.telegram_owner_id, config.telegram_enabled = "", "", False
+        save_config(path, config)
+        _telegram_forget(root)
+        return {"ok": True}
+    return {"ok": False, "reply": "不认识要做什么。"}
+
+
 def outside_view(root, config):
-    """{"wecom": {...}, "dingtalk": {...}, "mail": {...}} for the 工具 page and the setup guide."""
+    """{"wecom": {...}, "dingtalk": {...}, "mail": {...}, "telegram": {...}} for the 工具 page and the setup guide."""
     from .sources import connect, dingtalk, mail, outside, wecom
     from .workenv import State
     st = State(Path(root) / "state/state.db")
     try:
-        status = {k: outside.status(st, k) for k in ("wecom", "dingtalk")}
+        status = {k: outside.status(st, k) for k in ("wecom", "dingtalk", "telegram")}
         mail_status = st.get("mail:status") or {}
+        tg_owner = st.get("telegram:owner") or ""
     finally:
         st.close()
     out = {}
@@ -820,6 +872,9 @@ def outside_view(root, config):
     boxes = [{**mail.public(a), "status": mail_status.get(a["address"].strip().lower())} for a in mail.accounts(config)]
     out["mail"] = {"enabled": bool(config.mail_enabled), "accounts": boxes,
                    "presets": {k: {f: p[f] for f in ("name", "code", "help", "steps", "domains")} for k, p in mail.PRESETS.items()}}
+    out["telegram"] = {"enabled": bool(config.telegram_enabled), "configured": bool(config.telegram_token),
+                       "owner_id": config.telegram_owner_id or "", "owner_known": bool(config.telegram_owner_id or tg_owner),
+                       "status": status["telegram"] or None}
     return out
 
 
@@ -1908,9 +1963,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, module.check(load(root / "config.yaml")))
             if path == "/api/mail":   # 邮箱：加一个、试一下、关掉 / 打开、删掉
                 return self._send(200, _mail_api(root, body))
+            if path == "/api/telegram":   # 电报：填 token 并试一下、试读、关掉 / 打开、移除
+                return self._send(200, _telegram_api(root, body))
             if path == "/api/sync/interval":   # per-channel sync interval in seconds (wechat/feishu/wecom/dingtalk/slack/mail)
                 src = str(body.get("source") or "").strip()
-                if src not in ("wechat", "feishu", "wecom", "dingtalk", "slack", "mail"):
+                if src not in ("wechat", "feishu", "wecom", "dingtalk", "slack", "mail", "telegram"):
                     return self._send(400, {"ok": False, "error": "不支持该来源的同步频率设置。"})
                 try:
                     secs = int(body.get("seconds"))
