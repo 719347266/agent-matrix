@@ -436,6 +436,7 @@ button:disabled{opacity:.44;cursor:not-allowed}
 
 /* ========== Minimal Single-Line View Strip ========== */
 .list-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;padding:2px 0 12px;margin:0 0 12px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.list-bar.two-row{flex-direction:column;align-items:flex-start;gap:8px}
 .list-bar .seg{margin-bottom:0}
 .list-bar .btn.ghost{height:30px;padding:0 12px;border-radius:var(--r-pill);font-size:13px}
 .scope-tabs,.dim-seg{display:inline-flex;align-items:center;gap:3px;background:transparent;padding:0;margin:0}
@@ -624,6 +625,8 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .cell .val.need{color:var(--red);font-weight:600}
 .cell .chev{color:var(--ink3);font-size:16px;line-height:1;flex:none;opacity:.5}
 .cell.drop{outline:1.5px dashed var(--brand);outline-offset:-2px;background:var(--brand-soft)}
+.proj-drop-sec{border-radius:12px;padding:4px 8px 8px;margin:0 -8px 4px;transition:background .14s var(--ease),outline-color .14s var(--ease)}
+.proj-drop-sec.drop{outline:1.5px dashed var(--brand);background:var(--brand-soft)}
 .cell.new{gap:6px;padding:6px 8px}.cell.new input{flex:1;min-width:0;width:auto!important;height:28px;font-size:13.5px}
 
 .cell.ent{display:block;padding:7px 9px}
@@ -649,6 +652,10 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .person-card .pc-one{margin-top:6px;font-size:14px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .person-card .pc-people{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
 .person-card .pc-people .btn,.person-card .chips .btn{height:24px;padding:0 9px;font-size:13px}
+.pc-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line2);font-size:12.5px;color:var(--ink3)}
+.pc-foot .pc-act{border:0;background:none;padding:2px 6px;border-radius:5px;color:var(--ink2);font:inherit;cursor:pointer}
+.pc-foot .pc-act:hover{background:var(--hover);color:var(--ink)}
+.pc-foot .pc-sep{opacity:.35}
 .person-card .pc-sec{border-top:1px solid var(--line2);margin-top:11px;padding-top:10px}
 .person-card .pc-t{display:flex;align-items:center;font-weight:600;font-size:13px;margin-bottom:6px;color:var(--ink2)}
 .person-card .pc-note{display:flex;gap:8px;align-items:flex-start}.person-card .pc-note .btn{flex:none}
@@ -2159,7 +2166,7 @@ function row(i, opts={}){
   const picked=opts.pick&&S.pick.has(i.n);
   const shut=["完成","取消"].includes(i.status);
   const acts=opts.noButtons||opts.pick?"":listButtons(i).map(b=>btn(i,b)).join("");
-  return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${i.n}')"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:statusGlyph(i)}
+  return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="startItemDrag(event,${i.n})"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:statusGlyph(i)}
     <div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span>${open}</div><div class="row-subline">${rowSrc(i)}${rowDate(i)}${sub(i)}</div></div>
     <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
     <div class="acts">${acts}</div></div>${inlineForm(i)}`;
@@ -2519,24 +2526,42 @@ function healthPanel(){
 /* ---------- 事项：按项目看。项目是本人自己分的；没分的由系统猜，猜的会标出来 ---------- */
 const projOf = id => (D.projects||[]).find(p=>p.id===id);
 const projDot = p => `<span class="pdot" style="background:${p&&p.color?esc(p.color):"var(--ink3)"}"></span>`;
+function startItemDrag(e,n){
+  if(!e||!e.dataTransfer) return;
+  e.dataTransfer.setData("text/plain",String(n));
+  e.dataTransfer.effectAllowed="move";
+  const it=byN(n), title=String((it&&it.title)||("#"+n));
+  try{
+    const ghost=document.createElement("div");
+    ghost.textContent=`#${n} ${title}`;
+    ghost.style.cssText="position:fixed;top:-999px;left:-999px;max-width:210px;padding:5px 11px;border-radius:99px;background:#1c1b18;color:#fff;font:550 12.5px/1.35 system-ui,-apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 18px rgba(0,0,0,.22);pointer-events:none;z-index:9999";
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost,16,14);
+    setTimeout(()=>ghost.remove(),0);
+  }catch(err){}
+}
+function setAllScope(k){ S.all=k; try{ localStorage.setItem("xinxiang.all",k); }catch(e){} render(); }
+function setProjSel(k){ S.proj=k; S.renaming=false; try{ localStorage.setItem("xinxiang.proj",String(k)); }catch(e){} render(); }
 function allPage(){
-  const F={"今天":isToday,"待验收":i=>live(i)&&i.status==="待验收","全部":isOpen,"已结束":i=>!isOpen(i)};
+  const F={"今天":isToday,"全部":isOpen,"已结束":i=>!isOpen(i)};
+  if(!S.all){ try{ const saved=localStorage.getItem("xinxiang.all"); if(saved&&F[saved]) S.all=saved; }catch(e){} }
   if(!F[S.all]) S.all="今天";
-  const revCnt=D.items.filter(i=>!i.hidden&&topLevel(i)&&live(i)&&i.status==="待验收").length;
+  if(S.proj===undefined||S.proj===null){ try{ const sp=localStorage.getItem("xinxiang.proj"); if(sp) S.proj=sp==="all"?"all":Number(sp); }catch(e){} }
   const P=D.projects||[], cur=S.proj==="all"||S.proj===0||projOf(S.proj)?S.proj:"all", pick=!!S.picking, by=dimNow();
-  const bar=`<div class="list-bar"><div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="S.all='${k}';render()">${k}${k==="待验收"&&revCnt?` <span style="opacity:.65;font-size:12px">${revCnt}</span>`:""}</button>`).join("")}</div>${dimSeg(by)}</div>`;
+  const bar=`<div class="list-bar two-row"><div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="setAllScope('${k}')">${k}</button>`).join("")}</div>${dimSeg(by)}</div>`;
   const chips="";
   const shown=D.items.filter(i=>!i.hidden&&topLevel(i)&&F[S.all](i)), inP=(i,k)=>k==="all"||(i.project||0)===k;
   const dim=bar, top=S.all==="今天"?todayTop():"";
   const bottom=(S.all!=="已结束"?settlingBlock():"")+(S.all==="今天"?closedByAI():S.all==="全部"?laterBlock():"")+`<div class="ws-foot">${wsSwitch()}</div>`;
   if(by==="recent") return top+dim+recentView(shown,pick)+bottom;
   if(by==="people") return top+dim+peopleView(shown,pick)+bottom;
+  if(by==="due") return top+dim+`<div class="read-col">${remind(S.all)}${dueView(shown,pick)}</div>`+bottom;
   if(by==="type") return top+dim+`<div class="read-col type-workspace">${typeJump(shown)}${remind(S.all)}${typeView(shown,false)||emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项")}</div>`+bottom;
   const count=k=>shown.filter(i=>inP(i,k)).length, need=k=>shown.filter(i=>inP(i,k)&&needsYou(i)).length;
-  const drop=k=>`ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');moveItems([+event.dataTransfer.getData('text/plain')],${k})"`;
-  const cell=(k,name,p)=>`<button class="cell ${cur===k?"on":""}" onclick="S.proj=${k==="all"?"'all'":k};S.renaming=false;render()" ${k==="all"?"":drop(k)}>${k==="all"?"":projDot(p)}<span class="lab">${esc(name)}</span><span class="val ${need(k)?"need":""}">${need(k)?`${need(k)} 项待处理`:count(k)}</span></button>`;
+  const drop=k=>`ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const n=+event.dataTransfer.getData('text/plain');if(n)moveItems([n],${k})"`;
+  const cell=(k,name,p)=>`<button class="cell ${cur===k?"on":""}" onclick="setProjSel(${k==="all"?"'all'":k})" ${k==="all"?"":drop(k)}>${k==="all"?"":projDot(p)}<span class="lab">${esc(name)}</span><span class="val ${need(k)?"need":""}">${need(k)?`${need(k)} 项待处理`:count(k)}</span></button>`;
   const rows=list=>list.sort(byDue).map(i=>row(i,{drag:true,pick})).join("");
-  const group=(p,list)=>list.length?`<div class="sec-h">${projDot(p)}${esc(p.name)}<span class="n">${list.length}</span></div><div class="list">${rows(list)}</div>`:"";
+  const group=(p,list)=>list.length?`<div class="proj-drop-sec" ${drop(p.id||0)}><div class="sec-h">${projDot(p)}${esc(p.name)}<span class="n">${list.length}</span></div><div class="list">${rows(list)}</div></div>`:"";
   const list=shown.filter(i=>inP(i,cur)), here=projOf(cur);
   const body=!list.length?'<div class="list"><div class="empty">暂无事项</div></div>'
     :cur==="all"&&P.length?P.map(p=>group(p,list.filter(i=>i.project===p.id))).join("")+group({name:"未归类"},list.filter(i=>!i.project))
@@ -2577,10 +2602,31 @@ const remind = all => { if(all!=="今天") return ""; const r=remindRows(); retu
 /* ---------- 事项页左栏：按来源 / 按联系人 / 按分工 / 按项目，在左栏顶上直接切 ----------
    最近：有事的会议、同事、客户、群聊、任务列表混在一起，等你的排前面（像聊天软件的会话列表）
    通讯录：打过交道的所有人，客户、同事分开；点一个人，右边是TA（理解默认收起）和TA的事 */
-const DIMS=[["recent","按来源"],["people","按联系人"],["type","按分工"],["proj","按项目"]];
-const dimNow = () => DIMS.some(([k])=>k===S.dim)?S.dim:"recent";
+const DIMS=[["recent","按来源"],["people","按联系人"],["due","按截止时间"],["type","按分工"],["proj","按项目"]];
+function dimNow(){
+  if(!S.dim){ try{ const saved=localStorage.getItem("xinxiang.dim"); if(saved&&DIMS.some(([k])=>k===saved)) S.dim=saved; }catch(e){} }
+  return DIMS.some(([k])=>k===S.dim)?S.dim:"recent";
+}
 const dimSeg = by => `<div class="seg dim-seg" role="tablist" aria-label="事项分组方式">${DIMS.map(([k,l])=>`<button class="${k===by?"on":""}" role="tab" aria-selected="${k===by}" onclick="setDim('${k}')">${l}</button>`).join("")}</div>`;
-function setDim(k){ S.dim=k; S.who=null; S.ent=null; S.whoQ=""; drafts.delete("who-q"); render(); }
+function setDim(k){ S.dim=k; S.who=null; S.ent=null; S.whoQ=""; drafts.delete("who-q"); try{ localStorage.setItem("xinxiang.dim",k); }catch(e){} render(); }
+function dueView(shown,pick){
+  const t0=new Date((TODAY||"2026-01-01")+"T00:00:00Z").getTime();
+  const buckets=[["已逾期",[]],["今天到期",[]],["明天到期",[]],["本周内",[]],["更晚",[]],["截止未定",[]]];
+  for(const i of shown){
+    const d=String(i.due||"").slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ buckets[5][1].push(i); continue; }
+    const diff=Math.round((new Date(d+"T00:00:00Z").getTime()-t0)/864e5);
+    if(diff<0) buckets[0][1].push(i);
+    else if(diff===0) buckets[1][1].push(i);
+    else if(diff===1) buckets[2][1].push(i);
+    else if(diff<=7) buckets[3][1].push(i);
+    else buckets[4][1].push(i);
+  }
+  const html=buckets.filter(([,xs])=>xs.length).map(([label,xs])=>
+    `<div class="sec-h">${label==="已逾期"?`<span style="color:var(--red)">${label}</span>`:label}<span class="n">${xs.length}</span></div>${rowsOf(xs,pick)}`
+  ).join("");
+  return html||emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项");
+}
 const split = (left,right) => `<div class="proj-grid"><div class="proj-list${String(S.whoQ||"").trim()?" q":""}">${left}</div><div>${right}</div></div>`;
 const PEOPLE_KINDS=["客户","同事","好友"];   // 微信来的默认好友；同事、客户只由你来标
 const personInfo = name => (D.people||[]).find(p=>p.name===name);
@@ -2757,23 +2803,23 @@ function personPage(name,items,pick,kind){
   const ms=(D.meetings||[]).filter(m=>p.meetings.includes(m.id));
   const line=oneLine(p);
   const editKind=S.pcEditKind===name, draftKind=editKind?(S.pcKindDraft||p.kind):p.kind;
-  const kindRow=editKind
-    ?`<div class="pc-sec"><div class="pc-t">联系人身份<span style="flex:1"></span><div class="chips" style="margin:0">${PEOPLE_KINDS.map(k=>`<button class="chip ${draftKind===k?"on":""}" onclick="S.pcKindDraft='${k}';render()">${k}</button>`).join("")}</div><button class="btn pri" style="margin-left:6px" onclick="savePersonKind(${q})">保存</button><button class="btn ghost" onclick="S.pcEditKind=null;S.pcKindDraft=null;render()">取消</button></div></div>`
-    :`<div class="pc-sec"><div class="pc-t">联系人身份<span class="pill ${p.kind==="客户"?"amber":""}" style="margin-left:8px">${esc(p.kind)}</span><span style="flex:1"></span><button class="btn ghost" onclick="S.pcEditKind=${q};S.pcKindDraft='${esc(p.kind)}';render()">修改</button></div></div>`;
   const aliases=Array.isArray(p.aliases)?p.aliases:[];
   const merging=S.pcMerge===name;
   const others=(D.people||[]).map(x=>x.name).filter(n=>n&&n!==name&&!aliases.includes(n))
     .sort((a,b)=>((b.includes(name)||name.includes(b))?1:0)-((a.includes(name)||name.includes(a))?1:0));
-  const aliasChips=aliases.length?`<div class="chips" style="margin:6px 0 0">${aliases.map(a=>`<span class="chip on">已合并：${esc(a)}<button class="x" style="border:0;background:none;padding:0 0 0 5px;cursor:pointer;color:inherit" onclick="unmergePerson(${esc(JSON.stringify(a))})" title="拆分为独立联系人">拆分</button></span>`).join("")}</div>`:"";
-  const mergeRow=merging
-    ?`<div class="pc-sec"><div class="pc-t">角色合并<span style="flex:1"></span><select id="merge-target" style="height:28px;max-width:190px;padding:0 8px;border-radius:7px;border:1px solid var(--line);background:var(--sheet);font-size:13px"><option value="">选择合并到…</option>${others.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button class="btn pri" style="margin-left:6px" onclick="doMergePerson(${q})">确认合并</button><button class="btn ghost" onclick="S.pcMerge=null;render()">取消</button></div>${aliasChips}</div>`
-    :`<div class="pc-sec"><div class="pc-t">角色合并<span style="flex:1"></span>${others.length?`<button class="btn ghost" onclick="S.pcMerge=${q};render()">角色合并</button>`:""}</div>${aliasChips}</div>`;
-  const more=!open?"":`${kindRow}${mergeRow}
-    <div class="pc-sec"><div class="pc-t">AI 人物画像${when?`<span class="hint" style="margin:0 0 0 8px">${when}</span>`:""}<span style="flex:1"></span>${p.asked?"":`<button class="btn ghost" onclick="askPerson(${q})">${p.text?"重新生成":"立即生成"}</button>`}</div>
+  const kindCtl=editKind
+    ?`<span>身份：</span><span class="chips" style="margin:0">${PEOPLE_KINDS.map(k=>`<button class="chip ${draftKind===k?"on":""}" onclick="S.pcKindDraft='${k}';render()">${k}</button>`).join("")}</span><button class="btn pri" style="height:24px;padding:0 9px;font-size:12px" onclick="savePersonKind(${q})">保存</button><button class="btn ghost" style="height:24px;padding:0 8px;font-size:12px" onclick="S.pcEditKind=null;S.pcKindDraft=null;render()">取消</button>`
+    :`<button class="pc-act" onclick="S.pcEditKind=${q};S.pcKindDraft='${esc(p.kind)}';S.pcMerge=null;render()">修改身份（${esc(p.kind)}）</button>`;
+  const mergeCtl=merging
+    ?`<select id="merge-target" style="height:24px;max-width:170px;padding:0 6px;border-radius:6px;border:1px solid var(--line);background:var(--sheet);font-size:12.5px"><option value="">合并到…</option>${others.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button class="btn pri" style="height:24px;padding:0 9px;font-size:12px" onclick="doMergePerson(${q})">确认合并</button><button class="btn ghost" style="height:24px;padding:0 8px;font-size:12px" onclick="S.pcMerge=null;render()">取消</button>`
+    :(others.length?`<button class="pc-act" onclick="S.pcMerge=${q};S.pcEditKind=null;render()">角色合并</button>`:"");
+  const aliasMeta=aliases.length?`<span class="pc-sep">·</span>${aliases.map(a=>`<span>已合并 ${esc(a)} <button class="pc-act" style="padding:0 4px" onclick="unmergePerson(${esc(JSON.stringify(a))})">拆分</button></span>`).join(" ")}`:"";
+  const footBar=`<div class="pc-foot">${kindCtl}${mergeCtl?`<span class="pc-sep">·</span>${mergeCtl}`:""}${aliasMeta}</div>`;
+  const more=!open?"":`<div class="pc-sec"><div class="pc-t">AI 人物画像${when?`<span class="hint" style="margin:0 0 0 8px">${when}</span>`:""}<span style="flex:1"></span>${p.asked?"":`<button class="btn ghost" onclick="askPerson(${q})">${p.text?"重新生成":"立即生成"}</button>`}</div>
       ${p.text?`<div class="md">${mdLite(client?withoutSec(p.text,FOLLOW):p.text)}</div>`:`<div class="hint" style="margin:0">${empty}</div>`}</div>
     <div class="pc-sec"><div class="pc-t">个人备注<span class="hint" style="margin:0 0 0 8px">AI 处理与TA相关的事项时优先参考此备注</span></div>
       <div class="pc-note"><textarea id="pnote" data-draft="pnote:${esc(name)}" rows="2" maxlength="1000" placeholder="例如：产品负责人，汇报需结论先行；对外报价须先确认">${esc(p.note||"")}</textarea><button class="btn" onclick="savePersonNote(${q})">保存</button></div></div>
-    ${ms.length?`<div class="pc-sec"><div class="pc-t">共同参会记录<span class="hint" style="margin:0 0 0 8px">${ms.length} 场</span></div><div class="chips">${ms.slice(0,12).map(m=>`<button class="btn ghost" onclick="openMeeting('${esc(m.id)}')">${shortAt(m.at)} ${esc(m.topic)}</button>`).join("")}</div></div>`:""}`;
+    ${ms.length?`<div class="pc-sec"><div class="pc-t">共同参会记录<span class="hint" style="margin:0 0 0 8px">${ms.length} 场</span></div><div class="chips">${ms.slice(0,12).map(m=>`<button class="btn ghost" onclick="openMeeting('${esc(m.id)}')">${shortAt(m.at)} ${esc(m.topic)}</button>`).join("")}</div></div>`:""}${footBar}`;
   return `<div class="person-card ${open?"open":""}">
     <div class="pc-h"><b>${esc(name)}</b><span class="pill ${p.kind==="客户"?"amber":""}">${esc(p.kind)}</span>${channelBadges({...p,items})}${client&&p.style?`<span class="pc-style">${esc(p.style)}</span>`:""}${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
       <button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
