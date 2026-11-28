@@ -16,10 +16,8 @@ import hmac
 import json
 import os
 from pathlib import Path
-import platform
 import secrets
 import socket
-import subprocess
 import threading
 import time
 from urllib import error as urlerror, request as urlrequest
@@ -276,15 +274,7 @@ def poll_login(root, device_name=None):
     return {"state": "done"}
 
 
-def device_name():
-    if platform.system() == "Darwin":
-        try:
-            name = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
-            if name:
-                return name[:80]
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return (socket.gethostname().removesuffix(".local") or "我的电脑")[:80]
+DEVICE_NAME = "我的电脑"   # the computer's own name is not sent; the owner renames it in 设备 if they like
 
 
 def _finish_login(root, p, data, name=None):
@@ -300,7 +290,7 @@ def _finish_login(root, p, data, name=None):
         except CloudError:
             result = None
     if result is None:
-        result = call(root, "POST", "/v1/devices", {"kind": "desktop", "name": (name or device_name())[:80] or "我的电脑"})
+        result = call(root, "POST", "/v1/devices", {"kind": "desktop", "name": (name or DEVICE_NAME)[:80]})
     device = result.get("device") or {}
     token = result.get("device_token") or mine.get("device_token")
     devices[acc["user_id"]] = {"device_id": device.get("id"), "device_token": token}
@@ -716,6 +706,37 @@ def _usage(root, lim):
     used_w = sum(1 for v in data["chats"].values() if v.get("allowed")) + len(data.get("other_hmacs") or [])
     return {"wechat": {"used": used_w, "limit": lim["wechat_conversations"]},
             "meetings": {"used": used_m, "limit": lim["monthly_meetings"]}}
+
+
+QUOTA_LABEL = {"wechat": ("微信会话", "超出后新的会话先不读，由你选择保留哪些。"),
+               "meetings": ("本月整理会议", "用完后新会议会记下，等下月额度恢复再整理。")}
+
+
+def quota_notices(root, now=None):
+    """Usage at 80% of the plan: said once in 消息, per kind, plan and month. Returns what was said."""
+    from . import inbox
+    lim, said = limits(root), []
+    usage = _usage(root, lim)
+    cache = (_read(root, "cache.json", {}) or {}) if account(root) else {}
+    server = ((cache.get("membership") or {}).get("usage") or {}) if not cache.get("offline") else {}
+    usage["wechat"]["used"] = server.get("wechat_conversations", usage["wechat"]["used"])
+    usage["meetings"]["used"] = server.get("monthly_meetings", usage["meetings"]["used"])
+    month, plan = _month(now), lim.get("plan") or "free"
+    name = PLAN_NAMES.get(plan, plan)
+    for kind, (label, after) in QUOTA_LABEL.items():
+        used, limit = usage[kind]["used"], usage[kind]["limit"]
+        if not limit or used < limit * 0.8:
+            continue
+        unit = "个" if kind == "wechat" else "场"
+        text = f"{label}已用 {used} / {limit} {unit}（{name}），快到上限了\n{after}可在「设置 → 我的会员」查看。"
+        key = f"quota80:{kind}:{plan}:{month}"
+        told = _read(root, "quota_told.json", []) or []
+        if key in told:
+            continue
+        inbox.add(root, key, text, kind="system")
+        _write(root, "quota_told.json", (told + [key])[-48:])
+        said.append(kind)
+    return said
 
 
 def view(root, config):

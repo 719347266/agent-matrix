@@ -212,7 +212,7 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(ca.poll_login(self.root)["state"], "pending")
         for f in self.cloud.flows.values():
             f["done"] = True
-        self.assertEqual(ca.poll_login(self.root, device_name="虚构电脑")["state"], "done")
+        self.assertEqual(ca.poll_login(self.root)["state"], "done")
 
     def secrets_on_disk(self):
         return [p for p in (self.root / "state/cloud").rglob("*") if p.is_file() and p.name != ".lock"]
@@ -240,6 +240,33 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(ca.limits(self.root)["source"], "free")
         self.login()
         self.assertTrue(any(p.endswith("/dev-1/bind") for _, p, _, _ in self.cloud.calls), "the same computer keeps its device")
+
+    def test_this_computer_is_named_plainly_not_after_its_own_name(self):
+        out = ca.start_login(self.root, self.config, "cn", "feishu")
+        for f in self.cloud.flows.values():
+            f["done"] = True
+        ca.poll_login(self.root)
+        sent = [b for m, p, b, _ in self.cloud.calls if m == "POST" and p == "/v1/devices"]
+        self.assertEqual(sent, [{"kind": "desktop", "name": "我的电脑"}])
+        self.assertTrue(out["url"])
+
+    def test_eighty_percent_is_said_once_per_kind_plan_and_month(self):
+        from datetime import datetime
+        from agent_matrix import inbox
+        from agent_matrix.timeutil import TZ
+        for i in range(3):
+            ca.wechat_allow(self.root, f"wxid_{i}", "虚构")
+        self.assertEqual(ca.quota_notices(self.root), [], "3 of 5 is not yet 80%")
+        ca.wechat_allow(self.root, "wxid_3", "虚构")
+        for i in range(8):
+            ca.meeting_allow(self.root, f"70000000{i:02d}")
+        self.assertEqual(ca.quota_notices(self.root), ["wechat", "meetings"])
+        self.assertEqual(ca.quota_notices(self.root), [], "once")
+        titles = [m["title"] for m in inbox.messages(self.root)]
+        self.assertIn("微信会话已用 4 / 5 个（免费版），快到上限了", titles)
+        self.assertIn("本月整理会议已用 8 / 10 场（免费版），快到上限了", titles)
+        self.assertEqual(ca.quota_notices(self.root, now=datetime(2027, 1, 3, tzinfo=TZ)), ["wechat", "meetings"],
+                         "a new month: said again (the meetings of the new month are counted afresh by the plan)")
 
     def test_a_credential_signed_by_another_key_or_for_another_computer_is_refused(self):
         self.login()

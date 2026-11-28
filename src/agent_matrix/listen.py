@@ -204,6 +204,9 @@ def cloud_loop(root, stop=None):
         try:
             if cloudaccount.account(root):
                 cloudaccount.sync(root, full=n % 5 == 0)
+            told = cloudaccount.quota_notices(root)   # 80% of the plan: said once a month in 消息
+            if told:
+                log("cloud", "额度提醒", told)
             if n % 5 == 0 and (root / "state/state.db").exists():
                 with exclusive_lock(root / "state", wait=5):
                     state = State(root / "state/state.db")
