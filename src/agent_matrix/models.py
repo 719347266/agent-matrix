@@ -76,6 +76,15 @@ class Config(BaseModel):
     # 邮箱 over IMAP (sources/mail.py): [{"address", "password" (授权码 / 应用专用密码), "provider", "host", "port", "enabled"}]
     mail_enabled: bool = False
     mail_accounts: list[dict] = Field(default_factory=list)
+    # 电报 and Discord through the owner's own bot (sources/telegram.py, sources/discord.py), read only.
+    # owner_id: the owner's own user id there, so their words count as theirs (Telegram also learns it from the account
+    # that connected the bot through Telegram Business; never guessed from who wrote first).
+    telegram_enabled: bool = False
+    telegram_token: str = ""
+    telegram_owner_id: str = ""
+    discord_enabled: bool = False
+    discord_token: str = ""
+    discord_owner_id: str = ""
     # Words too common in meeting titles to link items by topic, e.g. the company name.
     topic_stopwords: list[str] = Field(default_factory=list)
     # The AI employee (worker.py): up to ten concurrent jobs, one GPT conversation per item.

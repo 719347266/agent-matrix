@@ -166,9 +166,9 @@ def wechat_loop(root, path, wake=None):
 
 
 def outside_loop(root, path, wake=None):
-    """企业微信, 钉钉 and the mailboxes are read in their own thread, each at its own configured interval (default 5 min,
+    """企业微信, 钉钉, the mailboxes, 电报 and Discord are read in their own thread, each at its own configured interval (default 5 min,
     or at once when just connected / manually synced). One that fails does not stop the others."""
-    from .sources import dingtalk, mail, outside, wecom
+    from .sources import dingtalk, discord, mail, outside, telegram, wecom
     last_run = {}
     while True:
         forced = outside.NOW.wait(30)
@@ -186,7 +186,9 @@ def outside_loop(root, path, wake=None):
             continue
         now_m = time.monotonic()
         for module, on in ((wecom, config.wecom_enabled), (dingtalk, config.dingtalk_enabled),
-                           (mail, config.mail_enabled and bool(mail.accounts(config)))):
+                           (mail, config.mail_enabled and bool(mail.accounts(config))),
+                           (telegram, config.telegram_enabled and bool(telegram.token(config))),
+                           (discord, config.discord_enabled and bool(discord.token(config)))):
             if not on:
                 continue
             every = _poll_sec(root, module.SOURCE, outside.EVERY_MINUTES * 60, lo=60, hi=3600)
