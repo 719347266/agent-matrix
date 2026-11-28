@@ -62,10 +62,12 @@ def issue_tokens(db, session, settings):
     secret = secrets.token_urlsafe(48)
     session.previous_hash = session.refresh_hash or None
     session.refresh_hash = digest(secret)
+    session.refresh_expires_at = min(session.expires_at, now() + timedelta(hours=12))
     db.flush()
     issued = now().replace(tzinfo=UTC)
     token = jwt.encode(
         {
+            "jti": digest("access:" + session.refresh_hash),
             "sub": session.user_id,
             "sid": session.id,
             "type": "access",
@@ -102,27 +104,34 @@ def authenticate(
 ):
     if not credentials:
         fail(401, "LOGIN_REQUIRED", "请先登录超级清单")
-    settings = request.app.state.settings
+    return token_auth(db, request.app.state, credentials.credentials)
+
+
+def token_auth(db, state, token):
+    settings = state.settings
     try:
         payload = jwt.decode(
-            credentials.credentials,
+            token,
             settings.jwt_secret,
             algorithms=["HS256"],
             issuer=f"superlist:{settings.region}",
             audience="superlist-api",
-            options={"require": ["sub", "sid", "exp", "iat", "type"]},
+            options={"require": ["sub", "sid", "exp", "iat", "type", "jti"]},
         )
         if payload["type"] != "access":
             raise ValueError()
     except (jwt.PyJWTError, ValueError):
         fail(401, "TOKEN_INVALID", "登录凭证已失效，请刷新登录凭证或重新登录")
-    # 所有账号内写操作统一先锁用户，防止并发突破额度、游标越过未提交修改。
+    # 所有账号内写操作统一先锁用户，串行化设备撤销、收发和额度申请。
     user = db.scalar(select(User).where(User.id == payload["sub"]).with_for_update())
     session = db.get(Session, payload["sid"])
     if (
         not user
         or not session
         or session.user_id != user.id
+        or not hmac.compare_digest(
+            payload["jti"], digest("access:" + session.refresh_hash)
+        )
         or session.revoked_at
         or session.expires_at <= now()
     ):
@@ -140,13 +149,13 @@ def authenticate(
         fail(401, "DEVICE_REVOKED", "这台设备已下线，请重新登录并登记设备")
     if device:
         device.last_seen = now()
-    key, plan = membership(db, user, request.app.state.plans)
+    key, plan = membership(db, user, state.plans)
     return Auth(user, session, device, key, plan)
 
 
 def bound(auth=Depends(authenticate)):
     if not auth.device:
-        fail(403, "DEVICE_REQUIRED", "请先登记当前电脑或手机，再同步清单")
+        fail(403, "DEVICE_REQUIRED", "请先登记当前电脑或手机，再使用设备功能")
     return auth
 
 
@@ -155,7 +164,7 @@ def writable(auth=Depends(bound), db=Depends(get_db)):
         fail(
             403,
             "ACCOUNT_CLOSING",
-            "账号正在注销冷静期，暂时只能查看和导出；撤销注销后可继续修改",
+            "账号正在注销冷静期，暂时只能查看账号状态；撤销注销后可继续修改",
         )
     device_writable(db, auth.user, auth.device, auth.plan)
     return auth

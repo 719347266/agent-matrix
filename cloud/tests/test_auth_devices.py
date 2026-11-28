@@ -99,7 +99,7 @@ def test_refresh_rotation_replay_and_logout(client, account):
 def test_bootstrap_binding_and_device_limit(app, account):
     app.state.plans["free"]["desktop_devices"] = 1
     user = account(kind=None, plan="free")
-    assert user.get("/v1/sync/pull").status_code == 403
+    assert user.get("/v1/quotas/wechat").status_code == 403
     device = user.post(
         "/v1/devices", json={"kind": "desktop", "name": "虚构电脑"}
     ).json()["device"]
@@ -134,9 +134,9 @@ def test_downgrade_keeps_excess_device_read_only(app, account):
     second = account(destination=first.destination)
     with app.state.sessions.begin() as db:
         db.get(Subscription, first.user_id).plan = "free"
-    assert second.get("/v1/sync/pull").status_code == 200
-    assert second.push().status_code == 403
-    assert first.push().json()["results"][0]["status"] == "accepted"
+    assert second.get("/v1/quotas/wechat").status_code == 200
+    assert second.post("/v1/relay/take").status_code == 403
+    assert first.post("/v1/relay/take").status_code == 200
     assert len(first.get("/v1/devices").json()["devices"]) == 2
 
 
@@ -221,7 +221,7 @@ def test_device_relogin_proof_preserves_identity_and_rejects_other_account(accou
         == device_id
     )
     assert len(new_session.get("/v1/devices").json()["devices"]) == 1
-    assert new_session.push().json()["results"][0]["status"] == "accepted"
+    assert new_session.post("/v1/relay/take").status_code == 200
     recovery = account(kind=None, destination=user.destination)
     new_session.delete(f"/v1/devices/{device_id}")
     assert recovery.post(path, json={"device_token": proof}).status_code == 403

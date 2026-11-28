@@ -1,24 +1,8 @@
-# 超级清单云端 API（v1）
+# 超级清单云端接口 v0.3
 
-本文件是中文接口契约；请求字段的机器可读定义见运行服务的 `/openapi.json`，可交互文档见 `/docs`。所有数据属于当前访问凭证的账号，不接受客户端指定同步数据的 `user_id`。开发示例均为虚构数据。
+HTTP 使用 JSON 和 HTTPS，WebSocket 使用 WSS。账号级接口用 `Authorization: Bearer <access_token>`，中转和额度还校验设备。请求正文拒绝未声明字段。分页默认 100，最多 500。错误返回 `{"error":{"code":"…","message":"中文处理建议"}}`。401 请刷新或重新登录，403 检查设备权限，404 检查归属，409 按业务状态重试，422 检查格式，429 等待限频或临时封禁结束，503 检查平台配置。限频使用实际来源 IP，仅信任明确配置的反代。
 
-## 通用约定
-
-- 除登录方式发现、授权启动/完成/回调、扫码扫描/领取、可选邮箱发码/登录、刷新、公钥、健康检查外，传 `Authorization: Bearer ACCESS_TOKEN`。
-- 登录后先 `POST /v1/devices` 登记当前设备；同步、指令、附件、推送、微信/会议额度要求已绑定设备。账号、会员、点数、导出、设备管理只需登录。
-- 写清单要求账号不在注销冷静期、设备没有超额只读；功能开关和手机操作许可由配置决定。默认三档功能全开，设备数不限。
-- 时间为 ISO 8601 UTC；字节为整数。`null` 额度代表不限；所有错误文案都是中文。JSON 不接受未声明字段，默认最多 4 MB，批次最多 100 条。
-- 通常成功 HTTP 200；`/sync/push` 在 HTTP 200 中逐条报告成功/冲突/拒绝，必须逐条检查。
-- 通用错误：401 未登录/令牌过期或撤销；403 设备未登记/只读/权限或注销限制；404 当前账号不存在该对象（不透露是否属于别人）；422 格式错误；429 限频；500/503 暂时失败。格式：
-
-```json
-{"error":{"code":"STORAGE_LIMIT","message":"云端存储额度不足，请先清理不再需要的数据或调整会员档位；本次内容请保留在待同步，已有数据不会删除"}}
-```
-
-- 返回的 `warnings` 形如 `[{"resource":"monthly_meetings","used":8,"limit":10,"message":"本月会议场数已达到额度的 80%"}]`。提醒不自动删除数据。
-- 单对象路径传返回的 id。常规分页 `limit` 默认 100、1–500；按 id 分页的 `after_id` 初始为空；返回 `has_more` 和 `next_after_id`。在分页同时写入新对象时，重新刷新列表；清单一致性使用专门的同步游标，不拿普通列表分页做同步。
-
-## 登录与身份绑定（0.2.0）
+## 登录与身份绑定
 
 详细流程、安全约束、平台申请资料和每个供应商的配置见 [LOGIN.md](LOGIN.md)。短信已删除，旧 /v1/auth/code、/v1/auth/login 和 OAuth 501 占位接口不存在。邮箱默认关闭。登录部署配置可分别启用 cn / global 的方式，关闭或缺配置时503，不会假登录。
 
@@ -39,7 +23,7 @@
 
 ID Token只信任官方固定JWKS，校验RS256、issuer、audience、iat、exp、nonce及必要azp；Apple只信任验签后的邮箱，后续无邮箱时保留首登私密转发邮箱。每个身份按平台+企业+用户唯一，跨企业同userid不是同账号。绑定必须先登录主账号，再走授权证明；不支持自动合并两个已有数据账号。
 
-可选邮箱验证码默认5分钟、每目标60秒最多1次/每小时5次、IP每小时30次、最多验证5次。保留适配器边界，但没有任何手机号发码通道。默认访问令牌15分钟、会话绝对期限30天。平台访问token不持久化，回调授权码不进应用访问日志。
+可选邮箱验证码默认5分钟、每目标60秒最多1次/每小时5次、IP每小时30次、最多验证5次。保留适配器边界，但没有任何手机号发码通道。默认访问令牌 10 分钟，刷新令牌 12 小时，登录会话绝对有效期最长 7 天。每次刷新同时替换访问和刷新令牌，带旧凭证的长连接也会关闭。平台访问token不持久化，回调授权码不进应用访问日志。
 
 ## 电脑确认手机扫码登录
 
@@ -61,10 +45,11 @@ ID Token只信任官方固定JWKS，校验RS256、issuer、audience、iat、exp�
 | 方法与路径 | 参数 | 返回 | 额外错误/规则 |
 |---|---|---|---|
 | POST `/v1/devices` | JSON `kind`、`name`（1–80 字符） | `device, device_token, usage, limits, warnings` | 首次返回 device_token，请保存在系统钥匙串；重复登记不再返回；409 设备数量超额；同会话同类设备重复登记返回原设备 |
-| POST `/v1/devices/{device_id}/bind` | JSON `device_token`；新登录的 Bearer | `device,usage,limits,warnings` | 403 恢复凭证无效/设备已撤销；409 会话已绑另一设备；保留原设备 id 与排队指令 |
+| POST `/v1/devices/{device_id}/bind` | JSON `device_token`；新登录的 Bearer | `device,usage,limits,warnings` | 403 恢复凭证无效/设备已撤销；409 会话已绑另一设备；返回轮换后的 device_token，保留原设备 id 与配对 |
+| POST `/v1/devices/proof` | 已绑定的 Bearer | `device_token, expires_at` | 主动轮换当前设备恢复凭证，旧值立即失效，有效期 24 小时 |
 | GET `/v1/devices` | 无 | `devices, usage, limits, warnings` | 只列本人设备，包括已撤销记录 |
 | PATCH `/v1/devices/{device_id}` | JSON `name` | 设备对象 | 404 非本人设备 |
-| DELETE `/v1/devices/{device_id}` | 无 | `message` | 撤销该设备会话/推送令牌，并取消它的未完成指令 |
+| DELETE `/v1/devices/{device_id}` | 无 | `message` | 撤销该设备会话/推送令牌，并删除该设备的配对及待取密文 |
 | POST `/v1/devices/heartbeat` | 无 | 当前设备对象 | 建议电脑每 60 秒调用；服务端记录最近在线 |
 | GET `/v1/membership` | 无 | `plan, subscription, limits, usage, warnings, credits, billing` | 自动应用已到期的降级或取消 |
 | GET `/.well-known/entitlement-key` | 无，公开 | `kid, algorithm=EdDSA, region, public_key_pem` | 只公开公钥 |
@@ -72,21 +57,21 @@ ID Token只信任官方固定JWKS，校验RS256、issuer、audience、iat、exp�
 
 订阅对象：`plan, channel, trial, expires_at, billing_interval, period_started_at, period_ends_at, scheduled_plan, scheduled_at, pending_channel, pending_interval, cancel_at_period_end`。`billing_interval=monthly/yearly`。只有管理员 CLI 改订阅，没有公开付费或改档接口。等级由配置 rank 决定；升级立即生效，降级/取消周期末生效；没有自动续费。
 
-默认档位：免费微信 5 个、会议每月 10 场、1 GB；基础 50 个、60 场、20 GB；高级不限微信和会议、100 GB、允许未来云端运行。设备、其它来源和手机功能全开，订阅默认不附赠自营 AI 点数。参考价格在配置里：基础 ¥9.9/月或 ¥99/年，高级 ¥29/月或 ¥299/年，尚未接收款。
+默认微信会话数和月会议场数为 free 5/10、basic 50/60、premium 不限。默认设备不限，手机功能全开。首次登录赠 14 天 premium；点数包独立发放。参考价见 plans.json。
 
 ## 微信与会议额度
 
-这些接口只传业务 id，**不接收微信钥匙、聊天凭据、会议正文**。自然月使用 `CLOUD_BILLING_TIMEZONE`（默认 UTC，国内部署建议 Asia/Shanghai）。额度保留在服务端数据库，并发调用不会越限。
+客户端为每个账号在电脑钥匙串生成独立随机 32 字节密钥 K。使用 HMAC-SHA256(K, 域前缀 || 原始稳定 ID 的 UTF-8 字节)，编码为 64 个小写十六进制字符。微信域前缀是 ASCII `wechat` 加单个零字节，会议是 `meeting` 加单个零字节。名称、标题、原始 ID、密钥及映射保留在电脑；列表中的 HMAC 由电脑在本地映射到可读名称。需要跨电脑去重时，由用户在可信电脑间离线转移同一账号的 K。换 K 前先处理授权集合及已申领会议的本地映射，换钥会产生不同标识。服务器只验证格式，无法替客户端判断一个 64 位十六进制串是如何生成的。
 
 | 方法与路径 | 参数 | 返回 | 额外错误/规则 |
 |---|---|---|---|
-| GET `/v1/quotas/wechat` | 查询 `after_id, limit` | `used, limit, selection_required, message, conversations, has_more, next_after_id, warnings` | 每项 `conversation_id, allowed_to_read`；超额后所有读取资格暂停，待用户自行选择保留哪些 |
-| POST `/v1/quotas/wechat` | JSON `conversation_id`，1–200 字符，只允许字母数字 `_.:@-` | `conversation_id, allowed_to_read, used, limit, selection_required, message, warnings` | 只允许电脑调用；409 `WECHAT_LIMIT`；已存在不重复占额度 |
-| DELETE `/v1/quotas/wechat/{conversation_id}` | 无 | `message, used, limit, selection_required` | 手机/电脑都可移除；404 不属于当前集合。只移除读取授权，不删除已有事项/对话 |
+| GET `/v1/quotas/wechat` | 查询 `after_id, limit` | `used, limit, selection_required, message, conversations, has_more, next_after_id, warnings` | 每项 `conversation_hmac, allowed_to_read`；超额后所有读取资格暂停，待用户自行选择保留哪些 |
+| POST `/v1/quotas/wechat` | JSON `conversation_hmac`，64 个小写十六进制字符 | `conversation_hmac, allowed_to_read, used, limit, selection_required, message, warnings` | 只允许电脑调用；409 `WECHAT_LIMIT`；已存在不重复占额度 |
+| DELETE `/v1/quotas/wechat/{conversation_hmac}` | 无 | `message, used, limit, selection_required` | 手机/电脑都可移除；404 不属于当前集合。只移除读取授权，不删除已有事项/对话 |
 | GET `/v1/quotas/meetings` | 无 | `month, used, limit, remaining, warnings` | 不限时剩余额度为 null |
-| POST `/v1/quotas/meetings/claim` | JSON `meeting_id`，1–200 字符，只允许字母数字 `_.:@-` | `claim_id, meeting_id, claimed_month, replayed, quota` | 只允许电脑调用；409 `MEETING_LIMIT`；同场会议稳定 id 重试不重复计数，跨月重试仍复用原申请 |
+| POST `/v1/quotas/meetings/claim` | JSON `meeting_hmac`，64 个小写十六进制字符 | `claim_id, meeting_hmac, claimed_month, replayed, quota` | 只允许电脑调用；409 `MEETING_LIMIT`；同场会议稳定 id 重试不重复计数，跨月重试仍复用原申请 |
 
-电脑版每次开始读微信前核对会话集合/资格；降级超额不会擅自删除任何授权记录，由用户挑选后 DELETE 移除。会议在整理前先申请场次；申请失败时保留本机未整理队列，下月 1 日重置后重试。整理执行失败也应复用同一个 meeting_id，已申请场次不会因重试再扣。这里不是 AI 扣点，自带 AI 免费但仍受微信/会议产品额度约束。
+电脑版每次开始读微信前核对会话集合/资格；降级超额不会擅自删除任何授权记录，由用户挑选后 DELETE 移除。会议在整理前先申请场次；申请失败时保留本机未整理队列，下月 1 日重置后重试。整理执行失败也应复用同一个 meeting_hmac，已申请场次不会因重试再扣。这里不是 AI 扣点，自带 AI 免费但仍受微信/会议产品额度约束。
 
 ## 点数与点数包
 
@@ -97,80 +82,15 @@ ID Token只信任官方固定JWKS，校验RS256、issuer、audience、iat、exp�
 | GET `/v1/credits` | 无 | `month, timezone, used, limit, remaining, monthly_limit, monthly_used, monthly_remaining, package_remaining, active_used, resets, operation_costs, warnings` | `used` 是当月实际消费；`active_used` 是当前有效额度内已使用点数，用于 80% 提醒 |
 | GET `/v1/credits/packages` | 查询 `after_id, limit` | `packages, has_more, next_after_id` | 只列本人包；每项 `id, request_id, credits, remaining, channel, created_at, expires_at`，也包含已过期记录 |
 | GET `/v1/credits/ledger` | 查询 `month=YYYY-MM`（默认本月）、`after_id, limit` | `month, entries, has_more, next_after_id` | 每项见下方账本格式 |
-| POST `/internal/credits/debit` | 仅可信服务头 `X-Service-Key`；JSON `user_id, request_id, operation, provider, quantity` | `entry, balance, replayed, warnings` | 401 非服务调用/未配置；409 点数不足/重复编号内容不同；422 未配置操作 |
+| POST `/internal/credits/debit` | 仅可信服务头 `X-Service-Time, X-Service-Signature`；JSON `user_id, request_id, operation, provider, quantity` | `entry, balance, replayed, warnings` | 401 非服务调用/未配置；409 点数不足/重复编号内容不同；422 未配置操作 |
+
+内部扣点签名使用 HMAC-SHA256，密钥为 CLOUD_INTERNAL_API_KEY，输出小写十六进制。签名输入为 ASCII `v1`、换行、`POST /internal/credits/debit`、换行、10 位 UTC 秒时间戳、换行、原始 JSON 请求字节。时间戳与服务器相差最多 60 秒。每次调用重新签名；相同请求编号幂等扣点。内部密钥不随请求传输。
 
 `operation` 取配置表，目前 `chat` 30 点、`morning_brief` 30 点、`useful_email_sync` 3 点。`provider=hosted/byo`；`quantity` 默认 1，1–1,000,000。只有可信服务决定 provider；普通用户 Bearer 凭证不能调用内部扣点，也不能通过上报 provider 绕过真实收费。
 
 账本项：`id, request_id, month, operation, provider, quantity, unit_price, credits, monthly_credits, created_at`。`monthly_credits` 表示本次扣在档位月度额度的部分，其余记录到具体点数包分摊表。先用月度额度，再按到期先后扣独立包。幂等编号在整个账号生命周期内唯一，跨月重放不会再扣。功能开关可全开，点数不足只暂停平台 AI，不影响数据读写和自带 AI。
 
 档位月度点数仍保留为配置能力，默认三档均为 0；如果以后按月给点，月初自然重新使用新月份上限，旧月不结转，年付也按月。点数包按明确有效期独立生效，升降会员不会清空包。当前不开通真实购买、加量支付或自动退款。
-
-## 清单同步
-
-记录对象：
-
-```json
-{"id":"fictional-item-1","kind":"item","version":1,"updated_at":"2026-11-28T12:00:00+00:00","deleted":false,"deleted_at":null,"device_id":"SERVER_DEVICE_ID","content":{"title":"虚构测试事项","description":"","status":"todo","due_at":null,"project_id":null,"person_ids":[],"source":null,"source_reference":null,"original_text":"","attachment_ids":[]}}
-```
-
-`id/mutation_id` 1–80 字符，只允许字母数字 `_.:-`，建议 UUID。类型不能原地改变。content 白名单：
-
-| kind | 必填 | 选填与限制 |
-|---|---|---|
-| item | `title`，最多 500 字符 | `description, original_text` 各 32,000 字符；`status=todo/in_progress/done/cancelled/awaiting_review`；`due_at` 时间字符串/null；`project_id`；`person_ids` 最多100；`source` 标识最多64，仅小写字母数字下划线横线；`source_reference` 最多500；`attachment_ids` 最多100 |
-| message | `conversation_id, role=user/assistant/system, text` | text 最多32,000；`item_id, attachment_ids` |
-| project | `name` 最多500 | `description` 最多32,000；`status=active/archived` |
-| person | `name` 最多200 | `notes` 最多32,000；`organization` 最多500 |
-| deliverable | `title` 最多500 | `item_id, text, attachment_ids`；`status=draft/awaiting_review/accepted/rejected` |
-
-关联项目/人员/事项必须先同步且属于本人；附件必须先完成上传。不允许任意扩展字段或嵌套“来源配置”。未来客户端增加业务字段必须明确升级服务 schema。
-
-| 方法与路径 | 参数 | 返回 | 额外错误/规则 |
-|---|---|---|---|
-| POST `/v1/sync/push` | JSON `changes`，1–100 项：`mutation_id,id,kind,base_version>=0,operation,content` | `results,cursor,usage,limits,warnings` | operation 默认 upsert，可 delete/restore；后两者不传 content。逐条结果见下方 |
-| GET `/v1/sync/pull` | 查询 `cursor>=0`（默认0）、`limit` | `changes:[{cursor,record}],next_cursor,has_more,server_cursor,usage,limits,warnings` | 410 `CURSOR_EXPIRED` 需全量快照；400 游标超前 |
-| GET `/v1/sync/snapshot` | 查询 `after_id`（默认空）、`limit` | `records,next_after_id,has_more,cursor` | 含墓碑；保存**第一页**的 cursor，全部翻完从它拉增量，按版本合并 |
-| GET `/v1/records/{record_id}` | 无 | 记录对象 + `read_only` | 404 不存在或属于别人 |
-| GET `/v1/records/{record_id}/history` | 查询 `before_cursor>=1`（可选）、`limit` | `changes:[{cursor,record}],has_more` | 按游标倒序；下一页 before_cursor 传上一页最后一个 cursor；只返回恢复窗口内历史 |
-
-逐条成功：`{id,mutation_id,status:"accepted",version,cursor}`；幂等重试多出 `replayed:true`。
-
-逐条冲突：`{id,mutation_id,status:"conflict",message,current}`；current 是云端记录或 null，不保存本次修改。
-
-逐条拒绝：`{id,mutation_id,status:"rejected",error:{code,message}}`。常见代码：`MUTATION_REUSED`、`KIND_IMMUTABLE`、`RECOVERY_EXPIRED`、`RESTORE_REQUIRED`、`ALREADY_DELETED`、`REFERENCE_INVALID`、`ATTACHMENT_INVALID`、`STORAGE_LIMIT`、`RECORD_READ_ONLY`。旧配置模式还可能有 `SOURCE_LIMIT/PLAN_OPERATION`。失败项不占用 mutation_id，可修正后重试；冲突合并后的新修改用新 mutation_id。
-
-游标只属于当前账号和部署区域。删除保留墓碑；超恢复期清空正文，不复用 id。云端不会自动合并冲突，不按客户端时间覆盖其他设备。
-
-## 附件
-
-附件对象：`id,filename,content_type,size_bytes,state,deleted_at,expires_at`。state 为 pending/ready。文件名最多255字符，不允许路径分隔符和控制字符；Content-Type 最多100字符，默认 application/octet-stream。
-
-| 方法与路径 | 参数 | 返回 | 额外错误/规则 |
-|---|---|---|---|
-| POST `/v1/attachments` | JSON `filename,size_bytes>=1,content_type?` | `attachment,upload,usage,limits,warnings` | 413 单文件超默认50MB；409 存储不足；立即预留额度，上传授权默认30分钟 |
-| PUT `/v1/attachments/{attachment_id}/upload` | 仅磁盘模式；Bearer、Content-Length 和二进制正文 | `message` | 长度须与申请完全一致；400/413 大小不符；409 过期/已完成 |
-| POST `/v1/attachments/{attachment_id}/complete` | 无 | `attachment,usage,limits,warnings` | 409 文件未到/大小不符/超额/过期；ready 可安全重试 |
-| GET `/v1/attachments` | 查询 `after_id,limit` | `attachments,has_more,next_after_id` | 含 pending 和回收站，供客户端展示和导出 |
-| GET `/v1/attachments/{attachment_id}/download` | 无 | 二进制流，强制附件下载 | 404 不可用/非本人；503 存储故障；不回传对象存储读凭证 |
-| DELETE `/v1/attachments/{attachment_id}` | 无 | `attachment,message` | 软删；恢复期内仍占空间，不删除引用它的事项 |
-| POST `/v1/attachments/{attachment_id}/restore` | 无 | `attachment` | 409 未删除/未完成/超恢复期 |
-
-磁盘上传目标：`{method:"PUT",url,headers,requires_bearer:true}`。S3 目标：`{method:"POST",url,fields,requires_bearer:false}`，按预签名表单上传文件；只写 pending/ 临时键且校验大小。调用 complete 后复制到不可变正式键，旧上传地址不能改已完成附件。临时键在授权到期后清理。不要把自己的 Bearer 传给 S3。
-
-## 手机到电脑指令
-
-指令对象：`id,request_id,target_device_id,action,payload,status,progress,result,created_at,expires_at,lease_until`。status：queued/running/succeeded/failed/cancelled/expired。
-
-| 方法与路径 | 参数 | 返回 | 额外错误/规则 |
-|---|---|---|---|
-| POST `/v1/commands` | 手机 JSON `request_id,target_device_id,action=send_to_ai/chat,payload,expires_in_seconds?` | 指令对象 | payload 包含 text（≤32000）、可选 item_id/conversation_id；默认86400秒，范围60–604800；404目标非本人；409目标非电脑/撤销/请求编号复用 |
-| GET `/v1/commands` | 查询 `after_id,limit` | `commands,has_more,next_after_id` | 只列本人；读取时更新过期状态 |
-| POST `/v1/commands/claim` | 电脑，无正文 | `{command,lease_token}` 或 `{command:null}` | 只目标电脑领取，租约5分钟，到期可重新领取；不可越过绝对过期时间 |
-| GET `/v1/commands/{command_id}` | 无 | 指令对象 | 手机查看进度；电脑执行副作用前可检查取消状态 |
-| POST `/v1/commands/{command_id}/report` | 目标电脑 JSON `lease_token,status=running/succeeded/failed,progress=0..100,result?` | 指令对象 | 403非目标电脑；409租约旧/到期/取消；进度不倒退，成功自动100；result 最多32000 |
-| POST `/v1/commands/{command_id}/cancel` | 无 | 指令对象 | 取消 queued/running；结束状态保持原状；旧租约回报被拒绝 |
-
-request_id 在该账号的指令记录存续期内去重；已结束指令在其到期30天后由维护清理。队列最多10,000条防无限堆积。租约不保证外部动作恰好一次，电脑需持久化 command.id 去重；执行中每分钟回报进度并检查取消。指令排队本身不扣 AI 点数；由可信 AI 服务在真实执行前扣点。
 
 ## 推送
 
@@ -182,14 +102,41 @@ request_id 在该账号的指令记录存续期内去重；已结束指令在其
 
 推送令牌是云服务自身必要凭据，只放专表，不作为同步记录返回，也不写到日志。业务事件发送能力保留在 PushSender 接口，本期没有接任何实际推送厂商。
 
-## 账号、导出、注销与运维
+## 账号、注销与运维
 
 | 方法与路径 | 参数 | 返回 | 额外错误/规则 |
 |---|---|---|---|
 | GET `/v1/account` | 无 | `id,identity,channel,created_at,deletion_at` | 不返回任何令牌摘要 |
-| GET `/v1/account/export` | 无 | `application/zip` 下载 | data.json（账号、登录身份、订阅、清单、历史、设备、指令、附件清单、点数账本/包/分摊、微信授权、会议申请）+ attachments/{id} 文件；503任一附件读取失败，不静默漏数据 |
-| POST `/v1/account/deletion` | JSON `confirmation:"确认注销超级清单账号"` | `deletion_at,message` | 默认7天冷静期；重复申请不延长；期间只读/导出/撤销 |
+| POST `/v1/account/deletion` | JSON `confirmation:"确认注销超级清单账号"` | `deletion_at,message` | 默认7天冷静期；重复申请不延长；期间可查看账号及撤销申请 |
 | DELETE `/v1/account/deletion` | 无 | `message` | 冷静期内撤销；到期后403，不能借撤销复活已清理账号 |
 | GET `/health` | 无，公开 | `status:"ok",region` | 检查数据库连接 |
 
-冷静期到期后账号即不可登录；维护进程每十分钟清理一次，附件先删除成功，再级联删除账号关联表、验证码及身份限频数据。对象存储故障保留数据库以便重试，日志不写个人数据。云备份和 S3 历史版本的最终销毁由部署策略负责，见 README。导出不包含访问/刷新凭证、验证码、平台访问令牌、扫码/授权领取秘密、推送令牌、对象存储授权。
+冷静期内可以查看账号状态并撤销注销，中转暂停。期限届满后，维护进程级联删除身份、设备、订阅、额度及账本、推送登记、配对与中转残留。用户电脑及用户自己的备份由本人管理。
+
+## 双向扫码配对
+
+先完成账号登录与设备登记。配对动作须在三分钟内完成。服务端仅保存两个 SHA-256 公钥指纹、设备关联和配对状态。X25519 公钥各 32 字节，每次配对重新生成密钥。私钥保存在设备钥匙串。两端按以下顺序使用外带的二维码。
+
+| 方法与路径 | 请求 | 返回和处理 |
+|---|---|---|
+| POST `/v1/relay/pairs` | 原电脑 Bearer，`desktop_fp` | `pair_id, offer_token, expires_at`。电脑把可信区域、服务地址、配对号、电脑设备号、一次性 offer_token 和自身原始公钥一起在本地编码成二维码。 |
+| POST `/v1/relay/pairs/{pair_id}/accept` | 同账号手机 Bearer，`offer_token,desktop_fp,mobile_fp` | 手机扫描电脑，校验预设域名，计算所扫公钥指纹后申请。返回 `pair_id, desktop_id, mobile_id`。手机核对电脑号并在本地出示含配对号、两台设备号及手机原始公钥的回执二维码。 |
+| POST `/v1/relay/pairs/{pair_id}/confirm` | 原电脑 Bearer，`mobile_fp` | 电脑扫描手机回执，核对本次配对号与本机号、固定手机公钥、计算指纹再提交。返回三个设备/配对编号，电脑核对手机设备号。重复配对成功后旧配对及其积压密文清除。 |
+| DELETE `/v1/relay/pairs/{pair_id}` | 任一配对端 Bearer | `message`。取消待确认或解除有效配对并清理密文；两端应擦除本地旧密钥。 |
+
+跨账号或无关设备 404，凭证或指纹不符 403，已消费或过期 409，超频或连续失败 429。手机的账号登录二维码和设备密钥配对是两个独立授权，可在客户端组合展示。信任的公钥只来自现场扫描；从服务器下载公钥无法建立此协议的信任关系。
+
+## 加密信封与中转
+
+| 方法与路径 | 请求 | 返回和处理 |
+|---|---|---|
+| POST `/v1/relay/send` | 配对一端 Bearer，`pair_id, message_id, sent_at, ciphertext` | `message_id, expires_at`。目标自动取配对另一端。重复编号或超时间窗 409；无效信封 422；队列或发送额度已满 429。 |
+| POST `/v1/relay/take` | 已登记设备 Bearer，无正文 | `messages` 数组，每次最多 8 个；每个含原信封及 `sender_id, recipient_id`。返回前提交删除。 |
+| WS `/v1/relay/ws` | 原生客户端在握手头发送 Bearer；禁止 URL 凭证 | 服务端自动发非空 `{"messages":[…]}`；客户端可在同一连接发单个发送信封，成功返回 `{"accepted":{"message_id":"…","expires_at":"…"}}`。凭证失效、被踢或账号注销关闭连接；刷新后用新 Bearer 重连。 |
+
+1. 密文适用于两个方向的任意业务操作，包括读取清单、更新事项、进度和结果。外层只含路由及重放校验所需字段。配对号、消息号使用 UUIDv4；时间为 Unix UTC 整秒。
+2. 设备用本地 X25519 私钥和扫码固定的对端公钥计算共享秘密。HKDF-SHA256 输出 32 字节；salt 为配对 UUID 的 16 个网络序字节；info 为 ASCII `superlist-relay-v1` 后接发送、接收设备 UUID 的原始 16 字节。两个方向使用不同密钥。
+3. 每帧用随机 12 字节 nonce 和 ChaCha20-Poly1305 加密。AAD 顺序为 ASCII `SLR1`、配对/发送设备/接收设备/消息四个 UUID 的各 16 字节、8 字节大端无符号时间戳。服务器只校验信封格式与大小；加密必须在发送端完成。标准带填充 Base64 编码 `nonce || 加密输出（末尾 16 字节认证标签）`。解码后长度 29–65536 字节。大结果分帧，分片号和总数放进加密正文。端侧参考实现位于 `protocol/endpoint.py`。
+4. 服务端按配对、发送设备和消息号原子去重。只接受与服务端相差至多 300 秒的新发送，不按入队时间倒推收件时间窗。接收端先核对固定的配对与设备号，再验标签；只接受未来最多 5 分钟、过去最多 24 小时的消息，并在本地至少 24 小时记录已处理的消息编号。设备需校时。静态配对密钥泄露后应解除配对、重新扫码；该协议不提供前向保密。
+5. 每设备最多 128 个待取信封，发送最多每小时 720 个。服务端把队列有效期设为 23 小时 58 分钟，维护进程每 30 秒删除过期行，读取始终检查到期时间。入队后取走即删，去重编号独立保留至信封到期后 1 分钟。WebSocket 通过短数据库事务收取，同服务器多进程共享队列。
+6. 发送成功仅表明进入中转。传输采用至多一次领取，断线、设备关机和超时都可能丢帧。需确认的业务操作应在密文内携带稳定操作号，由电脑持久化去重、执行、回执；手机超时用新消息号重新加密同一业务操作。客户端不能以入队成功显示「电脑已执行」。

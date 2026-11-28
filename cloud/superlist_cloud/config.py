@@ -14,11 +14,14 @@ class Settings(BaseSettings):
     public_url: str = "http://localhost:8000"
     jwt_secret: str = "development-only-change-this-secret-before-deployment"
     entitlement_private_key: str = ""
-    access_minutes: int = Field(default=15, ge=1, le=60)
-    refresh_days: int = Field(default=30, ge=1, le=90)
+    access_minutes: int = Field(default=10, ge=1, le=15)
+    refresh_days: int = Field(default=7, ge=1, le=7)
     login_profile: str = "cn"
     enabled_login_methods: list[str] | None = None
     email_login_enabled: bool = False
+    trusted_proxies: list[str] = []
+    failure_limit: int = Field(default=8, ge=2, le=50)
+    ban_minutes: int = Field(default=15, ge=1, le=60)
     auth_flow_seconds: int = Field(default=300, ge=60, le=600)
     qr_seconds: int = Field(default=180, ge=30, le=300)
     auth_ip_hour_limit: int = Field(default=60, ge=1)
@@ -49,20 +52,15 @@ class Settings(BaseSettings):
     internal_api_key: str = ""
     billing_timezone: str = "UTC"
     plans_file: Path = Path(__file__).with_name("plans.json")
-    storage_backend: str = "local"
-    storage_path: Path = Path("data/attachments")
-    max_upload_bytes: int = Field(default=50_000_000, ge=1)
-    upload_minutes: int = Field(default=30, ge=1, le=120)
-    s3_endpoint: str = ""
-    s3_bucket: str = ""
-    s3_region: str = ""
-    s3_access_key: str = ""
-    s3_secret_key: str = ""
 
     @model_validator(mode="after")
     def production_guard(self):
         from zoneinfo import ZoneInfo
 
+        from ipaddress import ip_address
+
+        for address in self.trusted_proxies:
+            ip_address(address)
         ZoneInfo(self.billing_timezone)
         allowed = {"dingtalk", "feishu", "wecom", "carrier", "google", "apple", "qr"}
         if self.login_profile not in {"cn", "global"}:
@@ -80,8 +78,6 @@ class Settings(BaseSettings):
             raise ValueError("内部接口密钥至少需要 32 字符")
         if self.environment not in {"development", "test", "production"}:
             raise ValueError("运行环境须为 development、test 或 production")
-        if self.storage_backend not in {"local", "s3"}:
-            raise ValueError("存储类型须为 local 或 s3")
         if self.environment == "production":
             if len(self.jwt_secret) < 32 or self.jwt_secret.startswith("development-"):
                 raise ValueError("正式环境必须设置至少 32 字符的随机 CLOUD_JWT_SECRET")

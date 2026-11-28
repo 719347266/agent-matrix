@@ -7,7 +7,6 @@ from .db import make_engine, session_factory
 from .models import User, Subscription
 from .quota import load_plans, membership
 from .billing import change_subscription, debit, grant_credits
-from .storage import LocalStorage, S3Storage
 from .maintenance import maintain
 
 
@@ -55,7 +54,7 @@ def main(argv=None):
     expiry = package.add_mutually_exclusive_group()
     expiry.add_argument("--expires-at", help="带时区的 ISO 到期时间")
     expiry.add_argument("--permanent", action="store_true")
-    sub.add_parser("maintain", help="执行到期注销、过期附件和历史清理")
+    sub.add_parser("maintain", help="执行到期注销、过期中转和登录凭证清理")
     sub.add_parser(
         "generate-entitlement-key", help="向标准输出生成 Ed25519 私钥，须安全保存"
     )
@@ -81,12 +80,7 @@ def main(argv=None):
     sessions = session_factory(engine)
     try:
         if args.command == "maintain":
-            storage = (
-                S3Storage(settings)
-                if settings.storage_backend == "s3"
-                else LocalStorage(settings.storage_path)
-            )
-            print(json.dumps(maintain(sessions, storage, plans), ensure_ascii=False))
+            print(json.dumps(maintain(sessions), ensure_ascii=False))
             return
         with sessions.begin() as db:
             user = db.scalar(

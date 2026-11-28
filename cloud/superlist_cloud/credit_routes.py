@@ -1,4 +1,5 @@
 import hmac
+import time
 from typing import Literal
 from fastapi import APIRouter, Depends, Request, Query
 from pydantic import Field
@@ -85,15 +86,31 @@ def ledger(
     }
 
 
-def internal_authorization(request: Request):
+async def internal_authorization(request: Request):
     key = request.app.state.settings.internal_api_key
-    supplied = request.headers.get("X-Service-Key", "")
-    if not key or not hmac.compare_digest(supplied, key):
-        fail(
-            401,
-            "SERVICE_AUTH_REQUIRED",
-            "此接口只允许可信的 AI 执行服务调用，请联系管理员配置服务凭证",
+    timestamp = request.headers.get("X-Service-Time", "")
+    signature = request.headers.get("X-Service-Signature", "")
+    if (
+        key
+        and len(timestamp) == 10
+        and timestamp.isascii()
+        and timestamp.isdigit()
+        and abs(int(time.time()) - int(timestamp)) <= 60
+    ):
+        data = (
+            b"v1\nPOST /internal/credits/debit\n"
+            + timestamp.encode("ascii")
+            + b"\n"
+            + await request.body()
         )
+        expected = hmac.digest(key.encode(), data, "sha256").hex()
+        if hmac.compare_digest(signature.encode(), expected.encode()):
+            return
+    fail(
+        401,
+        "SERVICE_AUTH_REQUIRED",
+        "服务签名缺失、过期或无效，请校时并使用内部服务密钥重新签名",
+    )
 
 
 @router.post("/internal/credits/debit", dependencies=[Depends(internal_authorization)])

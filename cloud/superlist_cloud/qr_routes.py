@@ -202,6 +202,7 @@ def redeem(body: QRRedeem, request: Request, db=Depends(get_db)):
         kind="mobile",
         name=row.device_name,
         binding_hash=digest(device_token),
+        binding_expires_at=now() + timedelta(days=1),
     )
     db.add(device)
     db.flush()

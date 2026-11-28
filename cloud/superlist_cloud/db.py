@@ -6,7 +6,7 @@ from sqlalchemy.pool import StaticPool
 
 
 def make_engine(url):
-    kwargs = {"pool_pre_ping": True}
+    kwargs = {"pool_pre_ping": True, "hide_parameters": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
         if ":memory:" in url:

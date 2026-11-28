@@ -1,27 +1,22 @@
 from fastapi import APIRouter, Depends, Request, Query
-from pydantic import Field
 from sqlalchemy import select, func
-from .schemas import Strict
+from .schemas import Strict, Fingerprint
 from .db import get_db
 from .security import bound, writable
 from .models import WechatAllowance, MeetingClaim
 from .billing import month_key
-from .quota import usage
+from .quota import usage, meetings_used
 from .common import fail
 
 router = APIRouter(prefix="/v1/quotas", tags=["微信和会议额度"])
 
 
 class WechatRequest(Strict):
-    conversation_id: str = Field(
-        min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_.:@-]+$"
-    )
+    conversation_hmac: Fingerprint
 
 
 class MeetingRequest(Strict):
-    meeting_id: str = Field(
-        min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_.:@-]+$"
-    )
+    meeting_hmac: Fingerprint
 
 
 def require_desktop(auth):
@@ -49,7 +44,7 @@ def wechat_summary(db, auth):
 
 @router.get("/wechat")
 def list_wechat(
-    after_id: str = Query(default="", max_length=200),
+    after_id: str = Query(default="", pattern=r"^(?:[0-9a-f]{64})?$"),
     limit: int = Query(default=100, ge=1, le=500),
     auth=Depends(bound),
     db=Depends(get_db),
@@ -60,9 +55,9 @@ def list_wechat(
             select(WechatAllowance)
             .where(
                 WechatAllowance.user_id == auth.user.id,
-                WechatAllowance.conversation_id > after_id,
+                WechatAllowance.conversation_hmac > after_id,
             )
-            .order_by(WechatAllowance.conversation_id)
+            .order_by(WechatAllowance.conversation_hmac)
             .limit(limit + 1)
         )
     )
@@ -70,13 +65,13 @@ def list_wechat(
         **summary,
         "conversations": [
             {
-                "conversation_id": r.conversation_id,
+                "conversation_hmac": r.conversation_hmac,
                 "allowed_to_read": not summary["selection_required"],
             }
             for r in rows[:limit]
         ],
         "has_more": len(rows) > limit,
-        "next_after_id": rows[min(limit, len(rows)) - 1].conversation_id
+        "next_after_id": rows[min(limit, len(rows)) - 1].conversation_hmac
         if rows
         else after_id,
         "warnings": usage(db, auth.user, auth.plan)["warnings"],
@@ -87,7 +82,7 @@ def list_wechat(
 def allow_wechat(body: WechatRequest, auth=Depends(writable), db=Depends(get_db)):
     require_desktop(auth)
     summary = wechat_summary(db, auth)
-    existing = db.get(WechatAllowance, (auth.user.id, body.conversation_id))
+    existing = db.get(WechatAllowance, (auth.user.id, body.conversation_hmac))
     if summary["selection_required"] or (
         not existing
         and summary["limit"] is not None
@@ -101,21 +96,25 @@ def allow_wechat(body: WechatRequest, auth=Depends(writable), db=Depends(get_db)
         )
     if not existing:
         db.add(
-            WechatAllowance(user_id=auth.user.id, conversation_id=body.conversation_id)
+            WechatAllowance(
+                user_id=auth.user.id, conversation_hmac=body.conversation_hmac
+            )
         )
         db.flush()
     return {
-        "conversation_id": body.conversation_id,
+        "conversation_hmac": body.conversation_hmac,
         "allowed_to_read": True,
         **wechat_summary(db, auth),
         "warnings": usage(db, auth.user, auth.plan)["warnings"],
     }
 
 
-@router.delete("/wechat/{conversation_id}")
-def remove_wechat(conversation_id: str, auth=Depends(bound), db=Depends(get_db)):
+@router.delete("/wechat/{conversation_hmac}")
+def remove_wechat(
+    conversation_hmac: Fingerprint, auth=Depends(bound), db=Depends(get_db)
+):
     # 降级后仍能在手机挑选，设备只读或功能额度不影响移除授权；账号数据不删。
-    existing = db.get(WechatAllowance, (auth.user.id, conversation_id))
+    existing = db.get(WechatAllowance, (auth.user.id, conversation_hmac))
     if not existing:
         fail(404, "NOT_FOUND", "没有找到已允许的微信会话，请刷新列表")
     db.delete(existing)
@@ -129,11 +128,7 @@ def remove_wechat(conversation_id: str, auth=Depends(bound), db=Depends(get_db))
 @router.get("/meetings")
 def meeting_quota(request: Request, auth=Depends(bound), db=Depends(get_db)):
     month = month_key(request.app.state.settings)
-    used = db.scalar(
-        select(func.count())
-        .select_from(MeetingClaim)
-        .where(MeetingClaim.user_id == auth.user.id, MeetingClaim.month == month)
-    )
+    used = meetings_used(db, auth.user.id, month)
     limit = auth.plan["monthly_meetings"]
     return {
         "month": month,
@@ -152,13 +147,13 @@ def claim_meeting(
     existing = db.scalar(
         select(MeetingClaim).where(
             MeetingClaim.user_id == auth.user.id,
-            MeetingClaim.meeting_id == body.meeting_id,
+            MeetingClaim.meeting_hmac == body.meeting_hmac,
         )
     )
     if existing:
         return {
             "claim_id": existing.id,
-            "meeting_id": existing.meeting_id,
+            "meeting_hmac": existing.meeting_hmac,
             "claimed_month": existing.month,
             "replayed": True,
             "quota": meeting_quota(request, auth, db),
@@ -172,13 +167,13 @@ def claim_meeting(
             quota=quota,
         )
     claim = MeetingClaim(
-        user_id=auth.user.id, meeting_id=body.meeting_id, month=quota["month"]
+        user_id=auth.user.id, meeting_hmac=body.meeting_hmac, month=quota["month"]
     )
     db.add(claim)
     db.flush()
     return {
         "claim_id": claim.id,
-        "meeting_id": claim.meeting_id,
+        "meeting_hmac": claim.meeting_hmac,
         "claimed_month": claim.month,
         "replayed": False,
         "quota": meeting_quota(request, auth, db),

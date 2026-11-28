@@ -1,6 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, UTC
 from copy import deepcopy
+import hmac
+import json
+import time
 import pytest
 from sqlalchemy import select
 from superlist_cloud.models import Subscription, CreditLedger, now
@@ -16,16 +19,29 @@ def legacy_monthly_credits_mode(app):
 
 def charge(app, client, user, rid="debit-1", **kwargs):
     app.state.settings.internal_api_key = "fictional-server-only-key-0000000000000000"
-    return client.post(
-        "/internal/credits/debit",
-        headers={"X-Service-Key": app.state.settings.internal_api_key},
-        json={
+    body = json.dumps(
+        {
             "user_id": user.user_id,
             "request_id": rid,
             "operation": "chat",
             "provider": "hosted",
             **kwargs,
+        }
+    ).encode()
+    timestamp = str(int(time.time()))
+    signature = hmac.digest(
+        app.state.settings.internal_api_key.encode(),
+        b"v1\nPOST /internal/credits/debit\n" + timestamp.encode() + b"\n" + body,
+        "sha256",
+    ).hex()
+    return client.post(
+        "/internal/credits/debit",
+        headers={
+            "X-Service-Time": timestamp,
+            "X-Service-Signature": signature,
+            "Content-Type": "application/json",
         },
+        content=body,
     )
 
 
@@ -68,8 +84,8 @@ def test_credits_exhaustion_pauses_hosted_ai_only(app, client, account):
     )
     own = charge(app, client, user, rid="own-1", provider="byo")
     assert own.json()["entry"]["credits"] == 0
-    assert user.push().json()["results"][0]["status"] == "accepted"
-    assert user.get("/v1/account/export").status_code == 200
+    assert user.post("/v1/relay/take").status_code == 200
+    assert user.get("/v1/account").status_code == 200
     assert user.get("/v1/credits").json()["used"] == 600
 
 
@@ -116,14 +132,12 @@ def test_config_supports_credit_only_mode_and_unlimited(app, client, account):
         app.state.plans[name]["mobile_operations"] = ["*"]
         app.state.plans[name]["desktop_devices"] = None
         app.state.plans[name]["mobile_devices"] = None
-        app.state.plans[name]["storage_bytes"] = None
-        app.state.plans[name]["sources"] = None
     user = account(plan="free")
     second = account(destination=user.destination)
     mobile = account(kind="mobile", destination=user.destination)
-    assert second.push().json()["results"][0]["status"] == "accepted"
-    assert mobile.push("item-2").json()["results"][0]["status"] == "accepted"
-    assert user.get("/v1/membership").json()["limits"]["storage_bytes"] is None
+    assert second.post("/v1/relay/take").status_code == 200
+    assert mobile.post("/v1/relay/take").status_code == 200
+    assert "storage_bytes" not in user.get("/v1/membership").json()["limits"]
     app.state.plans["free"]["features"]["hosted_ai"] = False
     assert charge(app, client, user).status_code == 403
     assert charge(app, client, user, rid="byo", provider="byo").status_code == 200
@@ -184,3 +198,38 @@ def test_calendar_month_and_annual_discount(app):
     assert shift_period(datetime(2026, 1, 31), "monthly") == datetime(2026, 2, 28)
     assert shift_period(datetime(2024, 2, 29), "yearly") == datetime(2025, 2, 28)
     assert app.state.plans["_billing"]["annual_price_multiplier"] == 0.8
+
+
+def test_internal_debit_expiry_and_body_integrity(app, client, account):
+    user = account()
+    key = "fictional-signed-internal-credits-key-abcdef"
+    app.state.settings.internal_api_key = key
+    body = json.dumps(
+        {
+            "user_id": user.user_id,
+            "request_id": "private-charge",
+            "provider": "byo",
+            "operation": "chat",
+        }
+    ).encode()
+    for age, content, status in (
+        (61, body, 401),
+        (0, body + b" ", 401),
+        (0, body, 200),
+    ):
+        timestamp = str(int(time.time()) - age)
+        signature = hmac.digest(
+            key.encode(),
+            b"v1\nPOST /internal/credits/debit\n" + timestamp.encode() + b"\n" + body,
+            "sha256",
+        ).hex()
+        response = client.post(
+            "/internal/credits/debit",
+            content=content,
+            headers={
+                "Content-Type": "application/json",
+                "X-Service-Time": timestamp,
+                "X-Service-Signature": signature,
+            },
+        )
+        assert response.status_code == status

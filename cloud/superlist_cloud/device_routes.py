@@ -4,7 +4,7 @@ import hmac
 from fastapi import APIRouter, Depends
 from sqlalchemy import select, update, delete
 from .db import get_db
-from .models import Device, Session, PushToken, Command, now
+from .models import Device, Session, PushToken, RelayPair, now
 from .schemas import DeviceCreate, DeviceRename, DeviceBind
 from .security import authenticate, bound
 from .quota import active_devices, usage
@@ -47,6 +47,7 @@ def register(body: DeviceCreate, auth=Depends(authenticate), db=Depends(get_db))
         kind=body.kind,
         name=body.name,
         binding_hash=digest(device_token),
+        binding_expires_at=now() + timedelta(days=1),
     )
     db.add(device)
     db.flush()
@@ -63,8 +64,11 @@ def rebind(
     device_id: str, body: DeviceBind, auth=Depends(authenticate), db=Depends(get_db)
 ):
     device = owned(db, Device, device_id, auth.user.id)
-    if device.revoked_at or not hmac.compare_digest(
-        device.binding_hash, digest(body.device_token)
+    if (
+        device.revoked_at
+        or not device.binding_expires_at
+        or device.binding_expires_at <= now()
+        or not hmac.compare_digest(device.binding_hash, digest(body.device_token))
     ):
         fail(
             403,
@@ -75,7 +79,24 @@ def rebind(
         fail(409, "DEVICE_BOUND", "本次登录已绑定其他设备，请重新登录后恢复原设备")
     auth.session.device_id = device.id
     device.last_seen = now()
-    return {"device": device_view(device), **usage(db, auth.user, auth.plan)}
+    token = secrets.token_urlsafe(48)
+    device.binding_hash = digest(token)
+    device.binding_expires_at = now() + timedelta(days=1)
+    return {
+        "device_token": token,
+        "device": device_view(device),
+        **usage(db, auth.user, auth.plan),
+    }
+
+
+@router.post("/proof")
+def rotate_proof(auth=Depends(bound)):
+    if auth.user.deletion_at:
+        fail(403, "ACCOUNT_CLOSING", "请先撤销注销，再更新设备恢复凭证")
+    token = secrets.token_urlsafe(48)
+    auth.device.binding_hash = digest(token)
+    auth.device.binding_expires_at = now() + timedelta(days=1)
+    return {"device_token": token, "expires_at": iso(auth.device.binding_expires_at)}
 
 
 @router.get("")
@@ -122,15 +143,11 @@ def revoke(device_id: str, auth=Depends(authenticate), db=Depends(get_db)):
         )
     )
     db.execute(
-        update(Command)
-        .where(
-            Command.user_id == auth.user.id,
-            Command.target_device_id == device.id,
-            Command.status.in_(["queued", "running"]),
+        delete(RelayPair).where(
+            (RelayPair.desktop_id == device.id) | (RelayPair.mobile_id == device.id)
         )
-        .values(status="cancelled", lease_hash=None)
     )
-    return {"message": "设备已下线，相关登录凭证和未完成指令已撤销"}
+    return {"message": "设备已下线，登录凭证及加密配对已撤销"}
 
 
 @router.post("/heartbeat")

@@ -10,7 +10,8 @@ from .config import Settings
 from .db import make_engine, session_factory
 from .quota import load_plans
 from .entitlements import signing_key
-from .storage import LocalStorage, S3Storage
+from .request_guard import AuthGuard
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from .adapters import (
     DevelopmentCodeSender,
     DisabledCodeSender,
@@ -21,9 +22,7 @@ from . import (
     auth_routes,
     device_routes,
     entitlements,
-    sync_routes,
-    attachment_routes,
-    command_routes,
+    relay_routes,
     push_routes,
     account_routes,
     credit_routes,
@@ -41,6 +40,8 @@ class RedactAccessQuery(logging.Filter):
             args = list(record.args)
             if isinstance(args[2], str):
                 args[2] = args[2].split("?", 1)[0]
+                if args[2].startswith("/v1/relay/"):
+                    return False
             record.args = tuple(args)
         return True
 
@@ -50,7 +51,6 @@ def create_app(
     *,
     code_sender=None,
     push_sender=None,
-    storage=None,
     identity_providers=None,
 ):
     settings = settings or Settings()
@@ -71,9 +71,9 @@ def create_app(
 
     app = FastAPI(
         title="超级清单云端服务",
-        version="0.2.0",
+        version="0.3.0",
         lifespan=lifespan,
-        description="云端是清单正本；来源凭据不接收、不同步。",
+        description="账号、权益及端到端加密设备中转。业务数据保存在用户电脑。",
     )
     app.state.settings, app.state.engine = settings, engine
     app.state.sessions = session_factory(engine)
@@ -85,11 +85,6 @@ def create_app(
     )
     app.state.push_sender = push_sender or (
         DevelopmentPushSender() if development else DisabledPushSender()
-    )
-    app.state.storage = storage or (
-        S3Storage(settings)
-        if settings.storage_backend == "s3"
-        else LocalStorage(settings.storage_path)
     )
     from .identity_providers import EnterpriseOAuth, OIDCVerifier
     from .carrier import AliyunCarrier, JVerificationCarrier
@@ -109,9 +104,7 @@ def create_app(
         auth_routes,
         device_routes,
         entitlements,
-        sync_routes,
-        attachment_routes,
-        command_routes,
+        relay_routes,
         push_routes,
         account_routes,
         credit_routes,
@@ -121,13 +114,13 @@ def create_app(
     ):
         app.include_router(module.router)
 
+    app.add_middleware(AuthGuard, sessions=app.state.sessions, settings=settings)
+
     @app.middleware("http")
     async def headers(request, call_next):
-        # JSON 请求在反向代理还应设同样限制；附件走流式且独立校验。
+        # 含分块传输在内的正文限制。
         length = request.headers.get("content-length")
-        if request.method in {"POST", "PUT", "PATCH"} and not request.url.path.endswith(
-            "/upload"
-        ):
+        if request.method in {"POST", "PUT", "PATCH"}:
             if length and (not length.isdecimal() or int(length) > 4_000_000):
                 return JSONResponse(
                     {
@@ -153,7 +146,23 @@ def create_app(
                         status_code=413,
                     )
             request._body = bytes(body)
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def security_headers(request, call_next):
         response = await call_next(request)
+        return secure(request, response)
+
+    def secure(request, response):
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=()"
+        )
+        if request.url.path not in {"/docs", "/redoc"}:
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; frame-ancestors 'none'"
+            )
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         if settings.environment == "production":
@@ -175,6 +184,7 @@ def create_app(
                 }.get(error.status_code, "请求失败，请检查参数后重试"),
             }
         )
+        request.scope["failure_code"] = detail.get("code")
         return JSONResponse(
             {"error": jsonable_encoder(detail)}, status_code=error.status_code
         )
@@ -185,7 +195,7 @@ def create_app(
             {
                 "error": {
                     "code": "VALIDATION_ERROR",
-                    "message": "提交内容格式不正确，请检查标记字段；清单内容不能包含来源配置或登录凭据",
+                    "message": "提交内容格式不正确，请按接口要求提交字段，额度标识须为本机生成的 HMAC",
                     "fields": [".".join(map(str, e["loc"])) for e in error.errors()],
                 }
             },
@@ -196,14 +206,17 @@ def create_app(
     async def unexpected_error(request, error):
         # 不记录请求正文、SQL 参数、令牌或联系方式。
         log.error("服务请求失败 type=%s", type(error).__name__)
-        return JSONResponse(
-            {
-                "error": {
-                    "code": "SERVICE_ERROR",
-                    "message": "服务暂时无法完成请求，请稍后重试；若持续失败请联系管理员",
-                }
-            },
-            status_code=500,
+        return secure(
+            request,
+            JSONResponse(
+                {
+                    "error": {
+                        "code": "SERVICE_ERROR",
+                        "message": "服务暂时无法完成请求，请稍后重试；若持续失败请联系管理员",
+                    }
+                },
+                status_code=500,
+            ),
         )
 
     @app.get("/health", tags=["运维"])
@@ -212,4 +225,5 @@ def create_app(
             db.execute(text("SELECT 1"))
         return {"status": "ok", "region": settings.region}
 
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxies)
     return app

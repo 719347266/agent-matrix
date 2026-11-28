@@ -1,5 +1,4 @@
 import hashlib
-import json
 from datetime import UTC
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -11,12 +10,6 @@ def fail(status, code, message, **extra):
 
 def iso(value):
     return value.replace(tzinfo=UTC).isoformat() if value else None
-
-
-def encoded(value):
-    return json.dumps(
-        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-    ).encode()
 
 
 def digest(value):

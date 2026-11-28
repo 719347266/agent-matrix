@@ -63,7 +63,7 @@ def test_qr_full_flow_desktop_confirms_mobile_own_session(account, client):
     )
     assert mobile.tokens["device_id"] != desktop.device["id"]
     assert mobile.post("/v1/devices/heartbeat").json()["kind"] == "mobile"
-    assert mobile.push().json()["results"][0]["status"] == "accepted"
+    assert mobile.post("/v1/relay/take").status_code == 200
     assert (
         client.post(
             "/v1/auth/qr/redeem", json={"scan_token": phone["scan_token"]}

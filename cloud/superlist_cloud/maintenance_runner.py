@@ -1,12 +1,10 @@
-"""容器后台维护入口，每十分钟清理一次，失败只写错误类型并重试。"""
+"""容器后台维护入口，每半分钟清理一次，失败只写错误类型并重试。"""
 
 import logging
 import signal
 import threading
 from .config import Settings
 from .db import make_engine, session_factory
-from .quota import load_plans
-from .storage import LocalStorage, S3Storage
 from .maintenance import maintain
 
 
@@ -19,19 +17,14 @@ def main():
     settings = Settings()
     engine = make_engine(settings.database_url)
     sessions = session_factory(engine)
-    storage = (
-        S3Storage(settings)
-        if settings.storage_backend == "s3"
-        else LocalStorage(settings.storage_path)
-    )
     try:
         while not stop.is_set():
             try:
-                result = maintain(sessions, storage, load_plans(settings.plans_file))
+                result = maintain(sessions)
                 log.info("维护完成 %s", result)
             except Exception as error:
                 log.error("维护未完成，下次继续重试 type=%s", type(error).__name__)
-            stop.wait(600)
+            stop.wait(30)
     finally:
         engine.dispose()
 

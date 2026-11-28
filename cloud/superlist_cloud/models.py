@@ -2,7 +2,7 @@ from datetime import datetime, UTC
 from uuid import uuid4
 from sqlalchemy import (
     String,
-    Text,
+    LargeBinary,
     Integer,
     BigInteger,
     Boolean,
@@ -10,7 +10,7 @@ from sqlalchemy import (
     JSON,
     ForeignKey,
     UniqueConstraint,
-    Index,
+    CheckConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -33,8 +33,6 @@ class User(Base):
     identity: Mapped[str] = mapped_column(String(254), unique=True)
     channel: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
-    sequence: Mapped[int] = mapped_column(BigInteger, default=0)
-    min_cursor: Mapped[int] = mapped_column(BigInteger, default=0)
     deletion_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
@@ -85,6 +83,7 @@ class Device(Base):
     )
     kind: Mapped[str] = mapped_column(String(16))
     name: Mapped[str] = mapped_column(String(80))
+    binding_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     binding_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     last_seen: Mapped[datetime] = mapped_column(DateTime, default=now)
@@ -100,85 +99,11 @@ class Session(Base):
     device_id: Mapped[str | None] = mapped_column(
         ForeignKey("devices.id", ondelete="CASCADE"), index=True
     )
+    refresh_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     refresh_hash: Mapped[str] = mapped_column(String(64), unique=True)
     previous_hash: Mapped[str | None] = mapped_column(String(64), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
-
-
-class Record(Base):
-    __tablename__ = "records"
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
-    id: Mapped[str] = mapped_column(String(80), primary_key=True)
-    kind: Mapped[str] = mapped_column(String(24))
-    version: Mapped[int] = mapped_column(Integer)
-    updated_at: Mapped[datetime] = mapped_column(DateTime)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
-    device_id: Mapped[str] = mapped_column(String(36))
-    content: Mapped[dict] = mapped_column(JSON)
-    size_bytes: Mapped[int] = mapped_column(BigInteger)
-    created_sequence: Mapped[int] = mapped_column(BigInteger)
-
-
-class Change(Base):
-    __tablename__ = "changes"
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
-    sequence: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    record_id: Mapped[str] = mapped_column(String(80))
-    snapshot: Mapped[dict] = mapped_column(JSON)
-    size_bytes: Mapped[int] = mapped_column(BigInteger)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
-
-
-class Mutation(Base):
-    __tablename__ = "mutations"
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
-    id: Mapped[str] = mapped_column(String(80), primary_key=True)
-    digest: Mapped[str] = mapped_column(String(64))
-    result: Mapped[dict] = mapped_column(JSON)
-
-
-class Attachment(Base):
-    __tablename__ = "attachments"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), index=True
-    )
-    filename: Mapped[str] = mapped_column(String(255))
-    content_type: Mapped[str] = mapped_column(String(100))
-    size_bytes: Mapped[int] = mapped_column(BigInteger)
-    state: Mapped[str] = mapped_column(String(16), default="pending")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
-    expires_at: Mapped[datetime] = mapped_column(DateTime)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
-    object_key: Mapped[str] = mapped_column(String(255), unique=True)
-
-
-class Command(Base):
-    __tablename__ = "commands"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), index=True
-    )
-    target_device_id: Mapped[str] = mapped_column(String(36), index=True)
-    origin_device_id: Mapped[str] = mapped_column(String(36))
-    request_id: Mapped[str] = mapped_column(String(80))
-    action: Mapped[str] = mapped_column(String(24))
-    payload: Mapped[dict] = mapped_column(JSON)
-    status: Mapped[str] = mapped_column(String(24), default="queued")
-    progress: Mapped[int] = mapped_column(Integer, default=0)
-    result: Mapped[str | None] = mapped_column(Text)
-    lease_hash: Mapped[str | None] = mapped_column(String(64))
-    lease_until: Mapped[datetime | None] = mapped_column(DateTime)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
-    expires_at: Mapped[datetime] = mapped_column(DateTime)
-    __table_args__ = (UniqueConstraint("user_id", "request_id"),)
 
 
 class PushToken(Base):
@@ -245,8 +170,20 @@ class WechatAllowance(Base):
     user_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
-    conversation_id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    conversation_hmac: Mapped[str] = mapped_column(String(64), primary_key=True)
+    __table_args__ = (CheckConstraint("length(conversation_hmac) = 64"),)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class LegacyMeetingCount(Base):
+    """迁移前已用场次；不保留旧会议标识。"""
+
+    __tablename__ = "legacy_meeting_counts"
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    used: Mapped[int] = mapped_column(BigInteger)
 
 
 class MeetingClaim(Base):
@@ -255,13 +192,13 @@ class MeetingClaim(Base):
     user_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    meeting_id: Mapped[str] = mapped_column(String(200))
+    meeting_hmac: Mapped[str] = mapped_column(String(64))
     month: Mapped[str] = mapped_column(String(7))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
-    __table_args__ = (UniqueConstraint("user_id", "meeting_id"),)
-
-
-Index("ix_changes_retention", Change.user_id, Change.created_at)
+    __table_args__ = (
+        UniqueConstraint("user_id", "meeting_hmac"),
+        CheckConstraint("length(meeting_hmac) = 64"),
+    )
 
 
 class LoginIdentity(Base):
@@ -317,3 +254,48 @@ class QRLogin(Base):
     device_name: Mapped[str | None] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(16), default="pending")
     expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class RelayPair(Base):
+    __tablename__ = "relay_pairs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    desktop_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    mobile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    desktop_fp: Mapped[str] = mapped_column(String(64))
+    mobile_fp: Mapped[str | None] = mapped_column(String(64))
+    offer_hash: Mapped[str | None] = mapped_column(String(64))
+    # 待确认的配对有期限，双向扫码确认后清空。
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+
+
+class RelayEnvelope(Base):
+    __tablename__ = "relay_envelopes"
+    pair_id: Mapped[str] = mapped_column(
+        ForeignKey("relay_pairs.id", ondelete="CASCADE"), primary_key=True
+    )
+    sender_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True
+    )
+    message_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    recipient_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), index=True
+    )
+    sent_at: Mapped[int] = mapped_column(BigInteger)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class RelayReceipt(Base):
+    __tablename__ = "relay_receipts"
+    pair_id: Mapped[str] = mapped_column(
+        ForeignKey("relay_pairs.id", ondelete="CASCADE"), primary_key=True
+    )
+    sender_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True
+    )
+    message_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)

@@ -54,7 +54,6 @@ def app(database_url, tmp_path):
     settings = Settings(
         environment="test",
         database_url=database_url,
-        storage_path=tmp_path / "objects",
         jwt_secret="fictional-test-secret-not-for-production-123456",
         otp_interval=1,
         email_login_enabled=True,
@@ -102,26 +101,6 @@ class Account:
 
     def delete(self, path, **kwargs):
         return self.request("DELETE", path, **kwargs)
-
-    def push(
-        self,
-        rid="item-1",
-        version=0,
-        content=None,
-        kind="item",
-        op="upsert",
-        mutation=None,
-    ):
-        data = {
-            "id": rid,
-            "kind": kind,
-            "base_version": version,
-            "mutation_id": mutation or str(uuid4()),
-            "operation": op,
-        }
-        if op == "upsert":
-            data["content"] = content or {"title": "虚构测试事项"}
-        return self.post("/v1/sync/push", json={"changes": [data]})
 
 
 @pytest.fixture

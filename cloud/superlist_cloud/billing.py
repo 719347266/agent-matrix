@@ -301,7 +301,7 @@ def debit(
         fail(
             409,
             "CREDITS_EXHAUSTED",
-            "平台 AI 点数不足，请补充点数包或使用自带 AI；自带 AI 免费不限，已有清单仍可查看和导出",
+            "平台 AI 点数不足，请补充点数包或使用自带 AI；自带 AI 免费不限，电脑上的清单可照常使用",
             required=cost,
             balance=current,
         )

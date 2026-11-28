@@ -7,26 +7,26 @@
   },
   "free": {
     "name": "免费", "rank": 0, "price_cny_monthly": 0, "price_cny_yearly": 0,
-    "storage_bytes": 1000000000, "desktop_devices": null, "mobile_devices": null,
-    "sources": null, "wechat_conversations": 5, "monthly_meetings": 10,
-    "history_days": 90, "recovery_days": 7, "monthly_credits": 0,
-    "features": {"hosted_ai": true, "sync": true, "attachments": true, "commands": true, "push": true},
+    "desktop_devices": null, "mobile_devices": null,
+    "wechat_conversations": 5, "monthly_meetings": 10,
+    "monthly_credits": 0,
+    "features": {"hosted_ai": true, "relay": true, "push": true},
     "cloud_execution": false, "mobile_operations": ["*"]
   },
   "basic": {
     "name": "基础会员", "rank": 1, "price_cny_monthly": 9.9, "price_cny_yearly": 99,
-    "storage_bytes": 20000000000, "desktop_devices": null, "mobile_devices": null,
-    "sources": null, "wechat_conversations": 50, "monthly_meetings": 60,
-    "history_days": null, "recovery_days": 30, "monthly_credits": 0,
-    "features": {"hosted_ai": true, "sync": true, "attachments": true, "commands": true, "push": true},
+    "desktop_devices": null, "mobile_devices": null,
+    "wechat_conversations": 50, "monthly_meetings": 60,
+    "monthly_credits": 0,
+    "features": {"hosted_ai": true, "relay": true, "push": true},
     "cloud_execution": false, "mobile_operations": ["*"]
   },
   "premium": {
     "name": "高级会员", "rank": 2, "price_cny_monthly": 29, "price_cny_yearly": 299,
-    "storage_bytes": 100000000000, "desktop_devices": null, "mobile_devices": null,
-    "sources": null, "wechat_conversations": null, "monthly_meetings": null,
-    "history_days": null, "recovery_days": 365, "monthly_credits": 0,
-    "features": {"hosted_ai": true, "sync": true, "attachments": true, "commands": true, "push": true},
-    "cloud_execution": true, "mobile_operations": ["*"]
+    "desktop_devices": null, "mobile_devices": null,
+    "wechat_conversations": null, "monthly_meetings": null,
+    "monthly_credits": 0,
+    "features": {"hosted_ai": true, "relay": true, "push": true},
+    "cloud_execution": false, "mobile_operations": ["*"]
   }
 }

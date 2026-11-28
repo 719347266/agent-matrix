@@ -1,12 +1,15 @@
 services:
   postgres:
     image: postgres:17
+    command: ["postgres", "-c", "listen_addresses="]
     environment:
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256
       POSTGRES_DB: superlist
       POSTGRES_USER: superlist
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在环境文件设置数据库密码}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - postgres_socket:/var/run/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U superlist -d superlist"]
       interval: 5s
@@ -18,7 +21,9 @@ services:
     build: .
     env_file: ${CLOUD_ENV_FILE:-.env}
     environment:
-      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@postgres:5432/superlist
+      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@/superlist?host=/var/run/postgresql
+    volumes:
+      - postgres_socket:/var/run/postgresql:ro
     command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
@@ -28,12 +33,11 @@ services:
     build: .
     env_file: ${CLOUD_ENV_FILE:-.env}
     environment:
-      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@postgres:5432/superlist
-      CLOUD_STORAGE_PATH: /app/data/attachments
+      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@/superlist?host=/var/run/postgresql
+    volumes:
+      - postgres_socket:/var/run/postgresql:ro
     ports:
       - "127.0.0.1:${CLOUD_PORT:-8000}:8000"
-    volumes:
-      - attachments:/app/data
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -48,10 +52,9 @@ services:
     build: .
     env_file: ${CLOUD_ENV_FILE:-.env}
     environment:
-      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@postgres:5432/superlist
-      CLOUD_STORAGE_PATH: /app/data/attachments
+      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@/superlist?host=/var/run/postgresql
     volumes:
-      - attachments:/app/data
+      - postgres_socket:/var/run/postgresql:ro
     command: ["python", "-m", "superlist_cloud.maintenance_runner"]
     depends_on:
       migrate:
@@ -60,4 +63,4 @@ services:
 
 volumes:
   postgres_data:
-  attachments:
+  postgres_socket:

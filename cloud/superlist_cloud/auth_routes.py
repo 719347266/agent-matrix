@@ -139,7 +139,9 @@ def refresh(body: Refresh, request: Request, db=Depends(get_db)):
             "检测到旧刷新凭证重复使用，本次登录已撤销，请重新登录",
         )
     if (
-        session.refresh_hash != hashed
+        not session.refresh_expires_at
+        or session.refresh_expires_at <= now()
+        or session.refresh_hash != hashed
         or session.revoked_at
         or session.expires_at <= now()
         or not user

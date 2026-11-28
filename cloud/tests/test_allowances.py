@@ -1,9 +1,15 @@
+import hmac
+
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from sqlalchemy import select
 from superlist_cloud.models import Subscription, MeetingClaim, CreditGrant, now
 from superlist_cloud.billing import grant_credits
 from test_billing import charge
+
+
+def identifier(value):
+    return hmac.digest(b"fictional-pc-only-user-key", value.encode(), "sha256").hex()
 
 
 def grant(app, user, credits, rid="package-1", **kwargs):
@@ -25,24 +31,21 @@ def grant(app, user, credits, rid="package-1", **kwargs):
 
 def test_latest_default_plans_all_features_open(app, account):
     for name, expected in [
-        ("free", (5, 10, 1_000_000_000)),
-        ("basic", (50, 60, 20_000_000_000)),
-        ("premium", (None, None, 100_000_000_000)),
+        ("free", (5, 10)),
+        ("basic", (50, 60)),
+        ("premium", (None, None)),
     ]:
         plan = app.state.plans[name]
         assert (
             plan["wechat_conversations"],
             plan["monthly_meetings"],
-            plan["storage_bytes"],
         ) == expected
-        assert (
-            plan["desktop_devices"] is plan["mobile_devices"] is plan["sources"] is None
-        )
+        assert plan["desktop_devices"] is plan["mobile_devices"] is None
         assert plan["monthly_credits"] == 0 and plan["mobile_operations"] == ["*"]
         assert all(plan["features"].values())
     desktop = account(plan="free")
     mobile = account(kind="mobile", destination=desktop.destination)
-    assert mobile.push().json()["results"][0]["status"] == "accepted"
+    assert mobile.post("/v1/relay/take").status_code == 200
     assert (
         mobile.put(
             "/v1/push/token", json={"provider": "fcm", "token": "fictional-push-token"}
@@ -58,7 +61,7 @@ def test_wechat_limit_idempotency_and_tenant_isolation(account):
     for n in range(5):
         response = a.post(
             "/v1/quotas/wechat",
-            json={"conversation_id": f"fictional-room-{n}@chatroom"},
+            json={"conversation_hmac": identifier(f"fictional-room-{n}@chatroom")},
         )
         assert response.status_code == 200
         if n == 3:
@@ -68,22 +71,35 @@ def test_wechat_limit_idempotency_and_tenant_isolation(account):
             )
     assert (
         a.post(
-            "/v1/quotas/wechat", json={"conversation_id": "fictional-room-0@chatroom"}
+            "/v1/quotas/wechat",
+            json={"conversation_hmac": identifier("fictional-room-0@chatroom")},
         ).json()["used"]
         == 5
     )
     assert (
         a.post(
-            "/v1/quotas/wechat", json={"conversation_id": "fictional-room-extra"}
+            "/v1/quotas/wechat",
+            json={"conversation_hmac": identifier("fictional-room-extra")},
         ).json()["error"]["code"]
         == "WECHAT_LIMIT"
     )
     assert b.get("/v1/quotas/wechat").json()["conversations"] == []
-    assert b.delete("/v1/quotas/wechat/fictional-room-0@chatroom").status_code == 404
-    assert a.delete("/v1/quotas/wechat/fictional-room-0@chatroom").status_code == 200
+    assert (
+        b.delete(
+            "/v1/quotas/wechat/" + identifier("fictional-room-0@chatroom")
+        ).status_code
+        == 404
+    )
+    assert (
+        a.delete(
+            "/v1/quotas/wechat/" + identifier("fictional-room-0@chatroom")
+        ).status_code
+        == 200
+    )
     assert (
         a.post(
-            "/v1/quotas/wechat", json={"conversation_id": "fictional-room-extra"}
+            "/v1/quotas/wechat",
+            json={"conversation_hmac": identifier("fictional-room-extra")},
         ).status_code
         == 200
     )
@@ -92,8 +108,10 @@ def test_wechat_limit_idempotency_and_tenant_isolation(account):
 def test_wechat_downgrade_requires_user_selection_not_auto_removal(app, account):
     user = account()
     for n in range(6):
-        user.post("/v1/quotas/wechat", json={"conversation_id": f"fictional-room-{n}"})
-    user.push()
+        user.post(
+            "/v1/quotas/wechat",
+            json={"conversation_hmac": identifier(f"fictional-room-{n}")},
+        )
     with app.state.sessions.begin() as db:
         db.get(Subscription, user.user_id).plan = "free"
     state = user.get("/v1/quotas/wechat").json()
@@ -101,23 +119,27 @@ def test_wechat_downgrade_requires_user_selection_not_auto_removal(app, account)
     assert not any(c["allowed_to_read"] for c in state["conversations"])
     assert (
         user.post(
-            "/v1/quotas/wechat", json={"conversation_id": "fictional-room-1"}
+            "/v1/quotas/wechat",
+            json={"conversation_hmac": identifier("fictional-room-1")},
         ).status_code
         == 409
     )
     mobile = account(kind="mobile", destination=user.destination)
     assert (
-        mobile.delete("/v1/quotas/wechat/fictional-room-5").json()["selection_required"]
+        mobile.delete("/v1/quotas/wechat/" + identifier("fictional-room-5")).json()[
+            "selection_required"
+        ]
         is False
     )
-    assert user.get("/v1/records/item-1").status_code == 200
+    assert user.get("/v1/quotas/wechat").json()["used"] == 5
 
 
 def test_meetings_monthly_limit_retry_and_reset(app, account):
     user, other = account(plan="free"), account(plan="free")
     for n in range(10):
         response = user.post(
-            "/v1/quotas/meetings/claim", json={"meeting_id": f"fictional-meeting-{n}"}
+            "/v1/quotas/meetings/claim",
+            json={"meeting_hmac": identifier(f"fictional-meeting-{n}")},
         )
         assert response.status_code == 200
         if n == 7:
@@ -126,7 +148,8 @@ def test_meetings_monthly_limit_retry_and_reset(app, account):
                 for w in response.json()["quota"]["warnings"]
             )
     response = user.post(
-        "/v1/quotas/meetings/claim", json={"meeting_id": "fictional-meeting-pending"}
+        "/v1/quotas/meetings/claim",
+        json={"meeting_hmac": identifier("fictional-meeting-pending")},
     )
     assert (
         response.status_code == 409
@@ -134,7 +157,8 @@ def test_meetings_monthly_limit_retry_and_reset(app, account):
     )
     assert (
         user.post(
-            "/v1/quotas/meetings/claim", json={"meeting_id": "fictional-meeting-0"}
+            "/v1/quotas/meetings/claim",
+            json={"meeting_hmac": identifier("fictional-meeting-0")},
         ).json()["replayed"]
         is True
     )
@@ -148,13 +172,14 @@ def test_meetings_monthly_limit_retry_and_reset(app, account):
     assert (
         user.post(
             "/v1/quotas/meetings/claim",
-            json={"meeting_id": "fictional-meeting-pending"},
+            json={"meeting_hmac": identifier("fictional-meeting-pending")},
         ).status_code
         == 200
     )
     assert (
         user.post(
-            "/v1/quotas/meetings/claim", json={"meeting_id": "fictional-meeting-0"}
+            "/v1/quotas/meetings/claim",
+            json={"meeting_hmac": identifier("fictional-meeting-0")},
         ).json()["claimed_month"]
         == "2000-01"
     )
@@ -164,13 +189,17 @@ def test_meeting_and_wechat_concurrency_respect_limits(app, account):
     user = account(plan="free")
     app.state.plans["free"]["monthly_meetings"] = 1
     app.state.plans["free"]["wechat_conversations"] = 1
-    for path, key in [("meetings/claim", "meeting_id"), ("wechat", "conversation_id")]:
+    for path, key in [
+        ("meetings/claim", "meeting_hmac"),
+        ("wechat", "conversation_hmac"),
+    ]:
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(
                 pool.map(
                     lambda n: (
                         user.post(
-                            "/v1/quotas/" + path, json={key: f"fictional-{n}"}
+                            "/v1/quotas/" + path,
+                            json={key: identifier(f"fictional-{n}")},
                         ).status_code
                     ),
                     range(2),
@@ -206,7 +235,7 @@ def test_independent_packages_stack_expire_and_deduct_earliest_first(
             seconds=1
         )
     assert user.get("/v1/credits").json()["remaining"] == 0
-    assert user.push().json()["results"][0]["status"] == "accepted"
+    assert user.post("/v1/relay/take").status_code == 200
 
 
 def test_package_grant_defaults_to_month_end_and_warning(app, client, account):
