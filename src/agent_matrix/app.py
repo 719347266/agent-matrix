@@ -832,7 +832,10 @@ def _mail_api(root, body):
 
 
 def _mail_oauth_back(root, query):
-    """The browser comes back here after 「允许」: keep the tokens, read the mailbox once, add it. A small page says how it went."""
+    """The browser comes back here after 「允许」: keep the tokens, read the mailbox once, add it. A small page says how it went.
+    query: the request path (/oauth/mail?code=…&state=…) or its parsed query."""
+    if isinstance(query, str):
+        query = parse_qs(urlparse(query).query)
     from .config import load as load_config, save as save_config
     from .models import MatrixError
     from .sources import mail, mailoauth, outside
@@ -1169,7 +1172,7 @@ class Handler(BaseHTTPRequestHandler):
             page = page.replace("/*__PAGE__*/\"\"", json.dumps(page_version())).replace("/*__TOKEN__*/\"\"", json.dumps(self.server.token))
             return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
         if path == "/oauth/mail":   # back from Google / Microsoft's consent page (the state ties it to the click here)
-            return self._send(200, _mail_oauth_back(self.server.root, parse_qs(urlparse(self.path).query)).encode("utf-8"),
+            return self._send(200, _mail_oauth_back(self.server.root, self.path).encode("utf-8"),
                               "text/html; charset=utf-8")
         if path.startswith("/doc/"):  # a deliverable kept on this computer (no Feishu): readable like any document link
             from . import localdoc

@@ -107,7 +107,7 @@ class MailOAuthTests(unittest.TestCase):
         got = mailoauth.start(self.root, self.config, "google")
         tokens = {"access_token": "a1", "expires_in": 3600, "refresh_token": "r1", "id_token": id_token("bob@gmail.com")}
         with patch.object(mailoauth, "_post", return_value=tokens), patch.object(mail, "check", return_value={"ok": True}) as tried:
-            page = app._mail_oauth_back(self.root, {"state": [got["state"]], "code": ["c"]})
+            page = app._mail_oauth_back(self.root, f"/oauth/mail?state={got['state']}&code=c")   # as the browser sends it
         self.assertIn("邮箱已接入", page)
         self.assertEqual(tried.call_args[0][0]["_token"], "a1")
         boxes = load(self.root / "config.yaml").mail_accounts
