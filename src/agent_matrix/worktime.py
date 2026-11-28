@@ -130,7 +130,7 @@ def state(root, now=None):
                 "text": f"运行中 · {s['end']} 下班", "detail": f"上班时间，正常运行；{s['end']} {after}。", "why": ""}
     nxt = _next_start(s, now)
     when = _when(nxt, now)
-    base = {"mode": s["mode"], "chosen": True, "until": "", "next": nxt.isoformat(timespec="minutes") if nxt else ""}
+    base = {"mode": s["mode"], "chosen": True, "until": "", "next": nxt.isoformat(timespec="minutes") if nxt else "", "when": when}
     if _owner_here(root, now):
         return {**base, "on": True, "text": "运行中 · 你在用", "detail": "下班时间，但你在用小清，先照常做。", "why": "owner"}
     if s["mode"] == "urgent":
