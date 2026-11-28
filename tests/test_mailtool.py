@@ -180,3 +180,94 @@ class MailBackgroundTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SandboxRelayTests(unittest.TestCase):
+    """本机 Claude / Codex 做事时在沙箱里：命令把请求写进做事文件夹，做事的程序（沙箱外）代查、写回结果。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "state").mkdir()
+        self.work = self.root / "work"
+        self.work.mkdir()
+        self.config = Config(mail_enabled=True, mail_accounts=[{"address": ME, "password": "fictional-app-code", "host": "imap.fiction.invalid"}])
+        p = patch("agent_matrix.sources.mail.connect", lambda account: FakeImap())
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_the_sandboxed_command_is_answered_by_the_program_doing_the_job(self):
+        import threading, time
+        folder = mailtool.relay_dir(self.work)
+        stop = threading.Event()
+
+        def program():   # the job's tick, outside the sandbox
+            while not stop.is_set():
+                mailtool.serve(self.root, self.config, folder)
+                time.sleep(0.05)
+        threading.Thread(target=program, daemon=True).start()
+        self.addCleanup(stop.set)
+        buf = io.StringIO()
+        with patch.dict("os.environ", {mailtool.RELAY_ENV: str(folder)}), redirect_stdout(buf):
+            code = mailtool.main(["--config", str(self.root / "missing.yaml"), "search", "税率"])
+        out = json.loads(buf.getvalue())
+        self.assertEqual(code, 0, out)
+        self.assertEqual([m["subject"] for m in out["messages"]], ["Re: 报价单", "报价单"])
+        self.assertNotIn("fictional-app-code", buf.getvalue())
+        self.assertEqual(list(folder.iterdir()), [], "nothing is left behind in the job's folder")
+
+    def test_no_answer_and_any_failure_are_one_sentence_without_a_stack(self):
+        out = mailtool.ask(self.work / "nobody-serves", "search", {"query": "x"}, wait=0.6)
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["error"].startswith("查不到邮件："))
+        self.assertIn("请在交付里注明这部分需要本人确认", out["error"])
+        self.assertIn("不要改用别的邮件工具", out["error"])
+        with patch("agent_matrix.sources.mail.connect", side_effect=PermissionError(1, "Operation not permitted")):
+            out = mailtool.run(self.root, self.config, "search", {"query": "x"})
+        self.assertEqual(out["ok"], False)
+        self.assertNotIn("Traceback", out["error"])
+        self.assertIn("PermissionError", out["error"])
+        self.assertFalse(mailtool.run(self.root, Config(), "read", {"id": "x"})["ok"])
+
+    def test_a_renewed_token_that_cannot_be_written_down_does_not_break_the_read(self):
+        from agent_matrix.sources import mailoauth
+        mailoauth._ACCESS.clear()
+        config = Config()
+        with patch.object(mailoauth, "_load", lambda root: {"o@fiction.invalid": {"provider": "microsoft", "refresh": "old-refresh"}}), \
+                patch.object(mailoauth, "_ids", lambda config, provider: ("fictional-client", "")), \
+                patch.object(mailoauth, "_post", lambda url, form: {"access_token": "new-access", "refresh_token": "new-refresh", "expires_in": 3600}), \
+                patch.object(mailoauth, "_save", side_effect=PermissionError(1, "Operation not permitted")):
+            self.assertEqual(mailoauth.access_token(self.root, config, "o@fiction.invalid"), "new-access")
+        mailoauth._ACCESS.clear()
+
+    def test_the_job_tick_answers_and_the_run_carries_the_folder(self):
+        from types import SimpleNamespace
+        from agent_matrix import worker
+        folder = mailtool.relay_dir(self.work)
+        folder.mkdir()
+        (folder / "req-abc.json").write_text(json.dumps({"op": "thread", "args": {"peer": "lisi@client.invalid"}}))
+        worker._tick(self.root, self.config, {"id": "j"}, SimpleNamespace(workdir=self.work), {})
+        import time
+        for _ in range(40):
+            if (folder / "res-abc.json").is_file():
+                break
+            time.sleep(0.05)
+        out = json.loads((folder / "res-abc.json").read_text())
+        self.assertEqual([m["folder"] for m in out["messages"]], ["收件箱", "已发送"])
+        from agent_matrix.engines import CodexRun
+        seen = {}
+
+        class Done(Exception):
+            pass
+
+        def popen(argv, **kw):
+            seen.update(kw["env"])
+            raise Done()
+        run = CodexRun(Config(), self.work)
+        run.extra_env = {mailtool.RELAY_ENV: str(folder)}
+        with patch("agent_matrix.engines.subprocess.Popen", popen), patch.object(CodexRun, "argv", lambda self: ["x"]), \
+                patch.object(CodexRun, "env", lambda self: {"PATH": "/bin"}):
+            with self.assertRaises(Done):
+                run.run("hi")
+        self.assertEqual(seen[mailtool.RELAY_ENV], str(folder))

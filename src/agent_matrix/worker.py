@@ -135,7 +135,9 @@ IDLE_POLL_SECONDS = 15  # a free lane looks for new work this often while other 
 
 
 def _tick(root, config, job, item, seen):
-    """Mirror step.txt to the panel and to the job (and, once a minute, to the table's 进度)."""
+    """Mirror step.txt to the panel and to the job (and, once a minute, to the table's 进度); answer the AI's mail lookups."""
+    from . import mailtool
+    mailtool.serve(root, config, mailtool.relay_dir(item.workdir))
     try:
         text = (item.workdir / "step.txt").read_text(encoding="utf-8").strip().splitlines()[0][:15]
     except (OSError, IndexError):
@@ -185,13 +187,20 @@ def run_item_job(root, config, job):
         if sid and session_engine:
             bind(root, job["id"], sid, engine=session_engine)
 
+    from . import mailtool
+    relay = mailtool.relay_dir(item.workdir)
+
+    def relayed(r):   # the AI's 「xinxiang mail …」 goes through its own folder: it cannot reach the mailbox from its sandbox
+        r.extra_env = {mailtool.RELAY_ENV: str(relay)}
+        return r
+
     for _ in range(ITEM_FIX_ROUNDS + 1):
-        run = Run(config, item.workdir, thread=thread, guard=guard).run(prompt, on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
+        run = relayed(Run(config, item.workdir, thread=thread, guard=guard)).run(prompt, on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
         if not run.stopped and not stop() and thread and not run.messages and not run.timed_out and run.returncode:
             # the old conversation cannot be resumed: start a new one, the history comes with the instructions
             thread_file.unlink(missing_ok=True)
             thread = None
-            run = Run(config, item.workdir, guard=guard).run(job["instructions"], on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
+            run = relayed(Run(config, item.workdir, guard=guard)).run(job["instructions"], on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
         if run.stopped or stop():
             item.release()
             from .prework import add_note

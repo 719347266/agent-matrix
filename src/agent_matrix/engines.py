@@ -102,7 +102,8 @@ class CodexRun:
         flags = 0x08000000 if os.name == "nt" else 0  # no console window on Windows
         proc = subprocess.Popen(self.argv(), cwd=self.workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                                env=self.env(), creationflags=flags, start_new_session=os.name != "nt")
+                                env={**self.env(), **getattr(self, "extra_env", {})}, creationflags=flags,
+                                start_new_session=os.name != "nt")
         lines = queue_mod.Queue()
         done = threading.Event()
 

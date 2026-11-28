@@ -214,7 +214,10 @@ def access_token(root, config, address):
         got = _post(PROVIDERS[provider]["token"], form)
         if got.get("refresh_token") and got["refresh_token"] != entry["refresh"]:   # Microsoft hands out a new one
             data[address] = {**entry, "refresh": got["refresh_token"]}
-            _save(root, data)
+            try:
+                _save(root, data)
+            except OSError:   # a sandboxed process cannot write state/: this read still goes on with the new access token
+                pass
         _ACCESS[address] = (got.get("access_token") or "", time.time() + int(got.get("expires_in") or 0) - 120)
     return _ACCESS[address][0]
 

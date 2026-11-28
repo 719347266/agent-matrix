@@ -6,9 +6,17 @@
 
 用的是超级清单已保存的邮箱授权：授权码账号用 IMAP 登录，一键授权的账号用 XOAUTH2。只读：文件夹以只读方式打开，
 邮件用 BODY.PEEK 取，不会标已读、不会移动或删除。输出是 JSON，不含密码、授权码或令牌。
+
+本机 Claude / Codex 做事时在沙箱里：连不上邮箱服务器（Claude）、也写不了 state/（续期的令牌存不下）。这时命令不自己连，
+把要查的写进做事文件夹里的 .xinxiang-mail/（沙箱里唯一能写的地方），由做事的程序（不在沙箱里）在它每个节拍里代查、
+把结果写回来（relay_dir / serve）。不在沙箱里的 AI（外部接入的）直接查。不管哪条路，失败都只给一句中文，不报栈。
 """
 import argparse
 from datetime import datetime, timedelta
+import os
+import threading
+import time
+import uuid
 from email import message_from_bytes, policy
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 import imaplib
@@ -22,6 +30,101 @@ from .sources import mail
 from .timeutil import TZ
 
 SCAN = 200          # newest messages looked at per folder and search
+RELAY_ENV = "XINXIANG_MAIL_DIR"
+RELAY_WAIT = 150    # seconds the AI's command waits for the answer
+_SERVING = set()
+_SERVING_LOCK = threading.Lock()
+
+
+def failed(why):
+    """The one sentence the AI gets when mail cannot be looked up: say so in the deliverable, do not go around it."""
+    why = str(why or "").strip().rstrip("。") or "原因不明"
+    return {"ok": False, "error": f"查不到邮件：{why}。请在交付里注明这部分需要本人确认，不要改用别的邮件工具。"}
+
+
+def relay_dir(workdir):
+    return Path(workdir) / ".xinxiang-mail"
+
+
+def run(root, config, op, args):
+    """One lookup, done here (outside any sandbox); never raises, never shows a credential."""
+    try:
+        if op == "search":
+            return {"ok": True, **search(root, config, args.get("query"), peer=args.get("peer"), days=args.get("days", 30),
+                                         limit=args.get("limit", 10))}
+        if op == "thread":
+            return {"ok": True, **thread(root, config, args.get("peer"), days=args.get("days", 60), limit=args.get("limit", 8))}
+        if op == "read":
+            return {"ok": True, **read(root, config, args.get("id"))}
+        return failed("不认识这个命令")
+    except MatrixError as exc:
+        return failed(exc)
+    except Exception as exc:   # a server that answers oddly, a file that cannot be written: one sentence, no stack
+        return failed(f"邮箱这次没能读（{type(exc).__name__}）")
+
+
+def _write(path, data):
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex[:6]}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def ask(folder, op, args, wait=RELAY_WAIT):
+    """In the sandbox: leave the request in the folder and wait for the program doing the job to answer it."""
+    folder = Path(folder)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        rid = uuid.uuid4().hex[:12]
+        _write(folder / f"req-{rid}.json", {"op": op, "args": args})
+    except OSError as exc:
+        return failed(f"写不了查询请求（{type(exc).__name__}）")
+    answer, until = folder / f"res-{rid}.json", time.monotonic() + wait
+    while time.monotonic() < until:
+        if answer.is_file():
+            try:
+                out = json.loads(answer.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                out = failed("结果没读出来")
+            answer.unlink(missing_ok=True)
+            return out
+        time.sleep(0.5)
+    (folder / f"req-{rid}.json").unlink(missing_ok=True)
+    return failed("等了几分钟后台都没有回应")
+
+
+def serve(root, config, folder):
+    """Outside the sandbox (the program doing the job, every tick): answer what the AI asked, each in its own thread
+    so the job's own loop never waits on a mail server."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return 0
+    started = 0
+    for req in sorted(folder.glob("req-*.json")):
+        rid = req.stem[4:]
+        with _SERVING_LOCK:
+            if rid in _SERVING:
+                continue
+            _SERVING.add(rid)
+        try:
+            data = json.loads(req.read_text(encoding="utf-8"))
+            req.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            with _SERVING_LOCK:
+                _SERVING.discard(rid)
+            continue
+
+        def answer(data=data, rid=rid):
+            try:
+                out = run(root, config, str(data.get("op") or ""), data.get("args") if isinstance(data.get("args"), dict) else {})
+                _write(folder / f"res-{rid}.json", out)
+            except OSError:
+                pass
+            finally:
+                with _SERVING_LOCK:
+                    _SERVING.discard(rid)
+        threading.Thread(target=answer, daemon=True, name="xinxiang-mail").start()
+        started += 1
+    return started
 READ_CHARS = 12000
 SNIPPET = 240
 
@@ -162,21 +265,22 @@ def main(argv=None, root=None):
     t.add_argument("--limit", type=int, default=8)
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     args = p.parse_args(argv)
-    path = args.config.resolve()
-    root = Path(root) if root else path.parent
-    config = load(path)
-    try:
-        if args.command == "search":
-            out = search(root, config, args.query, peer=args.peer, days=args.days, limit=args.limit)
-        elif args.command == "thread":
-            out = thread(root, config, args.peer, days=args.days, limit=args.limit)
-        else:
-            out = read(root, config, args.id)
-    except MatrixError as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
-        return 1
-    print(json.dumps({"ok": True, **out}, ensure_ascii=False, indent=1))
-    return 0
+    if args.command == "search":
+        given = {"query": args.query, "peer": args.peer, "days": args.days, "limit": args.limit}
+    elif args.command == "thread":
+        given = {"peer": args.peer, "days": args.days, "limit": args.limit}
+    else:
+        given = {"id": args.id}
+    if os.environ.get(RELAY_ENV):   # inside the sandbox of a job: the program doing the job looks it up
+        out = ask(os.environ[RELAY_ENV], args.command, given)
+    else:
+        try:
+            path = args.config.resolve()
+            out = run(Path(root) if root else path.parent, load(path), args.command, given)
+        except Exception as exc:
+            out = failed(f"读不了超级清单的设置（{type(exc).__name__}）")
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    return 0 if out.get("ok") else 1
 
 
 if __name__ == "__main__":
