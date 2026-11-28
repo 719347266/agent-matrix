@@ -93,7 +93,12 @@ def _subs_with_models(root, config, subs):
             x["models"] = [{"value": m["value"], "label": modelcheck.named(x["name"], m)} for m in known.get("models") or []]
             if known.get("at") and not x["models"]:   # tried for this sign-in, and nothing answered: say so, not 「不清楚」
                 why = next(iter((known.get("failed") or {}).values()), "")
-                x["state"], x["detail"] = "用不了", "每个模型都试过，没有一个答上来" + (f"：{str(why)[:140]}" if why else "")
+                x["state"] = "用不了"
+                if name == "gemini" and "aistudio.google.com" in str(why):
+                    from .engines import GEMINI_LOGIN_HELP
+                    x["detail"] = GEMINI_LOGIN_HELP
+                else:
+                    x["detail"] = str(why)[:140] or "当前账号没有可用模型，请检查连接。"
             x["models_at"] = known.get("at", "")
             x["checking"] = modelcheck.busy(name)
         out.append(x)
@@ -1467,13 +1472,20 @@ class Handler(BaseHTTPRequestHandler):
                 from . import accounts
                 op, name, acc = body.get("op"), str(body.get("name") or ""), str(body.get("account") or "")
                 try:
+                    if op == "add_codex_api" and name == "codex":
+                        acc = accounts.add_codex_api(str(body.get("base_url") or "").strip(), str(body.get("key") or "").strip())
+                        return self._send(200, {"ok": True, "account": acc})
                     if op == "login":
                         return self._send(200, {"ok": True, **engines.login(config, name, acc)})
                     if op == "add_account":   # another account of this AI: made, then its official login opens
                         acc = accounts.add(name)
                         return self._send(200, {"ok": True, "account": acc, **engines.login(config, name, acc)})
                     if op == "choose_account":
-                        accounts.choose(name, acc)
+                        if accounts.chosen(name) != acc:
+                            accounts.choose(name, acc)
+                            from . import thread, aistatus
+                            thread.set_setting(root, "engine_test:" + name, None)
+                            aistatus.clear(root, name)
                     elif op == "remove_account":
                         accounts.remove(name, acc)
                     return self._send(200, {"ok": True, "subs": _subs_with_models(root, config, engines.subscriptions(config))})
@@ -2220,6 +2232,8 @@ class _Server(ThreadingHTTPServer):
 
 
 def make_server(root, port):
+    from . import api_profiles
+    api_profiles.migrate_gemini(root)
     server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
     server.daemon_threads = True

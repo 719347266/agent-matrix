@@ -93,6 +93,19 @@ class ProfileTests(unittest.TestCase):
         handler._send = lambda status, data: (status, data)
         return handler.do_POST()
 
+    def test_gemini_key_becomes_one_editable_local_account(self):
+        save(self.root / 'config.yaml', Config(worker_gemini_api_key='fictional-gemini', worker_gemini_model='gemini-fictional'))
+        for _ in range(2):
+            profiles.migrate_gemini(self.root)
+        cfg = load(self.root / 'config.yaml')
+        self.assertEqual(list(cfg.worker_api_profiles), ['gemini-legacy'])
+        entry = cfg.worker_api_profiles['gemini-legacy']
+        self.assertEqual((entry['format'], entry['model'], entry['key']), ('chat','gemini-fictional','fictional-gemini'))
+        self.assertNotIn('fictional-gemini', str(profiles.view(self.root, cfg)))
+        profiles.remove(self.root, 'gemini-legacy')
+        profiles.migrate_gemini(self.root)
+        self.assertFalse(load(self.root / 'config.yaml').worker_api_profiles)
+
     def test_http_save_test_and_default_use_the_same_profile(self):
         status, body = self.post('/api/providers', {'action': 'save', 'provider': 'custom', 'plan': 'custom',
             'format': 'chat', 'base_url': self.base + '/v1', 'key': 'fake-good-key', 'model': 'fictional'})

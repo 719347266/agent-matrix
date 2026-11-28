@@ -59,13 +59,24 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(opened[0], f"env CLAUDE_CONFIG_DIR={accounts.folder('claude', acc)} /bin/claude auth login")
         self.assertEqual(opened[1], "/bin/claude auth login")
 
+    def test_codex_api_account_is_isolated_and_uses_its_own_provider(self):
+        from agent_matrix.workenv import provider_overrides
+        acc = accounts.add_codex_api("https://example.invalid/v1", "fictional-key")
+        auth = accounts.folder("codex", acc) / "auth.json"
+        self.assertEqual(auth.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(accounts.chosen("codex"), "")
+        accounts.choose("codex", acc)
+        self.assertEqual(engines._codex_relay(), "example.invalid")
+        self.assertIn('model_providers.superlist.base_url="https://example.invalid/v1"', provider_overrides())
+        self.assertNotIn("fictional-key", str(provider_overrides()) + str(accounts.listing("codex")))
+
     def test_an_account_is_named_after_who_signed_in(self):
         acc = accounts.add("claude")
         said = {"": {"state": "订阅", "detail": "x", "installed": True, "name": "claude", "label": "Claude Code"},
                 acc: {"state": "订阅", "detail": "y", "installed": True, "who": "b@example.com", "name": "claude", "label": "Claude Code"}}
         with patch("agent_matrix.engines.subscription", lambda c, name, account=None: dict(said.get(account, said[""]), name=name)):
             subs = {s["name"]: s for s in engines.subscriptions(Config())}
-        self.assertEqual([a["label"] for a in subs["claude"]["accounts"]], ["默认（终端里用的那个）", "b@example.com"])
+        self.assertEqual([a["label"] for a in subs["claude"]["accounts"]], ["默认账号", "b@example.com"])
         self.assertEqual(accounts.listing("claude")[1]["label"], "b@example.com")
         self.assertNotIn("accounts", subs["gemini"], "Gemini: one account")
 

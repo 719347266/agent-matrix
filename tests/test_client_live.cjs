@@ -165,6 +165,35 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   await refused.run("load()");
   assert.equal(refused.run("reloads"),1,"not again within a minute");
   assert.match(refused.run("demoBar()"),/会话已失效/);
+  // The management dialog uses the same account and model routes as settings.
+  const aiRemote=clone(base), calls=[], localSubs=["codex","claude"].map(name=>({name,installed:true,state:name==="codex"?"第三方中转":"订阅",relay:name==="codex"?"fictional.invalid":"",accounts:[{id:"",label:"默认账号",chosen:true,state:"订阅"},{id:"a2",label:"测试账号",state:"订阅"}]}));
+  aiRemote.settings={engine:"claude",models:{codex:"m1",claude:"m1"},model_lists:{codex:{models:[{value:"m1",label:"m1"},{value:"m2",label:"m2"}]},claude:{models:[{value:"m2",label:"m2"}]}}};
+  const local=harness(async(url,opts)=>{
+    if(url==="/api/state")return response(aiRemote);
+    const body=JSON.parse(opts.body);calls.push([url,body]);
+    if(url==="/api/subs")return response({ok:true,subs:localSubs});
+    if(url==="/api/engine/test")return response({ok:true,seconds:1,model:"m2"});
+    if(body.main_ai) aiRemote.settings.engine=body.main_ai;
+    return response({ok:true});
+  });
+  await local.run("load()"); await local.run("loadSubs()");
+  assert.match(local.run("mainAiCards()"),/API · fictional.invalid/);
+  for(const name of ["codex","claude"]){
+    const run=s=>local.run(s.replaceAll("ENGINE",name));
+    await run("useMainAi('ENGINE')");run("openSub('ENGINE')");
+    for(const button of ["重新登录","测试连接","添加账号","m2","测试账号"])assert.ok(run("subDialog('ENGINE')").includes(button),button);
+    await run("testEngine('ENGINE')");assert.match(run("subDialog('ENGINE')"),/连接通过 · m2/);
+    await run("subLogin('ENGINE','')");await run("subAccount('add_account','ENGINE','')");await run("subAccount('choose_account','ENGINE','a2')");
+    await run("saveModel(ENG['ENGINE'][2],'m2')");
+    assert.ok(calls.some(([u,b])=>u==="/api/settings"&&b.main_ai===name));
+    assert.ok(calls.some(([u,b])=>u==="/api/engine/test"&&b.engine===name));
+    for(const op of ["login","add_account","choose_account"])assert.ok(calls.some(([u,b])=>u==="/api/subs"&&b.name===name&&b.op===op));
+    assert.ok(calls.some(([u,b])=>u==="/api/settings"&&b[name==="codex"?"worker_model":"worker_claude_model"]==="m2"));
+  }
+  local.run("openSub('codex');document.querySelector('#codex-api-base').value='https://fictional.invalid/v1';document.querySelector('#codex-api-key').value='fictional-secret'");
+  await local.run("addCodexApi()");
+  assert.ok(calls.some(([u,b])=>u==="/api/subs"&&b.op==="add_codex_api"&&b.key==="fictional-secret"));
+  assert.equal(local.run("document.querySelector('#codex-api-key').value"),"");
   // Model discovery is transient. Saving tests once and clears the typed key.
   const providerRemote=clone(base), providerPosts=[];
   let modelResponse={models:['fictional-chat'],error:''};

@@ -4041,7 +4041,7 @@ const providerSetup=()=>D.settings?.provider_setup||{catalog:[],profiles:[]};
 const defaultProvider=st=>st?.provider_setup?.profiles.find(p=>p.id===st.provider_setup.default);
 const vendorOf=id=>providerSetup().catalog.find(v=>v.id===id);
 function aiIcon(id){
-  const img=brandIcon(id==="bailian"?"aliyun":id,26);
+  const img=brandIcon(id==="bailian"?"aliyun":id==="google"?"gemini":id,26);
   if(img) return img;
   const name=id==="hunyuan"?"混元":vendorOf(id)?.name||id;
   return `<span aria-hidden="true" class="ai-letter">${esc(name.slice(0,1).toUpperCase())}</span>`;
@@ -4158,7 +4158,7 @@ function providerDialog(){
     ${v.id!=="custom"?`<div class="v-field"><span>套餐类型</span><div class="vendor-segments">${Object.entries(v.plans).map(planButton).join("")}</div></div>`:""}
     <label class="v-field"><span>接入地址</span><input id="provider-base" value="${esc(e.base_url||'')}" oninput="providerInput('base',this.value)" onchange="queueModelLookup()" placeholder="https://…/v1" autocomplete="off"></label>
     <label class="v-field" for="provider-key"><span>API Key</span><input id="provider-key" data-profile="${esc([e.id,e.provider,e.plan].join('|'))}" type="password" autocomplete="new-password" oninput="providerInput('key',this.value)" onchange="queueModelLookup()" placeholder="${e.has_key?'已填 ····'+esc(e.key_last4||'')+'，留空保留':v.id==='custom'?'粘贴 API Key':'粘贴当前套餐的 Key'}"></label>
-    <label class="v-field"><span>接口格式</span><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries(formats).map(([k,l])=>`<option value="${k}" ${selected(k,fmt)}>${l}</option>`).join("")}</select></label>
+    <label class="v-field"><span>接口格式</span><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries(formats).filter(([k])=>v.id!=="google"||k==="chat").map(([k,l])=>`<option value="${k}" ${selected(k,fmt)}>${l}</option>`).join("")}</select></label>
     <div class="v-field"><label for="provider-model">模型</label><div class="vendor-model-controls"><select id="provider-model" onchange="S.providerEdit.customModel=!this.value;S.providerEdit.model=this.value;render()">${models.map(m=>`<option value="${esc(m)}" ${!custom&&selected(m,model)}>${esc(m)}${p.models.includes(m)?"（推荐）":""}</option>`).join("")}<option value="" ${custom?'selected':''}>手动输入模型名…</option></select><button class="btn" id="provider-fetch" ${!providerCredentialsReady(e)||e.listState==="loading"?"disabled":""} onclick="fetchProviderModels()">获取模型</button></div></div>
     ${custom?`<input id="provider-custom-model" aria-label="模型名称" value="${esc(model||'')}" oninput="providerInput('model',this.value)" placeholder="控制台中的模型名">`:""}
     ${status?`<div role="status" class="${e.listError?'vendor-error':'vendor-note'}">${esc(status)}</div>`:""}
@@ -4287,7 +4287,7 @@ const apiReady=st=>{ if(st?.engine==="api"&&defaultProvider(st)) return !!defaul
 function aiLine(id,name,subtitle,status,manage,label,act){
   return `<div class="ai-line"><button type="button" class="ai-line-info" onclick="${manage}" aria-label="${esc(name)}，管理">${aiIcon(id)}<span><b>${esc(name)}</b><small>${esc(subtitle)}</small></span></button><span class="ai-dot ${status[0]}" title="${esc(status[1])}" role="img" aria-label="${esc(status[1])}"></span><button class="btn" onclick="${act}" ${S.providerBusy?"disabled":""}>${label}</button></div>`;
 }
-const SUB_LABEL={claude:"Claude Code",codex:"Codex",gemini:"Gemini"};
+const SUB_LABEL={claude:"Claude Code",codex:"Codex"};
 function subStatus(x){
   const dn=D.system?.ai_down?.[x.name];
   if(dn) return ["bad",TERM.health.down[dn.kind]||"暂不可用"];
@@ -4317,9 +4317,7 @@ function activeAi(st,subs){
   let id=main, name=engName(main), status, picker;
   if(x){
     id=x.name; name=SUB_LABEL[id]; status=subStatus(x);
-    const cur=st.models?.[id]||"", models=(x.models||[]).map(m=>[m.value,m.label]);
-    if(!models.some(([v])=>v===cur)) models.unshift([cur,cur||"账号默认"]);
-    picker=modelSelect(models,cur,models.length>1?`saveModel('${ENG[id][2]}',this.value)`:"");
+    picker=subModels(x,st);
   }else if(p){
     id=p.provider; name=p.name; status=profileStatus(p);
     const models=[...new Set([p.model,...(vendorOf(p.provider)?.plans[p.plan]?.models||[])])].filter(Boolean);
@@ -4334,14 +4332,41 @@ function activeAi(st,subs){
   return `<div class="ai-current">${aiIcon(id)}<b title="${esc(name)}">${esc(name)}</b>${picker}<span class="ai-current-state" title="${esc(status[1])}"><i class="ai-dot ${status[0]}"></i>${esc(short)}</span></div>`;
 }
 function openSub(id){
-  S.aiDetail=id; if(id==="legacy") S.apiOpen=true; render(); $("#ai-dialog h2")?.focus?.();
+  S.codexApiForm=false; S.aiDetail=id; if(id==="legacy") S.apiOpen=true; render(); $("#ai-dialog h2")?.focus?.();
+}
+function subAccounts(x){ return (x.accounts||[]).length?`<div class="acct-row">${x.accounts.map(a=>`<span class="acct${a.chosen?" on":""}"><button class="lnk" ${a.chosen?"disabled":""} onclick="subAccount('choose_account','${x.name}','${esc(a.id)}')" title="${esc(a.detail||"")}">${a.chosen?"✓ ":""}${esc(a.label)}</button><i class="${["订阅","API Key","第三方中转"].includes(a.state)?"ok":"bad"}">${esc(a.state==="第三方中转"?"API":subStateText(a.state))}</i>${a.id?`${a.state==="没登录"?`<button class="lnk" onclick="subLogin('${x.name}','${esc(a.id)}')">登录</button>`:""}<button class="lnk quiet" onclick="subAccount('remove_account','${x.name}','${esc(a.id)}')">删除</button>`:""}</span>`).join("")}<button class="lnk" onclick="subAccount('add_account','${x.name}','')">＋ 添加账号</button></div>`:""; }
+function subModels(x,st){
+  const cur=st.models?.[x.name]||"", checked=st.model_lists?.[x.name];
+  const models=x.models?.length?x.models:checked?.models||[];
+  const opts=models.map(m=>[m.value,m.label||m.value]);
+  if(!opts.some(([v])=>v===cur)) opts.unshift([cur,cur||"账号默认"]);
+  return modelSelect(opts,cur,opts.length>1?`saveModel('${ENG[x.name][2]}',this.value)`:"");
+}
+function subSubtitle(x){
+  if(x.state==="第三方中转")return ["API",x.relay].filter(Boolean).join(" · ");
+  const mode=x.state==="API Key"?"API":x.name==="codex"?"ChatGPT 订阅":"Claude 订阅";
+  return [mode,x.who||x.accounts?.find(a=>a.chosen)?.label||subStateText(x.state)].filter(Boolean).join(" · ");
 }
 function subDialog(id){
-  if(id==="legacy"){ return aiDialog("API Key",legacyApiCard()); }
+  if(id==="legacy") return aiDialog("API Key",legacyApiCard());
   const x=(S.subs||[]).find(s=>s.name===id)||{name:id}, st=D.settings, account=x.accounts?.find(a=>a.chosen)?.id||"";
-  const down=D.system?.ai_down?.[id], test=st.engine_tests?.[id];
-  const action=x.installed?`<button class="btn" onclick="subLogin('${id}',${esc(JSON.stringify(account))})">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn" onclick="testEngine('${id}')" ${S.testing?.[id]?"disabled":""}>测试连接</button>`:`<a class="btn" href="${SUB_HOW[id]}" target="_blank" rel="noopener">安装指南</a>`;
-  return aiDialog(SUB_LABEL[id],`<div class="vendor-note">${esc(down?.text||test?.error||x.detail||"正在检测本机状态")}</div>${x.installed&&id==="gemini"?geminiKeyRow(st):""}<div class="vendor-actions">${action}<button class="btn" onclick="refreshSubs()">刷新状态</button></div>`);
+  const test=st.engine_tests?.[id], busy=S.testing?.[id];
+  const result=busy?"正在测试连接…":test?test.ok?`连接通过 · ${test.model||""} · ${test.seconds} 秒`:test.error||"连接失败":"";
+  const controls=x.installed?`<button class="btn" onclick="subLogin('${id}',${esc(JSON.stringify(account))})">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn" onclick="testEngine('${id}')" ${busy?"disabled":""}>测试连接</button>`:`<a class="btn" href="${SUB_HOW[id]}" target="_blank" rel="noopener">安装指南</a>`;
+  const apiForm=id==="codex"&&x.accounts?.length?`<details class="more-set" ${S.codexApiForm?"open":""} ontoggle="S.codexApiForm=this.open"><summary>添加 API 账号</summary><div class="vendor-form" style="padding:12px"><label class="v-field">接入地址<input id="codex-api-base" data-draft="codex-api-base" placeholder="https://…/v1"></label><label class="v-field">API Key<input id="codex-api-key" type="password" autocomplete="new-password" placeholder="粘贴 API Key"></label><button class="btn" onclick="addCodexApi()" ${S.codexApiBusy?"disabled":""}>保存 API 账号</button></div></details>`:"";
+  return aiDialog(SUB_LABEL[id]||"Gemini",`<p class="vendor-note">${esc(x.detail||"正在检测账号状态")}</p>${x.installed?`<label class="v-field">模型${subModels(x,st)}</label>`:""}${subAccounts(x)}${apiForm}${id==="gemini"&&x.installed?geminiKeyRow(st):""}<div class="vendor-actions">${controls}<button class="btn" onclick="refreshSubs()">刷新状态</button></div><p role="status" class="${test&&!test.ok?"vendor-error":"vendor-note"}">${esc(result)}</p>`);
+}
+async function addCodexApi(){
+  if(!LIVE||S.codexApiBusy) return;
+  const field=$("#codex-api-key"),base=$("#codex-api-base").value.trim();
+  if(!base||!field.value.trim()) return toast("请填写接入地址和 API Key");
+  S.codexApiBusy=true;
+  try{
+    await api("/api/subs",{op:"add_codex_api",name:"codex",base_url:base,key:field.value.trim()});
+    field.value=""; S.codexApiForm=false; drafts.delete("codex-api-base"); $("#codex-api-base").value="";
+    toast("已添加 API 账号，请选择要使用的账号"); await loadSubs();
+  }catch(e){toast(e.message||"添加失败");}
+  finally{S.codexApiBusy=false;render();}
 }
 function mainAiCards(guide=false){
   const st=D.settings||{}, X=S.subs, main=st.engine||"codex", sort=st.engine_sort||main;
@@ -4351,8 +4376,7 @@ function mainAiCards(guide=false){
   const rows=subs.map(x=>{
     const manage=`openSub('${x.name}')`, status=subStatus(x), ready=SUB_OK(x)&&status[0]==="ok";
     const use=ready&&x.name!==main;
-    const account=x.who||x.accounts?.find(a=>a.chosen)?.label;
-    return aiLine(x.name,SUB_LABEL[x.name],[x.state==="API Key"?"API Key":"订阅",account||(!ready?status[1]:"")].filter(Boolean).join(" · "),status,manage,use?"使用":ready?"管理":"连接",use?`useMainAi('${x.name}')`:manage);
+    return aiLine(x.name,SUB_LABEL[x.name],subSubtitle(x),status,manage,use?"使用":ready?"管理":"连接",use?`useMainAi('${x.name}')`:manage);
   }).join("");
   const a=st.provider_setup;
   const legacy=(!a||(!a.profiles.length&&st.api?.key))?aiLine("api",st.api?.target?.[0]||"API Key","按量 · API Key",[apiReady(st)?"ok":"","原有配置"],"openSub('legacy')","管理","openSub('legacy')"):"";
@@ -4388,12 +4412,11 @@ function subsSection(){
   if(!X){ if(!S.subsLoading){ S.subsLoading=true; setTimeout(loadSubs,0); } return setSec("subs","已登录订阅（推荐）","",`<div class="set-row"><div><div class="d">正在检测本机已安装的 AI 与登录状态…</div></div></div>`); }
   const ok=x=>["订阅","API Key"].includes(x.state), tested=t=>t?(t.ok?`<span class="eng-state ok">测试通过</span>`:`<span class="eng-state bad">测试失败</span>`):"";
   // several accounts of one AI: pick the one to use now; another one signs in through the official login
-  const accts=x=>(x.accounts||[]).length?`<div class="acct-row">${x.accounts.map(a=>`<span class="acct${a.chosen?" on":""}"><button class="lnk" ${a.chosen?"disabled":""} onclick="subAccount('choose_account','${x.name}','${esc(a.id)}')" title="${esc(a.detail||"")}">${a.chosen?"✓ ":""}${esc(a.label)}</button><i class="${ok(a)?"ok":"bad"}">${esc(subStateText(a.state))}</i>${a.id?`${a.state==="没登录"?`<button class="lnk" onclick="subLogin('${x.name}','${esc(a.id)}')">登录</button>`:""}<button class="lnk quiet" onclick="subAccount('remove_account','${x.name}','${esc(a.id)}')">删除</button>`:""}</span>`).join("")}<button class="lnk" onclick="subAccount('add_account','${x.name}','')">＋ 添加账号</button></div>`:"";
-  const row=x=>setRow(`<span class="brand-ttl">${brandIcon(x.name,20)}<span>${esc(x.label)}</span></span>`,esc(x.detail)+accts(x),
+  const row=x=>setRow(`<span class="brand-ttl">${brandIcon(x.name,20)}<span>${esc(x.label)}</span></span>`,esc(x.detail)+subAccounts(x),
     `<span class="eng-state ${ok(x)?"ok":x.installed?"bad":""}">${esc(subStateText(x.state))}</span>${tested(((D.settings||{}).engine_tests||{})[x.name])}`
     +(x.installed?`<button class="btn" onclick="subLogin('${x.name}','${esc(((x.accounts||[]).find(a=>a.chosen)||{}).id||"")}')">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn ghost" ${(S.testing||{})[x.name]?"disabled":""} onclick="testEngine('${x.name}')">${(S.testing||{})[x.name]?"测试中…":"测试"}</button>`:""));
   return setSec("subs","已登录订阅（推荐）","直接复用已登录的 Claude Code、Codex 订阅，无需额外购买 API。支持添加多账号随时切换；小清仅调用官方命令行，不读取你的密码或凭证。",
-    X.map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="refreshSubs();return false">刷新状态</a></div></div></div>`);
+    X.filter(x=>x.name in SUB_LABEL).map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="refreshSubs();return false">刷新状态</a></div></div></div>`);
 }
 async function subLogin(name,account){
   if(!LIVE) return toast("演示模式下暂不支持登录");
@@ -4406,7 +4429,7 @@ async function subAccount(op,name,account){
   try{
     const r=await api("/api/subs",{op,name,account},60000);
     if(op==="add_account"){ toast("已打开终端，请登录新账号，完成后点击「刷新状态」"); refreshSubs(); }
-    else { S.subs=r.subs||S.subs; toast(op==="choose_account"?"已切换账号，后续任务将使用该账号执行":"已移除账号"); }
+    else { S.subs=r.subs||S.subs; await load(); toast(op==="choose_account"?"已切换账号，后续任务将使用该账号执行":"已移除账号"); }
   }catch(e){ toast(e.message||"操作失败"); }
   render();
 }
@@ -4890,8 +4913,10 @@ function copyCindySetup(){
 async function checkCindy(){ await load(); const c=(D.settings||{}).cindy||{}; toast(c.ready&&c.same_project?"Cindy 已连通":"Cindy 尚未就绪，请查看下方配置说明"); }
 async function testEngine(name){
   if(!LIVE) return toast("演示模式下暂不支持测试");
+  if(S.testing?.[name])return;
   S.testing={...(S.testing||{}),[name]:true}; render();
   try{ const r=await api("/api/engine/test",{engine:name},180000); (D.settings.engine_tests ||= {})[name]=r;
+    if(r.ok&&D.system?.ai_down)delete D.system.ai_down[name];
     toast(r.ok?`${ENG[name][0]} 已连通，${r.seconds} 秒`:`${ENG[name][0]} 连接失败：${r.error||"无响应"}`); }
   catch(e){ toast(e.name==="AbortError"?"测试超时，请重试":e.message||"测试未完成"); }
   S.testing[name]=false; render();
@@ -6155,6 +6180,7 @@ function demoBlock(on){ const i=byN(44); if(!i) return; if(on){ S.blocked={statu
 function demoWork(on){ S.working=on; S.step=0; clearInterval(demoWork.h); if(on) demoWork.h=setInterval(()=>{ S.step=(S.step+1)%4; render(); },4000); render(); }
 function alignRows(){ /* flat borderless Superlist×Linear rows use natural flex alignment */ }
 function render(){
+  const apiSecret=$("#codex-api-key"), typedApiSecret=S.aiDetail==="codex"&&apiSecret?.value;
   const pk=$("#provider-key"), pkDraft=pk?.dataset?.profile?{value:pk.value,profile:pk.dataset.profile,focused:document.activeElement===pk}:null;
   const focused=document.activeElement, focusKey=focused?.dataset?.draft;
   const vendorInput=S.providerEdit&&focused?.closest?.("#ai-dialog")&&focused.tagName==="INPUT"&&focused.type!=="password"?{id:focused.id,start:focused.selectionStart,end:focused.selectionEnd}:null;
@@ -6197,6 +6223,7 @@ function render(){
   S._where=where;
   if(changed) alignRows();
   const freshKey=$("#provider-key");
+  if(typedApiSecret&&$("#codex-api-key")) $("#codex-api-key").value=typedApiSecret;
   if(pkDraft&&freshKey&&freshKey.dataset.profile===pkDraft.profile){ freshKey.value=pkDraft.value; if(pkDraft.focused)freshKey.focus({preventScroll:true}); }
   if(vendorInput&&S.providerEdit){
     const input=document.getElementById(vendorInput.id);

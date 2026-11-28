@@ -16,6 +16,22 @@ LOCK = threading.RLock()
 FIELDS = ('provider', 'base_url', 'model', 'format', 'key')
 
 
+def migrate_gemini(root):
+    """Expose the existing key as an account while older Gemini jobs can still use it."""
+    from .api_providers import CATALOG
+    from .config import load, save
+    path = Path(root) / 'config.yaml'
+    with LOCK:
+        cfg = load(path)
+        if not cfg.worker_gemini_api_key or 'gemini-legacy' in cfg.worker_api_profiles:
+            return
+        plan = next(v for v in CATALOG if v['id'] == 'google')['plans']['metered']
+        pid, account = _prepare(cfg, {'id': 'gemini-legacy', 'provider': 'google', 'name': 'Google Gemini',
+            'plan': 'metered', 'model': cfg.worker_gemini_model or plan['models'][0], 'key': cfg.worker_gemini_api_key})
+        cfg.worker_api_profiles[pid] = account
+        save(path, cfg)
+
+
 def validate_base(base):
     u = urllib.parse.urlsplit(base)
     local = u.hostname in ('localhost', '127.0.0.1', '::1')
@@ -124,6 +140,8 @@ def save_profile(root, body, *, verify=False):
         if cfg.worker_api_profiles.get(pid) != previous or current != profile:
             raise ValueError('配置已更改，请重新打开后再试。')
         cfg.worker_api_profiles[pid] = profile
+        if pid == 'gemini-legacy':
+            cfg.worker_gemini_api_key = profile['key']
         if cfg.worker_api_profile == pid:
             cfg = profile_config(cfg, pid)
         save(path, cfg)
@@ -162,6 +180,8 @@ def remove(root, pid):
         cfg = load(path)
         if cfg.worker_api_profile == pid or pid in (setting(Path(root), 'provider:for', {}) or {}).values():
             raise ValueError('这项配置仍是默认供应商或被事项使用，请先换到其他配置。')
+        if pid == 'gemini-legacy':
+            cfg.worker_gemini_api_key = ''
         cfg.worker_api_profiles = {k: v for k, v in cfg.worker_api_profiles.items() if k != pid}
         save(path, cfg)
 
