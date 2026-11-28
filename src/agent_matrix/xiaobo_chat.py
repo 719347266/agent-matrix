@@ -28,6 +28,7 @@ KEEP = 400
 SESSION = "v3"   # bump when the way 小清 answers changes: today's old conversation is not carried on
 _LOCK = threading.Lock()
 _FILE = threading.Lock()
+_ITEM = threading.Lock()
 _RUNNING = {}
 _LIVE = {}
 _STOP = {}
@@ -142,6 +143,25 @@ def new(root):
     data["current"] = new_id
     _save_index(root, data)
     return meta(root, new_id)
+
+
+def for_item(root, rid, n=None, title=""):
+    """The conversation about one item (the 「进展」 tab of its detail): the same 小清, a conversation of its own, found
+    again by the item. A new one uses the AI and model of the conversation open now. It does not become the open one."""
+    rid = str(rid or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", rid):
+        raise ValueError("没有这件事。")
+    with _ITEM:   # not _FILE: saving the index takes that one
+        data = _index(root)
+        found = next((c for c in data["list"] if c.get("item") == rid), None)
+        if found:
+            return found["id"]
+        cur = meta(root, current(root))
+        new_id = uuid.uuid4().hex[:12]
+        label = f"#{n} {' '.join(str(title or '').split())}" if n else " ".join(str(title or "").split())
+        _set_meta(root, new_id, created=_now(), item=rid, n=int(n) if str(n or "").isdigit() else None,
+                  title=label[:40] or None, engine=cur.get("engine") or "", model=cur.get("model") or "", effort=cur.get("effort") or "")
+        return new_id
 
 
 def switch(root, cid):
