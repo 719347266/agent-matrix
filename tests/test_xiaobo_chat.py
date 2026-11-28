@@ -332,6 +332,24 @@ class ChatTests(unittest.TestCase):
         self.assertEqual([m["id"] for m in xiaobo_chat.unanswered(self.root)], ["4"])
 
 
+
+class ItemConversationTests(unittest.TestCase):
+    """Each item has its own conversation with 小清 (its detail's 「进展」 tab), listed with the others."""
+
+    def test_one_conversation_per_item_found_again(self):
+        import tempfile
+        from pathlib import Path
+        from agent_matrix import xiaobo_chat
+        root = Path(tempfile.mkdtemp())
+        a = xiaobo_chat.for_item(root, "rec156", 156, "回复 陈总")
+        self.assertEqual(xiaobo_chat.for_item(root, "rec156", 156, "改过的标题"), a)
+        self.assertNotEqual(xiaobo_chat.for_item(root, "rec157", 157, "别的事"), a)
+        self.assertNotEqual(xiaobo_chat.current(root), a, "opening an item does not switch the 小清 page")
+        self.assertEqual(xiaobo_chat.meta(root, a)["title"], "#156 回复 陈总")
+        self.assertIn("#156 回复 陈总", [c["title"] for c in xiaobo_chat.conversations(root)])
+        with self.assertRaises(ValueError):
+            xiaobo_chat.for_item(root, "../x", 1, "")
+
 if __name__ == "__main__":
     unittest.main()
 

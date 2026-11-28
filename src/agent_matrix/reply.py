@@ -48,6 +48,10 @@ class Op:
 VERBS = [
     (r"(过|通过|验收通过|可以|ok|OK|好的?)", "approve"),
     (r"(退|退回|打回)\s*[:：]?\s*(.*)", "reject"),
+    # the owner edits the item itself (from the detail page): title, what it is about, no due date
+    (r"(?:改名|改标题)\s*[:：]?\s*(.+)", "rename"),
+    (r"(?:说明|改说明)\s*[:：]\s*(.+)", "describe"),
+    (r"(截止未定|不定日期|清除截止|取消截止)", "undate"),
     # "62 改 换成蓝色": back to the AI in the same conversation, even after it was finished (改到/改成 a date is a reschedule)
     (r"(?:让\s*(?:AI|ai)\s*)?(?:再改|重改|修改|调整|改)(?![到成])\s*[:：]?\s*(.+)", "revise"),
     (r"(?:合并到|并入|并到|和|跟|同)\s*#?(\d{1,5})(?:\s*(?:是)?同一件(?:事)?)?", "merge"),
@@ -96,7 +100,7 @@ def parse(text, today):
         for pattern, verb in VERBS:
             found = re.fullmatch(pattern, rest)
             if found:
-                arg = found.group(found.lastindex) if verb in {"reject", "revise", "delegate", "option", "material", "merge", "link", "block"} else ""
+                arg = found.group(found.lastindex) if verb in {"reject", "revise", "delegate", "option", "material", "merge", "link", "block", "rename", "describe"} else ""
                 if verb == "reject" and not arg.strip():
                     problems.append(f"#{numbers[0]} 退回的话，要改哪里？例如：{numbers[0]} 退 少了定价")
                     break
@@ -257,7 +261,7 @@ class Applier:
             return f"#{n} {name} → AI 在原来的对话里接着改，改好出新版本 ✓"
         if st == "取消" and op.verb == "cancel":
             return f"#{n} {name} 已经标为不做 ✓" + self.stop_ai(row)
-        if st in {"完成", "取消"} and op.verb not in {"reschedule", "no_deliverable", "material", "complete", "link"}:
+        if st in {"完成", "取消"} and op.verb not in {"reschedule", "no_deliverable", "material", "complete", "link", "rename", "describe", "undate"}:
             return f"#{n} {name} 已经是{st}，没动。"
         if st == "取消" and op.verb in {"no_deliverable", "material", "complete", "link"}:
             return f"#{n} {name} 已经取消了，没动。"
@@ -284,6 +288,20 @@ class Applier:
             self.write(row, {"状态": ["取消"], "进度": "不做"}, op, n)
             self.closed(row, "判断不用做" if self.source == "ai" else "标为不做")
             return f"#{n} {name} → 不做了 ✓" + self.stop_ai(row)
+        if op.verb == "rename":
+            title = " ".join(op.arg.split())[:120]
+            if not title:
+                return f"#{n} 标题不能为空。"
+            self.write(row, {"标题": title}, op, n)
+            return f"#{n} → 标题改为「{title[:30]}」 ✓"
+        if op.verb == "describe":
+            self.write(row, {"下一步动作": op.arg.strip()[:1000]}, op, n)
+            return f"#{n} {name} → 说明已更新 ✓"
+        if op.verb == "undate":
+            if not row.get("截止日"):
+                return f"#{n} {name} 本来就没有截止日。"
+            self.write(row, {"截止日": None}, op, n)
+            return f"#{n} {name} → 截止日已清除 ✓"
         if op.verb == "reschedule":
             from .workflow import day
             old, new = day(row.get("截止日")), date.fromisoformat(op.arg)

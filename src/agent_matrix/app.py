@@ -1621,7 +1621,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if path == "/api/xiaobo":   # 小清 may read these folders (only these), and which ones there are to pick from
                 from . import xiaobo
-                if body.get("op") in ("say", "messages", "stop", "withdraw", "edit", "resume", "new", "switch", "model"):   # talking with 小清
+                if body.get("op") in ("say", "messages", "stop", "withdraw", "edit", "resume", "new", "switch", "model", "item"):   # talking with 小清
                     from . import xiaobo_chat
                     from .config import load as load_config
                     op, mid = body.get("op"), str(body.get("id") or "")
@@ -1631,6 +1631,8 @@ class Handler(BaseHTTPRequestHandler):
                             xiaobo_chat.new(root)
                         elif op == "switch":
                             xiaobo_chat.switch(root, body.get("cid") or "")
+                        if op == "item":   # one item's own conversation with 小清 (its detail page), found or started
+                            body = {**body, "cid": xiaobo_chat.for_item(root, body.get("rid"), body.get("n"), body.get("title") or "")}
                         cid = xiaobo_chat._cid(root, body.get("cid") if op not in ("new", "switch") and body.get("cid") is not None else None)
                         if op == "model":
                             xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"), config=config,
