@@ -35,7 +35,7 @@ function reset(item) {
   evaluate('delete byN(45).dates; D.appointments=[]; S.calUndated=true');
   assert.match(evaluate("calendarPage()"),/截止未定/);
   evaluate('S.calUndated=false;S.calDay=null');
-  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["me","prep","ai","date","block","done","cancel"]);
+  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["ai","me","prep","done","block","cancel"]);
   assert.match(evaluate("itemView(byN(45))"), /标为完成/);
   const background=evaluate('itemBackground({extra:"11-27 并入（会议）：评审\\n• 私聊截图打码\\n原话 [00:32] <匿名>"})');
   assert.match(background,/私聊截图打码/);
@@ -43,7 +43,7 @@ function reset(item) {
   assert.match(background,/&lt;匿名&gt;/);
   assert.equal(evaluate('hasBody({kind:"updated",refs:[45,46]})'),true);
   evaluate('byN(45).status="进行中"; S.working=true');
-  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["cancel","done","block"]);
+  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["done","block","cancel"]);
   await evaluate('apply(45,"cancel",null)');
   assert.equal(evaluate("byN(45).status"), "取消");
   assert.equal(evaluate("isWorking(byN(45))"), false);
@@ -1161,9 +1161,21 @@ function reset(item) {
   for (let n = 1; n <= 10; n++) { const view = evaluate(`itemView(byN(${n}))`); const hit = view.match(BANNED); assert.ok(!hit, `#${n} 的详情里出现了「${hit&&hit[0]}」`); }
   assert.deepEqual(plain("D.items.map(i=>statusOf(i)[0])"), ["待分配","未开始","进行中","待答复","已挂起","待验收","已完成","已取消","进行中","未开始"]);
   evaluate('D.items.push({n:49,title:"挂起",status:"卡住",who:"AI",progress:"本人挂起",blocker:"等客服回复"})');
-  assert.deepEqual(plain("detailButtons(byN(49)).map(b=>b[1])"), ["cont","date","done","cancel"], "parked by hand: 不等了，接着做, not the AI-question buttons");
+  assert.deepEqual(plain("detailButtons(byN(49)).map(b=>b[1])"), ["cont","done","cancel"], "parked by hand: 不等了，接着做, not the AI-question buttons");
   assert.match(evaluate("sub(byN(49))"), /已挂起：.*等客服回复/);
   evaluate("D.items.pop()");
+  // 按钮规范：没结束的事项，不管 AI 做到哪一步，「完成」（或等价的验收通过 / 直接采用）和「取消事项」都在；结束的只有「恢复」
+  evaluate(`D.items.push({n:131,title:"示例：整理报价单",status:"进行中",who:"AI",plan:{state:"waiting"}},{n:132,title:"示例：整理报价单",status:"待验收",who:"AI",plan:{state:"done"}},
+    {n:133,title:"示例：整理报价单",status:"卡住",who:"AI",work:{waiting_outline:true}},{n:134,title:"示例：整理报价单",status:"未开始",who:"别人"})`);
+  for (const n of [1,2,3,4,5,6,9,10,131,132,133,134]) {
+    const keys = plain(`detailButtons(byN(${n})).map(b=>b[1])`), st = evaluate(`byN(${n}).status`);
+    assert.ok(keys.some(k=>["done","approve","usable","elsewhere"].includes(k)), `#${n}（${st}）缺「完成」：${keys}`);
+    assert.ok(keys.includes("cancel"), `#${n}（${st}）缺「取消事项」：${keys}`);
+    assert.equal(new Set(keys).size, keys.length, `#${n} 按钮重复：${keys}`);
+    assert.match(evaluate(`opPanel(byN(${n}))`), /op-base-row/);
+  }
+  for (const n of [7,8]) assert.deepEqual(plain(`baseButtons(byN(${n})).map(b=>b[1])`), ["restore"]);
+  evaluate("D.items.splice(-4)");
   const labels = plain("D.items.flatMap(i=>[...rowButtons(i),...detailButtons(i)].map(b=>b[0]))"), acts = plain("Object.values(TERM.act)");
   for (const l of labels) assert.ok(acts.includes(l), `按钮「${l}」不在 TERM.act 里：新按钮先在术语表里起名`);
   for (const html of [evaluate("healthDot(1)"), evaluate("healthDot(0)"), evaluate("sideHTML()")]) assert.doesNotMatch(html, BANNED);

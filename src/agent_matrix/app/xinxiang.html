@@ -1265,7 +1265,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .set-row .below{grid-column:1/-1}.set-row .ctl .chips{margin:0}
 .set-row input.model{width:180px;height:28px;padding:3px 8px;font-size:13.5px;background:var(--sheet)}
 /* 事项详情：Superlist 清晰操作中枢（状态与核心决策置顶，次级工具分组，空文档/空对话不占大块空间） */
-.op{margin:16px 24px 0;display:flex;flex-direction:column;gap:0;border-radius:16px;background:var(--sheet);border:1px solid var(--line);box-shadow:var(--shadow-xs);overflow:hidden}
+.op{margin:16px 24px 0;display:flex;flex-direction:column;gap:0;border-radius:16px;background:var(--sheet);border:1px solid var(--line);box-shadow:var(--shadow-xs);overflow:hidden;flex-shrink:0}
 .op-hero{padding:16px 18px 14px;display:flex;flex-direction:column;gap:12px;position:relative}
 .op-hero.blue{background:linear-gradient(180deg,color-mix(in srgb,var(--blue-soft) 55%,var(--sheet)) 0%,var(--sheet) 100%)}
 .op-hero.amber{background:linear-gradient(180deg,color-mix(in srgb,var(--amber-soft) 60%,var(--sheet)) 0%,var(--sheet) 100%)}
@@ -1277,6 +1277,12 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .op-pri-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .op-pri-row .btn{height:35px;padding:0 16px;border-radius:99px;font-size:13.5px;font-weight:580}
 .op-pri-row .btn.pri{padding:0 18px;box-shadow:0 2px 10px rgba(22,22,26,.14)}
+.op-base-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:10px;border-top:1px solid var(--line)}
+.op-base-row.solo{padding-top:0;border-top:0}
+.op-base-row .btn{height:30px;padding:0 12px;border-radius:99px;font-size:12.5px;font-weight:540}
+.op-base-row .btn.ghost{background:transparent;border-color:var(--line);color:var(--ink2)}
+.op-base-row .btn.ghost:hover:not(:disabled){background:var(--subtle);color:var(--ink)}
+.op-base-row .btn[onclick*="'cancel'"]:hover:not(:disabled){color:var(--red);border-color:var(--red)}
 .op-sec-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:10px;border-top:1px dashed var(--line)}
 .op-sec-row .op-sec-k{font-size:12px;color:var(--ink3);margin-right:2px;user-select:none}
 .op-sec-row .btn{height:28px;padding:0 11px;border-radius:8px;font-size:12.5px;font-weight:500;background:var(--subtle);border-color:transparent;color:var(--ink2)}
@@ -2052,7 +2058,7 @@ const TERM={
   status:{assign:"待分配",todo:"未开始",doing:"进行中",reply:"待答复",blocked:"已挂起",review:"待验收",done:"已完成",cancel:"已取消"},
   owner:{"我":"我负责","AI":"AI 负责","别人":"他人负责"},
   sec:{mine:"待我处理",assign:"待分配",maybe:"疑似已完成",me:"我负责",ai:"AI 负责",other:"他人负责",remind:"提醒",closed:"AI 已关闭"},
-  act:{me:"我负责",ai:"交给 AI",prep:"小清跟进",done:"标为完成",cancel:"取消",restore:"恢复",approve:"验收通过",focus:"让 AI 修改",answer:"答复…",
+  act:{me:"我负责",ai:"交给 AI",prep:"小清跟进",done:"标为完成",cancel:"取消",restore:"恢复",approve:"验收通过",drop:"取消事项",focus:"让 AI 修改",answer:"答复…",
        cont:"按现有资料继续",block:"挂起等待…",unblock:"恢复执行",first:"优先处理",date:"修改截止日…",notdone:"未完成",evidence:"查看依据",
        allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部取消",outlineOk:"确认提纲",outlineEdit:"修改提纲…",planOk:"按计划执行",planEdit:"调整计划…",usable:"直接采用",elsewhere:"已自行处理"},
   mode:{fast:"快速",auto:"平衡",careful:"仔细"},
@@ -2116,22 +2122,36 @@ function listButtons(i){
   const b=rowButtons(i);
   return ["完成","取消"].includes(i.status)?b:[...b,[TERM.act.cancel,"cancel","ghost"]];
 }
-function detailButtons(i){
-  const A=TERM.act, date=[A.date,"date","","例如：周五 / 11-20"], block=[A.block,"block","ghost","填写等待条件，例如：等客服在 Jira 回复"];
-  if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"],[A.outlineEdit,"answer","","说明提纲修改意见"],[A.cancel,"cancel","ghost"]];
-  if(planWaits(i)) return [[A.planOk,"plan_ok","pri"],[A.planEdit,"add","","说明调整意见，小清将重新生成计划"],[A.cancel,"cancel","ghost"]];
-  if(blockedAI(i)) return [[A.cont,"cont","pri"],[A.me,"me",""],[A.cancel,"cancel","ghost"]];
-  if(isWorking(i)) return [[A.cancel,"cancel",""],[A.done,"done",""],block];
-  if(i.status==="待验收"&&i.plan&&i.plan.state!=="skipped") return [[A.usable,"usable","pri"],[A.focus,"focus",""],[A.elsewhere,"elsewhere","ghost"]];
-  if(i.status==="待验收") return [[A.approve,"approve","pri"],[A.focus,"focus",""],block,[A.cancel,"cancel","ghost"]];
-  if(i.status==="待确认") return [[A.me,"me",""],[A.prep,"prep",""],[A.ai,"ai","pri"],date,block,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
-  if(i.status==="完成") return [[A.focus,"focus","pri"],[A.restore,"restore","ghost"]];
-  if(i.status==="取消") return [[A.restore,"restore",""]];
-  if(i.status==="卡住") return [[A.unblock,"cont","pri"],date,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
-  if(i.who==="AI") return [[A.first,"first","pri"],date,block,[A.done,"done","ghost"],[A.cancel,"cancel","ghost"]];
-  if(i.who==="我") return [[A.done,"done","pri"],...(i.plan&&i.plan.owner?[]:[[A.prep,"prep",""]]),[A.ai,"ai",""],date,block,[A.cancel,"cancel","ghost"]];
-  return [date,block,[A.cancel,"cancel","ghost"]];
+/* 事项详情的按钮规范：
+   ① 当前这一步（随状态变，AI 要你拍板的事）：确认计划/提纲、验收、恢复执行、分配……第一个是主按钮；
+   ② 基础操作（固定一排，任何没结束的事项都在，AI 做到哪一步都不会消失）：标为完成 · 挂起等待 · 取消事项；
+      已结束的只有「恢复」。截止日、负责人在标题下的小标签里改，这里不重复。
+   当前这一步里已有等价按钮（验收通过 = 完成）时，基础操作不重复出现。 */
+const DONE_LIKE=new Set(["done","approve","usable","elsewhere"]);
+function stepButtons(i){
+  const A=TERM.act;
+  if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"],[A.outlineEdit,"answer","","说明提纲修改意见"]];
+  if(planWaits(i)) return [[A.planOk,"plan_ok","pri"],[A.planEdit,"add","","说明调整意见，小清将重新生成计划"]];
+  if(blockedAI(i)) return [[A.cont,"cont","pri"],[A.me,"me",""]];
+  if(isWorking(i)) return [];
+  if(i.status==="待验收"&&i.plan&&i.plan.state!=="skipped") return [[A.usable,"usable","pri"],[A.focus,"focus",""],[A.elsewhere,"elsewhere",""]];
+  if(i.status==="待验收") return [[A.approve,"approve","pri"],[A.focus,"focus",""]];
+  if(i.status==="待确认") return [[A.ai,"ai","pri"],[A.me,"me",""],[A.prep,"prep",""]];
+  if(i.status==="完成") return [[A.focus,"focus",""]];
+  if(i.status==="取消") return [];
+  if(i.status==="卡住") return [[A.unblock,"cont","pri"]];
+  if(i.who==="AI") return [[A.first,"first",""]];
+  if(i.who==="我") return [...(i.plan&&i.plan.owner?[]:[[A.prep,"prep",""]]),[A.ai,"ai",""]];
+  return [];
 }
+function baseButtons(i,step=stepButtons(i)){
+  const A=TERM.act;
+  if(["完成","取消"].includes(i.status)) return [[A.restore,"restore","ghost"]];
+  const doneLike=step.some(b=>DONE_LIKE.has(b[1])), parked=i.status==="卡住";
+  return [...(doneLike?[]:[[A.done,"done",i.who==="我"&&!isWorking(i)&&!step.some(b=>b[2]==="pri")?"pri":""]]),
+    ...(parked?[]:[[A.block,"block","ghost","填写等待条件，例如：等客服在 Jira 回复"]]),[A.drop,"cancel","ghost"]];
+}
+function detailButtons(i){ const step=stepButtons(i); return [...step,...baseButtons(i,step)]; }
 const waitsOutline = i => !!(i.work&&i.work.waiting_outline);
 /* ---------- 执行策略：三个维度组合（开工 / 撰写前 / 完成后）；快速、平衡、仔细为预设方案，其余为「自定义」 ---------- */
 const WS=[
@@ -5598,7 +5618,6 @@ function itemBackground(i){
   return `<section class="d-sec item-background"><h3>事项背景与要求</h3>${sections.join("")}</section>`;
 }
 /* 详情页上面：一张清晰的操作中枢卡——当前状态 + 主决策按钮置顶，次级管理按钮分组，有文档才展开文档区，无文档/无会话收成一条极简工具栏 */
-const OP_UTILITY_KEYS=new Set(["date","block","cancel","elsewhere"]);
 function workDocInfo(i){
   const b=(i.plan||{}).brief||{}, m=b.material, place=b.place||{}, list=D.deliverables[i.n]||[], last=list[list.length-1];
   const doc=m&&m.url?{url:m.url,title:m.title||"参考材料",who:m.who,how:place.how==="新开一份"?"参考":"基于此文档继续"}
@@ -5614,12 +5633,8 @@ function opPanel(i){
   const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
   const chats=(i.sessions||[]).filter(s=>s.can_open);
   const talk=chats.length===1?sessionControl(chats[0],"btn","继续原对话",true):chats.length?`<button class="btn" onclick="S.tab='sessions';render()">查看原对话（${chats.length}）</button>`:"";
-  const allBtns=detailButtons(i);
-  // Partition buttons cleanly: primary workflow decisions on top (with primary CTA first), secondary lifecycle controls on a quiet sub-row
-  const isUtil=b=>OP_UTILITY_KEYS.has(b[1])||(i.status==="待确认"&&b[1]==="done");
-  const priBtns=allBtns.filter(b=>!isUtil(b)).sort((a,b)=>(b[2]==="pri")-(a[2]==="pri"));
-  const secBtns=allBtns.filter(isUtil);
-  const actsHtml=`<div class="op-acts task">${priBtns.length?`<div class="op-pri-row">${priBtns.map(b=>btn(i,b)).join("")}</div>`:""}${secBtns.length?`<div class="op-sec-row"><span class="op-sec-k">更多操作</span>${secBtns.map(b=>btn(i,b)).join("")}</div>`:""}</div>`;
+  const step=stepButtons(i), base=baseButtons(i,step);
+  const actsHtml=`<div class="op-acts task">${step.length?`<div class="op-pri-row">${step.map(b=>btn(i,b)).join("")}</div>`:""}<div class="op-base-row${step.length?"":" solo"}">${base.map(b=>btn(i,b)).join("")}</div></div>`;
   const w=workDocInfo(i);
   const docBlock=w.hasCard?`<div class="op-doc-card">${w.doc?`<div class="op-doc"><span class="op-tag">${esc(w.doc.how)}</span><a class="t" href="${esc(w.doc.url)}" target="_blank" rel="noopener" title="${esc(w.doc.url)}">${esc(w.doc.title)} ↗</a>${w.doc.who?`<span class="src">${esc(w.doc.who)}</span>`:""}</div>`:""}${w.why}${w.tags}<div class="op-doc-acts">${w.doc?`<a class="btn" href="${esc(w.doc.url)}" target="_blank" rel="noopener">打开文档 ↗</a>`:""}<button class="btn ghost" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">${w.doc?"更换文档":"关联文档链接"}</button>${talk}</div>${w.rel}${w.vers}</div>`
     :`<div class="op-util">${talk}<button class="btn" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">＋ 关联文档</button>${w.tags?`<span class="op-tags-inline">${w.tags}</span>`:""}</div>`;
