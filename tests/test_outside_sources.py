@@ -136,6 +136,31 @@ class MailTests(Base):
         FakeIMAP.boxes["inbox"].append(letter(10, "李雷 <lilei@corp.com>", "新事", "小王，新需求今天能看吗"))
         self.assertEqual(self.round()["candidates"], 1)
 
+    def test_a_request_and_the_owners_reply_are_one_conversation(self):
+        """Their From says 「A. 示例」, the owner's To has only the address: still the same person, the same chat."""
+        FakeIMAP.boxes = {
+            "inbox": [letter(1, "A. 示例客户 <buyer@example.com>", "Re: 报价", "小王，请把合作流程、产品目录和参考价发我")],
+            "sent": [letter(9, "me <me@qq.com>", "Re: 报价", "已附上合作流程、产品目录和参考价，请查收", to="buyer@example.com",
+                            when=NOW - timedelta(minutes=30))]}
+        self.round()
+        rows = self.state.db.execute("SELECT chat_id, chat_name, sender_name, text FROM chat_candidates ORDER BY sent_at").fetchall()
+        self.assertEqual({r[0] for r in rows}, {"me@qq.com|buyer@example.com"}, rows)
+        self.assertEqual({r[1] for r in rows}, {"邮箱 · A. 示例客户"})
+        self.assertEqual([r[2] for r in rows], ["A. 示例客户", "我"], "request, then the reply that settles it")
+
+    def test_the_inbox_waits_while_the_sent_folder_catches_up(self):
+        FakeIMAP.boxes = {
+            "inbox": [letter(1, "示例客户 <buyer@example.com>", "报价", "小王，请把参考价发我")],
+            "sent": [letter(8, "me <me@qq.com>", "外发", "你好，介绍一下我们的产品", to="other@example.com", when=NOW - timedelta(hours=2)),
+                     letter(9, "me <me@qq.com>", "Re: 报价", "参考价已发你", to="buyer@example.com", when=NOW - timedelta(minutes=30))]}
+        with unittest.mock.patch.object(mail, "SENT_PER_ROUND", 1):
+            self.round()
+            first = [r[3] for r in candidates(self.state)]
+            self.assertNotIn("示例客户", first, "the request is not judged before the reply has been read")
+            self.round()
+        rows = self.state.db.execute("SELECT sender_name FROM chat_candidates WHERE chat_id='me@qq.com|buyer@example.com' ORDER BY sent_at").fetchall()
+        self.assertEqual([r[0] for r in rows], ["示例客户", "我"])
+
     def test_163_is_told_who_is_asking(self):
         self.assertEqual(mail.host_of({"address": "a@126.com"}), "imap.126.com")
         self.assertEqual(mail.host_of({"address": "a@163.com"}), "imap.163.com")
