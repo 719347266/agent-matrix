@@ -1,12 +1,12 @@
-"""电报 and Discord through the owner's own bot: read only, the owner's words known as theirs, through the same filter."""
-from datetime import datetime, timedelta
+"""电报 through the owner's own bot: read only, the owner's words known as theirs, through the same filter."""
+from datetime import datetime
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from agent_matrix.models import Config, MatrixError
-from agent_matrix.sources import discord, telegram
+from agent_matrix.sources import telegram
 from agent_matrix.sources.chats import pending, table
 from agent_matrix.state import State
 from agent_matrix.timeutil import TZ
@@ -92,72 +92,6 @@ class TelegramTests(Base):
         self.assertIn("/setprivacy", out["note"])
         self.assertFalse(telegram.check(Config())["ok"])
         self.assertIn("token", telegram._say(401, "Unauthorized"))
-
-
-class DiscordTests(Base):
-    config = Config(owner_name="王小明", discord_enabled=True, discord_token="tok", discord_owner_id=str(OWNER))
-
-    def fake(self, messages, last="9" * 18):
-        calls = []
-
-        def get(tok, path, timeout=30):
-            calls.append(path)
-            if path.startswith("/users/@me/guilds"):
-                return [{"id": "g1", "name": "海外客户"}]
-            if path == "/guilds/g1/channels":
-                return [{"id": "c1", "name": "合作", "type": 0, "last_message_id": last},
-                        {"id": "v1", "name": "语音", "type": 2, "last_message_id": last}]
-            if path.startswith("/channels/c1/messages"):
-                return messages
-            raise AssertionError(path)
-        get.calls = calls
-        return get
-
-    def msg(self, uid, text, *, minutes=5, mentions=(), bot=False):
-        sid = discord.snowflake_for(NOW - timedelta(minutes=minutes))
-        return {"id": sid, "type": 0, "content": text, "author": {"id": str(uid), "username": "lee", "bot": bot},
-                "mentions": [{"id": str(m)} for m in mentions]}
-
-    def test_reads_new_channel_lines_once_and_knows_the_owner(self):
-        msgs = [self.msg(222, f"<@{OWNER}> 周五前把报价发我", minutes=9, mentions=[OWNER]),
-                self.msg(OWNER, "好的，我周五前发", minutes=8),
-                self.msg(333, "随便聊聊", minutes=7),
-                self.msg(444, "自动通知", minutes=6, bot=True)]
-        get = self.fake(msgs)
-        with patch.object(discord, "_get", get):
-            read = discord.collect(self.config, self.state, NOW)
-        self.assertFalse(any("/channels/v1" in p for p in get.calls))   # voice channels are not read
-        self.assertIn("after=" + discord.snowflake_for(NOW - discord.FIRST), get.calls[-1])   # first read: only the last day
-        discord.store(self.config, self.root, self.state, NOW, read)
-        got = {m["text"]: m["sender_name"] for m in pending(self.state)}
-        self.assertEqual(got.get(f"<@{OWNER}> 周五前把报价发我"), "lee")
-        self.assertEqual(got.get("好的，我周五前发"), "我")
-        self.assertNotIn("随便聊聊", got)        # a server line not about the owner
-        self.assertNotIn("自动通知", got)        # other bots are not people
-        self.assertEqual(self.state.get(discord.PLACE)["c1"], msgs[-1]["id"])
-        # nothing after the last one read: the channel is not asked again
-        get = self.fake([], last=msgs[-1]["id"])
-        with patch.object(discord, "_get", get):
-            discord.collect(self.config, self.state, NOW)
-        self.assertFalse(any(p.startswith("/channels/") for p in get.calls))
-
-    def test_check_needs_the_message_content_switch(self):
-        def get(tok, path, timeout=30):
-            return {"/users/@me": {"username": "b"}, "/users/@me/guilds?limit=200": [{"id": "g"}],
-                    "/applications/@me": {"flags": 0}}[path]
-        with patch.object(discord, "_get", get):
-            out = discord.check(self.config)
-        self.assertFalse(out["ok"])
-        self.assertIn("Message Content Intent", out["error"])
-        with patch.object(discord, "_get", lambda tok, path, timeout=30: {"/applications/@me": {"flags": 1 << 19}}.get(path, [] if "guilds" in path else {"username": "b"})):
-            out = discord.check(self.config)
-        self.assertTrue(out["ok"])
-        self.assertIn("邀请链接", out["note"])
-
-    def test_no_token_says_so(self):
-        with self.assertRaises(MatrixError):
-            discord.collect(Config(), self.state, NOW)
-        self.assertEqual(discord.snowflake_at(discord.snowflake_for(NOW)).timestamp() // 1, NOW.timestamp() // 1)
 
 
 if __name__ == "__main__":

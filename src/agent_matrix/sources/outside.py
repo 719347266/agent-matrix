@@ -24,7 +24,7 @@ import threading
 from ..models import MatrixError
 from .chats import classify, muted_chat, owner_words, recent_lines, skipped_chat, skipped_text
 
-LABEL = {"wecom": "企业微信", "dingtalk": "钉钉", "mail": "邮箱", "telegram": "电报", "discord": "Discord"}
+LABEL = {"wecom": "企业微信", "dingtalk": "钉钉", "mail": "邮箱", "telegram": "电报"}
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 AGENDA_KEY = "outside:agenda:"
 MEETING_DAYS = 3            # meetings that ended within this many days are read (a first read does not dig up the past)
