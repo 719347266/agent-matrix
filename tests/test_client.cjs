@@ -996,9 +996,9 @@ function reset(item) {
   const keysCard = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:2,status:{missed:3}}})');
   assert.match(keysCard, /读取钥匙需要更新/); assert.match(keysCard, /已记下 3 个会话，更新后自动补读/); assert.match(keysCard, /onclick="wxRenew\(\)">更新钥匙/);
   assert.match(evaluate('S.wxRenew={busy:true}; wxKeysRow({wechat:{enabled:true,stale:1,status:{}}})'), /更新中…[\s\S]*输入电脑密码/);
-  // 微信本身禁止读取：只说明是微信的限制，不给会失败的按钮，也不进「待处理」
+  // 微信无法更新密钥时：不给会失败的更新按钮，改为简洁的同步频率配置，也不进「待处理」
   const blocked = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:4,status:{blocked:true}}})');
-  assert.match(blocked, /微信自身的安全限制/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button");
+  assert.match(blocked, /每 25 秒自动同步一次新消息/); assert.match(blocked, /setSyncInterval\('wechat'/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button");
   evaluate('D.system.wechat={installed:true,enabled:true,stale:4,status:{blocked:true,stale:4}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)").filter(k=>k==="wechat-keys"),[],"blocked is not an actionable problem");
   evaluate('S.wxRenew=null');

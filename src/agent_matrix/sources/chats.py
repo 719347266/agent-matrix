@@ -108,21 +108,29 @@ def _stamp(value):
         return None
 
 
-def poll(config, client, state, now, *, skip_chat_ids=()):
+def poll(config, client, state, now, *, skip_chat_ids=(), every_seconds=None, force=False):
     """Persist the next attempt so a restart or API failure cannot cause a burst."""
-    deadline = state.get("chats:next-poll")
-    if deadline and now < datetime.fromisoformat(deadline):
-        return {"deferred_until": deadline}
     failures = state.get("chats:poll-failures", 0)
-    every = getattr(config, "chat_poll_minutes", POLL_MINUTES)
-    state.set("chats:next-poll", (now + timedelta(minutes=every)).isoformat())
+    every_sec = int(every_seconds) if every_seconds else int(getattr(config, "chat_poll_minutes", POLL_MINUTES) * 60)
+    deadline = state.get("chats:next-poll")
+    if not force and deadline:
+        due = datetime.fromisoformat(deadline)
+        if failures == 0:
+            last = state.get("chats:last-poll")
+            if last:
+                cap = datetime.fromisoformat(last) + timedelta(seconds=every_sec)
+                if cap < due:
+                    due = cap
+        if now < due:
+            return {"deferred_until": due.isoformat()}
+    state.set("chats:next-poll", (now + timedelta(seconds=every_sec)).isoformat())
     try:
         # Lark's API quota is per company and small: one cross-chat search a round; Feishu reads each busy chat in full
         reader = _poll_search if getattr(config, "lark_brand", "feishu") == "lark" else _poll
         result = reader(config, client, state, now, skip_chat_ids)
     except Exception:
-        delay = min(360, every * 2 ** min(failures + 1, 4))
-        state.set("chats:next-poll", (now + timedelta(minutes=delay)).isoformat())
+        delay_sec = min(360 * 60, every_sec * 2 ** min(failures + 1, 4))
+        state.set("chats:next-poll", (now + timedelta(seconds=delay_sec)).isoformat())
         state.set("chats:poll-failures", failures + 1)
         raise
     state.set("chats:poll-failures", 0)

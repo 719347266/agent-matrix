@@ -1131,6 +1131,19 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .log{display:flex;flex-direction:column}.log-row{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:6px 2px;border-bottom:1px solid var(--line2);font-size:13.5px;color:var(--ink2)}
 .log-row .at{color:var(--ink3);font-variant-numeric:tabular-nums}.log-row.closed{color:var(--ink)}
 .wx-how{margin-top:6px}.wx-how>summary{cursor:pointer;font-size:13.5px;color:var(--ink3);padding:2px 0}
+.wx-watch-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.wx-watch-bar input{flex:1;min-width:190px;max-width:320px;height:32px;padding:4px 10px;background:var(--sheet)}
+.wx-watch-res{margin-top:10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--sheet);overflow:hidden}
+.wx-watch-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line2);font-size:13.5px}
+.wx-watch-item:first-child{border-top:0}
+.wx-watch-item .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.wx-watch-item .tx b{font-weight:580;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-watch-item .tx span{font-size:12.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-watch-item .btn{height:27px;padding:0 10px;font-size:12.5px;flex:none}
+.poll-list{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.poll-item{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:var(--r-md);background:var(--sheet);border:1px solid var(--line2)}
+.poll-item .pl-l{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:560;color:var(--ink);min-width:92px}
+.poll-item .chips{margin:0}
 .wx-steps{margin:8px 0 2px;padding-left:20px;display:flex;flex-direction:column;gap:6px}.wx-steps li{line-height:1.6;font-size:14px;color:var(--ink2)}
 .wx-steps code{font-size:12.5px;padding:1px 5px;border-radius:5px;background:var(--hover);word-break:break-all}
 .sc-m{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}.sc-m .k{font-size:13px;color:var(--ink3)}.sc-m.bad{color:var(--red);font-size:13.5px}
@@ -1202,6 +1215,14 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .chk .k{font-weight:600;font-size:15px}.chk .d{font-size:13.5px;color:var(--ink3);margin-top:2px}.chk.bad .d,.chk.todo .d{color:var(--ink2)}
 .chk .ctl{display:flex;gap:6px;align-items:center}
 .sum{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r-lg);margin:10px 0 14px;background:var(--inspector);border:1px solid var(--line)}
+.settle-sec{margin-top:20px}
+.settle-sec .sec-h{display:flex;align-items:center;gap:6px}
+.settle-row{display:flex;align-items:center;gap:12px;padding:10px 14px;opacity:.78}
+.settle-dot{width:7px;height:7px;border-radius:50%;background:var(--brand);flex-shrink:0;animation:settlePulse 2.2s ease-in-out infinite}
+@keyframes settlePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.38;transform:scale(.82)}}
+.settle-main{min-width:0;flex:1}
+.settle-t{font-size:13.5px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.settle-s{font-size:12px;color:var(--ink3);margin-top:2px;font-variant-numeric:tabular-nums}
 .sum.bad{border-color:color-mix(in srgb,var(--red) 24%,var(--line));background:color-mix(in srgb,var(--red-soft) 52%,var(--sheet))}
 .sum.todo{border-color:color-mix(in srgb,var(--amber) 26%,var(--line));background:color-mix(in srgb,var(--amber-soft) 52%,var(--sheet))}
 .sum b{font-size:15px;font-weight:650}.sum span{color:var(--ink2);font-size:14px}.sum .btn{margin-left:auto}
@@ -2417,7 +2438,7 @@ function allPage(){
   const chips="";
   const shown=D.items.filter(i=>!i.hidden&&topLevel(i)&&F[S.all](i)), inP=(i,k)=>k==="all"||(i.project||0)===k;
   const dim=bar, top=S.all==="今天"?todayTop():"";
-  const bottom=(S.all==="今天"?closedByAI():S.all==="全部"?laterBlock():"")+`<div class="ws-foot">${wsSwitch()}</div>`;
+  const bottom=(S.all!=="已结束"?settlingBlock():"")+(S.all==="今天"?closedByAI():S.all==="全部"?laterBlock():"")+`<div class="ws-foot">${wsSwitch()}</div>`;
   if(by==="recent") return top+dim+recentView(shown,pick)+bottom;
   if(by==="people") return top+dim+peopleView(shown,pick)+bottom;
   if(by==="type") return top+dim+`<div class="read-col type-workspace">${typeJump(shown)}${remind(S.all)}${typeView(shown,false)||emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项")}</div>`+bottom;
@@ -2443,6 +2464,16 @@ function allPage(){
 function laterBlock(){
   const M=D.memory||{}, n=(M.waiting||[]).length+(M.recent||[]).filter(m=>m.label==="还没定").length;
   return n?`<details class="later" ${S.laterOpen?"open":""} ontoggle="S.laterOpen=this.open"><summary class="sec-h">待后续确认<span class="n">${n}</span><span class="aside">会议中待条件成熟后再定夺的事项</span></summary>${laterList()}</details>`:"";
+}
+function settlingBlock(){
+  const list=D&&D.settling_chats||[]; if(!list.length) return "";
+  const rows=list.map(c=>`<div class="row flat settle-row"><span class="settle-dot"></span><div class="settle-main"><div class="settle-t">${esc(c.title||c.chat||"新对话")}</div><div class="settle-s">${esc(c.chat||c.who||"")}${c.count>1?` · ${c.count} 条消息`:""} · 约 ${c.settle_in||1} 分钟后收进</div></div><span class="pill" style="opacity:.72">生成中</span></div>`).join("");
+  return `<div class="settle-sec"><div class="sec-h">正在进行中<span class="n">${list.length}</span><span class="aside">对话结束后自动收进待办</span><button class="btn ghost" style="margin-left:auto;padding:2px 8px;font-size:12px" onclick="flushSettling()">立即收进</button></div><div class="list">${rows}</div></div>`;
+}
+async function flushSettling(){
+  if(!LIVE) return toast("演示模式下已模拟收进");
+  try{ await api("/api/chat/flush",{}); toast("正在收进待办…"); setTimeout(load,1500); }
+  catch(e){ toast(e.message||"操作失败"); }
 }
 /* 今天的最上面：未完成的配置项，以及配置进行中 */
 function todayTop(){
@@ -3053,7 +3084,7 @@ function syncPoll(){   // the reads take seconds to a minute, the AI round a min
     if(n>S.sync.n){ S.sync.n=n; await load(); }
     if(gone>=180000||(n&&gone>=90000)){
       await load();
-      const held=wxBlocked(D.system)?"；你的微信版本限制了读取，最近的微信消息读不到（微信自身的限制）":wxStale(D.system)?"；微信读取钥匙需要更新，最近的微信消息还没读到，可在设置的微信处更新":"";
+      const held=(wxStale(D.system)&&!wxBlocked(D.system))?"；微信读取钥匙需要更新，最近的微信消息还没读到，可在设置的微信处更新":"";
       toast((S.sync.n?`同步完成，新增 ${S.sync.n} 件事项`:"同步完成，暂无新待办")+held); S.sync=null; paintSync(); return;
     }
     syncPoll();
@@ -3509,7 +3540,7 @@ async function bugSave(){
   bugClose(); toast("已记录，可在「设置 → 问题反馈」中统一提交","查看",()=>{ S.setTab="bugs"; go("sys"); });
 }
 /* ---------- 聊天判断：读到的每条消息怎么处理的、为什么 ---------- */
-const CL_TAG={item:["已建事项","ok"],merged:["已并入","ok"],skip:["未建事项","amber"],drop:["已过滤","gray"],pending:["待提取","busy"],seen:["已处理","gray"]};
+const CL_TAG={item:["已建事项","ok"],merged:["已并入","ok"],settling:["沟通中","busy"],skip:["未建事项","amber"],drop:["已过滤","gray"],pending:["待提取","busy"],seen:["已处理","gray"]};
 function chatlogPage(){
   if(!S.chatlog){ if(LIVE&&!S.chatlogLoading){ S.chatlogLoading=true; api("/api/chatlog",{},20000).then(r=>{S.chatlog=r.lines;}).catch(e=>{S.chatlog=[];toast(e.message);}).finally(()=>{S.chatlogLoading=false;render();}); }
     return `<div class="empty">${LIVE?"正在加载…":"演示模式下暂无聊天记录"}</div>`; }
@@ -3919,10 +3950,11 @@ function wechatRows(st,s){
   const note=(c&&c.ok===false&&c.error)||(t.ok===false&&t.error)||"";
   if(w.enabled&&t.ok===false&&t.fda) return setRow("读微信","已开启。",toggle("wechat_enabled",true))
     +wxFdaRow(t.fda);   // only the owner can allow it: one button, then it checks by itself
-  if(w.enabled&&wxStale(s)) return setRow("读微信","已开启。",toggle("wechat_enabled",true))+wxKeysRow(s);
+  if(w.enabled&&wxStale(s)) return setRow("读微信","已开启。",toggle("wechat_enabled",true))+wxKeysRow(s)+wxWatchRow(s);
   return setRow("读微信",w.enabled?"每 2 分钟同步一次新消息，仅提取与你相关的内容。全程本地处理，不上传。":"已关闭。",toggle("wechat_enabled",!!w.enabled))
     +setRow("读取状态","单轮最多同步 4 个会话，其余会话排入下一轮。",
-      `${state}<button class="btn" ${c&&c.busy||!w.installed?"disabled":""} onclick="wechatCheck()">检测读取</button>${t.ok===false?fixBtn("wechat","由小清修复"):""}`,note?`<div class="d" style="color:var(--red)">${esc(note)}</div>`:"");
+      `${state}<button class="btn" ${c&&c.busy||!w.installed?"disabled":""} onclick="wechatCheck()">检测读取</button>${t.ok===false?fixBtn("wechat","由小清修复"):""}`,note?`<div class="d" style="color:var(--red)">${esc(note)}</div>`:"")
+    +(w.enabled&&w.installed?wxWatchRow(s):"");
 }
 /* 企业微信 / 钉钉: one button installs the command, opens its QR sign-in, then tries reading. No AI needed. */
 const WORK={wecom:{name:"企业微信",what:"会议转写与日程",more:"群聊需企业开放后方可读取",desc:"从企业微信会议转写中提取你的事项，日程同步至「日程」。"},
@@ -4011,16 +4043,85 @@ async function mailRemove(address){ if(!(await openConfirm({title:`移除邮箱 
 const wxStale=s=>{ const w=(s||{}).wechat||{}; return !!(w.enabled&&(w.stale||((w.status||{}).stale))); };
 // 微信新版（及当前 macOS 上的 4.x）不允许其他程序读取聊天记录，钥匙没法更新：这是微信自身的限制，不是用户能点开的
 const wxBlocked=s=>{ const w=(s||{}).wechat||{}; return !!(w.enabled&&(w.blocked||((w.status||{}).blocked))); };
+const fmtInterval=sec=>sec<60?`${sec} 秒`:sec===3600?"1 小时":`${Math.round(sec/60)} 分钟`;
+function srcIntervalSec(s,src){
+  const pi=((s||{}).record||{}).poll_intervals||{};
+  if(pi[src]!=null) return Number(pi[src]);
+  if(src==="wechat") return wxBlocked(s)?25:120;
+  if(src==="feishu"||src==="slack") return ((((s||{}).record||{}).poll_every)||30)*60;
+  return 300;
+}
+async function setSyncInterval(source,seconds){
+  if(!LIVE){ if(D&&D.system&&D.system.record){ D.system.record.poll_intervals={...(D.system.record.poll_intervals||{}),[source]:seconds}; } return render(); }
+  try{
+    const r=await api("/api/sync/interval",{source,seconds});
+    if(D&&D.system&&D.system.record) D.system.record.poll_intervals=r.poll_intervals||{};
+    toast(`已设为每 ${fmtInterval(seconds)} 同步一次`);
+    render();
+  }catch(e){ toast(e.message||"保存同步频率失败"); }
+}
 function wxKeysText(s){
   const n=((((s||{}).wechat||{}).status)||{}).missed||0;
-  if(wxBlocked(s)) return `你的微信版本不允许其他程序读取聊天记录，最近的新消息读不到，只能看到每个会话的最后一条。这是微信自身的安全限制，为了不改动你的微信，超级清单不会绕过它。`;
+  if(wxBlocked(s)) return `每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息。在下方添加重点关注的好友后，即使已读也会持续跟进。`;
   return `微信新建了聊天记录文件，读取钥匙需要更新，否则最近的消息读不到${n?`（已记下 ${n} 个会话，更新后自动补读）`:""}。点击「更新钥匙」，在系统弹出的窗口输入一次电脑密码即可，请保持微信打开。`;
 }
 function wxKeysBtn(){ const b=S.wxRenew||{}; return `<button class="btn pri" ${b.busy?"disabled":""} onclick="wxRenew()">${b.busy?"更新中…":"更新钥匙"}</button>`; }
 function wxKeysRow(s){
-  if(wxBlocked(s)) return setRow("最近的微信消息读不到",wxKeysText(s),`<span class="eng-state">受微信限制</span>`);
+  if(wxBlocked(s)){
+    const cur=srcIntervalSec(s,"wechat");
+    const opts=[15,25,60,120,300];
+    return setRow("同步频率",wxKeysText(s),`<button class="btn" onclick="wechatRetry()">立即同步</button>`,
+      `<div class="chips" style="margin:0">${opts.map(v=>`<button class="chip ${cur===v?"on":""}" onclick="setSyncInterval('wechat',${v})">${fmtInterval(v)}</button>`).join("")}</div>`);
+  }
   const b=S.wxRenew||{};
   return setRow("微信读取钥匙需要更新",wxKeysText(s),wxKeysBtn(),b.busy?`<div class="d">请在系统弹出的窗口中输入电脑密码…</div>`:b.error?`<div class="d" style="color:var(--red)">${esc(b.error)}</div>`:"");
+}
+function wxWatchRow(s){
+  const w=(s||{}).wechat||{}, watch=Array.isArray(w.watch)?w.watch:[], st=S.wxFind||{};
+  const watchedIds=new Set(watch.map(x=>x.id||x.name));
+  const pills=watch.length?`<div class="chips" style="margin:0 0 4px">${watch.map(x=>`<span class="chip on">${esc(x.name)}<button class="x" style="border:0;background:none;padding:0 0 0 4px;cursor:pointer;color:inherit" onclick="wxWatchRemove(${esc(JSON.stringify(x.id||x.name))})" title="取消关注">×</button></span>`).join("")}</div>`:"";
+  const list=st.busy?`<div class="d" style="margin-top:8px">正在从本地微信通讯录与最近会话拉取…</div>`
+    :st.error?`<div class="d" style="margin-top:8px;color:var(--red)">${esc(st.error)}</div>`
+    :Array.isArray(st.items)?(st.items.length?`<div class="wx-watch-res">${st.items.slice(0,12).map(x=>{
+        const on=watchedIds.has(x.id)||watchedIds.has(x.name);
+        return `<div class="wx-watch-item"><div class="tx"><b>${esc(x.name)}${x.group?' <span class="pill" style="margin-left:4px">群聊</span>':""}</b>${x.last?`<span>${esc(x.last)}</span>`:""}</div>`
+          +(on?`<span class="eng-state ok nodot">✓ 已关注</span>`:`<button class="btn pri" onclick='wxWatchAdd(${esc(JSON.stringify({id:x.id,name:x.name,group:!!x.group}))})'>＋ 关注</button>`)+`</div>`;
+      }).join("")}</div>`:`<div class="d" style="margin-top:8px">没有找到匹配的微信好友或会话，试试换个关键词。</div>`):"";
+  const body=`${pills}<div class="wx-watch-bar"><input id="wx-find-q" data-draft="wx-find-q" placeholder="搜索最新添加的微信好友备注、昵称或群名…" value="${esc(st.q||"")}" onkeydown="if(event.key==='Enter')wxFindContacts()">`
+    +`<button class="btn" ${st.busy?"disabled":""} onclick="wxFindContacts()">${st.busy?"搜索中…":"搜索好友"}</button>`
+    +`<button class="btn ghost" ${st.busy?"disabled":""} onclick="wxFindContacts(true)">拉取最近会话</button></div>${list}`;
+  return setRow("重点关注微信好友 / 会话","直接从本地微信通讯录与最近会话中添加最新好友（同时加入「身边的人」）；重点关注的好友即使已读也会实时捕获最新消息。","",body);
+}
+async function wxFindContacts(recent){
+  if(!LIVE) return toast("演示模式下暂不支持搜索本地微信");
+  const inp=$("#wx-find-q"), q=recent?"":String((inp&&inp.value)||"").trim();
+  if(recent&&inp) inp.value="";
+  S.wxFind={q,busy:true}; render();
+  try{
+    const r=await api("/api/wechat/contacts",{q,limit:30},90000);
+    S.wxFind={q,items:r.contacts||[]};
+  }catch(e){ S.wxFind={q,error:e.message||"拉取微信好友失败"}; }
+  render();
+}
+async function wxWatchAdd(item){
+  if(!LIVE) return toast("演示模式下暂不支持此操作");
+  try{
+    const r=await api("/api/wechat/watch",{add:item});
+    if(D&&D.system&&D.system.wechat) D.system.wechat.watch=r.watch||[];
+    toast(`已关注「${item.name}」，正在同步其最新消息`);
+    load();
+  }catch(e){ toast(e.message||"添加关注失败"); }
+  render();
+}
+async function wxWatchRemove(id){
+  if(!LIVE) return toast("演示模式下暂不支持此操作");
+  try{
+    const r=await api("/api/wechat/watch",{remove:id});
+    if(D&&D.system&&D.system.wechat) D.system.wechat.watch=r.watch||[];
+    toast("已取消关注");
+    load();
+  }catch(e){ toast(e.message||"取消失败"); }
+  render();
 }
 async function wxRenew(){
   if(!LIVE) return toast("演示模式下暂不支持此操作");
@@ -4133,7 +4234,7 @@ function srcStatus(id,st,s){
   const r=s.record||{};
   if(id==="feishu") return r.feishu_ready?(r.feishu_broken?["bad","无法读取"]:["ok","已接入"]):["","未接入"];
   if(id==="wecom"||id==="dingtalk"){ const w=(s[id]||{}); const t=w.status||{}; return w.enabled?(t.ok===false?["bad","读取异常"]:["ok","已接入"]):["","未接入"]; }
-  if(id==="wechat"){ if(!wxOn(s)) return ["","未接入"]; if(wxBlocked(s)) return ["warn","受微信限制"]; const t=(s.wechat||{}).status||{}; return t.ok===false?["bad","无法读取"]:["ok","读取正常"]; }
+  if(id==="wechat"){ if(!wxOn(s)) return ["","未接入"]; const t=(s.wechat||{}).status||{}; return t.ok===false?["bad","无法读取"]:["ok","读取正常"]; }
   if(id==="slack") return s.slack?["ok","已接入"]:["","未接入"];
   if(id==="jira") return s.jira?["ok","已接入"]:["","未接入"];
   if(id==="mail"){ const b=((s.mail||{}).accounts||[]); return mailOn(s)?["ok",`已接入 ${b.length} 个`]:(b.length?["warn","已暂停"]:["","未接入"]); }
@@ -4144,6 +4245,23 @@ function srcCard(id,name,st,s,rows){
   return `<div class="src-card ${cls==="bad"?"attn":""}" data-src="${id}">
     <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}</span>${txt?srcChip(cls,txt):""}<span class="src-chev">${open?"▾":"›"}</span></button>
     ${open?`<div class="src-body"><div class="list">${rows}</div></div>`:""}</div>`;
+}
+function pollRows(s,fs){
+  const defs=[
+    ["wechat","微信",wxOn(s),[15,25,60,120,300]],
+    ["feishu","飞书",fs,[60,300,600,900,1800,3600]],
+    ["wecom","企业微信",workOn(s,"wecom"),[60,300,900,1800,3600]],
+    ["dingtalk","钉钉",workOn(s,"dingtalk"),[60,300,900,1800,3600]],
+    ["slack","Slack",!!s.slack,[60,300,600,900,1800,3600]],
+    ["mail","邮箱",mailOn(s),[300,900,1800,3600]]
+  ];
+  const active=defs.filter(x=>x[2]);
+  if(!active.length) return "";
+  const list=`<div class="poll-list">${active.map(([k,label,,opts])=>{
+    const cur=srcIntervalSec(s,k);
+    return `<div class="poll-item"><span class="pl-l">${brandIcon(k,18)}<span>${label}</span></span><div class="chips">${opts.map(v=>`<button class="chip ${cur===v?"on":""}" onclick="setSyncInterval('${k}',${v})">${fmtInterval(v)}</button>`).join("")}</div></div>`;
+  }).join("")}</div>`;
+  return setRow("消息同步频率","每个已接入工具均自带合理默认扫描间隔，也可按需单独调整。频率越高响应越快，但接口与本机消耗也略高。","",list);
 }
 function toolPage(st,s){
   const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s);
@@ -4160,10 +4278,11 @@ function toolPage(st,s){
    +(manual&&any?`<p class="hint" style="margin:2px 2px 12px">当前已暂停自动接入，以下来源暂不自动同步。</p>`:"")
    +`<div class="src-cards">${cards}</div>`
    +(any?setSec("filter","过滤与频率","",filterRow(r)
-      +setRow("聊天同步频率",`每 ${r.poll_every||30} 分钟拉取一次飞书与 Slack 消息。频率越高响应越快，同时接口额度消耗也越高。`,
-        `<div class="chips">${[1,5,10,15,30,60].map(m=>`<button class="chip ${(r.poll_every||30)===m?"on":""}" onclick="setSetting('chat_poll_minutes',${m})">${m===60?"1 小时":m+" 分钟"}</button>`).join("")}</div>`)
-      +setRow("聊天整理频率",every?`提及你或催办的消息立即整理，其余每 ${every} 分钟整理一次（22:00 后仅处理紧急消息）。`:`提及你或催办的消息立即整理，其余于每日 ${esc((r.review_times||[]).join("、"))} 定时整理。`,
-        `<div class="chips">${[[5,"5 分钟"],[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[0,"固定时间"]].map(([m,l])=>`<button class="chip ${every===m?"on":""}" onclick="setSetting('chat_review_every_minutes',${m})">${l}</button>`).join("")}</div>`))
+      +pollRows(s,fs)
+      +setRow("消息整理频率",every?`适用于所有已接入的消息来源：提及你或催办的消息在对话静默后优先整理，其余每 ${every} 分钟整理一次（22:00 后仅处理紧急消息）。`:`适用于所有已接入的消息来源：提及你或催办的消息在对话静默后优先整理，其余于每日 ${esc((r.review_times||[]).join("、"))} 定时整理。`,
+        `<div class="chips">${[[5,"5 分钟"],[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[0,"固定时间"]].map(([m,l])=>`<button class="chip ${every===m?"on":""}" onclick="setSetting('chat_review_every_minutes',${m})">${l}</button>`).join("")}</div>`)
+      +(()=>{ const sm=r.settle_minutes??3; return setRow("对话静默沉淀",sm?`同一会话连续发消息时暂标记为「正在沟通中」，等对话静默 ${sm} 分钟后再合并整理为同一件事，避免一句话拆成多条待办；如当场已解决则不建单。`:"已关闭：新消息到达后直接进入下一轮提取，不再等待对话静默合并。",
+        `<div class="chips">${[[0,"关闭"],[2,"2 分钟"],[3,"3 分钟"],[5,"5 分钟"],[10,"10 分钟"]].map(([m,l])=>`<button class="chip ${sm===m?"on":""}" onclick="setSetting('chat_settle_minutes',${m})">${l}</button>`).join("")}</div>`); })())
      :`<p class="hint" style="margin:14px 2px 0">暂未接入任何外部工具，可点击右上角「＋ 新建事项」手动创建。</p>`);
 }
 const PUSH=[["im.message.receive_v1","你的回复"],["card.action.trigger","卡片按钮"],["task.task.update_user_access_v2","飞书任务"]];
@@ -4174,7 +4293,7 @@ function pushLine(s){
 }
 function filterRow(r){
   const skipC=r.skip_chats||[], skipW=r.skip_words||[], pick=(r.recent_chats||[]).filter(n=>!skipC.some(w=>n.includes(w))).slice(0,12);
-  return setRow("屏蔽与过滤","名称包含以下关键词的群聊仅接收 @你 的消息；消息正文包含以下关键词时自动跳过（精确字面匹配）。适用于飞书与 Slack，每行一项。",`<button class="btn pri" onclick="saveFilters()">保存过滤</button>`,
+  return setRow("屏蔽与过滤","名称包含以下关键词的群聊仅接收 @你 的消息；消息正文包含以下关键词时自动跳过（精确字面匹配）。适用于所有已接入的聊天工具，每行一项。",`<button class="btn pri" onclick="saveFilters()">保存过滤</button>`,
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><div class="hint" style="margin:0 0 4px">屏蔽群聊</div><textarea id="skipchats" rows="3" data-draft="skip-chats" placeholder="例：bot-shop&#10;all-member" style="width:100%">${esc(skipC.join("\n"))}</textarea></div>
      <div><div class="hint" style="margin:0 0 4px">忽略关键词</div><textarea id="skipwords" rows="3" data-draft="skip-words" placeholder="例：Issue created&#10;部署通知" style="width:100%">${esc(skipW.join("\n"))}</textarea></div></div>
      ${pick.length?`<div class="chips" style="margin:6px 0 0">${pick.map(n=>`<button class="chip" onclick="addSkipChat(${esc(JSON.stringify(n.replace(/^Slack · /,"")))})">+ ${esc(n)}</button>`).join("")}</div>`:""}`);

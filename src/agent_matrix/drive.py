@@ -848,8 +848,8 @@ def _try_existing_review(root, source_dir, validate, publish, label):
 
 
 def _write_related(root, folder):
-    """related_items.json: what a new item may be the next step of: everything still open, plus what was
-    finished in the last two weeks."""
+    """related_items.json: what a new item may be the same thing as (same_as) or next step of (follows):
+    everything still open (with its source chat/person and time), plus what was finished in the last two weeks."""
     from .snapshot import _snapshot
     since = (now() - timedelta(days=14)).isoformat()[:10]
     out = []
@@ -859,7 +859,15 @@ def _write_related(root, folder):
             continue
         if status == "完成" and str(r.get("完成时间") or r.get("更新时间") or "")[:10] < since:
             continue
-        out.append({"编号": int(str(r["编号"])), "标题": r.get("标题"), "状态": status})
+        entry = {"编号": int(str(r["编号"])), "标题": r.get("标题"), "状态": status}
+        quote = str(r.get("原话引用") or "")
+        m = re.match(r"\[([^\]]+?)(?:\s+\d{4}-\d{2}-\d{2}[^\]]*)?\]", quote)
+        if m:
+            entry["来源"] = m.group(1).strip()[:40]
+        created = str(r.get("创建时间") or "")[:16].replace("T", " ")
+        if created:
+            entry["时间"] = created
+        out.append(entry)
     (Path(folder) / "related_items.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

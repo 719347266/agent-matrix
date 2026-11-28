@@ -55,12 +55,13 @@ class FeishuError(MatrixError):
 
 
 SCOPE = re.compile(r"\b[a-z][a-z_]*(?::[a-z_.]+){1,3}\b")
-TRANSIENT = {"timeout", "transport", "network"}   # the network, not the sign-in or the request: worth another try
+TRANSIENT = {"timeout", "transport", "network", "storage", "429", "500", "502", "503", "504"}   # temporary server/network/keychain lock blips: worth another try
 NETWORK = re.compile(r"dial tcp|connection (?:refused|reset)|TLS handshake|i/o timeout|no such host|unexpected EOF|\bEOF\b|"
-                     r"context deadline|network is unreachable|proxyconnect|timeout|timed out|server misbehaving", re.I)
+                     r"context deadline|network is unreachable|proxyconnect|timeout|timed out|server misbehaving|"
+                     r"\b(?:500|502|503|504|429)\b|bad gateway|service unavailable|too many requests|keychain|storage", re.I)
 READ_VERB = re.compile(r"(?:list|search|get|detail|fetch|agenda|mget|transcript|view|query)$")
 RETRY_DELAYS = (2, 6)       # a network blip is usually over within seconds
-LAST_GOOD_SECONDS = 30 * 60  # a sign-in verified this recently still holds when only the network failed since
+LAST_GOOD_SECONDS = 2 * 3600  # a sign-in verified recently still holds when only transient network/5xx/storage failed since
 
 
 def network_blip(text):
@@ -229,11 +230,20 @@ class Feishu:
         kept = _AUTH.get(key)
         if self.runner is subprocess.run and kept and time.monotonic() - kept[0] < AUTH_KEEP_SECONDS:
             return json.loads(kept[1])
-        raw = self._exec(["auth", "status", "--json", "--verify"], auth=True)
+        try:
+            raw = self._auth_exec()
+        except FeishuError as exc:
+            if exc.code in TRANSIENT:
+                fallback = self._last_good(key)
+                if fallback:
+                    return fallback
+            raise
         raw = raw.get("data", raw)
         user = raw.get("identities", {}).get("user", {})
         if _retry and user.get("status") == "needs_refresh":
             # The access token was at its refresh boundary; one re-check lets the CLI refresh it.
+            if self.runner is subprocess.run:
+                time.sleep(2)
             return self.auth(_retry=False)
         ids = raw.get("identities", {})
         result = {"app_id": raw.get("appId"), "user": {}, "bot": {}}
@@ -251,8 +261,8 @@ class Feishu:
             _AUTH.pop(key, None)
         if not good:
             # A sign-in does not vanish between two checks a few minutes apart: a failed check is the network, or
-            # another program using the command at that moment. Ask once more; if a check passed within the last
-            # half hour (in this program or any other), that still holds. Only a failure that lasts is said.
+            # another program using the command at that moment. Ask once more; if a check passed recently (in this
+            # program or any other), that still holds. Only a failure that lasts is said.
             if _retry and self.runner is subprocess.run:
                 time.sleep(3)
                 return self.auth(_retry=False)
@@ -262,6 +272,24 @@ class Feishu:
             if blip:
                 result["network"] = True
         return result
+
+    def _auth_exec(self):
+        """Serialize real `lark-cli auth status` calls across local processes so concurrent token refreshes never collide."""
+        if self.runner is not subprocess.run:
+            return self._exec(["auth", "status", "--json", "--verify"], auth=True)
+        lock_path = Path(self.root) / "state" / "lark-auth.lock"
+        if not lock_path.parent.is_dir():
+            return self._exec(["auth", "status", "--json", "--verify"], auth=True)
+        try:
+            import fcntl
+            with open(lock_path, "a+") as fh:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                try:
+                    return self._exec(["auth", "status", "--json", "--verify"], auth=True)
+                finally:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except ImportError:
+            return self._exec(["auth", "status", "--json", "--verify"], auth=True)
 
     def _good_file(self):
         return Path(self.root) / "state" / "feishu-auth-ok.json"

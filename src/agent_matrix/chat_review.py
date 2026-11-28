@@ -28,6 +28,8 @@ from .state import State, exclusive_lock
 from .timeutil import TZ
 
 DEFAULT_TIMES = ["11:30", "14:30", "17:30", "20:30"]
+DEFAULT_SETTLE_MINUTES = 3
+MAX_SETTLE_MINUTES = 12
 
 
 class ChatAction(BaseModel):
@@ -43,10 +45,20 @@ class ChatAction(BaseModel):
     ai_can_prep: bool = False
     done_when: str | None = Field(default=None, max_length=60)
     confidence: float = Field(ge=0, le=1)
+    # Number of an existing open item this is the same thing as (see related_items.json); merged instead of re-created.
+    same_as: int | None = None
     # Number of an item this one continues (the next step after it); see related_items.json. Not the same thing.
     follows: int | None = None
     # The owner's own words agreeing to take it ("好的", "我来"), copied from the message's `after` lines.
     accepted_quote: str | None = Field(default=None, max_length=80)
+
+
+class ChatResolved(BaseModel):
+    """An existing open item (in related_items.json) that this conversation just settled or finished."""
+    model_config = ConfigDict(extra="forbid")
+    n: int
+    message_id: str
+    evidence: str = Field(min_length=1, max_length=120)
 
 
 # Why a candidate is not an item. Not taking a line means saying which of these it is; a private message that
@@ -66,6 +78,7 @@ class ChatReview(BaseModel):
     batch_id: str
     actions: list[ChatAction] = Field(default_factory=list)
     skipped: list[ChatSkip] = Field(default_factory=list)
+    resolved_items: list[ChatResolved] = Field(default_factory=list)
 
 
 def _times(config):
@@ -96,19 +109,91 @@ def _sent(message, now):
         return now
 
 
-def ready(config, waiting, now, slot=None):
+def _settle_minutes(config):
+    raw = getattr(config, "chat_settle_minutes", DEFAULT_SETTLE_MINUTES)
+    try:
+        return max(0, min(30, int(raw)))
+    except (TypeError, ValueError):
+        return DEFAULT_SETTLE_MINUTES
+
+
+def _preview_title(chat_name, who, msgs):
+    """Compact, readable preview title while a conversation is still active (no LLM call)."""
+    partner = re.sub(r"^(?:微信|飞书|Slack|企业微信|钉钉)\s*·\s*", "", str(chat_name or who or "")).strip()[:14]
+    candidates = []
+    for m in msgs:
+        t = " ".join(re.sub(r"https?://\S+", "", str(m.get("text") or "")).split())
+        if len(t) >= 4:
+            candidates.append(t)
+    snippet = max(candidates, key=lambda x: min(len(x), 24)) if candidates else " ".join(str(msgs[-1].get("text") or "").split())
+    snippet = snippet[:24] + ("…" if len(snippet) > 24 else "")
+    if partner and snippet:
+        return f"{partner}：{snippet}"
+    return snippet or (f"与 {partner} 沟通中" if partner else "新对话沟通中")
+
+
+def partition_settling(config, waiting, now, *, force=False):
+    """Split pending chat lines into (ready_messages, settling_chats).
+
+    An active conversation (latest message < chat_settle_minutes old and oldest < MAX_SETTLE_MINUTES old) stays in
+    '正在沟通中' so back-and-forth messages merge into ONE extraction batch instead of spawning fragmented items.
+    Clicking 「立即同步 / 立即整理」 (`force=True`) or setting `chat_settle_minutes=0` flushes immediately."""
+    settle_min = _settle_minutes(config)
+    if force or settle_min <= 0:
+        return list(waiting), []
+    by_chat = {}
+    no_chat = []
+    for m in waiting:
+        cid = m.get("chat_id")
+        if cid:
+            by_chat.setdefault(cid, []).append(m)
+        else:
+            no_chat.append(m)
+    ready_msgs, settling = list(no_chat), []
+    for cid, msgs in by_chat.items():
+        times = [_sent(m, now) for m in msgs]
+        latest, oldest = max(times), min(times)
+        quiet_sec = (now - latest).total_seconds()
+        span_sec = (now - oldest).total_seconds()
+        if quiet_sec < settle_min * 60 and span_sec < MAX_SETTLE_MINUTES * 60:
+            last_m = max(msgs, key=lambda m: str(m.get("sent_at") or ""))
+            rem_min = max(1, int((settle_min * 60 - max(0, quiet_sec) + 59) // 60))
+            chat_name = str(last_m.get("chat_name") or "")
+            who = str(last_m.get("sender_name") or "")
+            settling.append({
+                "chat_id": cid,
+                "chat": chat_name,
+                "who": who,
+                "title": _preview_title(chat_name, who, msgs),
+                "p2p": last_m.get("chat_mode") == "p2p",
+                "count": len(msgs),
+                "latest": str(last_m.get("text") or "")[:80],
+                "last_at": str(last_m.get("sent_at") or "")[11:16] or str(last_m.get("sent_at") or "")[-5:],
+                "settle_in": rem_min,
+            })
+        else:
+            ready_msgs.extend(msgs)
+    ready_msgs.sort(key=lambda m: str(m.get("sent_at") or ""))
+    settling.sort(key=lambda c: c["last_at"], reverse=True)
+    return ready_msgs, settling
+
+
+def ready(config, waiting, now, slot=None, *, force=False):
     """When the waiting chat lines go to the AI. Chats are read every few minutes; each extraction costs a model
     call, so it runs only when there is something worth it:
-        @you, a private ask, or someone asks you with a time or a push (今天 / 尽快 / 3点)  → at once
-        otherwise at the pace chosen on the 系统 page: every N minutes (chat_review_every_minutes), or the fixed times
-        late at night only the urgent ones run; the rest wait for the morning
+        - Active chats still receiving messages wait `chat_settle_minutes` (default 3 min, max 12 min) so rapid
+          back-and-forth turns consolidate into ONE batch instead of fragmenting into multiple items.
+        - Once settled: @you, a private ask, or someone asks you with a time or a push (今天 / 尽快 / 3点) → at once
+        - Otherwise at the pace chosen on the 系统 page: every N minutes (chat_review_every_minutes), or the fixed times
+        - Late at night only the urgent ones run; the rest wait for the morning
     Returns why it should run now, or None."""
-    if not waiting:
+    settled, _ = partition_settling(config, waiting, now, force=force)
+    if not settled:
         return None
-    urgent = [m for m in waiting if m.get("kind") == "@你" or (m.get("kind") == "找你的" and (
+    urgent = [m for m in settled if m.get("kind") == "@你" or (m.get("kind") == "找你的" and (
         m.get("chat_mode") == "p2p" or URGENT.search(m.get("text") or "")))]  # a private ask is someone waiting on you
     if urgent:
-        return f"有 {len(urgent)} 条私聊、@你、带时间或催办，马上提取"
+        return f"有 {len(urgent)} 条私聊、@你、带时间或催办，对话已静默，马上合并提取"
     hour = now.strftime("%H:%M")
     if hour < config.chat_extract_from or hour >= config.chat_extract_until:
         return None
@@ -127,34 +212,43 @@ def check(config, state, now):
     waiting = chats.pending(state)
     slot = due_slot(config, state, now)
     from . import syncnow
-    why = ready(config, waiting, now, slot) or (f"你点了立即同步，{len(waiting)} 条马上提取" if waiting and syncnow.active(state, now) else None)
+    forced = syncnow.active(state, now)
+    settled, settling = partition_settling(config, waiting, now, force=forced)
+    why = ready(config, waiting, now, slot, force=forced) or (
+        f"你点了立即同步，{len(settled)} 条马上提取" if settled and forced else None)
     if why:
-        return {"ok": True, "run_model": True, "reason": "batch_due", "why": why, "candidates": len(waiting), "slot": slot,
+        return {"ok": True, "run_model": True, "reason": "batch_due", "why": why, "candidates": len(settled),
+                "settling": len(settling), "slot": slot,
                 "instruction": "按 prompts/chat_extract.md 处理：先 chat_review prepare，再写 review.json，validate 后 publish。"}
     if slot and slot != "every" and not waiting:
         state.set("chat-review:slot:" + slot, "empty")
-    return {"ok": True, "run_model": False, "reason": "waiting" if waiting else "idle", "candidates": len(waiting)}
+    reason = "settling" if settling and not settled else ("waiting" if waiting else "idle")
+    return {"ok": True, "run_model": False, "reason": reason, "candidates": len(waiting), "settling": len(settling)}
 
 
-def prepare(config, state, root, now):
+def prepare(config, state, root, now, *, force=False):
     open_batch = state.get("chat-review:open")
     if open_batch:
         return open_batch
     chats.expire_old(state, now)
     waiting = chats.pending(state)
-    if not waiting:
-        raise MatrixError("没有待提取的聊天。")
+    from . import syncnow
+    forced = force or syncnow.active(state, now)
+    settled, _ = partition_settling(config, waiting, now, force=forced)
+    chosen = settled if settled else (waiting if forced else [])
+    if not chosen:
+        raise MatrixError("没有待提取的聊天（活跃对话正在静默沉淀中）。" if waiting else "没有待提取的聊天。")
     batch = "chat-" + now.strftime("%Y%m%d-%H%M")
     folder = Path(root) / "state/chat-batches" / batch
     folder.mkdir(parents=True, exist_ok=True); folder.chmod(0o700)
     (folder / "candidates.json").write_text(json.dumps({"batch_id": batch, "owner_name": config.owner_name,
-                                                        "owner_aliases": config.owner_aliases, "messages": waiting},
+                                                        "owner_aliases": config.owner_aliases, "messages": chosen},
                                                        ensure_ascii=False, indent=1))
-    for m in waiting:
+    for m in chosen:
         state.db.execute("UPDATE chat_candidates SET batch=? WHERE message_id=?", (batch, m["message_id"]))
     state.db.commit()
     result = {"batch_id": batch, "candidates_path": str(folder / "candidates.json"),
-              "review_path": str(folder / "review.json"), "messages": len(waiting)}
+              "review_path": str(folder / "review.json"), "messages": len(chosen)}
     state.set("chat-review:open", result)
     slot = due_slot(config, state, now)
     if getattr(config, "chat_review_every_minutes", 0):
@@ -230,6 +324,17 @@ def validate(config, review, root):
         # A private message is someone talking to the owner: no "宁可漏" there, any confidence is kept.
         if a.confidence >= MIN_CONFIDENCE or private(m):
             kept.append((a, m))
+    for r in review.resolved_items:
+        m = by_id.get(r.message_id)
+        if not m:
+            raise MatrixError(f"resolved_items 中 #{r.n} 引用的消息 {r.message_id} 不在本批里。")
+        pool = str(m.get("text") or "") + "\n" + "\n".join(str(x) for x in (m.get("after") or []))
+        if r.evidence not in pool:
+            found = _loose(r.evidence).search(pool) if _loose(r.evidence) else None
+            if found:
+                r.evidence = found.group(0)
+            else:
+                raise MatrixError(f"resolved_items 中 #{r.n} 的依据「{r.evidence[:30]}」不在消息或后续对话里，不能编造。")
     _every_private_line_decided(review, batch, by_id)
     return kept
 
@@ -287,6 +392,38 @@ def task_fields(config, a, m):
     return fields
 
 
+_LATIN = re.compile(r"[a-zA-Z0-9_.-]{3,}")
+
+
+def _same_chat_recent(rows, chat_name, title, now):
+    """Safety net when rapid follow-up messages from the same chat spill across batches:
+    match an open unconfirmed/recent item from the exact same chat within 2 hours if titles share subject or keyword."""
+    from .merge import open_items, similarity
+    prefix = f"[{chat_name} "
+    tokens = {t.lower() for t in _LATIN.findall(str(title or "")) if not t.isdigit()}
+    best, best_score = None, 0.0
+    for r in open_items(rows):
+        if not str(r.get("原话引用") or "").startswith(prefix):
+            continue
+        created = str(r.get("创建时间") or "").replace(" ", "T")
+        try:
+            at = datetime.fromisoformat(created)
+            at = at if at.tzinfo else at.replace(tzinfo=TZ)
+            if (now - at).total_seconds() > 2 * 3600:
+                continue
+        except ValueError:
+            continue
+        other = str(r.get("标题") or "")
+        score = similarity(title, other)
+        if tokens:
+            other_toks = {t.lower() for t in _LATIN.findall(other) if not t.isdigit()}
+            if tokens & other_toks:
+                score = max(score, 0.45)
+        if score >= 0.32 and score > best_score:
+            best, best_score = r, score
+    return best
+
+
 def publish(config, client, state, review):
     from .workflow import Gateway
     from .brief_migration import number
@@ -296,29 +433,67 @@ def publish(config, client, state, review):
     gateway = Gateway(client, state)
     created = []
     from . import itemlinks
-    from .merge import find_same, merge_into
-    rows, merged = gateway.rows(), []
+    from .merge import _number, find_same, merge_into, open_items
+    now = datetime.now(TZ)
+    rows, merged, resolved_closed, resolved_hinted = gateway.rows(), [], [], []
+    by_number = {_number(r): r for r in open_items(rows) if _number(r) is not None}
     # what became of each line, for the 聊天判断 page; a line the model took but code then dropped is said so too
     outcome = {s.message_id: f"skip:{s.kind}：{s.why}" for s in review.skipped}
     outcome.update({a.message_id: "drop:AI 拿不准，或是群里问你但你没接" for a in review.actions})
     for a, m in kept:
         key = "chat:" + a.message_id + ":" + sha1(re.sub(r"\s+", "", a.title).encode()).hexdigest()[:10]
-        target, _, _ = find_same(rows, a.title)
+        target = by_number.get(a.same_as) if a.same_as else None
+        if target is None:
+            target, _, _ = find_same(rows, a.title)
+        if target is None:
+            target = _same_chat_recent(rows, m["chat_name"], a.title, now)
         if target is not None:
             merge_into(gateway, target, title=a.title, source="聊天「" + m["chat_name"][:10] + "」",
-                       background=f"{m['sender_name']}：{m['text']}", key=key + ":merge", now=datetime.now(TZ))
+                       background=f"{m['sender_name']}：{m['text']}", key=key + ":merge", now=now)
             merged.append(target.get("编号"))
             outcome[a.message_id] = "merged:" + target["record_id"]
             continue
         fields = task_fields(config, a, m)
         if m.get("handed"):
             fields.update({"状态": ["待确认"], "进度": "0/1 待确认"})
-        created.append(gateway.create(fields, key, "chat-review")["record_id_list"][0])
-        outcome[a.message_id] = "item:" + created[-1]
+        rec_id = gateway.create(fields, key, "chat-review")["record_id_list"][0]
+        created.append(rec_id)
+        outcome[a.message_id] = "item:" + rec_id
+        # keep in-memory rows current so later actions in the same batch can merge into this new item
+        stub = {**fields, "record_id": rec_id, "编号": len(rows) + 1, "状态": fields["状态"][0],
+                "创建时间": now.isoformat(timespec="seconds")}
+        rows.append(stub)
         if m.get("handed"):
             from .thread import judge
-            judge(client.root, created[-1], "ask", f"{m['sender_name']} 私聊发给你的")
-        itemlinks.link_by_number(client.root, rows, created[-1], a.follows)
+            judge(client.root, rec_id, "ask", f"{m['sender_name']} 私聊发给你的")
+        itemlinks.link_by_number(client.root, rows, rec_id, a.follows)
+    # Apply items explicitly resolved in this conversation
+    batch_by_id = {m["message_id"]: m for m in _batch(client.root, review.batch_id).get("messages") or []}
+    for r in review.resolved_items:
+        target = by_number.get(r.n)
+        if not target:
+            continue
+        st_raw = target.get("状态")
+        st = (st_raw[0] if isinstance(st_raw, list) and st_raw else str(st_raw or "")).strip()
+        src_m = batch_by_id.get(r.message_id) or {}
+        if st == "待确认":
+            rkey = f"chat:resolve:{r.message_id}:{r.n}"
+            gateway.update(target, {"状态": ["完成"], "进度": "1/1 已完成",
+                                    "完成时间": now.isoformat(timespec="seconds")}, rkey, "chat-resolved")
+            from . import thread as conversation
+            conversation.close(client.root, target["record_id"], "ai", f"对话里已解决：「{r.evidence}」")
+            conversation.add(client.root, target["record_id"], "ai", "say",
+                             f"聊天里这件事已经解决（「{r.evidence}」），已自动标为完成；如果还没完，点「恢复」即可。")
+            resolved_closed.append(r.n)
+        else:
+            from . import donecheck, thread as conversation
+            hint = donecheck.accept(client.root, {"record_id": target["record_id"], "after": [r.evidence]},
+                                    {"done": True, "evidence": r.evidence, "where": src_m.get("chat_name") or "聊天"}, now)
+            if hint:
+                conversation.add(client.root, target["record_id"], "ai", "say",
+                                 f"看起来已经办完了：{hint['evidence']}\n出处：{hint['where']}\n点「完成」关掉；没办完就点「没办完」。")
+                resolved_hinted.append(r.n)
+        outcome.setdefault(r.message_id, f"skip:已办完：#{r.n} 已在对话中解决")
     state.db.executemany("UPDATE chat_candidates SET status=? WHERE message_id=?", [(v, k) for k, v in outcome.items()])
     state.db.execute("UPDATE chat_candidates SET status='skip:AI 看过，不是要你做的事' WHERE batch=? AND status='pending'",
                      (review.batch_id,))
@@ -337,12 +512,21 @@ def publish(config, client, state, review):
         text = f"聊天 · 新增 {len(shown)} 件：{parts}\n回复：展开 {first} 看原话"
         if merged:
             text += "\n另有 " + "、".join(f"#{n}" for n in merged) + " 收到新进展，已并入"
+        if resolved_closed:
+            text += "\n另外 " + "、".join(f"#{n}" for n in resolved_closed) + " 已在对话里解决，自动标为完成"
         key = "chat-review-" + sha256(review.batch_id.encode()).hexdigest()[:24]
         message_id = send_once(state, key, lambda: client.send_self(text, key)).get("message_id")
     from . import activity
-    activity.log(client.root, "detect", f"聊天提取完成：看了 {len(_batch(client.root, review.batch_id)['messages'])} 条，" +
-                 (f"新增 {len(created)} 件" if created else "没有新待办"))
-    return {"ok": True, "batch_id": review.batch_id, "created": len(created), "shown": len(shown), "message_id": message_id}
+    bits = []
+    if created:
+        bits.append(f"新增 {len(created)} 件")
+    if merged:
+        bits.append(f"并入 {len(merged)} 件")
+    if resolved_closed:
+        bits.append(f"自动完成 {len(resolved_closed)} 件")
+    activity.log(client.root, "detect", f"聊天提取完成：看了 {len(batch_by_id)} 条，" + ("、".join(bits) if bits else "没有新待办"))
+    return {"ok": True, "batch_id": review.batch_id, "created": len(created), "merged": len(merged),
+            "resolved": len(resolved_closed), "shown": len(shown), "message_id": message_id}
 
 
 def main(argv=None):

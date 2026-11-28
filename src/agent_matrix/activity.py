@@ -90,6 +90,15 @@ def recent(root, *, since=None, limit=200):
     return [dict(zip(keys, r)) for r in rows], {c: {"at": a, "summary": s} for c, a, s in beats}
 
 
+TRANSIENT_RE = re.compile(r"（(?:timeout|transport|network|storage|429|500|502|503|504)）|网络不稳|bad gateway|service unavailable", re.I)
+
+
+def is_transient(text):
+    """Temporary server/network/keychain lock blip that auto-recovers on retry (never actionable by the user)."""
+    s = str(text or "")
+    return bool(TRANSIENT_RE.search(s)) and "代理" not in s and "少了权限" not in s
+
+
 def failures(root, hours=3):
     """What failed lately, for the owner to see as it is: each kind of failure once, with its latest reason, how many
     times, when last, and whether it worked again since (then it is not listed). Newest first."""
@@ -98,24 +107,38 @@ def failures(root, hours=3):
         db = _db(root)
         try:
             rows = db.execute("SELECT at,kind,title,detail,status FROM events WHERE at>=? ORDER BY id", (since,)).fetchall()
+            beats = dict(db.execute("SELECT component,at FROM beats").fetchall())
         finally:
             db.close()
     except Exception:
         return []
     out = {}
     for at, kind, title, detail, status in rows:
-        key = str(title or "")
+        orig = str(title or "")
         for word in ("：没做成", "出错", "没成功"):   # 「提取聊天待办：没做成」 → the step that failed
-            key = key.split(word)[0] if word in key else key
-        key = key.strip()
-        if re.search(r"（(?:timeout|transport|network)）|网络不稳", str(detail or "")):
-            key = "飞书暂时连不上"   # a network blip in any step is one thing for the owner, not one line per step
-            detail = "网络不稳，读飞书时连接断了；每一轮会自动再试，网络恢复后自己就好。"
+            orig = orig.split(word)[0] if word in orig else orig
+        orig = orig.strip()
+        key = orig
+        if is_transient(detail):
+            key = "飞书暂时连不上"   # a network/5xx/storage blip in any step is one thing for the owner, not one line per step
+            detail = "网络或飞书服务临时波动，后台会自动重试，恢复后自动清除。"
         if status == "failed":
-            e = out.setdefault(key, {"what": key, "count": 0})
+            e = out.setdefault(key, {"what": key, "count": 0, "_src": set()})
+            e["_src"].add(orig)
             e.update(why=str(detail or "")[:300], last=at, count=e["count"] + 1)
         elif status == "ok" and key in out and kind != "error":
             out.pop(key, None)   # it worked again since
+    # Auto-clear any component whose heartbeat succeeded after the failure
+    feishu_ok_at = max((beats.get(c, "") for c in ("会议检查", "飞书监听", "飞书")), default="")
+    for k, e in list(out.items()):
+        srcs = e.pop("_src", set())
+        beat_at = beats.get(k, "")
+        if beat_at and beat_at > e["last"]:
+            out.pop(k, None)
+        elif srcs and all(beats.get(s, "") > e["last"] for s in srcs):
+            out.pop(k, None)
+        elif k == "飞书暂时连不上" and feishu_ok_at and feishu_ok_at > e["last"]:
+            out.pop(k, None)
     return sorted(out.values(), key=lambda e: e["last"], reverse=True)[:8]
 
 

@@ -26,7 +26,9 @@ MAX_CHATS_PER_ROUND = 4
 LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\] (.*?): (.*)$", re.S)
 NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)(?:/[^\]]*)?\]")
 ALL = re.compile(r"@(所有人|全体成员|all|All|ALL|everyone)(?![\w])")
-NOT_PEOPLE = {"filehelper", "weixin", "notifymessage", "fmessage", "medianote", "floatbottle", "qmessage", "newsapp", "mphelper"}
+NOT_PEOPLE = {"filehelper", "weixin", "notifymessage", "fmessage", "medianote", "floatbottle", "qmessage", "newsapp", "mphelper",
+              "brandsessionholder", "brandservicesessionholder"}
+PROMO_CHAT = re.compile(r"客服|福利官|公众号|推送|服务号|订阅号|营销|优惠券|招商银行|信用卡|支付宝|微信支付|微信团队")
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 
@@ -212,70 +214,166 @@ def cursors(state):
             state.db.execute("SELECT key, value FROM kv WHERE key LIKE 'wechat:cursor:%'")}
 
 
+def last_sigs(state):
+    """{chat id: 'timestamp|last_message'} of the last session preview already processed."""
+    out = {}
+    for k, v in state.db.execute("SELECT key, value FROM kv WHERE key LIKE 'wechat:sig:%'"):
+        try:
+            out[k[len("wechat:sig:"):]] = str(json.loads(v) or "")
+        except ValueError:
+            pass
+    return out
+
+
 def _chat_ok(config, s):
     user, name = str(s.get("username") or ""), str(s.get("chat") or "")
-    return bool(user and name) and not user.startswith(("gh_", "@")) and user not in NOT_PEOPLE and not skipped_chat(config, name)
+    return (bool(user and name) and not user.startswith(("gh_", "@")) and user not in NOT_PEOPLE
+            and not skipped_chat(config, name) and not PROMO_CHAT.search(name))
 
 
-def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_PER_ROUND, missed=None, stale=None, sessions_limit=40):
+def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_PER_ROUND, missed=None, stale=None, sessions_limit=40, watched=None, fast_session_only=False, sigs=None):
     """Read what changed since `seen` ({chat id: timestamp}). Slow; no lock, no writes. Raises MatrixError when
-    the command cannot list chats at all."""
+    the command cannot list chats at all.
+
+    When `fast_session_only` is True (macOS WeChat 4.x hardened runtime blocks extracting keys for new message_N.db
+    shards, while session.db & contact.db remain readable), skip slow guaranteed-empty `history` calls and capture
+    ALL changed sessions immediately from `sessions` — including private chats that were already glanced at on phone
+    (`unread=0`) and quote/reply messages — deduplicated via `sigs` (`ts|last_message`)."""
     cli = binary(config)
     if not cli:
         raise MatrixError("这台电脑上没有装微信命令行（wechat-cli）。")
     floor = int((now - timedelta(hours=since_hours)).timestamp())
     sessions = run(cli, "sessions", "--limit", str(sessions_limit))
-    changed = [(s, seen.get(s["username"], floor)) for s in sessions if isinstance(s, dict) and _chat_ok(config, s)]
-    changed = sorted((x for x in changed if int(x[0].get("timestamp") or 0) > x[1]), key=lambda x: -int(x[0]["timestamp"]))
+    watch_set = {str(w).strip() for w in (watched or ()) if str(w).strip()}
+    prev_sigs = sigs or {}
+    is_watched = lambda s: bool(watch_set and (str(s.get("username") or "") in watch_set or str(s.get("chat") or "") in watch_set))
+
+    def has_change(s, since):
+        ts = int(s.get("timestamp") or 0)
+        if ts > since:
+            return True
+        if fast_session_only and ts >= since and ts > 0:
+            msg = " ".join(str(s.get("last_message") or "").split())
+            sig = f"{ts}|{msg}"
+            prev = prev_sigs.get(s["username"], "")
+            return bool(msg and prev and sig != prev)
+        return False
+
+    changed = [(s, seen.get(s["username"], floor)) for s in sessions if isinstance(s, dict) and (_chat_ok(config, s) or is_watched(s))]
+    changed = sorted((x for x in changed if has_change(x[0], x[1])),
+                     key=lambda x: (0 if is_watched(x[0]) else 1, -int(x[0]["timestamp"])))
     stale = stale_keys() if stale is None else stale
-    todo = changed[:max_chats]
-    if missed and stale == []:   # the keys are new again: read the chats that were missed, from where they stopped
+    todo = changed if fast_session_only else changed[:max_chats]
+    if missed and stale == [] and not fast_session_only:   # the keys are new again: read the chats that were missed, from where they stopped
         by_user = {s["username"]: s for s in sessions if isinstance(s, dict) and s.get("username")}
         again = [(by_user[u], int(t)) for u, t in sorted(missed.items(), key=lambda x: -int(x[1])) if u in by_user]
         todo = [x for x in todo if x[0]["username"] not in missed] + again[:max_chats]
     chats, behind = [], 0
     for s, since in todo:
-        start = datetime.fromtimestamp(since, now.tzinfo).strftime("%Y-%m-%d %H:%M")
-        try:
-            lines = run(cli, "history", s["username"], "--start-time", start, "--limit", "80").get("messages") or []
-        except MatrixError:
-            lines = []   # a chat the command cannot open: do not ask again for the same message
+        w_chat = is_watched(s)
+        if fast_session_only:
+            lines = []
+        else:
+            start = datetime.fromtimestamp(since, now.tzinfo).strftime("%Y-%m-%d %H:%M")
+            try:
+                lines = run(cli, "history", s["username"], "--start-time", start, "--limit", "80").get("messages") or []
+            except MatrixError:
+                lines = []   # a chat the command cannot open: do not ask again for the same message
         missing = not lines and int(s.get("timestamp") or 0) > since
         if not lines:
-            # The chat has a new message but its records cannot be read (the command's keys are older than WeChat's
-            # newest message store). The chat list still carries the last message: better that one than none; the
-            # chat is remembered (missed) and read again from here once the keys are new.
             behind += 1
-            lines = _last_line(s, now)
+            lines = _last_line(s, now, watched=w_chat, session_stream=fast_session_only)
+        msg_preview = " ".join(str(s.get("last_message") or "").split())
         chats.append({"id": s["username"], "name": s["chat"], "group": bool(s.get("is_group")), "upto": int(s["timestamp"]),
-                      "lines": lines, **({"missed_since": since} if missing else {})})
+                      "lines": lines, "watched": w_chat, "sig": f"{int(s['timestamp'])}|{msg_preview}",
+                      **({"missed_since": since} if missing else {})})
     return {"chats": chats, "waiting": max(0, len(changed) - len(chats)), "listed": len(sessions), "behind": behind,
             "stale": stale}
 
 
-def _last_line(s, now):
-    """The chat list's last message as one history line; [] when it is not text or it is not clear who said it."""
+def search_contacts(config, query="", *, limit=30, run=_run):
+    """List recent WeChat sessions and search contacts from contact.db + session.db (both readable with existing keys),
+    so the owner can find and watch newly added friends even when newer message_N.db shards are locked."""
+    cli = binary(config)
+    if not cli:
+        raise MatrixError("这台电脑上没有装微信命令行（wechat-cli）。")
+    q = " ".join(str(query or "").split())
+    ql = q.lower()
+    out, seen_ids = [], set()
+
+    def add(uid, name, group=False, last="", at=0):
+        uid, name = str(uid or "").strip(), " ".join(str(name or "").split())[:60]
+        if not uid or not name or uid in seen_ids:
+            return
+        if uid.startswith(("gh_", "@")) or uid in NOT_PEOPLE:
+            return
+        seen_ids.add(uid)
+        out.append({"id": uid, "name": name, "group": bool(group), "last": " ".join(str(last or "").split())[:80], "at": int(at or 0)})
+
+    try:
+        sessions = run(cli, "sessions", "--limit", str(max(40, limit)), timeout=60)
+    except MatrixError:
+        sessions = []
+    if isinstance(sessions, list):
+        for s in sessions:
+            if not isinstance(s, dict):
+                continue
+            uid, name = str(s.get("username") or ""), str(s.get("chat") or "")
+            if q and ql not in name.lower() and ql not in uid.lower():
+                continue
+            add(uid, name, bool(s.get("is_group")), s.get("last_message") or "", s.get("timestamp") or 0)
+
+    c_args = ["contacts", "--limit", str(limit)] + (["--query", q] if q else [])
+    try:
+        contacts = run(cli, *c_args, timeout=60)
+    except MatrixError:
+        contacts = []
+    if isinstance(contacts, dict):
+        contacts = contacts.get("contacts") or contacts.get("items") or []
+    if isinstance(contacts, list):
+        for c in contacts:
+            if not isinstance(c, dict):
+                continue
+            uid = c.get("username") or c.get("wxid") or c.get("id") or ""
+            name = c.get("remark") or c.get("nickname") or c.get("nick_name") or c.get("name") or c.get("chat") or ""
+            if q and ql not in str(name).lower() and ql not in str(uid).lower():
+                continue
+            add(uid, name, str(uid).endswith("@chatroom"))
+    return out[:limit]
+
+
+def _last_line(s, now, *, watched=False, session_stream=False):
+    """The chat list's last message as one history line; [] when it is not text or it is not clear who said it.
+    In real-time session-stream mode (or for explicitly watched friends), capture changed private text & quote replies
+    even if the owner already glanced at them on phone (`unread=0`)."""
     text = " ".join(str(s.get("last_message") or "").split())
-    if not text or s.get("msg_type") not in ("文本", "text"):
+    mtype = str(s.get("msg_type") or "").strip()
+    allowed = ("文本", "text", "引用", "") if (session_stream or watched) else ("文本", "text")
+    if not text or mtype not in allowed or NOT_TEXT.match(text):
         return []
-    # a private chat names no sender: unread means the other person wrote it; read may be either side, so leave it
-    sender = str(s.get("sender") or "").strip() or (s["chat"] if not s.get("is_group") and int(s.get("unread") or 0) > 0 else "")
+    # a private chat names no sender: unread, watched, or active session-stream attributes it to the chat partner
+    sender = str(s.get("sender") or "").strip() or (
+        s["chat"] if not s.get("is_group") and (int(s.get("unread") or 0) > 0 or watched or session_stream) else ""
+    )
     if not sender:
         return []
     return [f"[{datetime.fromtimestamp(int(s['timestamp']), now.tzinfo).strftime('%Y-%m-%d %H:%M')}] {sender}: {text}"]
 
 
-def _not_for_owner(kind, mode, text, from_owner, muted):
+def _not_for_owner(kind, mode, text, from_owner, muted, *, watched=False):
     """Why a WeChat line is not for the owner (None: it may be). WeChat groups are mostly not work: only a line that
-    @-s the owner by name or names them is; @所有人 is everyone's, mostly ads. In a private chat, what the other
-    person says may be for them."""
+    @-s the owner by name or names them is (unless the owner explicitly watched this group); @所有人 is everyone's, mostly ads.
+    In a private chat, what the other person says may be for them."""
     if not kind:
         return "只是客套话或表情"
     if muted and kind != "@你":
         return "这个会话设成只看 @你"
     if mode == "group" and not from_owner and kind not in ("@你", "找你的"):
-        return "群里没有点名找你" if not ALL.search(text) else "@所有人，不是点名找你"
-    return None   # the owner's own words (a promise in a group) and private chats: the AI judges
+        if ALL.search(text):
+            return "@所有人，不是点名找你"
+        if not watched:
+            return "群里没有点名找你"
+    return None   # the owner's own words (a promise in a group), watched groups, and private chats: the AI judges
 
 
 def store(config, root, state, now, read):
@@ -305,7 +403,7 @@ def store(config, root, state, now, read):
             mine = names | ({me} if len(me) >= 2 else set())
             kind = classify(text, from_owner=from_owner, chat_mode=mode, names=mine,
                             mentioned=not from_owner and any("@" + w in text for w in mine))
-            why = _not_for_owner(kind, mode, text, from_owner, muted)
+            why = _not_for_owner(kind, mode, text, from_owner, muted, watched=bool(chat.get("watched")))
             if why is not None:   # a group's chatter, @所有人, an ad: not looked at by the AI, and nobody from it is filed
                 history.append(f"{'我' if from_owner else sender}：{text[:120]}")
                 continue
@@ -317,6 +415,8 @@ def store(config, root, state, now, read):
             history.append(f"{'我' if from_owner else sender}：{text[:120]}")
         state.set(history_key, history[-2:])
         state.set("wechat:cursor:" + chat["id"], chat["upto"])
+        if chat.get("sig"):
+            state.set("wechat:sig:" + chat["id"], chat["sig"])
         if chat.get("missed_since") is not None:   # read again once the keys are new (kept no longer than 3 days)
             missed.setdefault(chat["id"], chat["missed_since"])
         else:

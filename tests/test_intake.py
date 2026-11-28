@@ -59,6 +59,47 @@ class ChatAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.kept("accepted", yes="好的", silent="好的"), ["yes", "silent?", "own"])
         self.assertEqual(self.kept("accepted", yes="没问题我来做"), ["yes?", "silent?", "own"])  # words the owner never wrote
 
+    def test_same_as_same_chat_merge_and_resolved_items(self):
+        from datetime import datetime
+        from agent_matrix.timeutil import TZ
+        # 1) _same_chat_recent merges rapid same-chat follow-ups with shared topic/token, ignores unrelated topic
+        now = datetime(2026, 11, 28, 14, 36, tzinfo=TZ)
+        rows = [
+            {"record_id": "rec1", "编号": 101, "标题": "查看煜浩发来的 petpet 仓库链接", "状态": "待确认",
+             "原话引用": "[微信 · 煜浩 2026-11-28 14:34 煜浩] https://github.com/org/petpet",
+             "创建时间": "2026-11-28T14:34:10+08:00"},
+            {"record_id": "rec2", "编号": 102, "标题": "确认 vivo 会员弹窗审核材料", "状态": "待确认",
+             "原话引用": "[微信 · 豪铭 2026-11-28 14:12 豪铭] vivo 且有会员弹窗",
+             "创建时间": "2026-11-28T14:12:05+08:00"},
+        ]
+        hit = chat_review._same_chat_recent(rows, "微信 · 煜浩", "给煜浩邮箱开通 petpet 仓库访问权限", now)
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit["record_id"], "rec1")
+        miss = chat_review._same_chat_recent(rows, "微信 · 豪铭", "确认邮箱登录是否需要绑定手机号", now)
+        self.assertIsNone(miss)
+        # 2) resolved_items must be grounded in actual message text or after-context
+        cfg = Config(**OWNER)
+        bad_rev = chat_review.ChatReview(
+            batch_id="b1",
+            actions=[
+                chat_review.ChatAction(message_id="yes", title="做季度总结", quote="记得做季度总结", commitment_phrase="记得做", owner_name="王小明", confidence=0.95),
+                chat_review.ChatAction(message_id="silent", title="做竞品调研表", quote="记得做竞品调研表", commitment_phrase="记得做", owner_name="王小明", confidence=0.95),
+            ],
+            resolved_items=[chat_review.ChatResolved(n=101, message_id="yes", evidence="完全不存在的话")],
+        )
+        with self.assertRaises(MatrixError):
+            chat_review.validate(cfg, bad_rev, self.root)
+        ok_rev = chat_review.ChatReview(
+            batch_id="b1",
+            actions=[
+                chat_review.ChatAction(message_id="yes", title="做季度总结", quote="记得做季度总结", commitment_phrase="记得做", owner_name="王小明", confidence=0.95, same_as=101),
+                chat_review.ChatAction(message_id="silent", title="做竞品调研表", quote="记得做竞品调研表", commitment_phrase="记得做", owner_name="王小明", confidence=0.95),
+            ],
+            resolved_items=[chat_review.ChatResolved(n=102, message_id="yes", evidence="好的")],
+        )
+        kept = chat_review.validate(cfg, ok_rev, self.root)
+        self.assertEqual(kept[0][0].same_as, 101)
+
 
 class ManualItemTests(unittest.TestCase):
     """No Feishu, no chat tool: the owner still adds items, on this computer only."""

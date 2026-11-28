@@ -118,13 +118,16 @@ class ChatReviewTests(unittest.TestCase):
         self.assertFalse(check(CONFIG, state, at)["run_model"])          # nothing waiting: keep waiting
         state.db.execute("INSERT INTO chat_candidates VALUES ('m1','c','群','group','u','陈','2026-11-17 10:00','麻烦明天发我','[]','找你的','pending',NULL)")
         state.db.commit()
-        self.assertTrue(check(CONFIG, state, at)["run_model"])           # due at once: no round yet
-        prepare(CONFIG, state, self.root, at)
+        self.assertFalse(check(CONFIG, state, at)["run_model"])          # the chat is still talking: wait for it to settle
+        self.assertTrue(check(CONFIG, state, at + timedelta(minutes=3))["run_model"])   # quiet for 3 minutes: due
+        quick = CONFIG.model_copy(update={"chat_settle_minutes": 0})
+        self.assertTrue(check(quick, state, at)["run_model"])            # no settle window: due at once, no round yet
+        prepare(quick, state, self.root, at)
         state.set("chat-review:open", None)
         state.db.execute("INSERT INTO chat_candidates VALUES ('m2','c','群','group','u','陈','2026-11-17 10:01','麻烦后天发我','[]','找你的','pending',NULL)")
         state.db.commit()
-        self.assertFalse(check(CONFIG, state, at + timedelta(minutes=4))["run_model"])  # within 5 minutes of the last round
-        self.assertTrue(check(CONFIG, state, at + timedelta(minutes=5))["run_model"])
+        self.assertFalse(check(quick, state, at + timedelta(minutes=4))["run_model"])  # within 5 minutes of the last round
+        self.assertTrue(check(quick, state, at + timedelta(minutes=5))["run_model"])
         state.close()
 
 

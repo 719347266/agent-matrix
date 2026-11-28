@@ -113,6 +113,63 @@ class WeChatTests(unittest.TestCase):
         read_ones = [{**s, "unread": 0} for s in SESSIONS]
         quiet = wechat.collect(self.config, {}, NOW, run=fake(history=None, sessions=read_ones))
         self.assertEqual({c["id"]: c["lines"] for c in quiet["chats"]}["wxid_li"], [])           # read already: could be either side, so left out
+        # watched new friend: even after the owner glanced at it (unread=0), fast session-stream still captures it without calling history
+        run_fast = fake(history=None, sessions=read_ones)
+        fast = wechat.collect(self.config, {}, NOW, run=run_fast, watched={"wxid_li"}, fast_session_only=True)
+        self.assertEqual([c[0] for c in run_fast.calls], ["sessions"], "fast_session_only skips slow failing history calls")
+        self.assertEqual({c["id"]: c["lines"] for c in fast["chats"]}["wxid_li"],
+                         ["[2026-11-20 13:58] 李工: 明天把报价发我一下"])
+
+    def test_session_stream_captures_read_friend_quote_same_second_and_watched_group_while_filtering_promo(self):
+        sessions = [
+            {"chat": "张三", "username": "wxid_zhang", "is_group": False, "unread": 0,
+             "last_message": "下午三点同步一下方案", "msg_type": "引用", "sender": "", "timestamp": T - 30},
+            {"chat": "重要客户群", "username": "2002@chatroom", "is_group": True, "unread": 0,
+             "last_message": "合同今天需要确认", "msg_type": "文本", "sender": "陈总", "timestamp": T - 20},
+            {"chat": "顺丰福利官", "username": "wxid_promo", "is_group": False, "unread": 1,
+             "last_message": "领券立减", "msg_type": "文本", "sender": "", "timestamp": T - 10},
+            {"chat": "服务号消息", "username": "brandsessionholder", "is_group": False, "unread": 1,
+             "last_message": "通知", "msg_type": "文本", "sender": "", "timestamp": T - 5},
+        ]
+        # 1) Session-stream mode captures read friend (unread=0, quote msg_type) & watched group (no @mention needed), skips promo/brandsessionholder
+        read = wechat.collect(self.config, {}, NOW, run=fake(history=None, sessions=sessions),
+                              watched={"2002@chatroom"}, fast_session_only=True)
+        self.assertEqual([c["id"] for c in read["chats"]], ["2002@chatroom", "wxid_zhang"])
+        out = wechat.store(self.config, self.root, self.state, NOW, read)
+        texts = {m["text"] for m in pending(self.state)}
+        self.assertEqual(texts, {"下午三点同步一下方案", "合同今天需要确认"})
+        self.assertEqual(out["candidates"], 2)
+        # 2) Same-second follow-up message from friend is still detected via sigs
+        sessions_same_sec = [
+            {**sessions[0], "last_message": "对了把预算表也带上"},
+            sessions[1],
+        ]
+        read2 = wechat.collect(self.config, wechat.cursors(self.state), NOW,
+                               run=fake(history=None, sessions=sessions_same_sec),
+                               watched={"2002@chatroom"}, fast_session_only=True,
+                               sigs=wechat.last_sigs(self.state))
+        self.assertEqual([c["id"] for c in read2["chats"]], ["wxid_zhang"])
+        wechat.store(self.config, self.root, self.state, NOW, read2)
+        self.assertIn("对了把预算表也带上", {m["text"] for m in pending(self.state)})
+
+    def test_search_contacts_merges_sessions_and_contacts_for_new_friends(self):
+        def run(cli, *args, timeout=0):
+            if args[0] == "sessions":
+                return SESSIONS
+            if args[0] == "contacts":
+                return [{"username": "wxid_new", "nickname": "新加客户张总", "remark": "张总"},
+                        {"username": "wxid_li", "nickname": "李工"},
+                        {"username": "gh_spam", "nickname": "广告号"}]
+            return {}
+        found = wechat.search_contacts(self.config, query="张", run=run)
+        self.assertEqual([x["id"] for x in found], ["wxid_new"])
+        self.assertEqual(found[0]["name"], "张总")
+        all_found = wechat.search_contacts(self.config, query="", run=run)
+        ids = [x["id"] for x in all_found]
+        self.assertIn("wxid_li", ids)
+        self.assertIn("wxid_new", ids)
+        self.assertNotIn("gh_abc", ids)
+        self.assertNotIn("gh_spam", ids)
 
     def test_a_round_reads_a_few_chats_and_the_rest_wait(self):
         many = [{"chat": f"群{i}", "username": f"{i}@chatroom", "is_group": True, "unread": 1, "last_message": "x", "msg_type": "文本",

@@ -43,6 +43,31 @@ class ChatCatchTests(unittest.TestCase):
         self.assertIsNone(ready(CONFIG, [line("小王，帮忙看下这个需求")], night, "every"))      # late: morning
         self.assertIsNotNone(ready(CONFIG, [line("小王，马上回我一下")], night))                 # unless urgent
 
+    def test_active_conversation_settles_before_extraction_and_merges_together(self):
+        from agent_matrix.chat_review import partition_settling
+        # Rapid back-and-forth in chat A (1 min ago) stays settling; quiet chat B (4 min ago) is ready
+        a1 = {**line("https://github.com/org/repo", minutes_ago=2), "chat_id": "wx_a", "chat_name": "微信 · 煜浩", "chat_mode": "p2p", "sender_name": "煜浩"}
+        a2 = {**line("进不去", minutes_ago=1), "chat_id": "wx_a", "chat_name": "微信 · 煜浩", "chat_mode": "p2p", "sender_name": "煜浩"}
+        b1 = {**line("明天发一下报价", minutes_ago=4), "chat_id": "wx_b", "chat_name": "微信 · 李工", "chat_mode": "p2p", "sender_name": "李工"}
+        # Only active chat A present → held as settling, NOT extracted yet
+        self.assertIsNone(ready(CONFIG, [a1, a2], NOW))
+        settled, settling = partition_settling(CONFIG, [a1, a2, b1], NOW)
+        self.assertEqual([m["chat_id"] for m in settled], ["wx_b"])
+        self.assertEqual([c["chat_id"] for c in settling], ["wx_a"])
+        self.assertEqual(settling[0]["count"], 2)
+        # Force flush overrides quiet window immediately
+        self.assertIsNotNone(ready(CONFIG, [a1, a2], NOW, force=True))
+        # Once 3+ minutes quiet, both lines from chat A settle together into ONE batch
+        later = NOW + timedelta(minutes=3)
+        settled2, settling2 = partition_settling(CONFIG, [a1, a2], later)
+        self.assertEqual(len(settled2), 2)
+        self.assertEqual(settling2, [])
+        # Marathon conversation hitting 12 min span cap settles even if latest message is 1 min ago
+        old_a = {**line("最初的话题", minutes_ago=13), "chat_id": "wx_a", "chat_name": "微信 · 煜浩", "chat_mode": "p2p", "sender_name": "煜浩"}
+        settled3, settling3 = partition_settling(CONFIG, [old_a, a2], NOW)
+        self.assertEqual(len(settled3), 2)
+        self.assertEqual(settling3, [])
+
 
 class ReviseTests(unittest.TestCase):
     def test_change_words_parse_as_revise_but_a_date_stays_a_reschedule(self):

@@ -107,6 +107,34 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual([e["what"] for e in lines], ["飞书暂时连不上"])
         self.assertEqual(lines[0]["count"], 2)
 
+    def test_502_and_storage_errors_retry_and_fallback_to_last_good_auth(self):
+        # 502 on read is retried automatically
+        err_502 = {"ok": False, "error": {"code": "502", "message": "502 Bad Gateway"}}
+        run = runner(err_502, {"ok": True, "data": {"items": [42]}})
+        c = self.client(run)
+        self.assertEqual(c._exec(["im", "+chat-messages-list", "--chat-id", "oc"]), {"items": [42]})
+        self.assertEqual(len(run.seen), 2)
+        # Transient storage/keychain error during auth() falls back to last-good cached auth
+        feishu._GOOD.clear()
+        err_storage = {"ok": False, "error": {"code": "storage", "message": "keychain temporarily locked"}}
+        c2 = self.client(runner(GOOD, err_storage, err_storage, err_storage))
+        self.assertTrue(c2.auth()["bot"]["verified"])
+        status = c2.auth()
+        self.assertTrue(status["bot"]["verified"])
+        c2.verify_owner(status)
+
+    def test_recovered_beat_auto_clears_prior_failure(self):
+        activity.log(self.root, "error", "会议检查出错", detail="FeishuError: 飞书调用失败（502）", status="failed")
+        self.assertEqual(len(activity.failures(self.root)), 1)
+        # Once 会议检查 heartbeat succeeds strictly after the failure, the stale alert disappears
+        activity.beat(self.root, "会议检查", "待处理 0 场")
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(self.root / "state/activity.db")) as db:
+            db.execute("UPDATE beats SET at = '2099-01-01T00:00:00+08:00' WHERE component = '会议检查'")
+            db.commit()
+        self.assertEqual(activity.failures(self.root), [])
+
 
 if __name__ == "__main__":
     unittest.main()

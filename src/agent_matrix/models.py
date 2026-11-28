@@ -34,9 +34,10 @@ class Config(BaseModel):
     chat_watch_enabled: bool = True
     chat_skip_chats: list[str] = Field(default_factory=list)  # chats whose name contains any of these are not read
     chat_skip_words: list[str] = Field(default_factory=list)  # messages containing any of these are skipped
-    # Chat todos: @you or urgent lines are extracted at once; the rest whenever there are new lines and this many
-    # minutes passed since the last round (0 = only at chat_review_times). Outside from/until only urgent ones run.
+    # Chat todos: @you or urgent lines are extracted after the chat settles; the rest whenever there are new lines and
+    # this many minutes passed since the last round (0 = only at chat_review_times). Outside from/until only urgent ones run.
     chat_review_every_minutes: int = Field(default=5, ge=0, le=240)
+    chat_settle_minutes: int = Field(default=3, ge=0, le=30)  # per-chat quiet window before turning an active conversation into todos
     chat_poll_minutes: int = Field(default=30, ge=1, le=240)  # how often Slack / Feishu chats are read
     chat_review_times: list[str] = Field(default_factory=lambda: ["11:30", "14:30", "17:30", "20:30"])
     chat_extract_from: str = "08:30"

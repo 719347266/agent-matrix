@@ -434,6 +434,7 @@ def build_state(root):
             "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) else [],
             "snapshot_at": str(snap.get("at") or "")[11:16], "items": items, "projects": project_list, "threads": threads, "deliverables": deliverables,
             "worker": worker, "approvals": waiting, "inbox": box, "running": running_sessions, "local_sessions": external,
+            "settling_chats": part("正在沟通中", lambda: _settling_chats(root), []),
             "conversations": part("对话中心", lambda: _conversations(root, items, running_sessions, external), []),
             "system": {**part("系统状态", lambda: system_info(root), {}), "store": part("存储", lambda: store_info(root), {}),
                        "update": part("版本更新", lambda: _update_status(root), {})}, "bugs": _bugs(root), "broken": broken}
@@ -773,11 +774,13 @@ def system_info(root):
         slack = json.loads((db.execute("SELECT value FROM kv WHERE key='slack:identity'").fetchone() or ["null"])[0])
         jira = json.loads((db.execute("SELECT value FROM kv WHERE key='jira:identity'").fetchone() or ["null"])[0])
         wechat_status = json.loads((db.execute("SELECT value FROM kv WHERE key='wechat:status'").fetchone() or ["null"])[0])
+        wechat_watch = json.loads((db.execute("SELECT value FROM kv WHERE key='wechat:watch'").fetchone() or ["[]"])[0])
+        poll_intervals = json.loads((db.execute("SELECT value FROM kv WHERE key='sync:intervals'").fetchone() or ["{}"])[0])
         feishu_health = json.loads((db.execute("SELECT value FROM kv WHERE key='feishu:health'").fetchone() or ["null"])[0])
         notion_url = json.loads((db.execute("SELECT value FROM kv WHERE key='notion:url'").fetchone() or ["null"])[0])
         db.close()
     except Exception:
-        status, beat, slack, jira, notion_url, wechat_status, feishu_health = {}, None, None, None, None, None, None
+        status, beat, slack, jira, notion_url, wechat_status, wechat_watch, poll_intervals, feishu_health = {}, None, None, None, None, None, [], {}, None
     if jira:
         try:
             from .config import load
@@ -798,8 +801,10 @@ def system_info(root):
         config = load(Path(root) / "config.yaml")
         found = {"codex": bool(codex_binary(config)), "claude": bool(claude_binary(config)), "gemini": bool(gemini_binary(config))}
         mode = {"local": "feishu", "feishu": "feishu"}.get(config.item_store, config.item_store)
-        record = {"review_every": config.chat_review_every_minutes, "poll_every": config.chat_poll_minutes, "review_times": config.chat_review_times, "mode": mode, "feishu_ready": bool(config.base_token and config.tables.get("事项表") not in (None, "local")),
+        record = {"review_every": config.chat_review_every_minutes, "settle_minutes": getattr(config, "chat_settle_minutes", 3),
+                  "poll_every": config.chat_poll_minutes, "review_times": config.chat_review_times, "mode": mode, "feishu_ready": bool(config.base_token and config.tables.get("事项表") not in (None, "local")),
                   "notion": bool(config.notion_database_id), "notion_url": notion_url,
+                  "poll_intervals": poll_intervals if isinstance(poll_intervals, dict) else {},
                   "skip_chats": config.chat_skip_chats, "skip_words": config.chat_skip_words, "recent_chats": _recent_chats(root)}
     except Exception:
         found, record = {}, {}
@@ -813,7 +818,8 @@ def system_info(root):
             "client": bool(os.environ.get("XINXIANG_CLIENT"))}   # started by the desktop client, which keeps the listener alive itself
     try:
         from .sources import wechat as wechat_source
-        wechat = {"installed": bool(wechat_source.binary(config)), "enabled": bool(config.wechat_enabled), "status": wechat_status}
+        wechat = {"installed": bool(wechat_source.binary(config)), "enabled": bool(config.wechat_enabled), "status": wechat_status,
+                  "watch": wechat_watch if isinstance(wechat_watch, list) else []}
         if wechat["installed"] and wechat["enabled"]:   # the reading keys older than WeChat's newest message files
             wechat["stale"] = len(wechat_source.stale_keys() or [])
             if wechat["stale"]:   # and whether this WeChat forbids reading at all, so the page shows why, not a doomed button
@@ -864,20 +870,40 @@ def run_command(root, text):
     return {"ok": "✓" in reply, "reply": reply}
 
 
+def _settling_chats(root):
+    """Active conversations currently inside the quiet settle window (正在沟通中，暂缓成单)."""
+    import sqlite3
+    from . import chat_review
+    from .config import load as load_config
+    try:
+        cfg = load_config(Path(root) / "config.yaml")
+        with closing(database.read(Path(root) / "state/state.db")) as db:
+            rows = db.execute("SELECT message_id,chat_id,chat_name,chat_mode,sender_id,sender_name,sent_at,text,context,kind "
+                              "FROM chat_candidates WHERE status='pending' ORDER BY sent_at").fetchall()
+    except (sqlite3.Error, OSError, ValueError):
+        return []
+    if not rows:
+        return []
+    keys = ("message_id", "chat_id", "chat_name", "chat_mode", "sender_id", "sender_name", "sent_at", "text", "context", "kind")
+    _, settling = chat_review.partition_settling(cfg, [dict(zip(keys, r)) for r in rows], datetime.now(TZ))
+    return settling
+
+
 def chatlog(root, limit=500):
     """Every chat line read lately and what became of it, newest first: went to an item, folded into one, skipped by
-    the AI (with its reason), dropped in code before the AI saw it (with the reason), or still waiting."""
+    the AI (with its reason), dropped in code before the AI saw it (with the reason), settling, or still waiting."""
     import sqlite3
     from .snapshot import _snapshot
     n_of = {r.get("record_id"): _num(r.get("编号")) for r in _snapshot(Path(root)).get("rows") or []}
+    settling_ids = {c["chat_id"] for c in _settling_chats(root)}
     try:
         with closing(database.read(Path(root) / "state/state.db")) as db:
-            got = db.execute("SELECT message_id, chat_name, chat_mode, sender_name, sent_at, text, kind, status "
+            got = db.execute("SELECT message_id, chat_id, chat_name, chat_mode, sender_name, sent_at, text, kind, status "
                              "FROM chat_candidates ORDER BY rowid DESC LIMIT ?", (limit,)).fetchall()
     except sqlite3.Error:
         return []
     out = []
-    for mid, chat, mode, sender, at, text, kind, status in got:
+    for mid, cid, chat, mode, sender, at, text, kind, status in got:
         at = str(at or "")
         if at.isdigit():  # Lark: milliseconds
             at = datetime.fromtimestamp(int(at) / (1000 if len(at) > 10 else 1), TZ).strftime("%Y-%m-%d %H:%M")
@@ -885,6 +911,8 @@ def chatlog(root, limit=500):
         verdict, _, why = status.partition(":")
         if verdict in ("item", "merged"):
             why = n_of.get(why)
+        elif verdict == "pending" and cid in settling_ids:
+            verdict, why = "settling", "对话还在进行中，静默后自动合并整理"
         elif verdict == "done":  # before verdicts were kept: only known that the AI looked at it
             verdict, why = "seen", ""
         out.append({"id": mid, "chat": chat, "p2p": mode == "p2p", "who": sender, "at": at[:16], "text": text,
@@ -939,12 +967,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, code, body, kind="application/json; charset=utf-8", cache=False):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _authorized(self):
         return self._ok_host() and secrets.compare_digest(self.headers.get("X-Xinxiang-Token", ""), self.server.token)
@@ -1653,7 +1684,9 @@ class Handler(BaseHTTPRequestHandler):
                     if isinstance(body.get("owner_aliases"), list):
                         config.owner_aliases = list(dict.fromkeys(str(a).strip()[:20] for a in body["owner_aliases"] if str(a).strip()))[:10]
                     save_config(root / "config.yaml", config)
-                if (body.get("chat_review_every_minutes") in (0, 5, 15, 30, 60) or body.get("chat_poll_minutes") in POLL_CHOICES
+                if (body.get("chat_review_every_minutes") in (0, 5, 15, 30, 60)
+                        or body.get("chat_settle_minutes") in (0, 2, 3, 5, 10)
+                        or body.get("chat_poll_minutes") in POLL_CHOICES
                         or "prework_enabled" in body or "worker_mcp" in body
                         or "chat_skip_chats" in body or "chat_skip_words" in body):
                     from .config import load, save  # config.yaml: the listener and worker read these there
@@ -1662,6 +1695,8 @@ class Handler(BaseHTTPRequestHandler):
                         config.chat_poll_minutes = body["chat_poll_minutes"]
                     if body.get("chat_review_every_minutes") in (0, 5, 15, 30, 60):
                         config.chat_review_every_minutes = body["chat_review_every_minutes"]
+                    if body.get("chat_settle_minutes") in (0, 2, 3, 5, 10):
+                        config.chat_settle_minutes = body["chat_settle_minutes"]
                     if "prework_enabled" in body:
                         config.prework_enabled = bool(body["prework_enabled"])
                     if "worker_mcp" in body:
@@ -1753,6 +1788,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, **ai_sessions.transcript(root, load(root / "config.yaml"), str(body.get("job") or ""))})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/chat/flush":
+                from . import syncnow
+                from .config import load
+                from .workenv import kick
+                syncnow.ask(root)
+                threading.Thread(target=kick, args=(root, load(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
+                return self._send(200, {"ok": True})
             if path == "/api/cindy/setup":
                 from . import local_sessions
                 return self._send(200, {"ok": True, "text": local_sessions.cindy_setup_text(root)})
@@ -1799,10 +1841,84 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, module.check(load(root / "config.yaml")))
             if path == "/api/mail":   # 邮箱：加一个、试一下、关掉 / 打开、删掉
                 return self._send(200, _mail_api(root, body))
+            if path == "/api/sync/interval":   # per-channel sync interval in seconds (wechat/feishu/wecom/dingtalk/slack/mail)
+                src = str(body.get("source") or "").strip()
+                if src not in ("wechat", "feishu", "wecom", "dingtalk", "slack", "mail"):
+                    return self._send(400, {"ok": False, "error": "不支持该来源的同步频率设置。"})
+                try:
+                    secs = int(body.get("seconds"))
+                except (TypeError, ValueError):
+                    return self._send(400, {"ok": False, "error": "同步间隔格式不正确。"})
+                lo, hi = (10, 600) if src == "wechat" else (60, 3600)
+                secs = max(lo, min(hi, secs))
+                from .workenv import State
+                st = State(root / "state/state.db")
+                try:
+                    cur = st.get("sync:intervals") or {}
+                    if not isinstance(cur, dict):
+                        cur = {}
+                    cur[src] = secs
+                    st.set("sync:intervals", cur)
+                    if src == "feishu":
+                        st.db.execute("DELETE FROM kv WHERE key='chats:next-poll'")
+                        st.db.commit()
+                finally:
+                    st.close()
+                if src == "wechat":
+                    from .sources import wechat
+                    wechat.NOW.set()
+                elif src in ("wecom", "dingtalk", "mail"):
+                    from .sources import outside
+                    outside.NOW.set()
+                return self._send(200, {"ok": True, "poll_intervals": cur})
             if path == "/api/wechat/retry":   # 「开好了，马上试」: the WeChat reader goes now
                 from .sources import wechat
                 wechat.NOW.set()
                 return self._send(200, {"ok": True})
+            if path == "/api/wechat/contacts":   # search WeChat contacts & recent sessions (contact.db + session.db)
+                from .config import load
+                from .models import MatrixError
+                from .sources import wechat
+                try:
+                    items = wechat.search_contacts(load(root / "config.yaml"), query=str(body.get("q") or ""), limit=int(body.get("limit") or 30))
+                    return self._send(200, {"ok": True, "contacts": items})
+                except MatrixError as exc:
+                    return self._send(400, {"ok": False, "error": str(exc)})
+            if path == "/api/wechat/watch":   # add/remove a WeChat friend or group to priority session-stream watch
+                from . import people
+                from .sources import wechat
+                from .workenv import State
+                st = State(root / "state/state.db")
+                add_friend = None
+                try:
+                    cur = st.get("wechat:watch") or []
+                    if not isinstance(cur, list):
+                        cur = []
+                    if body.get("remove"):
+                        rem = str(body["remove"]).strip()
+                        cur = [x for x in cur if isinstance(x, dict) and x.get("id") != rem and x.get("name") != rem]
+                    elif isinstance(body.get("add"), dict):
+                        a = body["add"]
+                        uid = str(a.get("id") or "").strip()[:80]
+                        name = " ".join(str(a.get("name") or "").split())[:60]
+                        group = bool(a.get("group"))
+                        if not name:
+                            return self._send(400, {"ok": False, "error": "缺少好友或会话名称。"})
+                        key_id = uid or name
+                        cur = [x for x in cur if isinstance(x, dict) and x.get("id") != key_id and x.get("name") != name]
+                        cur.insert(0, {"id": key_id, "name": name, "group": group})
+                        cur = cur[:50]
+                        if uid:   # reset cursor so immediate sync pulls this friend's latest message right now
+                            st.db.execute("DELETE FROM kv WHERE key=?", ("wechat:cursor:" + uid,))
+                        if not group:
+                            add_friend = name
+                    st.set("wechat:watch", cur)
+                finally:
+                    st.close()
+                if add_friend and add_friend not in people.tags(root):   # register in 身边的人 as 好友
+                    people.set_kind(root, add_friend, "好友")
+                wechat.NOW.set()
+                return self._send(200, {"ok": True, "watch": cur})
             if path == "/api/wechat/renew":   # 更新钥匙: the system's own password box; then read at once
                 from .config import load
                 from .sources import wechat

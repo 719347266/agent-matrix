@@ -63,12 +63,40 @@ def hymem_loop(root, path):
             log("hymem failed", type(exc).__name__, str(exc)[:200])
 
 
+def _poll_sec(root, source, default_sec, *, lo=60, hi=3600):
+    """Per-channel sync interval in seconds from state.db `sync:intervals`, falling back to default_sec."""
+    try:
+        st = State(root / "state/state.db")
+        try:
+            saved = st.get("sync:intervals") or {}
+        finally:
+            st.close()
+        val = int(saved.get(source)) if isinstance(saved, dict) and saved.get(source) is not None else None
+        if val is not None:
+            return max(lo, min(hi, val))
+    except Exception:
+        pass
+    return default_sec
+
+
 def wechat_loop(root, path, wake=None):
     """WeChat is read in its own thread: the command takes minutes, so nothing waits for it and the project lock
     is only held for the moment the result is filed."""
     from .sources import wechat
+    first_boot = True
     while True:
-        wechat.NOW.wait(120)   # or at once, when the owner just allowed 小清 to read WeChat
+        # Check persisted blocked status immediately so startup never sleeps 120s before fast session-stream kicks in
+        try:
+            st0 = State(root / "state/state.db")
+            try:
+                fast_mode = bool((st0.get("wechat:status") or {}).get("blocked")) and bool(st0.get("wechat:backfilled"))
+            finally:
+                st0.close()
+        except Exception:
+            fast_mode = False
+        wait_sec = 5 if first_boot else _poll_sec(root, "wechat", 25 if fast_mode else 120, lo=10, hi=600)
+        first_boot = False
+        wechat.NOW.wait(wait_sec)   # customizable per-channel interval (default 25s in session-stream mode)
         wechat.NOW.clear()
         try:
             config = load(path)
@@ -81,18 +109,25 @@ def wechat_loop(root, path, wake=None):
             state = State(root / "state/state.db")
             try:
                 seen = wechat.cursors(state)
+                sigs = wechat.last_sigs(state)
                 missed = dict(state.get("wechat:missed") or {})   # chats not read while the keys were old
                 full = not state.get("wechat:backfilled")   # first time WeChat is on here: read all readable history once
+                prev_status = state.get("wechat:status") or {}
+                watch_items = state.get("wechat:watch") or []
             finally:
                 state.close()
+            watched = {w.get("id") or w.get("name") for w in watch_items if isinstance(w, dict)} | {
+                w.get("name") for w in watch_items if isinstance(w, dict) and w.get("name")}
+            fast_mode = bool(prev_status.get("blocked")) and not full
             now = datetime.now(TZ)
             try:
                 # a full import reads every readable chat of the last week in one pass (no 4-per-round trickle);
-                # after that, ordinary rounds keep up with what is new
+                # when macOS WeChat 4.x locks new message_N.db shards, switch to fast session.db-only streaming
                 read = wechat.collect(config, seen, now, missed=missed,
                                       since_hours=24 * 7 if full else 2,
-                                      max_chats=200 if full else wechat.MAX_CHATS_PER_ROUND,
-                                      sessions_limit=200 if full else 40)
+                                      max_chats=200 if full else (60 if fast_mode else wechat.MAX_CHATS_PER_ROUND),
+                                      sessions_limit=200 if full else (80 if fast_mode else 40),
+                                      watched=watched, fast_session_only=fast_mode, sigs=sigs)
             except MatrixError as exc:
                 state = State(root / "state/state.db")
                 try:
@@ -131,12 +166,12 @@ def wechat_loop(root, path, wake=None):
 
 
 def outside_loop(root, path, wake=None):
-    """企业微信, 钉钉 and the mailboxes are read in their own thread, every few minutes (or at once when just
-    connected): the commands take seconds each, so nothing waits for them and the lock is held only while the
-    result is filed. One that fails does not stop the others."""
+    """企业微信, 钉钉 and the mailboxes are read in their own thread, each at its own configured interval (default 5 min,
+    or at once when just connected / manually synced). One that fails does not stop the others."""
     from .sources import dingtalk, mail, outside, wecom
+    last_run = {}
     while True:
-        outside.NOW.wait(outside.EVERY_MINUTES * 60)
+        forced = outside.NOW.wait(30)
         outside.NOW.clear()
         try:
             config = load(path)
@@ -149,13 +184,19 @@ def outside_loop(root, path, wake=None):
         except Exception as exc:
             log("outside failed", type(exc).__name__, str(exc)[:200])
             continue
+        now_m = time.monotonic()
         for module, on in ((wecom, config.wecom_enabled), (dingtalk, config.dingtalk_enabled),
                            (mail, config.mail_enabled and bool(mail.accounts(config)))):
-            if on:
-                try:
-                    _read_outside(root, config, module, wake)
-                except Exception as exc:
-                    log("outside failed", module.SOURCE, type(exc).__name__, str(exc)[:200])
+            if not on:
+                continue
+            every = _poll_sec(root, module.SOURCE, outside.EVERY_MINUTES * 60, lo=60, hi=3600)
+            if not forced and module.SOURCE in last_run and now_m - last_run[module.SOURCE] < every:
+                continue
+            last_run[module.SOURCE] = now_m
+            try:
+                _read_outside(root, config, module, wake)
+            except Exception as exc:
+                log("outside failed", module.SOURCE, type(exc).__name__, str(exc)[:200])
 
 
 def _read_outside(root, config, module, wake):
@@ -448,16 +489,33 @@ class Listener:
         return False
 
     def trouble(self, name, what):
-        """A timer went wrong: always in the log; told to the owner once per half hour for the same trouble, not
-        every minute."""
+        """A timer went wrong: always in the log. Transient server/network/storage blips are logged as swallowed until
+        3 consecutive rounds fail so users are never spammed with unactionable 502/network alerts."""
         log("timer failed", name, what[:300])
+        from . import activity
+        streaks = getattr(self, "trouble_streaks", {})
+        streaks[name] = streaks.get(name, 0) + 1
+        self.trouble_streaks = streaks
+        if activity.is_transient(what) and streaks[name] < 3:
+            activity.log(self.root, "error", f"后台定时任务出错：{name}", detail=what, status="swallowed", ref=f"job:{name}")
+            return
         key, seen = f"{name}|{what[:80]}", getattr(self, "troubles", {})
         if time.time() - seen.get(key, 0) < 1800:
             return
         seen[key] = time.time()
         self.troubles = seen
-        from . import activity
-        activity.log(self.root, "error", f"后台定时任务出错：{name}", detail=what, status="failed")
+        activity.log(self.root, "error", f"后台定时任务出错：{name}", detail=what, status="failed", ref=f"job:{name}")
+
+    def _job_ok(self, name):
+        streaks = getattr(self, "trouble_streaks", {})
+        resolved = getattr(self, "_resolved_jobs", None)
+        if resolved is None:
+            resolved = set()
+            self._resolved_jobs = resolved
+        if streaks.pop(name, 0) or name not in resolved:
+            resolved.add(name)
+            from . import activity
+            activity.resolve(self.root, f"job:{name}")
 
     def wake_worker(self, config, force=False):
         """The AI employee runs in its own process; this only starts it when it is idle."""
@@ -483,8 +541,15 @@ class Listener:
             check(config, MeetingSource(client), queue, now)
             fetch_ready(config, client, queue, now)   # the transcript, in code, before any AI is woken for it
         except Exception as exc:
-            activity.log(self.root, "error", "会议检查出错", detail=f"{type(exc).__name__}: {exc}"[:300], status="failed")
+            detail = f"{type(exc).__name__}: {exc}"[:300]
+            streaks = getattr(self, "trouble_streaks", {})
+            streaks["meeting_check"] = streaks.get("meeting_check", 0) + 1
+            self.trouble_streaks = streaks
+            st_lbl = "swallowed" if activity.is_transient(detail) and streaks["meeting_check"] < 3 else "failed"
+            activity.log(self.root, "error", "会议检查出错", detail=detail, status=st_lbl, ref="job:meeting_check")
             return None
+        self._job_ok("meeting_check")
+        activity.resolve(self.root, "job:meeting_check")
         rows = queue.list()
         activity.beat(self.root, "会议检查", f"待处理 {sum(r['status'] in {'ready', 'prepared', 'needs_attention'} for r in rows)} 场")
         # a meeting whose transcript could not be fetched went back to waiting: it wakes nobody
@@ -572,6 +637,8 @@ class Listener:
                         wrong.append(f"{name}: {type(exc).__name__} {str(exc)[:120]}")
                 if wrong:
                     self.trouble("minute", "；".join(wrong))
+                else:
+                    self._job_ok("minute")
                 return out
             jobs.append(("minute", minute))
         if run["on"] and self.every("snapshot", 600):
@@ -583,17 +650,21 @@ class Listener:
                 return {"rows": len(rows)}
             jobs.append(("snapshot", snapshot))
         from .sources import chats, slack
-        # every chat_poll_minutes, working hours only (chat_poll); the first poll of the day catches up on the night
-        if chats_on and auto and cfg.chat_watch_enabled and not no_source and self.every("chats", cfg.chat_poll_minutes * 60):
-            def chat_poll(config, client, state):
+        # per-channel poll interval (default chat_poll_minutes for Feishu / Slack)
+        fs_sec = _poll_sec(self.root, "feishu", cfg.chat_poll_minutes * 60)
+        if chats_on and auto and cfg.chat_watch_enabled and not no_source and self.every("chats", fs_sec):
+            def chat_poll(config, client, state, _sec=fs_sec, _forced=forced):
                 if not config.chat_watch_enabled or config.intake_mode == "manual":
                     return "off"
                 hour = datetime.now(TZ).strftime("%H:%M")
                 if (hour < config.chat_extract_from or hour >= config.chat_extract_until) and not syncnow.active(state):
                     return "off_hours"
-                return chats.poll(config, client, state, datetime.now(TZ), skip_chat_ids=[state.get("inbox:chat_id")])
+                out = chats.poll(config, client, state, datetime.now(TZ), skip_chat_ids=[state.get("inbox:chat_id")],
+                                 every_seconds=_sec, force=_forced or syncnow.active(state))
+                self._job_ok("chats")
+                return out
             jobs.append(("chats", chat_poll))
-        if chats_on and auto and cfg.chat_watch_enabled and slack.token(cfg) and self.every("slack", cfg.chat_poll_minutes * 60):
+        if chats_on and auto and cfg.chat_watch_enabled and slack.token(cfg) and self.every("slack", _poll_sec(self.root, "slack", cfg.chat_poll_minutes * 60)):
             def slack_poll(config, client, state):
                 if not config.chat_watch_enabled or config.intake_mode == "manual":
                     return "off"
@@ -620,6 +691,16 @@ class Listener:
             jobs.append(("tasks", tasks))
         if chats_on and self.every("worker", 600):   # after hours the AI is not woken (「urgent」: only for chats)
             self.wake_worker(cfg)
+        elif chats_on and auto and self.every("chat_settle_wake", 60):
+            # When active conversations finish their quiet settle window, wake the worker promptly (within 60s)
+            try:
+                from . import db as database
+                with closing(database.read(self.root / "state/state.db")) as db:
+                    has_pending = db.execute("SELECT 1 FROM chat_candidates WHERE status='pending' LIMIT 1").fetchone()
+                if has_pending:
+                    self.wake_worker(cfg)
+            except Exception:
+                pass
         if self.every("schedule", 60):
             self.fixed_times()
         if self.every("memory", 600):
@@ -666,6 +747,8 @@ class Listener:
         for name, job in jobs:
             try:
                 result = self.locked(job)
+                if name != "minute":
+                    self._job_ok(name)
                 if name != "minute" or any(v for v in (result or {}).values()):
                     log("timer", name, "→", json.dumps(result, ensure_ascii=False, default=str)[:200])
             except MatrixBusy:

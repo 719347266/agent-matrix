@@ -78,6 +78,17 @@ class ChatPolling(unittest.TestCase):
         self.assertEqual(self.poll(30)["histories_read"], 1)
         self.assertEqual(self.history[0][3], "3")
 
+    def test_custom_interval_and_force_bypass_stale_next_poll(self):
+        # First poll sets chats:next-poll 30 minutes out
+        self.poll()
+        self.assertEqual(self.client._exec.call_count, 2)
+        # Custom 1-minute interval overrides stale 30-min lockout at minute 2
+        chats.poll(Config(), self.client, self.state, self.now + timedelta(minutes=2), every_seconds=60)
+        self.assertEqual(self.client._exec.call_count, 4)
+        # Force poll runs immediately even 10 seconds later
+        chats.poll(Config(), self.client, self.state, self.now + timedelta(minutes=2, seconds=10), every_seconds=60, force=True)
+        self.assertEqual(self.client._exec.call_count, 6)
+
     def test_busy_chats_rotate_and_keep_deferred_cursors(self):
         self.activity = [row["chat_id"] for row in self.rows]
         self.poll()
