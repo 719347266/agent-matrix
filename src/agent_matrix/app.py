@@ -93,7 +93,12 @@ def _subs_with_models(root, config, subs):
             x["models"] = [{"value": m["value"], "label": modelcheck.named(x["name"], m)} for m in known.get("models") or []]
             if known.get("at") and not x["models"]:   # tried for this sign-in, and nothing answered: say so, not 「不清楚」
                 why = next(iter((known.get("failed") or {}).values()), "")
-                x["state"], x["detail"] = "用不了", "每个模型都试过，没有一个答上来" + (f"：{str(why)[:140]}" if why else "")
+                x["state"] = "用不了"
+                if name == "gemini" and "aistudio.google.com" in str(why):
+                    from .engines import GEMINI_LOGIN_HELP
+                    x["detail"] = GEMINI_LOGIN_HELP
+                else:
+                    x["detail"] = str(why)[:140] or "当前账号没有可用模型，请检查连接。"
             x["models_at"] = known.get("at", "")
             x["checking"] = modelcheck.busy(name)
         out.append(x)
@@ -458,7 +463,7 @@ def build_state(root):
         settings["want_feishu"] = bool(thread.setting(root, "want_feishu", False))
         settings["want_slack"] = bool(thread.setting(root, "want_slack", False))
         settings["want_wechat"] = bool(thread.setting(root, "want_wechat", False))
-        for want in ("want_wecom", "want_dingtalk", "want_mail"):
+        for want in ("want_wecom", "want_dingtalk", "want_mail", "want_telegram"):
             settings[want] = bool(thread.setting(root, want, False))
         from . import setupshim
         settings["setup_prompt"] = setupshim.prompt(root)   # the one message the owner pastes to their own AI
@@ -470,6 +475,7 @@ def build_state(root):
         from .engines import API_FORMATS, API_PROVIDERS, api_format, api_target
         from . import api_profiles
         settings["provider_setup"] = api_profiles.view(root, cfg)
+        settings["role_profiles"] = {k: thread.setting(root, k + "_profile", "") for k in api_profiles.ROLE_KEYS}
         listed = modelcheck.known(root, "api") or {}
         settings["api"] = {"provider": cfg.worker_api_provider, "base": cfg.worker_api_base_url, "model": cfg.worker_api_model,
                            "key": bool(cfg.worker_api_key), "target": api_target(cfg), "format": api_format(cfg),
@@ -1467,13 +1473,20 @@ class Handler(BaseHTTPRequestHandler):
                 from . import accounts
                 op, name, acc = body.get("op"), str(body.get("name") or ""), str(body.get("account") or "")
                 try:
+                    if op == "add_codex_api" and name == "codex":
+                        acc = accounts.add_codex_api(str(body.get("base_url") or "").strip(), str(body.get("key") or "").strip())
+                        return self._send(200, {"ok": True, "account": acc})
                     if op == "login":
                         return self._send(200, {"ok": True, **engines.login(config, name, acc)})
                     if op == "add_account":   # another account of this AI: made, then its official login opens
                         acc = accounts.add(name)
                         return self._send(200, {"ok": True, "account": acc, **engines.login(config, name, acc)})
                     if op == "choose_account":
-                        accounts.choose(name, acc)
+                        if accounts.chosen(name) != acc:
+                            accounts.choose(name, acc)
+                            from . import thread, aistatus
+                            thread.set_setting(root, "engine_test:" + name, None)
+                            aistatus.clear(root, name)
                     elif op == "remove_account":
                         accounts.remove(name, acc)
                     return self._send(200, {"ok": True, "subs": _subs_with_models(root, config, engines.subscriptions(config))})
@@ -1727,28 +1740,27 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(400, {"ok": False, "reply": str(exc)})
                     _sync_work_hours(root, run)
                 ai_names = {aidrivers.setting_of(d["name"]) for d in aidrivers.known(root)}
-                if body.get("engine") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:
-                    thread.set_setting(root, "engine", body["engine"])
+                from . import api_profiles
+                for key in (*api_profiles.ROLE_KEYS, "main_ai"):
+                    value = body.get(key)
+                    allowed = {"codex", "claude", "gemini", "api"} | ({""} if key == "engine_fallback" else {"cindy"} | ai_names)
+                    if isinstance(value, str) and (value in allowed or value.startswith("api:")):
+                        roles = ("engine", "engine_sort") if key == "main_ai" else (key,)
+                        api_profiles.select_roles(root, roles, value)
                 from . import approvals
                 if body.get("dev_mode") in approvals.MODES:
                     thread.set_setting(root, "dev_mode", body["dev_mode"])
-                for want in ("want_feishu", "want_slack", "want_wechat", "want_wecom", "want_dingtalk", "want_mail"):   # the owner means to connect it: the setup check then says how
+                for want in ("want_feishu", "want_slack", "want_wechat", "want_wecom", "want_dingtalk", "want_mail", "want_telegram"):   # the owner means to connect it: the setup check then says how
                     if want in body:
                         thread.set_setting(root, want, bool(body[want]))
                 if "cindy_project" in body:
                     thread.set_setting(root, "cindy_project", str(body["cindy_project"] or "")[:500])
-                if body.get("engine_sort") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:
-                    thread.set_setting(root, "engine_sort", body["engine_sort"])
-                if body.get("main_ai") in {"codex", "claude", "gemini", "api", "cindy"} | ai_names:   # one AI drives everything
-                    thread.set_setting(root, "engine", body["main_ai"])
-                    thread.set_setting(root, "engine_sort", body["main_ai"])
+                if "main_ai" in body:
                     try:   # what was waiting (an AI out of its limit …) goes on with the new one at once
                         from .workenv import kick
                         kick(root, force=True)
                     except Exception as exc:
                         activity.swallowed(root, "app.main_ai", exc)
-                if body.get("engine_fallback") in {"codex", "claude", "gemini", "api", ""}:
-                    thread.set_setting(root, "engine_fallback", body["engine_fallback"])
                 if "cindy_wake_url" in body:   # the address of Cindy's webhook trigger, pasted by the owner: tried at once
                     try:
                         hook = aidrivers.set_hook(root, "cindy", str(body["cindy_wake_url"] or ""))
@@ -1958,8 +1970,13 @@ class Handler(BaseHTTPRequestHandler):
                 from .models import MatrixError
                 try:
                     action, pid = body.get("action"), str(body.get("id") or "")
-                    if action == "save":
-                        return self._send(200, {"ok": True, "id": api_profiles.save_profile(root, body)})
+                    if action == "models":
+                        from . import modelcheck
+                        names, error = modelcheck.api_fetch(api_profiles.draft_config(root, body), exact=True)
+                        return self._send(200, {"ok": True, "models": names, "error": error})
+                    if action in {"save", "test_save"}:
+                        pid = api_profiles.save_profile(root, body, verify=action == "test_save")
+                        return self._send(200, {"ok": True, "id": pid})
                     if action == "test":
                         return self._send(200, {"ok": True, "result": api_profiles.test_profile(root, pid)})
                     if action == "default":
@@ -2215,6 +2232,8 @@ class _Server(ThreadingHTTPServer):
 
 
 def make_server(root, port):
+    from . import api_profiles
+    api_profiles.migrate_gemini(root)
     server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
     server.daemon_threads = True

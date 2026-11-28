@@ -131,7 +131,7 @@ def _claude(home, now):
             yield _record("claude",sid,obj.get("name"),min(stamp,now),cwd=obj.get("cwd"),
                           working=obj.get("status") in {"busy","running","working","processing"},
                           doing=_last_request(home,sid) if isinstance(sid,str) and ID.fullmatch(sid) else "",
-                          app="Claude 桌面" if desktop else "Claude 命令行",live=True,host=obj.get("hostSessionId"))
+                          app="Claude 桌面" if desktop else "终端 · Claude",live=True,host=obj.get("hostSessionId"))
         except ISSUES:
             continue
 

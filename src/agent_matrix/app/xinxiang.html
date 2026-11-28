@@ -206,6 +206,14 @@ button:disabled{opacity:.44;cursor:not-allowed}
 
 /* Pane 1: Outer Shell Left Sidebar (flush on --shell, zero card wrapper) */
 .side{background:transparent;display:flex;flex-direction:column;padding:14px 10px 12px;overflow-y:auto;overflow-x:hidden;user-select:none}
+/* Product Brand Lockup (Top-Left: App Icon + 超级清单 / Hyper List) */
+.app-brand{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:6px 8px;margin:0 0 12px;border-radius:12px;color:var(--ink);text-align:left;cursor:pointer;transition:background .15s var(--ease)}
+.app-brand:hover{background:var(--hover)}
+.app-brand-ic{width:34px;height:34px;flex:none;display:block;filter:drop-shadow(0 2px 6px rgba(15,35,95,.14));transition:transform .2s var(--ease)}
+.app-brand:hover .app-brand-ic{transform:scale(1.04)}
+.app-brand-tx{display:flex;flex-direction:column;min-width:0;line-height:1;gap:4px}
+.app-brand-cn{font-size:16.5px;font-weight:700;letter-spacing:.04em;color:var(--ink);white-space:nowrap}
+.app-brand-en{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--brand);white-space:nowrap}
 .brand{display:flex;align-items:center;gap:6px;padding:0 0 12px}
 .brand-hit{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;padding:6px 8px 6px 4px;border-radius:var(--r-lg);color:var(--ink);text-align:left;cursor:pointer;font:inherit;transition:background .14s var(--ease)}
 .brand-hit:hover{background:var(--hover)}.brand-hit.on{background:var(--navsel)}
@@ -782,6 +790,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-bar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .xc-meta{font-size:13px;color:var(--ink3)}
 .xb-face.big{width:44px;height:44px}
+.acct-add{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 2px}
 .acct-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px}
 .acct{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:13px;border:1px solid var(--line);font-size:13.5px}
 .acct.on{border-color:var(--brand-line);background:var(--brand-soft)}.acct .lnk{font-size:13.5px}.acct .lnk:disabled{color:var(--ink);opacity:1;cursor:default}
@@ -1144,6 +1153,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .more-set>summary:hover,.sub-other>summary:hover,.set-sum:hover{background:var(--hover);color:var(--ink)}
 .more-set[open]>summary,.sub-other[open]>summary,details[open]>.set-sum{border-bottom:1px solid var(--line2);color:var(--ink)}
 .more-set>:not(summary){margin:14px 16px}
+.external-body{padding:0 16px;color:var(--ink2);font-size:13px;line-height:1.5}.external-body ul{padding-left:20px}.external-body .ai-list{margin-bottom:10px}.external-line{padding:0 12px}.external-line b{flex:1;min-width:0;overflow-wrap:anywhere}.external-line small{color:var(--ink3)}
 .sub-other>.ob-copy{margin:14px 16px 0}
 .sub-other>.sub-card{margin:10px 16px 0}
 .sub-other>:last-child{margin-bottom:16px}
@@ -1453,6 +1463,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 @media (max-width:820px){
   .app,.app.with-detail{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:auto;min-height:100vh;overflow:visible}
   .side{flex-direction:row;align-items:center;gap:2px;padding:8px 10px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:12;background:var(--shell)}
+  .app-brand{width:auto;padding:2px 6px 2px 2px;margin:0 4px 0 0;gap:0}.app-brand-ic{width:28px;height:28px}.app-brand-tx{display:none}
   .brand{padding:0 8px 0 2px}.brand-name,.brand-st,.side-acts{display:none}.brand-xb{width:28px;height:28px}
   .nav{width:auto;white-space:nowrap;padding:6px 9px;margin:0}.nav:after,.nav svg{display:none}
   .sep,.aicard,.bug-link,.run-line{display:none}
@@ -1495,6 +1506,65 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5px;font-weight:600;line-height:1.4}.cal-type{color:var(--brand);font-size:12px;font-weight:620}
 .cal-type[data-kind=日历]{color:var(--green)}.cal-type[data-kind=客户]{color:var(--amber)}.cal-type[data-kind=建议时间]{color:var(--amber)}.cal-context{font-size:13px;color:var(--ink2)}.cal-empty{padding:24px 0 12px;text-align:center;font-size:13.5px}
 @media(max-width:1100px){.cal-layout{grid-template-columns:1fr}.cal-day{min-height:72px}}
+/* AI accounts share the same compact settings group at desktop and phone widths. */
+.set-lead:empty{display:none}
+.set-page-select{display:none}
+@media(max-width:650px){
+  .set-menu{display:none}.set-page-select{display:block}
+  .set-page-select select{font:inherit;font-size:14px;color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:8px;max-width:100%;height:34px;padding:0 12px}
+}
+.ai-group{min-width:0;margin:0 0 18px}
+.ai-group h3{font-size:13px;font-weight:600;color:var(--ink2);margin:0 0 7px 3px}
+.ai-current,.ai-list,.vendor-grid button{background:var(--sheet);border:1px solid var(--line);border-radius:12px}
+.ai-list{overflow:hidden}
+.ai-current,.ai-line{display:flex;align-items:center;gap:12px;min-height:52px;padding:7px 14px;box-sizing:border-box}
+.ai-current{background:var(--inspector)}
+.ai-current>b,.ai-line-info>span:last-child{min-width:0;flex:1}
+.ai-current>b,.ai-line-info b,.ai-line-info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-current b,.ai-line-info b{font-size:14px;font-weight:600}
+.ai-model{min-width:0;max-width:39%;text-overflow:ellipsis}
+.ai-model,.v-field input,.v-field select,#provider-custom-model{height:32px;background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:0 7px;font:inherit;font-size:13px}
+.ai-current-state{display:inline-flex;gap:6px;align-items:center;color:var(--ink2);font-size:12px;white-space:nowrap;flex-shrink:0}
+.ai-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink3);flex:none}
+.ai-dot.ok{background:var(--green)}.ai-dot.bad{background:var(--red)}
+.ai-line+.ai-line,.ai-add{border-top:1px solid var(--line2)}
+.ai-line-info,.ai-add,.vendor-grid button{color:var(--ink);font:inherit;cursor:pointer;text-align:left}
+.ai-line-info,.ai-add{border:0;background:transparent;display:flex;align-items:center;gap:12px}
+.ai-line-info{flex:1;min-width:0;padding:0;align-self:stretch}
+.ai-line-info small{font-size:12px;color:var(--ink3);margin-top:2px}
+.ai-letter{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:7px;background:var(--subtle);color:var(--ink2);font-size:15px;font-weight:650}
+.ai-line .btn{min-width:52px;white-space:nowrap}
+.ai-add{border-top:1px solid var(--line2);width:100%;height:44px;font-size:14px;font-weight:550;color:var(--brand);padding:0 14px}
+.ai-add span{width:26px;text-align:center;font-size:20px}
+.ai-add:hover,.ai-line:has(.ai-line-info:hover),.vendor-grid button:hover{background:var(--hover)}
+.ai-mask{z-index:58}
+.ai-mask,.ai-mask .ob,#onboard .ob-mask,#onboard .ob{animation:none}
+.ai-dialog{min-width:0;overflow-wrap:anywhere}
+.ai-dialog .ob-h{margin-bottom:18px}.ai-dialog .ob-h h2:focus{outline:none}
+.vendor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.vendor-grid button{display:flex;align-items:center;gap:8px;min-width:0;min-height:52px;padding:8px 9px;font-size:13px;line-height:1.35}
+.vendor-grid-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vendor-form{border:0;margin:0;padding:0;min-width:0;display:grid;gap:13px}
+.vendor-name,.vendor-actions{display:flex;align-items:center;gap:9px}
+.vendor-name button{margin-left:auto}
+.v-field{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:10px;color:var(--ink2);font-size:13px}
+.v-field input,.v-field select,#provider-custom-model{width:100%;min-width:0;box-sizing:border-box}
+.vendor-segments{display:flex;gap:3px;flex-wrap:wrap}
+.vendor-segments button{color:var(--ink2);background:var(--subtle);border:1px solid transparent;border-radius:7px;padding:5px 8px;cursor:pointer;font:inherit}
+.vendor-segments button[aria-pressed="true"]{color:var(--brand);border-color:var(--brand)}
+.vendor-model-controls{display:flex;align-items:center;gap:6px;min-width:0}.vendor-model-controls select{flex:1}.vendor-model-controls button{flex:none;white-space:nowrap}.vendor-note{font-size:13px;color:var(--ink2)}
+.vendor-actions{justify-content:flex-end;flex-wrap:wrap}.vendor-actions .lnk{margin-right:auto}
+.vendor-note{line-height:1.6}.vendor-error{font-size:13px;color:var(--red)}
+.ai-dialog input,.ai-dialog select{max-width:100%}
+@media(max-width:520px){
+  .ai-mask,.ob-mask{padding:10px}
+  .ob.ob-compact.ai-dialog{padding:17px}
+  .vendor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ob-body,.ob-hero,.ob-foot{padding-left:14px;padding-right:14px}
+  .ob-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .ob-tool-card{min-width:0;gap:6px;padding:8px}.ob-tool-sub{display:none}.ob-tool-ic{flex:none}
+  .ai-line,.ai-current{gap:7px;padding:6px 9px}.ai-line-info{gap:8px}.ai-model{max-width:33%}
+}
 </style>
 </head>
 <body>
@@ -1569,7 +1639,7 @@ async function api(path, body, ms=12000){
 }
 let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=null;
 /* never reload under the owner's hands: something typed and not yet sent, or the first-run guide is open */
-function midEdit(){ return !!S.providerEdit||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
+function midEdit(){ return !!S.providerEdit||!!S.aiDetail||!!S.sourceDialog||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
 async function load(){
   const seq=++loadSequence;
   try{ const data=await api("/api/state"); if(seq!==loadSequence)return;
@@ -2172,7 +2242,10 @@ function row(i, opts={}){
     <div class="acts">${acts}</div></div>${inlineForm(i)}`;
 }
 const section=(title,items,extra="")=>(items=items.filter(topLevel)).length?`<div class="sec-h">${title}<span class="n">${items.length}</span>${extra}</div><div class="list">${items.map(i=>row(i)).join("")}</div>`:"";
-const byDue=(a,b)=>(a.due||"9")>(b.due||"9")?1:(a.due||"9")<(b.due||"9")?-1:a.n-b.n;
+/* 事项列表的排序：进行中的在最上面（AI 正在做的最前），其余照原来的顺序 */
+const liveRank=i=>isWorking(i)?0:i.status==="进行中"?1:2;
+const liveFirst=cmp=>(a,b)=>liveRank(a)-liveRank(b)||cmp(a,b);
+const byDue=liveFirst((a,b)=>(a.due||"9")>(b.due||"9")?1:(a.due||"9")<(b.due||"9")?-1:a.n-b.n);
 
 /* ---------- pages ---------- */
 const REPORTS=new Set(["brief","prep","weekly"]);   // read as a whole message, even when only one item is in it
@@ -2354,14 +2427,14 @@ function typeView(list,pick){
   const done=list.length&&list.every(i=>!isOpen(i));
   if(done){   // 已完成 / 不做的: newest first, no sections
     const when=i=>i.finished||String(i.updated||"").slice(0,10);
-    return `<div class="list">${[...list].sort((a,b)=>when(b)>when(a)?1:when(b)<when(a)?-1:b.n-a.n).map(i=>row(i,{pick})).join("")}</div>`;
+    return `<div class="list">${[...list].sort(liveFirst((a,b)=>when(b)>when(a)?1:when(b)<when(a)?-1:b.n-a.n)).map(i=>row(i,{pick})).join("")}</div>`;
   }
   return TYPES.map(([title,f],k)=>{
     const xs=take(f); if(!xs.length) return "";
     const h=extra=>`<div class="sec-h" id="ts-${k}">${title}<span class="n">${xs.length}</span>${extra||""}</div>`;
     if(k===1) return h(`<span class="aside">按来源分组，可整组处理</span>`)+freshGroups(xs);
     if(k===2) return h(`<span class="aside">AI 从聊天和文档中识别到完成依据</span>`)+`<div class="list">${xs.map(doneRow).join("")}</div>`;
-    xs.sort(k===4?(a,b)=>isWorking(b)-isWorking(a)||byDue(a,b):byDue);
+    xs.sort(byDue);
     return h()+`<div class="list">${xs.map(i=>row(i,{pick})).join("")}</div>`;
   }).join("");
 }
@@ -2932,6 +3005,10 @@ function closedByAI(){
 const SOURCE_KEY={meeting_watch_enabled:"meetings",chat_watch_enabled:"chats",feishu_tasks_enabled:"tasks",wecom_enabled:"wecom",dingtalk_enabled:"dingtalk",mail_enabled:"mail"};
 /* settings that live elsewhere on the page data, so a click shows at once */
 async function setSetting(key, on){
+  if(["engine","engine_sort","engine_fallback"].includes(key)&&LIVE){
+    try{await api("/api/settings",{[key]:on});await load();toast("已保存");}catch(e){toast(e.message||"保存失败");}
+    return;
+  }
   D.settings = {...(D.settings||{}), [key]:on};
   if(SOURCE_KEY[key]) D.settings.sources={...(D.settings.sources||{}), [SOURCE_KEY[key]]:on};
   if(key==="wechat_enabled"&&D.system) D.system.wechat={...(D.system.wechat||{}),enabled:on};
@@ -3321,12 +3398,12 @@ async function addSubmit(){
 }
 /* ---------- 新手引导：第一次打开时走一遍，之后在 设置 → 通用 里能再打开 ---------- */
 /* 新手引导：你是谁 → 在哪收到工作 → 让 AI 认识你 → 交给你的 AI，然后看着它一步步配好（第几步、还剩几步、大约多久） */
-const GUIDE_VERSION=6;   // bump when the guide asks for something new: everyone who went through an older one is told
-const WHATS_NEW=["全新智能管家「小清」：交由 AI 的事项会先归类项目、梳理背景并制定计划（交付目标、受众与验收标准），重要事项先由你确认",
+const GUIDE_VERSION=7;   // bump when the guide asks for something new: everyone who went through an older one is told
+const WHATS_NEW=["AI 引擎可使用多个供应商和编程套餐账号，支持按事项切换。","新手引导可直接接入企业微信、钉钉、邮箱和电报。","全新智能管家「小清」：交由 AI 的事项会先归类项目、梳理背景并制定计划（交付目标、受众与验收标准），重要事项先由你确认",
   "点击左上角「小清」即可随时对话：实时展示思考与检索步骤，支持随时暂停；支持附带文件/图片，输入 @ 关联事项，可直接查询进度、调整计划、新建事项或记录偏好规则",
   "AI 交付前先由小清按计划核对，通过后再提交验收；验收时可选择「直接采用」「让 AI 修改」或「已自行处理」，小清据此持续改进",
   "设置 →「AI 引擎」：支持直接复用已登录的 Claude Code、Codex 订阅，也支持配置 API Key 或自定义接入，并自动调用本机已安装的技能"];
-function obOpen(again){ S.ob={step:0,again:!!again}; S.news=false; render(); }
+function obOpen(again,key="me"){ S.ob={step:Math.max(0,OB.findIndex(x=>x.key===key)),again:!!again}; S.news=false; render(); }
 async function obSaveMe(){
   const name=$("#ob-name"), alias=$("#ob-alias"); if(!name) return;
   const body={owner_name:name.value.trim(), owner_aliases:alias.value.split(/[,，、\s]+/).map(x=>x.trim()).filter(Boolean)};
@@ -3344,7 +3421,6 @@ async function obStart(){   // what the owner chose goes to the AI as soon as th
   const st=D.settings||{}, tools=["feishu","slack","wechat"].filter(t=>st["want_"+t]), scan=S.ob.scan||[];
   if(!LIVE||S.ob.started) return; S.ob.started=true;
   try{ await api("/api/onboard/start",{tools,scan,organize:S.ob.organize!==false},15000); await load(); }catch(e){ S.ob.started=false; toast("提交失败，无法连接本地服务"); }
-  for(const k of ["wecom","dingtalk"]) if(st["want_"+k]&&!workOn(D.system||{},k)&&((D.system||{})[k]?.connect||{}).state!=="doing") workConnect(k);   // no AI needed: scan a code
 }
 async function obDone(){ if(OB[S.ob.step].key==="me") await obSaveMe(); S.ob=null; await guideSeen(); await setSetting("onboarded",true); }
 async function guideSeen(){ D.settings={...(D.settings||{}),guide_version:GUIDE_VERSION}; if(LIVE){ try{ await api("/api/settings",{guide_version:GUIDE_VERSION}); }catch(e){} } }
@@ -3390,7 +3466,7 @@ function brandIcon(raw, size=20){
   return "";
 }
 const obDriver=st=>{ const name=String(st.engine||"").startsWith("driver:")?st.engine.slice(7):""; return (st.drivers||[]).find(d=>d.name===name&&d.online)||null; };
-const OB_TOOL_SUB={feishu:"会议纪要、私聊群聊与飞书任务",slack:"频道讨论与私信协作事项",wechat:"本地只读微信聊天记录",wecom:"企业微信会议转写与日程",dingtalk:"群聊 @消息、单聊与 AI 听记",mail:"QQ、163、Gmail 及企业邮箱"};
+const OB_TOOL_SUB={feishu:"会议纪要、私聊群聊与飞书任务",slack:"频道讨论与私信协作事项",wechat:"本地只读微信聊天记录",wecom:"企业微信会议转写与日程",dingtalk:"群聊 @消息、单聊与 AI 听记",mail:"QQ、163、Gmail 及企业邮箱",telegram:"机器人群聊与私聊"};
 const OB_CHK_SVG='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.3 4.9 9l4.9-5.6"/></svg>';
 const obTool=(key,on,done,name)=>{
   const id=key.replace(/^want_/,""), active=!!(done||on);
@@ -3398,7 +3474,8 @@ const obTool=(key,on,done,name)=>{
 };
 const obCanScan=k=>{ const st=D.settings||{}; return scanReady(k)||(k==="feishu"&&st.want_feishu)||(k==="wechat"&&st.want_wechat); };   // chosen just now: it will be connected first
 /* everything the AI is doing for the owner right now, in order, with how long each usually takes */
-const EST={driver:1,listener:2,feishu:6,slack:5,wechat:6,wecom:2,dingtalk:2,mail:2,know:4,organize:4};
+const DIRECT_SOURCES=["wecom","dingtalk","mail","telegram"];
+const EST={telegram:2,driver:1,listener:2,feishu:6,slack:5,wechat:6,wecom:2,dingtalk:2,mail:2,know:4,organize:4};
 function setupSteps(){
   const st=D.settings||{}, s=D.system||{}, r=s.record||{}, v=st.setup||{}, P=(D.memory||{}).profile||{}, d=obDriver(st), out=[];
   const tool=(k,name,done)=>{ const doing=(v.doing||{})[k], ask=(v.asks||{})[k], gave=(v.gave_up||{})[k];
@@ -3414,11 +3491,12 @@ function setupSteps(){
   const wxs=(s.wechat||{}).status||{}, wxBlocked=wxOn(s)&&wxs.ok===false;   // switched on is not connected: it has to read
   if(wxBlocked) out.push({k:"wechat",name:"接入微信",state:"bad",fda:!!wxs.fda,text:wxs.fda?"缺少系统权限，需你手动开启":"已开启但无法读取："+String(wxs.error||"").slice(0,60)});
   else tool("wechat","微信",wxOn(s));
-  for(const k of ["wecom","dingtalk"]){ const w=s[k]||{}, c=w.connect||{};
-    if(!st["want_"+k]&&!w.enabled) continue;
-    out.push({k,name:"接入"+WORK[k].name,state:w.enabled?"ok":c.state==="doing"?"doing":c.state==="bad"?"bad":"wait",
-      text:w.enabled?"已接入":c.state==="doing"?(c.step||"接入中"):c.state==="bad"?`接入失败：${c.error||""}`:"排队中"}); }
-  if(st.want_mail||mailOn(s)) out.push({k:"mail",name:"接入邮箱",state:mailOn(s)?"ok":"later",text:mailOn(s)?"已接入":"待填写授权码",go:""});
+  for(const k of DIRECT_SOURCES){
+    const [tone,label]=srcStatus(k,st,s), connection=s[k]?.connect||{};
+    if(!st["want_"+k]&&!tone) continue;
+    out.push({k,name:"接入"+SRC_LABELS[k],state:tone==="ok"?"ok":connection.state==="doing"?"doing":tone==="bad"?"bad":"later",
+      text:connection.state==="doing"?connection.step||"正在接入":label});
+  }
   const known=!P.asked&&!P.scanning&&!!(P.text||P.draft);
   if(P.asked||P.scanning||(P.draft&&!P.text)||(S.ob&&S.ob.started&&known)) out.push({k:"know",name:"生成画像",state:known?"ok":P.scanning?"doing":"wait",
     text:known?"「关于你」已生成，可在「记忆」中查看与编辑":P.scanning?(P.scanning.step||"正在分析"):"排队中",go:known?"mem":""});
@@ -3436,14 +3514,27 @@ function progressBoard(list){
     <div class="pg-bar"><i style="width:${Math.round(done/list.length*100)}%"></i></div>
     ${list.map(x=>`<div class="pg-row ${x.state}"><span class="mark">${x.state==="doing"?'<i class="live"></i>':MARK[x.state]}</span><b class="brand-ttl">${brandIcon(x.k,16)}${esc(x.name)}</b><span>${x.go?`<a href="#" onclick="event.stopPropagation();S.ob=null;go('${x.go}');return false">${esc(x.text)}</a>`:esc(x.text)}${x.state==="bad"&&x.k!=="know"?`　<a href="#" onclick="event.stopPropagation();${WORK[x.k]?`workConnect('${x.k}')`:`setupAsk('${x.k}')`};return false">重试</a>`:""}</span></div>`).join("")}</div>`;
 }
+function obSource(id){
+  S.sourceDialog=id;
+  if(!D.settings["want_"+id]) setSetting("want_"+id,true); else render();
+  $("#ai-dialog h2")?.focus?.();
+}
+function directSourceRows(id,s){
+  return WORK[id]?workRows(id):id==="mail"?mailRows(s):telegramRows(s);
+}
 const setupBusy=()=>setupSteps().some(x=>(x.state==="wait"||x.state==="doing")&&x.k!=="driver"&&x.k!=="listener");   // the AI still has something of the owner's to set up
 const OB=[
   {key:"me",title:"认识你",sub:"小清自动汇集工作事项并交由 AI 推进，完成后由你验收。",body:st=>{ const me=st.me||{};
     return `<label class="ob-field"><span>你的姓名</span><input id="ob-name" data-draft="ob-name" value="${esc(me.name||"")}" placeholder="与同事日常称呼保持一致"></label>
       <label class="ob-field"><span>常用别名</span><input id="ob-alias" data-draft="ob-alias" value="${esc((me.aliases||[]).join("、"))}" placeholder="选填，多个以顿号分隔"></label>
       <p class="hint" style="margin:2px 2px 0">会议与聊天中提及上述称呼时，将自动识别为你的事项。</p>`; }},
-  {key:"tools",title:"选择工作来源",sub:"选择常用办公工具，后续将协助你完成接入。也可暂不接入，直接手动创建事项。",body:(st,s)=>{ const r=s.record||{};
-    return `<div class="ob-tool-grid">${obTool("want_feishu",st.want_feishu,r.feishu_ready,"飞书")}${obTool("want_wecom",st.want_wecom,workOn(s,"wecom"),"企业微信")}${obTool("want_dingtalk",st.want_dingtalk,workOn(s,"dingtalk"),"钉钉")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${obTool("want_mail",st.want_mail,mailOn(s),"邮箱")}</div>`; }},
+  {key:"tools",title:"选择工作来源",sub:"选择常用的来源，也可以稍后在设置中接入。",body:(st,s)=>{
+    const direct=DIRECT_SOURCES.map(id=>{
+      const [tone,state]=srcStatus(id,st,s);
+      return `<button class="ob-tool-card ${st["want_"+id]||tone==="ok"?"on":""}" onclick="obSource('${id}')"><span class="ob-tool-ic">${brandIcon(id,28)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${SRC_LABELS[id]}</span><span class="ob-tool-sub">${tone?esc(state):OB_TOOL_SUB[id]}</span></span><span aria-hidden="true">›</span></button>`;
+    });
+    return `<div class="ob-tool-grid">${obTool("want_feishu",st.want_feishu,s.record?.feishu_ready,"飞书")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${direct.join("")}</div>`;
+  }},
   {key:"know",title:"授权小清了解你的工作",sub:"小清需要只读访问本机项目目录、其他 AI 对话记录及历史文档，以更准确地理解你的上下文。所有内容仅在本地整理，不上传原文。",body:()=>{
     if(!S.found){ loadFound(); }
     if(S.found&&!S.ob.scanFound){ S.ob.scanFound=true; S.ob.scan=[...new Set(foundDefaults(SCAN.filter(x=>obCanScan(x[0])).map(x=>x[0])))]; }
@@ -3460,21 +3551,17 @@ const OB=[
     return `<label class="ob-field"><span>职责描述</span><input id="ob-role" data-draft="ob-role" maxlength="60" value="${esc(v)}" placeholder="例如：产品经理，负责会员体系与用户增长" oninput="S.ob.role=this.value" onchange="obRole(this.value)"></label>
       <p class="hint" style="margin:8px 2px 0">${P.by==="AI"&&!S.ob.role?"由小清根据历史文档推测，如有偏差可直接修改。":"自由填写，无需拘泥固定岗位模板；后续可随时在记忆页修改。"}</p>`; }},
   {key:"run",title:"设置运行时段",sub:"选择小清同步与执行的工作时段，后续可随时调整。",body:st=>runChooser(st,true)},
-  {key:"ai",title:"连接 AI 引擎",sub:"直接复用你已登录的 AI 订阅，无需额外付费。选定后将作为默认执行引擎。",body:st=>{
+  {key:"ai",title:"连接 AI 引擎",sub:"选择本机订阅，或用供应商的 Key 连接。",body:st=>{
     const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&SUB_OK(sub)||apiReady(st);
-    const list=setupSteps(), done=obReady(list), tools=list.filter(x=>["feishu","slack","wechat","wecom","dingtalk","mail"].includes(x.k));
-    const toolBtn=x=>x.k==="mail"?`<button class="btn pri" onclick="S.mailForm=S.mailForm||{};render()">填授权码</button>`
-      :WORK[x.k]?(x.state==="doing"?`<span class="eng-state busy">接入中</span>`:`<button class="btn pri" onclick="workConnect('${x.k}')">${x.state==="bad"?"重试":"扫码连接"}</button>`)
+    const list=setupSteps(), done=obReady(list), tools=list.filter(x=>["feishu","slack","wechat",...DIRECT_SOURCES].includes(x.k));
+    const toolBtn=x=>DIRECT_SOURCES.includes(x.k)?`<button class="btn" onclick="obSource('${x.k}')">接入</button>`
       :`<button class="btn ${x.state==="later"?"pri":""}" onclick="setupAsk('${x.k}')">${x.state==="bad"?"重试":"接入"}</button>`;
-    const mailForm=S.mailForm&&tools.some(x=>x.k==="mail")?`<div class="list" style="margin-top:8px">${mailRows(D.system||{})}</div>`:"";
-    const toolRows=local&&tools.length?`<div class="ob-tools-list"><div class="k">接入已选工具</div>${tools.map(x=>`<div class="ob-tool ${x.state}">${brandIcon(x.k,20)}<b>${esc(x.name)}</b><span>${esc(x.text)}</span>${x.state==="ok"?`<span class="eng-state ok">✓</span>`:x.fda?fdaBtn()+fdaNote():toolBtn(x)}</div>`).join("")}${mailForm}
-      <p class="hint" style="margin:8px 2px 0">点击「接入」将在终端启动 ${esc((sub||{}).label||engName(main))}，按提示操作即可，完成后此处自动打勾。也可稍后在设置中接入。</p></div>`:"";
+    const toolRows=local&&tools.length?`<div class="ob-tools-list"><div class="k">接入已选工具</div>${tools.map(x=>`<div class="ob-tool ${x.state}">${brandIcon(x.k,20)}<b>${esc(x.name)}</b><span>${esc(x.text)}</span>${x.state==="ok"?'<span class="eng-state ok">✓</span>':x.fda?fdaBtn()+fdaNote():toolBtn(x)}</div>`).join("")}</div>`:"";
     const viaPrompt=!local&&obDriver(st);
-    return mainAiCards()+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list)
-        +(tools.some(x=>x.k==="mail"&&x.state!=="ok")?`<div class="list" style="margin-top:8px">${S.mailForm?mailRows(D.system||{}):setRow("接入邮箱","需由你本人填写一次授权码。",`<button class="btn pri" onclick="S.mailForm={};render()">填授权码</button>`)}</div>`:""):"")
+    return mainAiCards(true)+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list):"")
       +`<p class="ob-tip ${done?"ok":""}">${done?"配置完成，可以开始使用。"+(list.some(x=>OB_BACKGROUND.includes(x.k)&&x.state!=="ok")?"小清将在后台继续完善你的画像，完成后可在「记忆」中查看。":"")
         :obWaiting(list).length?"等待完成："+obWaiting(list).map(x=>`${esc(x.name)}（${esc(x.text)}）`).join("；")
-        :local?"已选定引擎。":S.ob.copied?"请将引导词粘贴并发送给你的 AI，接管后此处将自动打勾。":"请选择已登录的订阅；如无订阅，可配置 API Key 或展开下方复制引导词接入其他 AI。"}</p>`; }},
+        :local?"已选定引擎。":S.ob.copied?"请将引导词粘贴并发送给你的 AI，接入后会更新状态。":"请选择已登录的账号或添加供应商。两者均无法使用时，可查看外部 AI 接入说明。"}</p>`; }},
 ];
 async function obRole(text){
   text=String(text||"").replace(/\s+/g," ").trim().slice(0,60); if(!text) return;
@@ -3528,7 +3615,7 @@ function guideFor(st,P){ P=P||{}; const known=!!(P.text||P.draft), old=(st.guide
 /* an older guide was gone through: someone who already let the AI get to know them just hears what is new */
 function newsView(){
   return `<div class="ob-mask" onclick="if(event.target===this)newsClose()"><div class="ob ob-compact" role="dialog" aria-modal="true" aria-label="版本更新说明" style="width:min(540px,100%)">
-    <div class="ob-h"><h2>版本更新说明</h2><button class="d-close" aria-label="关闭" onclick="newsClose()">×</button></div><ul class="news">${WHATS_NEW.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
+    <div class="ob-h"><h2>版本更新说明</h2><button class="d-close" aria-label="关闭" onclick="newsClose()">×</button></div><ul class="news">${WHATS_NEW.map((x,i)=>`<li>${esc(x)} ${i===0?'<button class="lnk" onclick="S.news=false;S.setTab=\'ai\';go(\'sys\')">查看 AI 引擎</button>':i===1?'<button class="lnk" onclick="obOpen(true,\'tools\')">查看工作来源</button>':""}</li>`).join("")}</ul>
     ${xbAllowed()?"":`<div class="ob-allow">${xbAv("curious")}<div><b>授权小清了解你的工作</b><div class="hint" style="margin:4px 0 0">小清需只读访问本机项目目录与其他 AI 对话，以提升规划与交付准确度。所有数据仅在本地处理。</div></div><button class="btn pri" onclick="xbAllow(true)">全部授权</button></div>`}
     <p class="hint" style="margin:10px 2px 0">若 AI 执行效果与预期存在偏差，可重新运行新手引导以校准偏好。</p>
     <div class="ob-foot"><button class="btn ghost" onclick="newsClose();obOpen(true)">重新引导</button><button class="btn" onclick="newsClose();obOpen(true);S.ob.step=OB.findIndex(x=>x.key==='role');render()">修改「核心职责」</button><span style="flex:1"></span><button class="btn pri" onclick="newsClose()">知道了</button></div></div></div>`;
@@ -3540,12 +3627,12 @@ const setSec=(id,title,hint,rows,icon="")=>`<div class="set-sec" id="set-${id}">
 const choice=(key,cur,opts)=>`<div class="chips">${opts.map(([v,l,ok])=>{ const ic=brandIcon(v,15); return ok===false?`<button class="chip" disabled title="本机未安装">${ic}<span>${l}（未安装）</span></button>`:`<button class="chip ${cur===v?"on":""}" onclick="setSetting('${key}','${v}')">${ic}<span>${l}</span></button>`; }).join("")}</div>`;
 const SET_IC={clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>',work:'<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>',bug:'<path d="M9 8a3 3 0 0 1 6 0M7 11h10v4a5 5 0 0 1-10 0zM4 13h3M17 13h3M5 19l2.5-2M19 19l-2.5-2M5 8l2.5 2M19 8l-2.5 2"/>',update:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',tool:'<path d="M4 7h16M4 12h16M4 17h10"/>',inbox:'<path d="M4 13l2-8h12l2 8v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/>',ai:'<rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/>',chat:'<path d="M5 5h14v10H9l-4 4z"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20h4"/>',db:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',eye:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>',guide:'<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.2L12 16.8 6.4 20l1.6-6.2-5-4.3 6.5-.5z"/>',adv:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>'};
-const engName = v => String(v||"").startsWith("api:")?(((D.settings||{}).provider_setup||{}).profiles||[]).find(p=>p.id===String(v).slice(4))?.name||"供应商 API":String(v||"").startsWith("driver:")?String(v).slice(7):v==="api"&&(((D.settings||{}).api||{}).target||[])[0]?`${D.settings.api.target[0]} API`:(ENGINE_NAME[v]||v||"");   // an AI that said hello goes by its own name
+const engName = v => String(v||"").startsWith("api:")?(((D.settings||{}).provider_setup||{}).profiles||[]).find(p=>p.id===String(v).slice(4))?.name||"供应商 API":String(v||"").startsWith("driver:")?String(v).slice(7):v==="api"&&defaultProvider(D.settings)?defaultProvider(D.settings).name:v==="api"&&(((D.settings||{}).api||{}).target||[])[0]?`${D.settings.api.target[0]} API`:(ENGINE_NAME[v]||v||"");   // an AI that said hello goes by its own name
 const ENGINE_NAME={cindy:"Cindy",codex:"本机 GPT",claude:"本机 Claude",gemini:"本机 Gemini",api:"API Key"}, STORE_NAME={feishu:"飞书多维表格",notion:"Notion",device:"仅本地存储"}, THEME_NAME={auto:"跟随系统",light:"浅色",dark:"深色"};
 /* every line of the menu says what is chosen now; the page behind it only shows options that follow from the choices made */
 function setMenu(st,s){ const r=s.record||{};
   const probs=setupProblems(), left=probs.filter(x=>x.tab==="ai").length, toolLeft=probs.filter(x=>x.tab==="tool").length, upd=s.update||{}, waiting=(D.bugs||[]).filter(b=>b.status==="open").length;
-  const tools=[r.feishu_ready&&(r.feishu_broken?"飞书（无法读取）":"飞书"),s.slack&&"Slack",wxOn(s)&&"微信"].filter(Boolean).join("、");
+  const tools=Object.keys(SRC_LABELS).filter(k=>srcStatus(k,st,s)[0]).map(k=>SRC_LABELS[k]+(srcStatus(k,st,s)[0]==="bad"?"（无法读取）":"")).join("、");
   return [["",[["ai","ai",left?"#ff3b30":"#5856d6","AI 引擎",[...new Set([engName(st.engine||"codex"),engName(st.engine_sort||st.engine||"codex")])].join(" / ")+(left?` · 待配置 ${left} 项`:"")],
       ["tool","tool",toolLeft?"#ff3b30":"#007aff","数据接入",(tools||"未接入")+(toolLeft?` · 待配置 ${toolLeft} 项`:"")],
       ["run","clock","#34c759","运行时间",runSummary(st.run)],
@@ -3554,7 +3641,7 @@ function setMenu(st,s){ const r=s.record||{};
     ["通用",[["runlog","clock","#8e8e93","运行日志",""],["bugs","bug","#ff9500","问题反馈",waiting?`${waiting} 条待提交`:""],["update","update",upd.newer&&upd.can?"#ff3b30":"#007aff","版本与更新",upd.newer?`有新版 ${upd.latest}`:(upd.current||"")],
       ["more","adv","#636366","更多",""]]]];
 }
-const SET_ALIAS={check:"ai",mode:"work",store:"data",notify:"data",look:"more",guide:"more",adv:"more",talk:"more"};   // older links land on the page that holds them now
+const SET_ALIAS={check:"more",mode:"work",store:"data",notify:"data",look:"more",guide:"more",adv:"more",talk:"more"};   // older links land on the page that holds them now
 /* 接入：一点「接入」，交给驱动小清的 AI 去配；还没有 AI 在驱动时，复制一段话发给你的 AI */
 function setupState(what){ const v=(D.settings||{}).setup||{}; return {driver:v.driver||{}, ask:(v.asks||{})[what], doing:(v.doing||{})[what], gave:(v.gave_up||{})[what]}; }
 function connectRow(what,name,desc,label="接入"){
@@ -3606,14 +3693,14 @@ const fixTab=()=>(setupProblems()[0]||{}).tab||"ai";   // 「去配好」 opens 
 const wxOn = s => !!((s.wechat||{}).enabled&&(s.wechat||{}).installed);
 function setupChecks(){
   const st=D.settings||{}, s=D.system||{}, r=s.record||{}, here=s.here||{}, found=s.engines||{}, tests=st.engine_tests||{}, me=st.me||{};
-  const manual=st.intake_mode==="manual", reading=!manual&&(r.feishu_ready||s.slack||wxOn(s)), busy=S.testing||{};
+  const manual=st.intake_mode==="manual", reading=!manual&&(Object.keys(SRC_LABELS).some(k=>srcStatus(k,st,s)[0]==="ok")), busy=S.testing||{};
   const local=(name,job)=>{ const label=ENGINE_NAME[name], t=tests[name];
     if(found[name]===false) return {state:"bad",text:`本机尚未安装 ${label}，${job}。请在上方切换已安装的引擎，或配置 API Key。`};
     const sub=(S.subs||[]).find(x=>x.name===name);
-    if(sub&&SUB_OK(sub)&&(sub.models||[]).length) return {state:"ok",text:`${esc(sub.label)} 已登录，状态正常。`};
     if(busy[name]) return {state:"todo",text:"正在测试连接，预计耗时 1–2 分钟…"};
     const dn=((D.system||{}).ai_down||{})[name];   // set up fine, just out for now (limit used up …): said once, at the top right
     if(dn) return {state:"bad",out:true,text:esc(dn.text)+"。",ctl:`<button class="btn ghost" onclick="testEngine('${name}')">重新测试</button>`};
+    if(!t?.error&&sub&&SUB_OK(sub)&&sub.models?.length) return {state:"ok",text:`${esc(sub.label)} 已连接。`};
     if(!t) return {state:"todo",text:`${label} 已安装，尚未测试连接。`,ctl:`<button class="btn pri" onclick="testEngine('${name}')">测试连接</button>`};
     if(!t.ok&&/额度用完|被限流/.test(t.error||"")&&!(((D.system||{}).ai_down||{})[name])) return {state:"ok",text:`${label} 的额度已恢复（上次测试时已用尽）。`,ctl:`<button class="btn ghost" onclick="testEngine('${name}')">重新测试</button>`};   // over: not a step to do
     if(!t.ok) return {state:"bad",text:`${label} 连接失败：${esc(t.error||"无响应")}`,ctl:`<button class="btn pri" onclick="testEngine('${name}')">重新测试</button>`};
@@ -3629,25 +3716,39 @@ function setupChecks(){
   if(r.feishu_ready&&pb.fields) out.push({key:"feishu_fields",tab:"tool",ai:"feishu",need:true,title:"飞书事项表",state:"bad",text:`事项表缺少必要字段（${esc(pb.fields)}），AI 代做功能暂不可用。补齐字段即可恢复，不影响现有数据。`});
   const eng=st.engine||"codex", c=st.cindy||{};
   const outside=(v,job)=>{ const name=engName(v), d=(st.drivers||[]).find(x=>x.name===name);
-    return d&&d.online?{state:"ok",text:`${esc(name)} 在线，按定时任务自动领取任务${d.model?`（${esc(d.model)}）`:""}。`}
+    return d&&d.online?{state:"ok",text:`${esc(name)} 在线，应用打开时可接收任务${d.model?`（${esc(d.model)}）`:""}。`}
       :{state:"bad",text:`${esc(name)} 当前离线${d&&d.seen?`（上次在线：${esc(d.seen)}）`:""}，${job}。请重新发送引导词，或切换其他 AI。`}; };
-  const who=(v,job,cindyJob)=>String(v).startsWith("driver:")?outside(v,job):v==="cindy"?cindyState(c,cindyJob||job):local(v,job);
-  out.push({key:"engine",tab:"ai",need:true,title:`执行引擎：${engName(eng)}`,...who(eng,"交由 AI 的事项暂无法执行","交由 AI 的事项暂无法开工")});
-  const sort=st.engine_sort||"codex";
-  if(reading&&sort!==eng) out.push({key:"sort",tab:"ai",need:true,title:`整理引擎：${engName(sort)}`,...who(sort,"会议与聊天事项暂无法提取")});
-  out.push({key:"me",tab:"more",need:!!(reading||st.want_feishu||st.want_slack||st.want_wechat),title:"个人信息与称呼",...(me.name?{state:"ok",text:`${esc(me.name)}${(me.aliases||[]).length?`，别名：${esc(me.aliases.join("、"))}`:""}。会议与聊天中提及上述称呼时将归为你的事项。`,ctl:`<button class="btn ghost" onclick="S.ob={step:1};render()">编辑</button>`}
-    :{state:reading||st.want_feishu||st.want_slack||st.want_wechat?"bad":"todo",text:"尚未填写。填写后系统才能准确识别会议和聊天中指派给你的事项。",ctl:`<button class="btn pri" onclick="S.ob={step:1};render()">前往填写</button>`})});
+  const p=defaultProvider(st);
+  const providerCheck=(account=p)=>{
+    const p=account;
+    const t=p?p.test:tests.api, name=p?.name||st.api?.target?.[0]||"供应商";
+    const down=s.ai_down?.["api:"+p?.id]||(eng==="api"&&s.ai_down?.api);
+    return {state:down?"bad":t?.ok?"ok":t?.ok===false?"bad":"todo",
+      text:esc([name,p?.model,down?.text||(t?.ok?"连接通过":t?.error||"未测试"),t?.at].filter(Boolean).join(" · ")),
+      ctl:p?`<button class="btn" ${S.providerBusy?"disabled":""} onclick="providerAction('test','${p.id}')">重新测试</button>`:'<button class="btn" onclick="S.setTab=\'ai\';render()">前往配置</button>'};
+  };
+  const who=(v,job,cindyJob)=>v.startsWith("api:")?providerCheck(st.provider_setup?.profiles.find(p=>p.id===v.slice(4))):v==="api"?providerCheck():String(v).startsWith("driver:")?outside(v,job):v==="cindy"?cindyState(c,cindyJob||job):local(v,job);
+  if(st.provider_setup&&(eng!=="api"||roleProvider(st)?.id!==p?.id)) out.push({key:"provider",tab:"ai",need:false,title:"默认供应商",
+    ...(p||st.api?.key?providerCheck():{state:"off",text:"尚未设置",ctl:'<button class="btn ghost" onclick="providerEdit()">添加供应商</button>'})});
+  out.push({key:"engine",tab:"ai",need:true,title:eng==="api"&&roleProvider(st)?.id===p?.id?"默认供应商":`执行引擎：${engName(roleValue(st,"engine"))}`,...who(roleValue(st,"engine"),"交由 AI 的事项暂无法执行","交由 AI 的事项暂无法开工")});
+  const sort=roleValue(st,"engine_sort");
+  if(reading&&sort!==roleValue(st,"engine")) out.push({key:"sort",tab:"ai",need:true,title:`整理引擎：${engName(sort)}`,...who(sort,"会议与聊天事项暂无法提取")});
+  out.push({key:"me",tab:"more",need:!!(reading||st.want_feishu||st.want_slack||st.want_wechat),title:"个人信息与称呼",...(me.name?{state:"ok",text:`${esc(me.name)}${(me.aliases||[]).length?`，别名：${esc(me.aliases.join("、"))}`:""}。会议与聊天中提及上述称呼时将归为你的事项。`,ctl:`<button class="btn ghost" onclick="S.ob={step:0};render()">编辑</button>`}
+    :{state:reading||st.want_feishu||st.want_slack||st.want_wechat?"bad":"todo",text:"尚未填写。填写后系统才能准确识别会议和聊天中指派给你的事项。",ctl:`<button class="btn pri" onclick="S.ob={step:0};render()">前往填写</button>`})});
   const wxBad=wxOn(s)&&((s.wechat.status||{}).ok===false);
   if(r.feishu_ready&&r.feishu_broken) out.push({key:"feishu",tab:"tool",ai:"feishu",need:true,title:"飞书",state:"bad",
     text:`已接入，但自 ${esc(r.feishu_broken.since||"刚才")} 起无法读取：${esc(r.feishu_broken.why||"原因未知")}。会议、聊天与飞书任务暂无法同步，重新授权登录即可恢复。`});
   const fda=wxBad&&(s.wechat.status||{}).fda;   // macOS keeps WeChat's files from 小清: only the owner can allow it
   if(!fda&&wxStale(s)&&!wxBlocked(s)) out.push({key:"wechat-keys",tab:"tool",need:true,title:"微信读取钥匙需要更新",state:"bad",text:wxKeysText(s),ctl:wxKeysBtn()});
   if(fda) out.push({key:"wechat",tab:"tool",need:true,title:"微信：缺少系统权限",state:"bad",text:"macOS 尚未授予超级清单后台读取微信聊天文件的权限，需在系统设置中手动开启，开启后点击「已开启，检测」。"+fdaNote(),ctl:fdaBtn()});
-  const missing=[st.want_feishu&&!r.feishu_ready&&"飞书",st.want_slack&&!s.slack&&"Slack",(st.want_wechat&&!wxOn(s)||wxBad&&!fda)&&"微信"].filter(Boolean), have=[r.feishu_ready&&"飞书",s.slack&&"Slack",wxOn(s)&&!wxBad&&"微信"].filter(Boolean);
+  const extraSources=DIRECT_SOURCES.map(k=>{const [state,label]=srcStatus(k,st,s);
+    return {key:k,tab:"tool",title:SRC_LABELS[k],state:state==="ok"?"ok":state==="bad"?"bad":st["want_"+k]?"todo":"off",need:!!st["want_"+k]||state==="bad",text:label,
+      ctl:`<button class="btn ghost" onclick="S.srcOpen={${k}:true};S.setTab='tool';render()">管理</button>`};});
+  const missing=[st.want_feishu&&!r.feishu_ready&&"飞书",st.want_slack&&!s.slack&&"Slack",(st.want_wechat&&!wxOn(s)||wxBad&&!fda)&&"微信"].filter(Boolean);
+  const have=Object.keys(SRC_LABELS).filter(k=>srcStatus(k,st,s)[0]==="ok").map(k=>SRC_LABELS[k]);
   const manage=`<button class="btn ghost" onclick="S.setTab='tool';render()">${have.length||missing.length?"管理":"前往接入"}</button>`;
-  out.push({key:"tools",tab:"tool",need:missing.length>0,title:"办公工具",...(missing.length?{state:"todo",text:`已勾选 ${missing.join("、")}，尚未完成接入。${have.length?`已接入 ${have.join("、")}。`:""}`,ctl:manage}
-    :have.length?{state:"ok",text:`已接入 ${have.join("、")}${manual?"；当前已暂停自动接入":""}。`,ctl:manage}
-    :{state:"off",text:"尚未接入任何工具（可暂不接入，直接点击「＋ 新建事项」手动管理；如需自动同步会议与聊天待办，可接入飞书或 Slack）。",ctl:manage})});
+  out.push({key:"tools",tab:"tool",need:missing.length>0,title:"办公工具",state:missing.length?"todo":have.length?"ok":"off",
+    text:[missing.length?"已勾选 "+missing.join("、")+"，尚未完成接入":"",have.length?"已接入 "+have.join("、")+(manual?"；当前已暂停自动接入":""):"尚未接入任何工具"].filter(Boolean).join("。"),ctl:manage},...extraSources);
   const store=s.store||{};
   out.push({key:"store",tab:"data",need:false,title:"数据存储",...(store.failed?{state:"todo",text:`数据已安全保存在本地；另有 ${store.failed} 条待同步。`,ctl:`<button class="btn" onclick="retryBackup()">重试</button>`}
     :{state:"ok",text:`${STORE_NAME[r.mode||"feishu"]||""}${r.mode==="device"?"":"，本地同步保留副本"}。`,ctl:`<button class="btn ghost" onclick="S.setTab='store';render()">更改</button>`})});
@@ -3814,7 +3915,7 @@ async function updateNow(){
   render(); setTimeout(()=>{ S.updating=false; },180000);   // the page reloads itself once the new version is up
 }
 const SET_PAGES={
-  ai:(st,s,w)=>["AI 引擎","接入已登录的 AI 订阅即可使用，也支持 API Key 或自定义接入。",aiPage(st,s)],
+  ai:(st,s,w)=>["AI 引擎","",aiPage(st,s)],
   run:(st,s,w)=>["运行时间","设置小清同步消息与执行任务的生效时段。",runChooser(st,false)],
   work:(st,s,w)=>["AI 执行","配置外部事项自动接入规则与 AI 执行策略（开工、撰写前、完成后），可选择预设方案或逐项自定义。",workPage()],
   tool:(st,s,w)=>["数据接入","选择需要同步的工作来源并点击「接入」，AI 将协助完成配置；也可暂不接入，直接手动创建事项。",toolPage(st,s)+`<p class="hint" style="margin:10px 2px 0">自动接入规则可在<a href="#" onclick="openWorkSettings();return false">「AI 执行」</a>中按来源分别配置。</p>`
@@ -3825,7 +3926,7 @@ const SET_PAGES={
   runlog:(st,s,w)=>["运行日志","后台每一步的实时记录：定时任务、AI 执行、各来源同步与系统错误，便于定位问题。",runlogPage()],
   update:(st,s,w)=>["版本与更新","",updatePage(s.update||{})],
   more:(st,s,w)=>["更多","",setSec("all","配置检查","",`<details ${S.checkOpen?"open":""} ontoggle="S.checkOpen=this.open"><summary class="set-sum">各项服务运行与配置状态${setupProblems().length?`<span class="eng-state bad" style="margin-left:8px">待配置 ${setupProblems().length} 项</span>`:`<span class="eng-state ok" style="margin-left:8px">配置完成</span>`}</summary><div style="padding:12px 14px">${checkList()}</div></details>`)+setSec("look","","",setRow("外观","",`<div class="chips">${Object.entries(THEME_NAME).map(([k,l])=>`<button class="chip ${savedTheme()===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}</div>`)
-      +setRow("新手引导","重新配置称呼、工作来源、读取权限与核心职责。",`<button class="btn" onclick="obOpen()">打开引导</button>`)
+      +setRow("新手引导","配置工作来源、AI 订阅与供应商。",`<button class="btn" onclick="obOpen()">打开引导</button><button class="btn ghost" onclick="obOpen(true,'tools')">工作来源</button><button class="btn ghost" onclick="obOpen(true,'ai')">连接 AI</button>`)
       +problemRows("more")
       +setRow("小清访问权限",xbAllowed()?"全部只读：本机项目目录及其他 AI 对话记录。":"未授权：仅读取已接入的会议、聊天与文档。",
         xbAllowed()?`<button class="btn ghost" onclick="confirmRevokeXb()">收回权限</button>`:`<button class="btn pri" onclick="xbAllow(true)">全部授权</button>`))
@@ -3879,11 +3980,11 @@ function sysPage(){ const s=D.system||{}, st=D.settings||{}, w=D.worker||{}, men
   const want=SET_ALIAS[S.setTab]||S.setTab, tab=SET_PAGES[want]?want:"ai", [title,lead,body]=SET_PAGES[tab](st,s,w);
   return `<div class="set-grid"><div class="set-menu">${menu.map(([cap,rows])=>`${cap?`<div class="set-cap">${cap}</div>`:""}<div class="list">${rows.map(([k,ic,color,label,val])=>
       `<button class="cell ${tab===k?"on":""}" aria-current="${tab===k}" onclick="S.setTab='${k}';render();document.querySelector('.main').scrollTop=0"><span class="ic" style="--ic-c:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${SET_IC[ic]}</svg></span><span class="txt"><span class="lab">${label}</span>${val?`<span class="val">${esc(val)}</span>`:""}</span><span class="chev">›</span></button>`).join("")}</div>`).join("")}</div>
-    <div class="set-pane"><h2 class="set-title">${title}</h2><p class="set-lead">${lead}</p>${body}</div></div>`;
+    <div class="set-page-select"><select aria-label="设置分类" onchange="S.setTab=this.value;render()">${menu.flatMap(([,rows])=>rows).map(([k,,,name])=>`<option value="${k}" ${k===tab?"selected":""}>${esc(name)}</option>`).join("")}</select></div><div class="set-pane"><h2 class="set-title">${title}</h2><p class="set-lead">${lead}</p>${body}</div></div>`;
 }
 const switchCtl=(on,call)=>`<div class="switch ${on?"on":""}" style="margin:0;padding:0;border:0;background:none" role="switch" aria-checked="${!!on}" tabindex="0" onclick="${call}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call}}"><div class="tr"></div></div>`;
 const toggle=(key,on)=>switchCtl(on,`setSetting('${key}',${!on})`);
-const ENG={codex:["GPT","codex 命令行","worker_model"],claude:["Claude","claude 命令行","worker_claude_model"],gemini:["Gemini","gemini 命令行","worker_gemini_model"],api:["API Key","你自己的 API Key","worker_api_model"]};
+const ENG={codex:["GPT","Codex","worker_model"],claude:["Claude","Claude Code","worker_claude_model"],gemini:["Gemini","Gemini","worker_gemini_model"],api:["API Key","你自己的 API Key","worker_api_model"]};
 const LOCAL_ENGINES=["codex","claude","gemini","api"];
 function engineRow(name,st,found){
   if(name==="api") return apiRow(st,found);
@@ -3920,13 +4021,9 @@ async function checkModels(name){
 function apiRow(st,found){   // in DIY: only how it is doing; it is filled in on the 「API Key」 card above
   const t=(st.engine_tests||{}).api, [pname,,model]=(st.api||{}).target||[];
   return setRow(`API Key<span class="hint" style="margin:0 0 0 8px;font-weight:400">${esc(pname||"")}${model?` · ${esc(model)}`:""}</span>`,
-    "请在上方「AI 引擎」中的「API Key」卡片编辑。", !t?`<span class="eng-state">未测试</span>`:t.ok?`<span class="eng-state ok">可用</span>`:`<span class="eng-state bad">连接失败</span>`);
+    "可在「可用的 AI」中管理账号。", !t?`<span class="eng-state">未测试</span>`:t.ok?`<span class="eng-state ok">可用</span>`:`<span class="eng-state bad">连接失败</span>`);
 }
 /* API Key：服务商、接口格式、地址、Key → 保存后向服务商拉取它有的模型 → 选一个 → 自动测一次 */
-function apiCard(){
-  const st=D.settings||{}, a=st.provider_setup;
-  return a?providerCard()+(!a.profiles.length&&(st.api||{}).key?legacyApiCard():""):legacyApiCard();
-}
 function legacyApiCard(){
   const st=D.settings||{}, a=st.api||{}, on=(st.engine||"")==="api", t=(st.engine_tests||{}).api, testing=(S.testing||{}).api;
   const provs=a.providers||[], cur=provs.find(x=>x.id===a.provider)||provs[0]||{}, [pname,base,model]=a.target||["","",""];
@@ -3942,8 +4039,8 @@ function legacyApiCard(){
   if(!open) return `<div class="sub-card ${on?"on":""}">${head}</div>`;
   const fmtLine=custom?`<div class="chips" style="margin:0">${Object.entries(a.formats||{}).map(([k,v])=>`<button class="chip ${k===fmt?"on":""}" onclick="saveApi({worker_api_format:'${k}'})" title="${esc(v)}">${esc(API_FMT[k]||k)}</button>`).join("")}</div>`
     :`<span>${esc(API_FMT[fmt]||fmt)}</span>`;
-  const fmtNote=fmt==="openai"?"由 Codex 调用，地址要支持 Responses 接口（…/v1/responses）。只有 Chat Completions 的服务商，请用它的 Anthropic 格式地址。"
-    :"由 Claude Code 调用（只用小清自己的设置，不碰你的 Claude 账号）。地址一般以 /anthropic 结尾。";
+  const fmtNote=fmt==="openai"?"请选择支持 Responses 接口的服务地址。"
+    :"填写供应商提供的 Anthropic 接入地址。";
   const models=pulling?`<span class="xc-spin"></span><span class="hint" style="margin:0">正在从 ${esc(pname)} 获取模型列表…</span>`
     :ms.length?`<div class="chips" style="margin:0">${ms.slice(0,S.apiAll?400:24).map(m=>`<button class="chip ${m.value===model?"on":""}" onclick="pickApiModel(${esc(JSON.stringify(m.value))})">${esc(m.label)}</button>`).join("")}${ms.length>24&&!S.apiAll?`<button class="chip" onclick="S.apiAll=true;render()">全部 ${ms.length} 个…</button>`:""}</div>`
     :`<span class="hint" style="margin:0">${L.error?`获取失败：${esc(L.error)}`:a.key?"点击「保存并获取模型」":"填写 Key 后将自动获取"}</span>`;
@@ -3959,65 +4056,165 @@ function legacyApiCard(){
     <div class="api-r"><span class="k"></span><span class="eng-state ${t&&!testing?(t.ok?"ok":"bad"):""}">${testing?"正在测试…":t?(t.ok?`已连通，${t.seconds} 秒（${esc(t.at)}）`:`连接失败（${esc(t.at)}）`):"未测试"}</span><button class="btn" ${testing||!a.key||!model?"disabled":""} onclick="testEngine('api')">测试连接</button></div>
     ${err}</div></div>`;
 }
-function providerEdit(id){
-  const a=D.settings.provider_setup, old=a.profiles.find(p=>p.id===id);
+const providerSetup=()=>D.settings?.provider_setup||{catalog:[],profiles:[]};
+const defaultProvider=st=>st?.provider_setup?.profiles.find(p=>p.id===st.provider_setup.default);
+const vendorOf=id=>providerSetup().catalog.find(v=>v.id===id);
+function aiIcon(id){
+  const img=brandIcon(id==="bailian"?"aliyun":id==="google"?"gemini":id,26);
+  if(img) return img;
+  const name=id==="hunyuan"?"混元":vendorOf(id)?.name||id;
+  return `<span aria-hidden="true" class="ai-letter">${esc(name.slice(0,1).toUpperCase())}</span>`;
+}
+function providerEdit(id,model){
+  const old=providerSetup().profiles.find(p=>p.id===id);
   S.providerError="";
-  S.providerEdit=old?{...old}:{provider:a.catalog[0].id,plan:Object.keys(a.catalog[0].plans)[0]};
-  S.apiOpen=true; render();
+  S.providerEdit=old?{...old,savedBase:old.base_url,formatChosen:true,model:model??old.model,customModel:model===""}:{};
+  render();
+  $("#ai-dialog h2")?.focus?.();
+}
+function sourceDialog(){
+  const id=S.sourceDialog, s=D.system||{};
+  const undo=!srcStatus(id,D.settings,s)[0]&&s[id]?.connect?.state!=="doing"
+    ?`<div class="vendor-actions"><button class="lnk" onclick="setSetting('want_${id}',false);closeAiDialog()">取消选择</button></div>`:"";
+  return aiDialog(SRC_LABELS[id],directSourceRows(id,s)+undo);
+}
+function closeAiDialog(){
+  if(S.providerBusy) return;
+  if(S.sourceDialog){ S.sourceDialog=null; S.mailPass=""; S.mailForm=null; S.tgForm=null; }
+  S.providerEdit=null; S.aiDetail=null; S.providerError=""; render();
 }
 function providerPick(field,value){
-  const e=S.providerEdit||{};
-  if($("#provider-key")) $("#provider-key").value="";
-  e[field]=value;
-  const vendor=D.settings.provider_setup.catalog.find(x=>x.id===e.provider);
-  if(field==='provider') e.plan=Object.keys(vendor.plans)[0];
-  const p=vendor.plans[e.plan];
-  if(field==='provider'||field==='plan'){ e.format=p.format;e.name='';e.has_key=false; }
-  e.base_url=p.endpoints[e.format||p.format]||''; e.model=p.models[0]||'';
-  S.providerEdit=e; render();
-}
-function providerCard(){
-  const a=D.settings.provider_setup, busy=S.providerBusy, selected=(D.settings.engine==='api'), e=S.providerEdit;
-  const cards=a.profiles.map(p=>{
-    const t=p.test||{}, active=selected&&p.id===a.default;
-    return `<div class="api-r" style="align-items:center"><div style="flex:1;min-width:0"><b>${esc(p.name)}</b> ${active?'<span class="eng-state ok">✓ 使用中</span>':''}<div class="hint" style="margin:4px 0">${esc(p.model)} · ${p.has_key?'Key 已填'+(p.key_last4?' ····'+esc(p.key_last4):''):'Key 未填'} · ${t.ok?'连接通过':t.error?esc(t.error):'未测试'}</div></div><button class="btn" onclick="providerEdit('${p.id}')">编辑</button><button class="btn" ${busy?'disabled':''} onclick="providerAction('test','${p.id}')">${busy===p.id?'测试中…':'测试连接'}</button>${active?'':`<button class="btn pri" ${!t.ok||busy?'disabled':''} onclick="providerAction('default','${p.id}')">设为默认</button>`}${p.id===a.default?'':`<button class="btn ghost" onclick="providerAction('remove','${p.id}')">删除</button>`}</div>`;
-  }).join('');
-  let form='';
-  if(e){
-    const v=a.catalog.find(x=>x.id===e.provider)||a.catalog[0], p=v.plans[e.plan]||Object.values(v.plans)[0], fmt=e.format||p.format;
-    const base=e.base_url??p.endpoints[fmt]??'', model=e.model??p.models[0]??'';
-    const field=(id,label,value,placeholder='')=>`<div class="api-r"><label class="k" for="${id}">${label}</label><input id="${id}" oninput="S.providerEdit[this.id==='provider-base'?'base_url':'name']=this.value" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off"></div>`;
-    form=`<div class="api-form"><div class="api-r"><label class="k" for="provider-vendor">供应商</label><select id="provider-vendor" onchange="providerPick('provider',this.value)">${a.catalog.map(x=>`<option value="${x.id}" ${x.id===v.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
-      <div class="api-r"><label class="k" for="provider-plan">套餐类型</label><select id="provider-plan" onchange="providerPick('plan',this.value)">${Object.entries(v.plans).map(([id,x])=>`<option value="${id}" ${id===e.plan?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div>
-      <div class="d">${esc(p.note)} ${p.keys?`<a href="${esc(p.keys)}" target="_blank" rel="noopener">获取 Key ↗</a>`:''} ${p.docs.length?`<a href="${esc(p.docs[0])}" target="_blank" rel="noopener">官方文档 ↗</a>`:''}</div>
-      <div class="api-r"><label class="k" for="provider-key">API Key</label><input id="provider-key" data-profile="${esc([e.id,e.provider,e.plan].join('|'))}" type="password" autocomplete="new-password" placeholder="${e.has_key?'已填写；留空保留原 Key':'粘贴当前套餐的 Key'}"></div>
-      <div class="api-r"><label class="k" for="provider-model">模型</label><input id="provider-model" oninput="S.providerEdit.model=this.value" list="provider-models" value="${esc(model)}" placeholder="选择或输入模型名"><datalist id="provider-models">${p.models.filter(Boolean).map(m=>`<option value="${esc(m)}"></option>`).join('')}</datalist></div>
-      <details><summary>地址与接口</summary><div class="api-r"><label class="k" for="provider-format">接口</label><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries({anthropic:'Anthropic · Claude Code',openai:'OpenAI Responses · Codex',chat:'OpenAI Chat Completions · Claude Code'}).map(([id,label])=>`<option value="${id}" ${id===fmt?'selected':''}>${label}</option>`).join('')}</select></div>
-      ${field('provider-base','接入地址',base,'粘贴控制台的接入地址')}${field('provider-name','配置名称',e.name||'','可选，方便区分账号')}</details>
-      <div class="acts"><button class="btn pri" ${busy?'disabled':''} onclick="providerSave()">${busy==='saving'?'正在保存测试…':'保存并测试连接'}</button><button class="btn ghost" onclick="S.providerEdit=null;render()">取消</button></div>
-      <div role="status" aria-live="polite" class="d">${esc(S.providerError||'')}</div></div>`;
+  const e=S.providerEdit;
+  if(field==="format"){
+    e.format=value; e.formatChosen=true;
+    if(e.provider!=="custom"){
+      const endpoints=vendorOf(e.provider).plans[e.plan].endpoints;
+      if(endpoints[value]) e.base_url=endpoints[value];
+    }
+    resetModelLookup(e); render(); queueModelLookup();
+    return;
   }
-  return `<div class="sub-card"><div class="sc-h">${brandIcon('api',24)}<b>供应商与 Coding Plan</b><span style="flex:1"></span><button class="btn" onclick="providerEdit('')">添加供应商</button></div><div class="d">支持多个账号。Key 仅保存在这台电脑；单件事项可另选供应商。</div>${cards||'<div class="hint">选择供应商和套餐，粘贴 Key 后测试连接。</div>'}${form}</div>`;
+  if($("#provider-key")) $("#provider-key").value="";
+  const v=vendorOf(field==="provider"?value:e.provider);
+  const plan=field==="plan"?value:Object.keys(v.plans)[0], p=v.plans[plan];
+  Object.assign(e,{provider:v.id,plan,format:v.id==="custom"?"chat":p.format,formatChosen:false,
+    base_url:p.endpoints[p.format]||"",model:p.models[0]||"",customModel:!p.models[0],
+    has_key:false,keyTyped:false,name:""});
+  resetModelLookup(e); render();
+}
+function resetModelLookup(e){
+  clearTimeout(e.lookupTimer);
+  e.lookupSeq=(e.lookupSeq||0)+1; e.fetchedModels=[]; e.listState=""; e.listError="";
+  S.providerError="";
+}
+function providerCredentialsReady(e){
+  if(!e||!e.base_url||/[{}]/.test(e.base_url)) return false;
+  try {
+    const url=new URL(e.base_url);
+    if(url.username||url.password||url.hash||url.search) return false;
+    if(url.protocol!=="https:"&&!(url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname)))return false;
+  } catch { return false; }
+  return e.keyTyped ?? !!(e.has_key&&e.base_url===e.savedBase);
+}
+function providerCanSave(e){return providerCredentialsReady(e)&&!!e.model?.trim()&&!/\s/.test(e.model)&&!S.providerBusy;}
+function providerInput(field,value){
+  const e=S.providerEdit;
+  if(field==="key"){
+    e.keyTyped=value?value.length<=4096&&!/\s/.test(value):undefined;
+  }else if(field==="base"){
+    e.base_url=value.trim();
+    if(e.provider==="custom"&&!e.formatChosen){
+      e.format=/\/anthropic(?:\/|$)/i.test(e.base_url)?"anthropic":"chat";
+      if($("#provider-format")) $("#provider-format").value=e.format;
+    }
+  }else e.model=value;
+  if(field!=="model") resetModelLookup(e);
+  const save=$("#provider-save"), fetch=$("#provider-fetch");
+  if(save) save.disabled=!providerCanSave(e);
+  if(fetch) fetch.disabled=!providerCredentialsReady(e);
+}
+function queueModelLookup(){
+  const e=S.providerEdit;
+  if(!providerCredentialsReady(e)||e.listState) return;
+  clearTimeout(e.lookupTimer);
+  e.lookupTimer=setTimeout(()=>{ if(S.providerEdit===e&&!S.providerBusy) fetchProviderModels(); },250);
+}
+function providerBody(e,action){
+  return {action,id:e.id||e.saveId||"",provider:e.provider,plan:e.plan,format:e.format,base_url:e.base_url,name:e.name,model:e.model,key:$("#provider-key")?.value||""};
+}
+async function fetchProviderModels(){
+  const e=S.providerEdit;
+  if(!providerCredentialsReady(e)||!LIVE||S.providerBusy||e.listState==="loading") return;
+  clearTimeout(e.lookupTimer);
+  const seq=e.lookupSeq=(e.lookupSeq||0)+1, body=providerBody(e,"models");
+  e.listState="loading"; e.listError=""; render();
+  try{
+    const r=await api("/api/providers",body,30000);
+    if(S.providerEdit!==e||e.lookupSeq!==seq)return;
+    if(!r.models?.length)throw new Error(r.error||"该接口未提供模型列表，请手动输入模型名。");
+    e.fetchedModels=r.models; e.listState="ready";
+    if(!e.model){ e.model=r.models[0]; e.customModel=false; }
+  }catch(err){
+    if(S.providerEdit!==e||e.lookupSeq!==seq)return;
+    e.listState="failed"; e.listError=err.message||"获取失败，请检查地址和网络。"; e.customModel=true;
+  }finally{ body.key=""; if(S.providerEdit===e&&e.lookupSeq===seq)render(); }
+}
+function aiDialog(title,body){
+  return `<div class="ob-mask ai-mask" onclick="if(event.target===this)closeAiDialog()"><section class="ob ob-compact ai-dialog" id="ai-dialog" role="dialog" aria-modal="true" aria-labelledby="ai-dialog-title"><div class="ob-h"><h2 id="ai-dialog-title" tabindex="-1">${esc(title)}</h2><button class="d-close" aria-label="关闭" ${S.providerBusy?"disabled":""} onclick="closeAiDialog()">×</button></div>${body}</section></div>`;
+}
+function providerDialog(){
+  const e=S.providerEdit, a=providerSetup(), v=vendorOf(e.provider);
+  if(!v) return aiDialog("添加供应商",`<div class="vendor-grid">${a.catalog.map(x=>`<button title="${esc(x.name)}" onclick="providerPick('provider','${x.id}')">${aiIcon(x.id)}<span class="vendor-grid-label">${x.id==="kimi"?"Kimi":esc(x.name)}</span></button>`).join("")}</div>`);
+  const p=v.plans[e.plan], fmt=e.format||p.format, model=e.model??p.models[0], busy=!!S.providerBusy;
+  const models=[...new Set([...p.models,...(e.fetchedModels||[]),model].filter(Boolean))], custom=e.customModel||!models.length;
+  const selected=(a,b)=>a===b?"selected":"";
+  const links=[p.keys&&`<a href="${esc(p.keys)}" target="_blank" rel="noopener">获取 Key ↗</a>`,p.docs[0]&&`<a href="${esc(p.docs[0])}" target="_blank" rel="noopener">官方文档 ↗</a>`].filter(Boolean);
+  const planButton=([id,x])=>`<button type="button" aria-pressed="${id===e.plan}" onclick="providerPick('plan','${id}')">${id==="coding"?"订阅":id==="metered"?"按量":id==="agent"?"订阅 · Agent Plan":esc(x.label)}</button>`;
+  const formats={anthropic:'Anthropic',openai:'OpenAI Responses',chat:'OpenAI Chat Completions'};
+  const status=e.listState==="loading"?"正在获取模型…":e.listError||"";
+  const controls=`<fieldset class="vendor-form" ${busy?"disabled":""}>
+    <div class="vendor-name">${aiIcon(v.id)}<b>${esc(v.name)}</b>${e.id?"":'<button class="lnk" onclick="providerEdit()">重选供应商</button>'}</div>
+    ${v.id!=="custom"?`<div class="v-field"><span>套餐类型</span><div class="vendor-segments">${Object.entries(v.plans).map(planButton).join("")}</div></div>`:""}
+    <label class="v-field"><span>接入地址</span><input id="provider-base" value="${esc(e.base_url||'')}" oninput="providerInput('base',this.value)" onchange="queueModelLookup()" placeholder="https://…/v1" autocomplete="off"></label>
+    <label class="v-field" for="provider-key"><span>API Key</span><input id="provider-key" data-profile="${esc([e.id,e.provider,e.plan].join('|'))}" type="password" autocomplete="new-password" oninput="providerInput('key',this.value)" onchange="queueModelLookup()" placeholder="${e.has_key?'已填 ····'+esc(e.key_last4||'')+'，留空保留':v.id==='custom'?'粘贴 API Key':'粘贴当前套餐的 Key'}"></label>
+    <label class="v-field"><span>接口格式</span><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries(formats).filter(([k])=>v.id!=="google"||k==="chat").map(([k,l])=>`<option value="${k}" ${selected(k,fmt)}>${l}</option>`).join("")}</select></label>
+    <div class="v-field"><label for="provider-model">模型</label><div class="vendor-model-controls"><select id="provider-model" onchange="S.providerEdit.customModel=!this.value;S.providerEdit.model=this.value;render()">${models.map(m=>`<option value="${esc(m)}" ${!custom&&selected(m,model)}>${esc(m)}${p.models.includes(m)?"（推荐）":""}</option>`).join("")}<option value="" ${custom?'selected':''}>手动输入模型名…</option></select><button class="btn" id="provider-fetch" ${!providerCredentialsReady(e)||e.listState==="loading"?"disabled":""} onclick="fetchProviderModels()">获取模型</button></div></div>
+    ${custom?`<input id="provider-custom-model" aria-label="模型名称" value="${esc(model||'')}" oninput="providerInput('model',this.value)" placeholder="控制台中的模型名">`:""}
+    ${status?`<div role="status" class="${e.listError?'vendor-error':'vendor-note'}">${esc(status)}</div>`:""}
+    <label class="v-field"><span>账号名称</span><input id="provider-name" value="${esc(e.name||'')}" oninput="S.providerEdit.name=this.value" placeholder="选填，用于区分账号"></label>
+    ${v.id!=="custom"?`<div class="vendor-note">${esc(p.note||'')} ${links.join('　')}</div>`:""}
+    ${S.providerError||e.test?.error?`<div role="alert" class="vendor-error">${esc(S.providerError||e.test.error)}</div>`:""}
+    <div class="vendor-actions">${e.id&&a.default!==e.id?`<button class="lnk" onclick="providerAction('remove','${e.id}')">删除配置</button>`:''}<button id="provider-save" class="btn pri" ${providerCanSave(e)?"":"disabled"} onclick="providerSave()">${busy?"测试中…":"测试并保存"}</button></div></fieldset>`;
+  return aiDialog(e.id?"管理供应商":"添加供应商",controls);
 }
 async function providerSave(){
   if(S.providerBusy) return;
-  if(!LIVE) return toast('演示模式下暂不支持保存');
-  const e=S.providerEdit, get=id=>($('#'+id)||{}).value||'';
-  const body={action:'save',id:e.id||'',provider:e.provider,plan:e.plan,format:get('provider-format'),base_url:get('provider-base'),name:get('provider-name'),model:get('provider-model'),key:get('provider-key')};
-  S.providerBusy='saving'; S.providerError=''; render();
+  if(!LIVE) return toast("演示模式下暂不支持保存");
+  const e=S.providerEdit;
+  if(!providerCanSave(e)) return;
+  if(!e.id&&!e.saveId) e.saveId=crypto.randomUUID();
+  const body=providerBody(e,"test_save");
+  clearTimeout(e.lookupTimer);
+  S.providerBusy="saving"; S.providerError=""; render();
   try{
-    const r=await api('/api/providers',body); body.key='';
-    if($('#provider-key')) $('#provider-key').value='';
-    S.providerEdit=null; await load();
-    await providerAction('test',r.id);
-  }catch(err){ S.providerError=err.message||'保存失败'; toast(S.providerError); }
-  finally{ body.key=''; S.providerBusy=null; render(); }
+    const r=await api("/api/providers",body,45000);
+    if($("#provider-key")) $("#provider-key").value="";
+    S.providerEdit=null;
+    if(S.ob) await api("/api/providers",{action:"default",id:r.id});
+    toast(S.ob?"连接通过，已设为默认":"连接通过，已保存");
+    await load();
+  }catch(err){ S.providerError=err.message||"连接失败"; toast(S.providerError); }
+  finally{ body.key=""; S.providerBusy=null; render(); }
 }
 async function providerAction(action,id){
-  if(!LIVE) return;
+  if(!LIVE||S.providerBusy) return;
   S.providerBusy=id; render();
-  try{ const r=await api('/api/providers',{action,id},45000); if(r.result) toast(r.result.ok?'连接通过，可设为默认':r.result.error); else toast(action==='default'?'已设为默认供应商':'已删除'); await load(); }
-  catch(err){toast(err.message||'操作失败');}
+  try{
+    const r=await api("/api/providers",{action,id},45000);
+    if(action==="remove") S.providerEdit=null;
+    toast(r.result?(r.result.ok?"连接通过":r.result.error):action==="default"?"已设为默认供应商":"已删除");
+    await load();
+  }catch(err){toast(err.message||"操作失败");}
   finally{S.providerBusy=null;render();}
 }
 
@@ -4050,12 +4247,54 @@ async function pickApiModel(m){
   try{ await api("/api/settings",{worker_api_model:m}); }catch(e){ return toast(e.message||"保存失败"); }
   await load(); return testEngine("api");
 }
-function fallbackRow(st,found){
-  const cur=st.engine_fallback??"codex", t=(st.engine_tests||{})[cur];
-  const opts=[...LOCAL_ENGINES.map(e=>[e,ENGINE_NAME[e],found[e]]),["","不启用备用"]];
-  const state=!cur?`<span class="eng-state bad">未配置备用引擎：主引擎离线时任务将暂停等待</span>`:!t?`<span class="eng-state">未测试</span>`:t.ok?`<span class="eng-state ok">${esc(ENGINE_NAME[cur])} 可用</span>`:`<span class="eng-state bad">${esc(ENGINE_NAME[cur])} 连接失败</span>`;
-  return setRow("离线备用引擎","当主引擎为外部 AI（如 Cindy 或已接入的外部助手）时，有新任务会先尝试唤醒；若 8 分钟未响应，将自动切换至本机备用引擎接管，待主引擎恢复后交还。",
-    state,choice("engine_fallback",cur,opts));
+function roleValue(st,key){
+  const value=st[key]??(key==="engine_sort"?st.engine:"codex")??"codex";
+  const pid=st.role_profiles?.[key]||st.provider_setup?.default;
+  return value==="api"&&pid?"api:"+pid:value;
+}
+function roleProvider(st,key="engine"){
+  const value=roleValue(st,key);
+  return value.startsWith("api:")?st.provider_setup?.profiles.find(p=>p.id===value.slice(4)):null;
+}
+function externalAis(st){
+  const rows=(st.drivers||[]).map(d=>({value:"driver:"+d.name,name:d.name,app:d.app,ready:!!d.online,state:d.online?"已接入":"离线"}));
+  const names=new Set(rows.flatMap(d=>[d.name,d.app].filter(Boolean).map(x=>x.toLowerCase())));
+  if((st.cindy?.installed||st.cindy?.ready)&&(!names.has("cindy")||st.cindy.ready&&st.cindy.same_project)){
+    const ready=!!(st.cindy.ready&&st.cindy.same_project);
+    rows.push({value:"cindy",name:"Cindy",ready,state:ready?"已接入":"待接入"});names.add("cindy");
+  }
+  for(const t of S.found?.tools||[]){
+    if(t.cloud||LOCAL_MAIN(t.id)||names.has(t.name.toLowerCase()))continue;
+    rows.push({name:t.name,ready:false,state:"已检测，待接入"});names.add(t.name.toLowerCase());
+  }
+  return rows;
+}
+function externalPanel(st,main){
+  const rows=externalAis(st).map(x=>`<div class="ai-line external-line">${aiIcon(x.name)}<b>${esc(x.name)}</b><small>${esc(x.state)}</small>${x.ready&&x.value!==main?`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(x.value))})">使用</button>`:""}</div>`).join("");
+  return `<details class="sub-other" ${S.otherAiOpen?"open":""} ontoggle="S.otherAiOpen=this.open;if(this.open&&!S.found)loadFound()"><summary>外部 AI 接入（不推荐）</summary><div class="external-body"><p>将提示词发给本机其他 AI 应用，由它执行任务。仅适合无法使用订阅或 API Key 的用户。</p>
+    <ul><li>应用需保持打开，关闭后无法在后台自动执行。</li><li>不支持开发模式的逐步审批。</li><li>无法统计模型用量。</li><li>结果格式不稳定，可能出错或漏步。</li><li>执行速度较慢。</li></ul>
+    ${rows?`<div class="ai-list">${rows}</div>`:""}<button class="btn" onclick="copySetupPrompt()">复制接入提示词</button></div></details>`;
+}
+function availableRoleAis(st,external=true){
+  const down=D.system?.ai_down||{},tests=st.engine_tests||{};
+  const rows=(S.subs||[]).filter(x=>x.name in SUB_LABEL&&x.installed&&!down[x.name]&&tests[x.name]?.ok!==false&&
+    (["订阅","API Key"].includes(x.state)||x.state==="第三方中转"&&(x.models?.length||tests[x.name]?.ok||st.model_lists?.[x.name]?.models?.length)));
+  const opts=rows.map(x=>[x.name,SUB_LABEL[x.name]]);
+  for(const p of st.provider_setup?.profiles||[])if(p.has_key&&p.test?.ok&&!down["api:"+p.id]&&!(st.provider_setup.default===p.id&&down.api))
+    opts.push(["api:"+p.id,p.name+(p.key_last4?" ····"+p.key_last4:"")]);
+  if(!st.provider_setup?.default&&st.api?.key&&st.api.target?.[2]&&tests.api?.ok&&!down.api)opts.push(["api",engName("api")]);
+  if(external)opts.push(...externalAis(st).filter(d=>d.ready).map(d=>[d.value,d.name]));
+  return opts;
+}
+function roleChoice(key,cur,opts){
+  const missing=!opts.some(([v])=>v===cur);
+  const buttons=opts.map(([v,name])=>`<button class="chip ${v===cur?"on":""}" onclick="setSetting('${key}','${esc(v)}')">${esc(name)}</button>`).join("");
+  return `<div class="chips">${missing?`<span class="eng-state bad">${esc(engName(cur))} · 不可用，请选择其他 AI。</span>`:""}${buttons}</div>`;
+}
+function fallbackRow(st){
+  const cur=roleValue(st,"engine_fallback")||"";
+  const opts=[...availableRoleAis(st,false),["","不启用备用"]];
+  return setRow("离线备用引擎","外部 AI 在 8 分钟内未响应时，由本机备用引擎接管。",cur?"":"未配置备用引擎：主引擎离线时任务将暂停等待",roleChoice("engine_fallback",cur,opts));
 }
 function wakeLine(st,value){
   const w=(st.wake||{})[value]; if(!w) return "";
@@ -4070,7 +4309,7 @@ async function saveWakeUrl(){
   catch(e){ toast(e.message||"保存失败"); }
 }
 function geminiKeyRow(st){
-  return `<div class="d" style="margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">API Key：<input id="gemkey" data-draft="gemkey" type="password" autocomplete="off" placeholder="${st.gemini_key?"已配置（粘贴新 Key 可替换）":"选填，个人账号无法登录时使用"}" style="width:230px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveGeminiKey()"><button class="btn" onclick="saveGeminiKey()">保存</button>${st.gemini_key?`<button class="btn ghost" onclick="saveGeminiKey(true)">清除</button>`:""}
+  return `<div class="d" style="margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">API Key：<input id="gemkey" type="password" autocomplete="off" placeholder="${st.gemini_key?"已配置（粘贴新 Key 可替换）":"选填，个人账号无法登录时使用"}" style="width:230px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveGeminiKey()"><button class="btn" onclick="saveGeminiKey()">保存</button>${st.gemini_key?`<button class="btn ghost" onclick="saveGeminiKey(true)">清除</button>`:""}
     <span>在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a> 申请；只存在这台电脑上。</span></div>`;
 }
 async function saveGeminiKey(clear){
@@ -4079,25 +4318,24 @@ async function saveGeminiKey(clear){
   if(v&&LIVE) await checkModels("gemini"); refreshSubs();
 }
 function aiPage(st,s){
-  const found=s.engines||{}, cindy=st.cindy||{}, cindyOk=cindy.installed===false?false:true;
+  const found=s.engines||{}, cindy=st.cindy||{};
   const work=st.engine||"codex", sort=st.engine_sort||work, useCindy=work==="cindy"||sort==="cindy";
-  const local=LOCAL_ENGINES.map(e=>[e,ENGINE_NAME[e],found[e]]), ais=(st.drivers||[]).map(d=>["driver:"+d.name,d.name+(d.online?"":"（离线）"),true]);
   const outside=v=>v==="cindy"||String(v).startsWith("driver:"), standby=(outside(work)||outside(sort))?(st.engine_fallback??"codex"):"";
   const used=LOCAL_ENGINES.filter(e=>work===e||sort===e||standby===e);   // only the local AIs in use need a connection
   const who=v=>{ const d=(st.drivers||[]).find(x=>"driver:"+x.name===v);
     return (d?`<br>${esc([d.app!==d.name&&d.app,d.model].filter(Boolean).join(" · "))}${d.app||d.model?"　":""}<span class="eng-state ${d.online?"ok":""}">${d.online?"在线":`上次在线 ${esc(d.seen||"")}`}</span>`:"")+wakeLine(st,v); };
-  const opts=[...ais,["cindy","Cindy",cindyOk],...local];
+  const opts=availableRoleAis(st);
   const fix=problemRows("ai",outside(work)||outside(sort)?[]:["engine","sort"]);   // a subscription or API Key says how it is on its own card
   const whoDoes=setSec("who","任务分工","",
-      setRow("小清","任务规划、意图识别、交付核对与日常对话。"+who(sort),"",choice("engine_sort",sort,opts))
-      +setRow("执行","按小清计划执行任务，并根据反馈修改交付物。"+who(work),"",choice("engine",work,opts))
+      setRow("小清","任务规划、意图识别、交付核对与日常对话。"+who(sort),"",roleChoice("engine_sort",roleValue(st,"engine_sort"),opts))
+      +setRow("执行","按小清计划执行任务，并根据反馈修改交付物。"+who(work),"",roleChoice("engine",roleValue(st,"engine"),opts))
       +setRow("单事项覆盖","可在单个事项详情页的「更多」中单独指定执行引擎。",""));
-  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自定义配置：接入外部 AI、配置 Cindy 与模型参数</summary>`+setSec("diy","","",
+  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自定义配置：外部 AI 与模型设置</summary>`+setSec("diy","","",
       (useCindy?cindyRows(cindy,st):"")+(standby!==""||outside(work)||outside(sort)?fallbackRow(st,found):"")+used.map(e=>engineRow(e,st,found[e])).join("")
-      +setRow("接入外部 AI","Claude Code、Cursor、Antigravity 等支持命令行执行的 AI：发送引导词完成报到后，即可在「任务分工」中选用。",
+      +setRow("接入外部 AI","将对应的接入提示词发送给外部 AI，可分别指定规划或执行。",
         `<button class="btn" onclick="copyPart('sort')">复制小清引导词</button><button class="btn" onclick="copyPart('work')">复制执行引导词</button>`))+`</details>`;
   const adv=`<details class="more-set" ${S.aiAdvOpen?"open":""} ontoggle="S.aiAdvOpen=this.open"><summary>高级配置：多账号切换、拆分规划与执行引擎、自定义接入</summary>${subsSection()}${whoDoes}${diy}</details>`;
-  return fix+setSec("main","AI 引擎","使用单一引擎统一驱动事项评估、计划制定、任务执行与对话。优先复用已登录的 AI 订阅，选定后将自动获取可用模型。",mainAiCards())+adv
+  return mainAiCards()+fix+adv
    +`<p class="hint" style="margin:10px 2px 0">开发模式（对外操作前等待审批）可在<a href="#" onclick="openWorkSettings();return false">「AI 执行」</a>中开启。</p>`;
 }
 /* 驱动小清：一个 AI 管所有事（判断新事、写计划、做事、和你聊天）。先用你已经登录的订阅；接好就拉出它能用的模型让你挑。
@@ -4105,37 +4343,115 @@ function aiPage(st,s){
 const SUB_OK=x=>!!x&&x.installed&&["订阅","API Key","第三方中转","不清楚"].includes(x.state);
 const SUB_HOW={claude:"https://code.claude.com/docs/en/quickstart",codex:"https://github.com/openai/codex",gemini:"https://github.com/google-gemini/gemini-cli"};
 const LOCAL_MAIN=v=>["claude","codex","gemini"].includes(v);
-const apiReady=st=>{ const a=(st||{}).api||{}, t=((st||{}).engine_tests||{}).api; return (st||{}).engine==="api"&&!!a.key&&!!(a.target||[])[2]&&!!(t&&t.ok); };
-function mainModels(x){
-  const field=ENG[x.name][2], cur=((D.settings||{}).models||{})[x.name]||"";
-  if(x.checking||(!(x.models||[]).length&&!x.models_at)) return `<div class="sc-m"><span class="xc-spin"></span><span class="hint" style="margin:0">正在获取可用模型…</span></div>`;
-  if(!(x.models||[]).length) return `<div class="sc-m bad">未检测到可用模型，请尝试「重新登录」或切换其他引擎。</div>`;
-  return `<div class="sc-m"><span class="k">模型</span><div class="chips" style="margin:0">${x.models.map(m=>`<button class="chip ${m.value===cur?"on":""}" onclick="saveModel('${field}',${esc(JSON.stringify(m.value))})">${esc(m.label)}</button>`).join("")}</div></div>`;
+const apiReady=st=>{ if(st?.engine==="api"&&roleProvider(st)) return !!roleProvider(st).test?.ok; const a=(st||{}).api||{}, t=((st||{}).engine_tests||{}).api; return (st||{}).engine==="api"&&!!a.key&&!!(a.target||[])[2]&&!!(t&&t.ok); };
+function aiLine(id,name,subtitle,status,manage,label,act){
+  return `<div class="ai-line"><button type="button" class="ai-line-info" onclick="${manage}" aria-label="${esc(name)}，管理">${aiIcon(id)}<span><b>${esc(name)}</b><small>${esc(subtitle)}</small></span></button><span class="ai-dot ${status[0]}" title="${esc(status[1])}" role="img" aria-label="${esc(status[1])}"></span><button class="btn" onclick="${act}" ${S.providerBusy?"disabled":""}>${label}</button></div>`;
 }
-function mainAiCards(){
+const SUB_LABEL={claude:"Claude Code",codex:"Codex"};
+function subStatus(x){
+  const dn=D.system?.ai_down?.[x.name];
+  if(dn) return ["bad",TERM.health.down[dn.kind]||"暂不可用"];
+  if(!x.state) return ["","检测中"];
+  return [SUB_OK(x)?"ok":x.installed?"bad":"",subStateText(x.state)];
+}
+function profileStatus(p){
+  const down=D.system?.ai_down?.["api:"+p.id]||(D.settings.engine==="api"&&defaultProvider(D.settings)?.id===p.id&&D.system?.ai_down?.api);
+  if(down) return ["bad",down.text||"暂不可用"];
+  return p.test?.ok?["ok","连接通过"]:p.test?.ok===false?["bad",p.test.error||"连接失败"]:["","未测试"];
+}
+function providerRows(){
+  const st=D.settings, a=providerSetup();
+  return a.profiles.map(p=>{
+    const manage=`providerEdit('${p.id}')`, active=st.engine==="api"&&roleProvider(st)?.id===p.id;
+    const status=profileStatus(p), plan=vendorOf(p.provider)?.plans[p.plan]?.label||"自定义";
+    const subtitle=plan+(p.has_key?" · Key 已填"+(p.key_last4?" ····"+p.key_last4:""):" · Key 未填");
+    const use=!active&&status[0]==="ok";
+    return aiLine(p.provider,p.name,subtitle,status,manage,use?"使用":"管理",use?`providerAction('default','${p.id}')`:manage);
+  }).join("");
+}
+function modelSelect(opts,cur,action,label="模型"){
+  return `<select class="ai-model" aria-label="${label}" onchange="${action}" ${!action?"disabled":""}>${opts.map(([id,text])=>`<option value="${esc(id)}" ${id===cur?"selected":""}>${esc(text)}</option>`).join("")}</select>`;
+}
+function activeAi(st,subs){
+  const main=st.engine||"codex", x=subs.find(x=>x.name===main), p=main==="api"&&roleProvider(st);
+  let id=main, name=engName(main), status, picker;
+  if(x){
+    id=x.name; name=SUB_LABEL[id]; status=subStatus(x);
+    picker=subModels(x,st);
+  }else if(p){
+    id=p.provider; name=p.name; status=profileStatus(p);
+    const models=[...new Set([p.model,...(vendorOf(p.provider)?.plans[p.plan]?.models||[])])].filter(Boolean);
+    picker=modelSelect([...models.map(m=>[m,m]),["","其他模型…"]],p.model,`providerEdit('${p.id}',this.value);this.value=${esc(JSON.stringify(p.model))}`);
+  }else{
+    const d=obDriver(st), legacy=st.api||{}, ready=main==="api"?apiReady(st):main==="cindy"?st.cindy?.ready:d?.online;
+    status=[ready?"ok":"",""+(ready?"可用":"待连接")];
+    const model=main==="api"?legacy.target?.[2]:d?.model;
+    picker=modelSelect([[model||"",model||"跟随引擎"]],model||"","");
+  }
+  const short=status[0]==="bad"&&p?"不可用":status[1];
+  return `<div class="ai-current">${aiIcon(id)}<b title="${esc(name)}">${esc(name)}</b>${picker}<span class="ai-current-state" title="${esc(status[1])}"><i class="ai-dot ${status[0]}"></i>${esc(short)}</span></div>`;
+}
+function openSub(id){
+  S.codexApiForm=false; S.aiDetail=id; if(id==="legacy") S.apiOpen=true; render(); $("#ai-dialog h2")?.focus?.();
+}
+function subAccounts(x){ return (x.accounts||[]).length?`<div class="acct-row">${x.accounts.map(a=>`<span class="acct${a.chosen?" on":""}"><button class="lnk" ${a.chosen?"disabled":""} onclick="subAccount('choose_account','${x.name}','${esc(a.id)}')" title="${esc(a.detail||"")}">${a.chosen?"✓ ":""}${esc(a.label)}</button><i class="${["订阅","API Key","第三方中转"].includes(a.state)?"ok":"bad"}">${esc(a.state==="第三方中转"?"API":subStateText(a.state))}</i>${a.id?`${a.state==="没登录"?`<button class="lnk" onclick="subLogin('${x.name}','${esc(a.id)}')">登录</button>`:""}<button class="lnk quiet" onclick="subAccount('remove_account','${x.name}','${esc(a.id)}')">删除</button>`:""}</span>`).join("")}<button class="lnk" onclick="${x.name==="codex"?`S.codexAdd=!S.codexAdd;S.codexApiForm=false;render()`:`subAccount('add_account','${x.name}','')`}">＋ 添加账号</button></div>`:""; }
+function subModels(x,st){
+  const cur=st.models?.[x.name]||"", checked=st.model_lists?.[x.name];
+  const models=x.models?.length?x.models:checked?.models||[];
+  const opts=models.map(m=>[m.value,m.label||m.value]);
+  if(!opts.some(([v])=>v===cur)) opts.unshift([cur,cur||"账号默认"]);
+  return modelSelect(opts,cur,opts.length>1?`saveModel('${ENG[x.name][2]}',this.value)`:"");
+}
+function subSubtitle(x){
+  if(x.state==="第三方中转")return ["API",x.relay].filter(Boolean).join(" · ");
+  const mode=x.state==="API Key"?"API":x.name==="codex"?"ChatGPT 订阅":"Claude 订阅";
+  return [mode,x.who||x.accounts?.find(a=>a.chosen)?.label||subStateText(x.state)].filter(Boolean).join(" · ");
+}
+function subDialog(id){
+  if(id==="legacy") return aiDialog("API Key",legacyApiCard());
+  const x=(S.subs||[]).find(s=>s.name===id)||{name:id}, st=D.settings, account=x.accounts?.find(a=>a.chosen)?.id||"";
+  const test=st.engine_tests?.[id], busy=S.testing?.[id];
+  const result=busy?"正在测试连接…":test?test.ok?`连接通过 · ${test.model||""} · ${test.seconds} 秒`:test.error||"连接失败":"";
+  const controls=x.installed?`<button class="btn" onclick="subLogin('${id}',${esc(JSON.stringify(account))})">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn" onclick="testEngine('${id}')" ${busy?"disabled":""}>测试连接</button>`:`<a class="btn" href="${SUB_HOW[id]}" target="_blank" rel="noopener">安装指南</a>`;
+  const apiForm=id!=="codex"||!S.codexAdd?"":!S.codexApiForm
+    ?`<div class="acct-add"><button class="btn" onclick="S.codexAdd=false;subAccount('add_account','codex','')">用 ChatGPT 订阅登录</button><button class="btn" onclick="S.codexApiForm=true;render()">填写 API 地址和 Key</button></div>`
+    :`<div class="vendor-form" style="margin-top:8px"><label class="v-field">接入地址<input id="codex-api-base" data-draft="codex-api-base" placeholder="https://…/v1"></label><label class="v-field">API Key<input id="codex-api-key" type="password" autocomplete="new-password" placeholder="粘贴 API Key"></label><div class="vendor-actions"><button class="btn ghost" onclick="S.codexAdd=false;S.codexApiForm=false;render()">取消</button><button class="btn pri" onclick="addCodexApi()" ${S.codexApiBusy?"disabled":""}>保存</button></div></div>`;
+  return aiDialog(SUB_LABEL[id]||"Gemini",`<p class="vendor-note">${esc(x.detail||"正在检测账号状态")}</p>${x.installed?`<label class="v-field">模型${subModels(x,st)}</label>`:""}${subAccounts(x)}${apiForm}${id==="gemini"&&x.installed?geminiKeyRow(st):""}<div class="vendor-actions">${controls}<button class="btn" onclick="refreshSubs()">刷新状态</button></div><p role="status" class="${test&&!test.ok?"vendor-error":"vendor-note"}">${esc(result)}</p>`);
+}
+async function addCodexApi(){
+  if(!LIVE||S.codexApiBusy) return;
+  const field=$("#codex-api-key"),base=$("#codex-api-base").value.trim();
+  if(!base||!field.value.trim()) return toast("请填写接入地址和 API Key");
+  S.codexApiBusy=true;
+  try{
+    await api("/api/subs",{op:"add_codex_api",name:"codex",base_url:base,key:field.value.trim()});
+    field.value=""; S.codexApiForm=false; S.codexAdd=false; drafts.delete("codex-api-base"); $("#codex-api-base").value="";
+    toast("已添加 API 账号，请选择要使用的账号"); await loadSubs();
+  }catch(e){toast(e.message||"添加失败");}
+  finally{S.codexApiBusy=false;render();}
+}
+function mainAiCards(guide=false){
   const st=D.settings||{}, X=S.subs, main=st.engine||"codex", sort=st.engine_sort||main;
   if(!X&&!S.subsLoading){ S.subsLoading=true; setTimeout(loadSubs,0); }
-  const subs=(X||[]).filter(x=>x.installed||x.name!=="gemini"), any=subs.some(SUB_OK);
-  const card=x=>{ const on=main===x.name, ok=SUB_OK(x);
-    const act=!x.installed?`<a class="btn" href="${SUB_HOW[x.name]||"#"}" target="_blank" rel="noopener">安装指南</a>`
-      :x.state==="没登录"?`<button class="btn pri" onclick="subLogin('${x.name}','')">登录</button>`
-      :x.state==="用不了"?`<button class="btn" onclick="checkModels('${x.name}').then(refreshSubs)">重试</button>`
-      :on?`<span class="eng-state ok nodot">✓ 使用中</span>`:`<button class="btn ${ok?"pri":""}" onclick="useMainAi('${x.name}')">启用</button>`;
-    const dn=((D.system||{}).ai_down||{})[x.name];
-    return `<div class="sub-card ${on?"on":""}"><div class="sc-h">${brandIcon(x.name,24)}<b>${esc(x.label)}</b>${dn?`<span class="eng-state bad">${esc(TERM.health.down[dn.kind]||"不可用")}${dn.until?` · ${esc(String(dn.until).slice(11,16))} 恢复`:""}</span>`:`<span class="eng-state ${ok?"ok":x.installed?"bad":""}">${esc(subStateText(x.state))}</span>`}${x.who?`<span class="hint" style="margin:0">${esc(x.who)}</span>`:""}<span style="flex:1"></span>${act}</div>
-      <div class="d">${esc(x.detail||"")}</div>${on&&ok?mainModels(x):""}${x.name==="gemini"&&x.installed&&(!ok||st.gemini_key)?geminiKeyRow(st):""}</div>`; };
-  const drivers=(st.drivers||[]).map(d=>{ const v="driver:"+d.name, on=main===v;
-    return `<div class="sub-card ${on?"on":""}"><div class="sc-h">${brandIcon(d.name,24)||brandIcon("terminal",24)}<b>${esc(d.name)}</b><span class="eng-state ${d.online?"ok":""}">${d.online?"在线":`上次在线 ${esc(d.seen||"")}`}</span><span style="flex:1"></span>${on?`<span class="eng-state ok nodot">✓ 使用中</span>`:`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(v))})">启用</button>`}</div></div>`; }).join("");
-  const cindy=(st.cindy||{}).installed===false?"":`<div class="sub-card ${main==="cindy"?"on":""}"><div class="sc-h">${brandIcon("cindy",24)}<b>Cindy</b><span style="flex:1"></span>${main==="cindy"?`<span class="eng-state ok nodot">✓ 使用中</span>`:`<button class="btn" onclick="useMainAi('cindy')">启用</button>`}</div><div class="d">Cindy 定时任务每 5 分钟检查一次待办任务。</div></div>`;
-  const other=`<details class="sub-other" ${S.otherAiOpen?"open":""} ontoggle="S.otherAiOpen=this.open"><summary>${any?"使用其他 AI 引擎（Cursor、Antigravity、Cindy 等）":"本机暂无可用订阅？可复制引导词接入常用 AI"}</summary>
-      <div class="ob-copy"><button class="btn ${any?"":"pri"}" onclick="copySetupPrompt()">复制引导词给 AI</button><span>支持命令行执行的 AI 均可接入，报到后将显示在此处</span></div>${drivers}${cindy}</details>`;
-  const split=sort!==main?`<div class="sc-split">当前执行使用 ${esc(engName(main))}，规划与对话使用 ${esc(engName(sort))}。<button class="btn" onclick="useMainAi(${esc(JSON.stringify(main))})">统一使用 ${esc(engName(main))}</button></div>`:"";
-  return split+(X?`<div class="sub-cards">${subs.map(card).join("")}${apiCard()}</div>`:`<div class="hint" style="margin:4px 2px">正在检测本机已安装的 AI 与登录状态…</div><div class="sub-cards">${apiCard()}</div>`)+other+`<div class="sub-foot"><a href="#" onclick="refreshSubs();return false">刚完成登录？刷新状态</a></div>`;
+  const subs=Object.keys(SUB_LABEL).map(id=>X?.find(x=>x.name===id)||{name:id,state:X?"没装":"",installed:false});
+  const rows=subs.map(x=>{
+    const manage=`openSub('${x.name}')`, status=subStatus(x), ready=SUB_OK(x)&&status[0]==="ok";
+    const use=ready&&x.name!==main;
+    return aiLine(x.name,SUB_LABEL[x.name],subSubtitle(x),status,manage,use?"使用":ready?"管理":"连接",use?`useMainAi('${x.name}')`:manage);
+  }).join("");
+  const a=st.provider_setup;
+  const legacy=(!a||(!a.profiles.length&&st.api?.key))?aiLine("api",st.api?.target?.[0]||"API Key","按量 · API Key",[apiReady(st)?"ok":"","原有配置"],"openSub('legacy')","管理","openSub('legacy')"):"";
+  const add=a?.catalog.length?`<button class="ai-add" onclick="providerEdit()"><span aria-hidden="true">＋</span>${guide?"填一个供应商的 Key":"添加供应商"}</button>`:"";
+  const list=`<div class="ai-group"><h3>正在使用</h3>${activeAi(st,subs)}</div><div class="ai-group"><h3>${guide?"用已登录的订阅":"可用的 AI"}</h3><div class="ai-list">${rows}${providerRows()}${legacy}${add}</div></div>`;
+  const other=externalPanel(st,main);
+  const selectedWork=roleValue(st,"engine"),selectedSort=roleValue(st,"engine_sort");
+  const split=selectedSort!==selectedWork?`<div class="sc-split">当前执行使用 ${esc(engName(selectedWork))}，规划与对话使用 ${esc(engName(selectedSort))}。<button class="btn" onclick="useMainAi(${esc(JSON.stringify(selectedWork))})">统一使用 ${esc(engName(selectedWork))}</button></div>`:"";
+  return list+split+other;
 }
 async function useMainAi(v){
   const st=D.settings||{};
   if(!LIVE){ D.settings={...st,engine:v,engine_sort:v}; return render(); }
-  try{ await api("/api/settings",{main_ai:v}); D.settings={...st,engine:v,engine_sort:v}; toast(`已切换，后续任务均由 ${engName(v)} 处理`); refreshSubs(); }
+  try{ await api("/api/settings",{main_ai:v}); await load(); toast(`已切换，后续任务均由 ${engName(v)} 处理`); refreshSubs(); }
   catch(e){ toast(e.message||"切换失败"); }
   render(); load();
 }
@@ -4152,18 +4468,17 @@ async function loadSubs(){
 function subsSection(){
   const X=S.subs;
   if(!X){ if(!S.subsLoading){ S.subsLoading=true; setTimeout(loadSubs,0); } return setSec("subs","已登录订阅（推荐）","",`<div class="set-row"><div><div class="d">正在检测本机已安装的 AI 与登录状态…</div></div></div>`); }
-  const ok=x=>["订阅","API Key"].includes(x.state), tested=t=>t?(t.ok?`<span class="eng-state ok">测试通过</span>`:`<span class="eng-state bad">测试失败</span>`):"";
+  const ok=x=>["订阅","API Key","第三方中转"].includes(x.state), tested=t=>t?(t.ok?`<span class="eng-state ok">测试通过</span>`:`<span class="eng-state bad">测试失败</span>`):"";
   // several accounts of one AI: pick the one to use now; another one signs in through the official login
-  const accts=x=>(x.accounts||[]).length?`<div class="acct-row">${x.accounts.map(a=>`<span class="acct${a.chosen?" on":""}"><button class="lnk" ${a.chosen?"disabled":""} onclick="subAccount('choose_account','${x.name}','${esc(a.id)}')" title="${esc(a.detail||"")}">${a.chosen?"✓ ":""}${esc(a.label)}</button><i class="${ok(a)?"ok":"bad"}">${esc(subStateText(a.state))}</i>${a.id?`${a.state==="没登录"?`<button class="lnk" onclick="subLogin('${x.name}','${esc(a.id)}')">登录</button>`:""}<button class="lnk quiet" onclick="subAccount('remove_account','${x.name}','${esc(a.id)}')">删除</button>`:""}</span>`).join("")}<button class="lnk" onclick="subAccount('add_account','${x.name}','')">＋ 添加账号</button></div>`:"";
-  const row=x=>setRow(`<span class="brand-ttl">${brandIcon(x.name,20)}<span>${esc(x.label)}</span></span>`,esc(x.detail)+accts(x),
-    `<span class="eng-state ${ok(x)?"ok":x.installed?"bad":""}">${esc(subStateText(x.state))}</span>${tested(((D.settings||{}).engine_tests||{})[x.name])}`
+  const row=x=>setRow(`<span class="brand-ttl">${brandIcon(x.name,20)}<span>${esc(x.label)}</span></span>`,esc(x.detail)+subAccounts(x),
+    `<span class="eng-state ${ok(x)?"ok":x.installed?"bad":""}">${esc(x.state==="第三方中转"?"API":subStateText(x.state))}</span>${tested(((D.settings||{}).engine_tests||{})[x.name])}`
     +(x.installed?`<button class="btn" onclick="subLogin('${x.name}','${esc(((x.accounts||[]).find(a=>a.chosen)||{}).id||"")}')">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn ghost" ${(S.testing||{})[x.name]?"disabled":""} onclick="testEngine('${x.name}')">${(S.testing||{})[x.name]?"测试中…":"测试"}</button>`:""));
-  return setSec("subs","已登录订阅（推荐）","直接复用已登录的 Claude Code、Codex 订阅，无需额外购买 API。支持添加多账号随时切换；小清仅调用官方命令行，不读取你的密码或凭证。",
-    X.map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="refreshSubs();return false">刷新状态</a></div></div></div>`);
+  return setSec("subs","已登录订阅（推荐）","管理已登录的账号，可在同一服务的多个账号之间切换。",
+    X.filter(x=>x.name in SUB_LABEL&&(ok(x)||x.name===D.settings.engine||x.name===D.settings.engine_sort)).map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="refreshSubs();return false">刷新状态</a></div></div></div>`);
 }
 async function subLogin(name,account){
   if(!LIVE) return toast("演示模式下暂不支持登录");
-  try{ await api("/api/subs",{op:"login",name,account:account||""}); toast("已打开终端，请按提示完成登录，完成后点击「刷新状态」"); }
+  try{ await api("/api/subs",{op:"login",name,account:account||""}); toast("请在登录窗口完成授权，然后点击「刷新状态」。"); }
   catch(e){ toast(e.message||"打开失败"); }
 }
 async function subAccount(op,name,account){
@@ -4171,8 +4486,8 @@ async function subAccount(op,name,account){
   if(op==="remove_account"&&!(await openConfirm({title:"移除该账号",body:"仅从小清中解绑，不影响你的原账号。",confirmText:"移除",danger:true}))) return;
   try{
     const r=await api("/api/subs",{op,name,account},60000);
-    if(op==="add_account"){ toast("已打开终端，请登录新账号，完成后点击「刷新状态」"); refreshSubs(); }
-    else { S.subs=r.subs||S.subs; toast(op==="choose_account"?"已切换账号，后续任务将使用该账号执行":"已移除账号"); }
+    if(op==="add_account"){ toast("请在登录窗口添加新账号，然后点击「刷新状态」。"); refreshSubs(); }
+    else { S.subs=r.subs||S.subs; await load(); toast(op==="choose_account"?"已切换账号，后续任务将使用该账号执行":"已移除账号"); }
   }catch(e){ toast(e.message||"操作失败"); }
   render();
 }
@@ -4186,7 +4501,7 @@ function advancedSection(st,s,w){
   return `<div class="list">`
     +setRow("本机 AI 执行", builtin?`本机 AI 将自动处理队列中的任务${useCindy?"（执行已交由 Cindy，本机仅负责整理）":"（最多并行 10 项）"}。`:"已关闭：本机暂停执行，仅等待外部 AI 领取任务。",toggle("builtin_driver",builtin))
     +setRow("允许本机 Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
-    +setRow("接入外部 AI","支持命令行执行的 AI（如 Claude Code、Cursor）均可接入协作。",`<button class="btn" onclick="copyGuide()">复制接入说明</button>`,
+    +setRow("接入外部 AI","其他 AI 应用可通过提示词接入协作（不推荐，详见「AI 引擎」中的外部 AI 接入）。",`<button class="btn" onclick="copyGuide()">复制接入说明</button>`,
       `<details><summary>查看接入说明${seen?"及近期接入记录":""}</summary><div class="guide" style="padding:10px 0 0"><pre id="guide">${esc(D.guide||"")}</pre>${seen?`<div class="hint" style="margin:0">${seen}</div>`:""}</div></details>`)
     +setRow("后台服务","负责消息同步、事项整理、提醒与数据备份。",`<span class="eng-state ${s.listener==="运行中"?"ok":"bad"}">${esc(s.listener||"未知")}</span>`)
     +`</div>`;
@@ -4206,9 +4521,9 @@ function cindyRows(c,st={}){
     :!c.same_project?`定时任务关联的项目与上方所选不一致，请复制引导词发送给 Cindy 同步更新。`
     :`每 5 分钟检查一次，无任务时不触发 AI。`;
   const w=(st.wake||{}).cindy||{}, hook=w.hook;
-  const wake=setRow("即时唤醒 Cindy",(hook?"已配置：有新任务时立即唤醒 Cindy 执行，无需等待 5 分钟轮询。":"未配置：有新任务时需等待下一轮 5 分钟轮询。引导词中包含 Webhook 配置步骤，也可直接粘贴接收地址。")+wakeLine(st,"cindy"),
+  const wake=setRow("即时唤醒 Cindy",(hook?"已配置：有新任务时立即唤醒 Cindy 执行，无需等待定时检查。":"未配置：有新任务时将在下次定时检查时执行。可复制接入提示词或填写唤醒地址。")+wakeLine(st,"cindy"),
     hook?`<span class="eng-state ok">已配置</span>`:"",
-    `<div class="d" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">唤醒地址：<input id="wakeurl" data-draft="wakeurl" autocomplete="off" placeholder="${hook?"已配置（粘贴新地址可替换）":"https://… Cindy 定时任务 Webhook 地址"}" style="width:320px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveWakeUrl()"><button class="btn" onclick="saveWakeUrl()">保存</button></div>`);
+    `<div class="d" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">唤醒地址：<input id="wakeurl" data-draft="wakeurl" autocomplete="off" placeholder="${hook?"已配置（粘贴新地址可替换）":"粘贴 Cindy 的唤醒地址"}" style="width:320px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveWakeUrl()"><button class="btn" onclick="saveWakeUrl()">保存</button></div>`);
   return proj+setRow("Cindy 定时任务",why,`${state}<button class="btn" onclick="checkCindy()">检查</button><button class="btn ${c.ready&&c.same_project?"":"pri"}" onclick="copyCindySetup()">复制引导词给 Cindy</button>`)+wake;
 }
 function talkSection(st){
@@ -4597,12 +4912,9 @@ function toolPage(st,s){
   const allDefs=[
     ["wechat","微信",wechatRows(st,s)],
     ["feishu","飞书",feishu],
-    ["wecom","企业微信",workRows("wecom")],
-    ["dingtalk","钉钉",workRows("dingtalk")],
+    ...DIRECT_SOURCES.map(k=>[k,SRC_LABELS[k],S.sourceDialog===k?"":directSourceRows(k,s)]),
     ["slack","Slack",slackRow(s)],
-    ["telegram","电报",telegramRows(s)],
     ["jira","Jira",jiraRow(s)],
-    ["mail","邮箱",mailRows(s)],
   ];
   const connected=allDefs.filter(([id])=>srcStatus(id,st,s)[0]!=="");
   const available=allDefs.filter(([id])=>srcStatus(id,st,s)[0]==="");
@@ -4659,8 +4971,10 @@ function copyCindySetup(){
 async function checkCindy(){ await load(); const c=(D.settings||{}).cindy||{}; toast(c.ready&&c.same_project?"Cindy 已连通":"Cindy 尚未就绪，请查看下方配置说明"); }
 async function testEngine(name){
   if(!LIVE) return toast("演示模式下暂不支持测试");
+  if(S.testing?.[name])return;
   S.testing={...(S.testing||{}),[name]:true}; render();
   try{ const r=await api("/api/engine/test",{engine:name},180000); (D.settings.engine_tests ||= {})[name]=r;
+    if(r.ok&&D.system?.ai_down)delete D.system.ai_down[name];
     toast(r.ok?`${ENG[name][0]} 已连通，${r.seconds} 秒`:`${ENG[name][0]} 连接失败：${r.error||"无响应"}`); }
   catch(e){ toast(e.name==="AbortError"?"测试超时，请重试":e.message||"测试未完成"); }
   S.testing[name]=false; render();
@@ -5544,14 +5858,14 @@ function aiPickView(i){
   if(h) return `<div class="callout" style="margin:12px 0 0"><div class="what"><b>请将以下引导词发送给${h.to?" "+esc(h.to):"目标 AI"}</b><br>对方报到后将仅接管当前事项，不影响其他事项的默认引擎。</div>
     <div class="acts"><button class="btn pri" onclick="copyText(S.handoff.text,'已复制引导词')">复制引导词</button><button class="btn ghost" onclick="S.handoff=null;render()">完成</button></div></div>`;
   if(S.aiPick!==i.n) return "";
-  const found=(D.system||{}).engines||{}, usual=st.engine||"codex", now=i.ai_for||"";
+  const found=(D.system||{}).engines||{}, usual=st.engine||"codex", now=i.provider_for?"provider:"+i.provider_for:i.ai_for||"";
   const opts=[["",`跟随默认设置（${engName(usual)}）`],...(st.drivers||[]).map(d=>["driver:"+d.name,d.name+(d.online?"":"（离线）")]),["cindy","Cindy"],
-    ...LOCAL_ENGINES.filter(e=>found[e]!==false).map(e=>[e,ENGINE_NAME[e]]),...((st.provider_setup||{}).profiles||[]).map(p=>["provider:"+p.id,p.name]),[HANDOFF,"其他 AI…"]].filter(([v])=>v===""||v!==usual);
+    ...LOCAL_ENGINES.filter(e=>found[e]!==false&&(e!=="api"||!st.provider_setup?.profiles.length)).map(e=>[e,ENGINE_NAME[e]]),...((st.provider_setup||{}).profiles||[]).map(p=>["provider:"+p.id,p.name+(p.key_last4?" ····"+p.key_last4:"")]),[HANDOFF,"其他 AI…"]].filter(([v])=>v===""||v!==usual);
   return `<div class="chips" style="margin:12px 0 0;align-items:center"><span class="hint" style="margin:0 4px 0 0">仅调整当前事项，不影响默认配置：</span>${opts.map(([v,l])=>`<button class="chip ${v===now?"on":""}" data-v="${esc(v)}" onclick="handTo(${i.n},this.dataset.v)">${esc(l)}</button>`).join("")}</div>`;
 }
 async function handTo(n,to){
   S.aiPick=null;
-  if(!LIVE){ const i=byN(n); i.ai_for=to||null; if(to===HANDOFF) S.handoff={n,text:"（演示模式）外部 AI 接入引导词",to:""}; render(); return; }
+  if(!LIVE){ const i=byN(n); i.provider_for=to.startsWith("provider:")?to.slice(9):null; i.ai_for=i.provider_for?"api":to||null; if(to===HANDOFF) S.handoff={n,text:"（演示模式）外部 AI 接入引导词",to:""}; render(); return; }
   try{ const r=await api("/api/item/ai",{n,to},30000);
     if(r.message){ S.handoff={n,text:r.message,to:to===HANDOFF?"":r.to}; if(r.note) toast(r.note); }
     else toast(r.note||(to?`#${n} 已指派给 ${r.to}`:`#${n} 已恢复由 ${r.to} 处理`));
@@ -5793,7 +6107,8 @@ function sideHTML(){
   const stText=replying?`AI 回复中 · ${replying}`:off?"后台已暂停":rs.on?"运行中":(rs.text||"AI 空闲");
   const stIcon=replying?aiSvg:`<span class="ai-dot ${stCls}" aria-hidden="true"></span>`;
   const xbOn=S.view==="xiaobo"&&!S.q;
-  return nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q?"on":""}" onclick="go('${x[0]}')">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">思考中</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>`:`<div class="sep"></div>`).join("")+
+  const appBrand=`<button type="button" class="app-brand" onclick="go('all')" title="超级清单 · Hyper List"><svg class="app-brand-ic" viewBox="0 0 120 120" fill="none" aria-hidden="true"><defs><clipPath id="hl-sb-c"><rect x="4" y="4" width="112" height="112" rx="26"/></clipPath><linearGradient id="hl-sb-bg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f1f5fc"/></linearGradient><linearGradient id="hl-sb-b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient><linearGradient id="hl-sb-f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient></defs><g clip-path="url(#hl-sb-c)"><rect x="4" y="4" width="112" height="112" rx="26" fill="url(#hl-sb-bg)"/><g transform="rotate(10 60 76)"><path d="M24 44C24 33 32 25 43 25H76L102 51V126H24V44Z" fill="url(#hl-sb-b)"/><path d="M76 44C76 48 79 51 83 51H102V55H81C75.5 55 72 51.5 72 46V25H76V44Z" fill="#083EA8" opacity="0.16"/><path d="M76 25V44C76 48 79 51 83 51H102L76 25Z" fill="url(#hl-sb-f)"/><rect x="44" y="59" width="8.5" height="23" rx="4.25" fill="#ffffff"/><rect x="64" y="62.5" width="8.5" height="18.5" rx="4.25" fill="#ffffff"/></g></g><rect x="4.75" y="4.75" width="110.5" height="110.5" rx="25.25" stroke="currentColor" stroke-opacity="0.10" stroke-width="1.5"/></svg><span class="app-brand-tx"><span class="app-brand-cn">超级清单</span><span class="app-brand-en">Hyper List</span></span></button>`;
+  return appBrand+nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q?"on":""}" onclick="go('${x[0]}')">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">思考中</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>`:`<div class="sep"></div>`).join("")+
     `<button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button>`+
     `<div class="aicard ${replying?"busy":""} ${aiOpen?"open":""}"><div class="xb-dock ${xbOn?"on":""}"><button class="brand-hit ${xbOn?"on":""}" onmouseenter="if(!XB_LIFE.act)xbReact('curious')" onclick="xbReact('excited');go('xiaobo')" title="和小清聊天 · ${esc(rs.detail||stText)}">${brandFace()}<span class="xb-dock-tx"><span class="xb-dock-top"><span class="brand-name">小清</span>${XB_CHAT.thinking?`<span class="brand-st">思考中</span>`:""}</span><span class="xb-dock-sub">${stIcon}<span class="ai-lbl">${esc(stText)}</span></span></span></button>${updBtn}<button class="xb-dock-pop" onclick="event.stopPropagation();S.aiOpen=!S.aiOpen;render()" aria-expanded="${aiOpen}" title="查看运行状态与正在回复的 AI">${aiOpen?"▾":"▴"}</button></div><div class="ai-pop" role="dialog" aria-label="AI 运行状态"><div class="ai-pop-h"><b>${replying?`AI 正在回复（${replying}）`:"小清运行状态"}</b><button class="btn ghost" style="height:22px;padding:0 6px;font-size:12.5px" onclick="S.aiOpen=false;S.bindKey=null;render()">收起</button></div><div class="ai-pop-b">${replying?now.map(sessCard).join(""):idle}${runLine()?`<div class="ai-pop-foot">${runLine()}</div>`:""}</div></div></div>`;
 }
@@ -5817,7 +6132,7 @@ async function unbind(key){
   try{ await api("/api/session/unbind",{key}); await load(); toast("已解除关联，该对话不再自动绑定到此事项"); }
   catch(e){ toast(e.message||"解除关联失败"); }
 }
-const PICKUP_NAME={"cindy":"Cindy","claude":"Claude","terminal-claude":"终端（Claude 命令行）","terminal-codex":"终端（Codex 命令行）","terminal-gemini":"终端（Gemini 命令行）"};
+const PICKUP_NAME={"cindy":"Cindy","claude":"Claude","terminal-claude":"终端 · Claude","terminal-codex":"终端 · Codex","terminal-gemini":"终端 · Gemini"};
 /* another app for this one item, this once: the usual choice in 设置 stays as it is */
 function appPicker(n){
   const apps=(D.settings||{}).apps||{}, usual=(D.settings||{}).pickup_app, others=Object.keys(PICKUP_NAME).filter(k=>apps[k]&&k!==usual);
@@ -5924,8 +6239,10 @@ function demoBlock(on){ const i=byN(44); if(!i) return; if(on){ S.blocked={statu
 function demoWork(on){ S.working=on; S.step=0; clearInterval(demoWork.h); if(on) demoWork.h=setInterval(()=>{ S.step=(S.step+1)%4; render(); },4000); render(); }
 function alignRows(){ /* flat borderless Superlist×Linear rows use natural flex alignment */ }
 function render(){
+  const apiSecret=$("#codex-api-key"), typedApiSecret=S.aiDetail==="codex"&&apiSecret?.value;
   const pk=$("#provider-key"), pkDraft=pk?.dataset?.profile?{value:pk.value,profile:pk.dataset.profile,focused:document.activeElement===pk}:null;
   const focused=document.activeElement, focusKey=focused?.dataset?.draft;
+  const vendorInput=S.providerEdit&&focused?.closest?.("#ai-dialog")&&focused.tagName==="INPUT"&&focused.type!=="password"?{id:focused.id,start:focused.selectionStart,end:focused.selectionEnd}:null;
   const selection=focusKey?[focused.selectionStart,focused.selectionEnd]:null;
   for(const field of document.querySelectorAll("#main [data-draft], #detail [data-draft], #onboard [data-draft], #adder [data-draft]")) drafts.set(field.dataset.draft,field.value);
   putHTML("#actions",commandView());
@@ -5959,12 +6276,18 @@ function render(){
   changed=putHTML("#detail",split?itemView(item):"")||changed;
   const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
-  changed=putHTML("#adder",S.adding?addView():S.moving?moveView():S.bugging?bugView():"")||changed;
+  const aiModal=S.providerEdit?providerDialog():S.aiDetail?subDialog(S.aiDetail):S.sourceDialog?sourceDialog():"";
+  changed=putHTML("#adder",aiModal|| (S.adding?addView():S.moving?moveView():S.bugging?bugView():""))||changed;
   if(changed&&scroller&&S._where===where&&scroller.scrollTop!==keepTop) scroller.scrollTop=keepTop;   // a refresh does not move the page
   S._where=where;
   if(changed) alignRows();
   const freshKey=$("#provider-key");
+  if(typedApiSecret&&$("#codex-api-key")) $("#codex-api-key").value=typedApiSecret;
   if(pkDraft&&freshKey&&freshKey.dataset.profile===pkDraft.profile){ freshKey.value=pkDraft.value; if(pkDraft.focused)freshKey.focus({preventScroll:true}); }
+  if(vendorInput&&S.providerEdit){
+    const input=document.getElementById(vendorInput.id);
+    if(input&&input!==focused){ input.focus({preventScroll:true}); input.setSelectionRange(vendorInput.start,vendorInput.end); }
+  }
   syncQuick(); if(typeof requestAnimationFrame==="function") requestAnimationFrame(syncQuick);   // again once laid out
   if(changed){
     for(const field of document.querySelectorAll("#main [data-draft], #detail [data-draft], #onboard [data-draft], #adder [data-draft]")){
@@ -5995,7 +6318,7 @@ function openFromHash(){
   const h=location.hash;
   if(h==="#calendar"&&D){ history.replaceState(null,"",location.pathname+location.search); go("calendar"); return true; }
   if(h==="#xiaobo"&&D){ history.replaceState(null,"",location.pathname+location.search); go("xiaobo"); return true; }
-  const sys=h.match(/^#sys-([a-z]+)$/); if(sys&&D){ history.replaceState(null,"",location.pathname+location.search); S.setTab=sys[1]; go("sys"); return true; }   // a settings page by name
+  const sys=h.match(/^#sys-([a-z]+)$/); if(sys&&D){ history.replaceState(null,"",location.pathname+location.search); S.setTab=sys[1]; if(sys[1]==="check") S.checkOpen=true; go("sys"); return true; }   // a settings page by name
   if(h==="#inbox"&&D){ history.replaceState(null,"",location.pathname+location.search); S.view="inbox"; S.inboxTab=""; S.q=""; render(); return true; }
   const m=h.match(/^#item-(\d+)$/);
   if(!m||!D||!byN(+m[1])) return false;
@@ -6009,6 +6332,16 @@ let resizeTimer; window.addEventListener("resize",()=>{ clearTimeout(resizeTimer
 document.addEventListener("keydown",e=>{
   const typing=["INPUT","TEXTAREA"].includes(document.activeElement?.tagName);
   if(e.key==="Escape"&&S.dlg){ dialogCancel(); return; }
+  if(S.providerEdit||S.aiDetail||S.sourceDialog){
+    if(e.key==="Escape"){ e.preventDefault(); closeAiDialog(); }
+    if(e.key==="Tab"){
+      const controls=[...document.querySelectorAll("#ai-dialog button:not(:disabled), #ai-dialog select:not(:disabled), #ai-dialog input:not(:disabled), #ai-dialog a, #ai-dialog summary")].filter(el=>el.getClientRects().length);
+      if(controls.length&&(e.shiftKey&&document.activeElement===controls[0]||!e.shiftKey&&document.activeElement===controls[controls.length-1])){
+        e.preventDefault(); controls[e.shiftKey?controls.length-1:0].focus();
+      }
+    }
+    return;
+  }
   if(e.key==="Escape"&&TV.job){ closeTranscript(); return; }
   if(e.key==="Escape"&&S.adding){ addClose(); return; }
   if(e.key==="Escape"&&S.bugging){ bugClose(); return; }

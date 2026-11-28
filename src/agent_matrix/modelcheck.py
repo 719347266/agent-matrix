@@ -186,10 +186,10 @@ def _api_urls(base, fmt):
     at the provider's own root, the OpenAI way."""
     base = base.rstrip("/")
     urls = []
-    if fmt == "openai":
+    if fmt in {"openai", "chat"}:
         urls += [base + "/models"] + ([] if base.endswith("/v1") else [base + "/v1/models"])
     else:
-        urls.append(base + "/v1/models")
+        urls.append(base + ("/models" if base.endswith("/v1") else "/v1/models"))
         root = re.sub(r"/anthropic(/v1)?$", "", base)
         if root != base:
             urls += [root + "/v1/models", root + "/models"] + ([root + "/paas/v4/models"] if "bigmodel" in root else [])
@@ -204,7 +204,7 @@ def api_sig(config):
     return hashlib.sha1(f"{base}|{api_format(config)}|{config.worker_api_key}".encode()).hexdigest()[:12]
 
 
-def api_fetch(config, timeout=20):
+def api_fetch(config, timeout=20, *, exact=False):
     """The provider's model names for this key: (names, error). Nothing is guessed: no list is an empty list."""
     import urllib.error
     import urllib.request
@@ -213,37 +213,47 @@ def api_fetch(config, timeout=20):
     key = config.worker_api_key
     if not (base and key):
         return [], "先填地址和 API Key。"
-    headers = {"Authorization": f"Bearer {key}", "x-api-key": key, "anthropic-version": "2023-06-01",
-               "Accept": "application/json", "User-Agent": "xiaobo"}
+    from .api_profiles import NoRedirect
+    fmt = api_format(config)
+    headers = {"Authorization": f"Bearer {key}", "Accept": "application/json", "User-Agent": "xiaobo"}
+    if fmt == "anthropic":
+        headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+    opener = urllib.request.build_opener(NoRedirect)
+    urls = _api_urls(base, fmt)
     error = ""
-    for url in _api_urls(base, api_format(config)):
+    for url in (urls[:1] if exact else urls):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8", "replace"))
+            with opener.open(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
+                data = json.loads(resp.read(4 * 1024 * 1024).decode("utf-8", "replace"))
         except urllib.error.HTTPError as exc:
             exc.close()
             if exc.code in (401, 403):
                 return [], "API Key 不对或没有权限：到服务商后台重新复制一个。"
             if exc.code == 402:
                 return [], "账户余额或额度不够了：到服务商后台充值。"
-            error = error or f"{url} 回了 {exc.code}"
+            if exc.code in (404, 405, 501):
+                error = "此地址没有模型列表，请核对接入地址或手动输入模型名。"
+            elif 300 <= exc.code < 400:
+                return [], "接入地址发生跳转，请填写供应商最终的接口地址。"
+            else:
+                error = f"模型列表请求失败（HTTP {exc.code}），请核对地址或稍后重试。"
             continue
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            error = error or f"连不上 {url}：{getattr(exc, 'reason', exc)}"
+        except (urllib.error.URLError, TimeoutError, OSError):
+            error = "无法连接，请核对接入地址、网络或代理。"
             continue
         except ValueError:
-            error = error or f"{url} 回的不是模型列表"
+            error = "接入地址返回的不是模型列表，请核对接口地址。"
             continue
         rows = (data.get("data") or data.get("models") or []) if isinstance(data, dict) else data if isinstance(data, list) else []
         names = []
         for row in rows:
             name = (row.get("id") or row.get("name") or "") if isinstance(row, dict) else str(row)
             name = str(name).removeprefix("models/").strip()
-            if name and not NOT_CHAT.search(name) and re.fullmatch(r"[\w.\-:/\[\]@]{1,80}", name):
+            if name and key not in name and not NOT_CHAT.search(name) and re.fullmatch(r"[\w.\-:/\[\]@~]{1,160}", name):
                 names.append(name)
         if names:
             return sorted(dict.fromkeys(names), key=str.lower), ""
-        error = error or f"{url} 没列出模型"
+        error = "该接口未提供可用模型列表，请手动输入模型名。"
     return [], error or "这个地址没有列出模型。"
 
 

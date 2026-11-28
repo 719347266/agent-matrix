@@ -22,6 +22,17 @@ class Provider(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_GET(self):
+        self.calls.append((self.path, {}, dict(self.headers)))
+        if self.headers.get('Authorization') != 'Bearer fake-good-key':
+            self.send_error(401)
+        elif self.path in ('/v1/models', '/anthropic/v1/models'):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"data":[{"id":"fictional-model"}]}')
+        else:
+            self.send_error(404)
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.calls.append((self.path, body, dict(self.headers)))
@@ -82,6 +93,19 @@ class ProfileTests(unittest.TestCase):
         handler._send = lambda status, data: (status, data)
         return handler.do_POST()
 
+    def test_gemini_key_becomes_one_editable_local_account(self):
+        save(self.root / 'config.yaml', Config(worker_gemini_api_key='fictional-gemini', worker_gemini_model='gemini-fictional'))
+        for _ in range(2):
+            profiles.migrate_gemini(self.root)
+        cfg = load(self.root / 'config.yaml')
+        self.assertEqual(list(cfg.worker_api_profiles), ['gemini-legacy'])
+        entry = cfg.worker_api_profiles['gemini-legacy']
+        self.assertEqual((entry['format'], entry['model'], entry['key']), ('chat','gemini-fictional','fictional-gemini'))
+        self.assertNotIn('fictional-gemini', str(profiles.view(self.root, cfg)))
+        profiles.remove(self.root, 'gemini-legacy')
+        profiles.migrate_gemini(self.root)
+        self.assertFalse(load(self.root / 'config.yaml').worker_api_profiles)
+
     def test_http_save_test_and_default_use_the_same_profile(self):
         status, body = self.post('/api/providers', {'action': 'save', 'provider': 'custom', 'plan': 'custom',
             'format': 'chat', 'base_url': self.base + '/v1', 'key': 'fake-good-key', 'model': 'fictional'})
@@ -92,6 +116,41 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(self.post('/api/providers', {'action': 'default', 'id': pid})[0], 200)
         self.assertEqual(load(self.root / 'config.yaml').worker_api_profile, pid)
 
+    def test_model_discovery_validates_unsaved_drafts_without_replacing_an_account(self):
+        for fmt, base, endpoint in [('chat', '/v1', '/v1/models'), ('openai', '/v1', '/v1/models'),
+                                    ('anthropic', '/anthropic', '/anthropic/v1/models')]:
+            body = {'action': 'models', 'provider': 'custom', 'plan': 'custom', 'format': fmt,
+                    'base_url': self.base + base, 'key': 'fake-good-key'}
+            status, result = self.post('/api/providers', body)
+            self.assertEqual((status, result['models']), (200, ['fictional-model']))
+            self.assertEqual(Provider.calls[-1][0], endpoint)
+            if fmt == 'anthropic':
+                headers = {k.lower(): v for k, v in Provider.calls[-1][2].items()}
+                self.assertEqual(headers['x-api-key'], 'fake-good-key')
+                self.assertIn('anthropic-version', headers)
+        self.assertFalse(load(self.root / 'config.yaml').worker_api_profiles)
+        self.assertIn('Key 不对', self.post('/api/providers', {**body, 'key': 'fake-invalid'})[1]['error'])
+        self.assertIn('模型列表', self.post('/api/providers', {**body, 'base_url': self.base + '/missing'})[1]['error'])
+        pid = self.add()
+        self.assertEqual(self.post('/api/providers', {**body, 'id': pid, 'key': ''})[0], 400)
+
+    def test_test_save_only_persists_successful_connections(self):
+        draft = {'action': 'test_save', 'provider': 'custom', 'plan': 'custom', 'format': 'chat',
+                 'base_url': self.base + '/v1', 'model': 'fictional', 'key': 'wrong-fictional-key'}
+        status, body = self.post('/api/providers', draft)
+        self.assertEqual(status, 400)
+        self.assertIn('Key 不对', body['reply'])
+        self.assertNotIn(draft['key'], str(body))
+        self.assertFalse(load(self.root / 'config.yaml').worker_api_profiles)
+        status, data = self.post('/api/providers', {**draft, 'key': 'fake-good-key'})
+        self.assertEqual(status, 200)
+        pid = data['id']
+        profiles.set_default(self.root, pid)
+        self.assertEqual(self.post('/api/providers', {**draft, 'id': pid})[0], 400)
+        cfg = load(self.root / 'config.yaml')
+        self.assertEqual(cfg.worker_api_key, 'fake-good-key')
+        self.assertTrue(profiles.view(self.root, cfg)['profiles'][0]['test']['ok'])
+
     def test_http_item_selection_pins_a_profile_and_follow_default_clears_it(self):
         pid = self.add()
         snapshot = {'rows': [{'编号': 1, 'record_id': 'fictional-item', '标题': '虚构测试'}]}
@@ -101,6 +160,27 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(thread.setting(self.root, 'ai:for', {})['fictional-item'], 'api')
             self.assertEqual(self.post('/api/item/ai', {'n': 1, 'to': ''})[0], 200)
             self.assertNotIn('fictional-item', thread.setting(self.root, 'provider:for', {}))
+
+    def test_role_choices_use_separate_tested_accounts_and_preserve_unavailable_choices(self):
+        from agent_matrix.engines import engine
+        work, sort = self.add(name='任务账号'), self.add(name='对话账号')
+        self.assertEqual(self.post('/api/settings', {'engine_sort': 'api:' + sort})[0], 400)
+        for pid in (work, sort):
+            self.assertTrue(profiles.test_profile(self.root, pid)['ok'])
+        for key, pid in [('engine', work), ('engine_sort', sort), ('engine_fallback', work)]:
+            self.assertEqual(self.post('/api/settings', {key: 'api:' + pid})[0], 200)
+        self.assertEqual(engine(self.root).PROFILE_ID, work)
+        self.assertEqual(engine(self.root, 'sort').PROFILE_ID, sort)
+        self.assertEqual(item_engine(self.root, 'fictional').PROFILE_ID, work)
+        with self.assertRaises(ValueError):
+            profiles.remove(self.root, sort)
+        self.post('/api/settings', {'engine': 'cindy'})
+        self.assertEqual(engine(self.root).PROFILE_ID, work)
+        self.add(id=sort,key='rotated')
+        self.assertEqual(engine(self.root, 'sort').PROFILE_ID, sort)
+        profiles.set_default(self.root, work)
+        self.assertFalse(thread.setting(self.root, 'engine_sort_profile', ''))
+        self.assertEqual(thread.setting(self.root, 'engine_sort', ''), 'api')
 
     def test_profiles_are_independent_and_never_expose_the_key(self):
         first, second = self.add(name='第一家'), self.add(name='第二家', key='fake-second-key')

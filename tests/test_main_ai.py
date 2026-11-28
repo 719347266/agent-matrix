@@ -58,7 +58,7 @@ class RelayTests(unittest.TestCase):
             home = Path(d)
             (home / "config.toml").write_text('model_provider = "custom"\n[model_providers.custom]\nname = "SWATO"\nbase_url = "http://127.0.0.1:15721/v1"\n', encoding="utf-8")
             with patch("agent_matrix.workenv.owner_codex_home", lambda: home):
-                self.assertEqual(engines._codex_relay(), "SWATO（127.0.0.1:15721）")
+                self.assertEqual(engines._codex_relay(), "127.0.0.1:15721")
             (home / "config.toml").write_text('model = "gpt-5.5"\n', encoding="utf-8")
             with patch("agent_matrix.workenv.owner_codex_home", lambda: home):
                 self.assertEqual(engines._codex_relay(), "")

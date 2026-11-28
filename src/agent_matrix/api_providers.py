@@ -78,6 +78,10 @@ CATALOG = [
     {'id': 'openai', 'name': 'OpenAI', 'plans': {
         'metered': plan('按量 API', {'openai': 'https://api.openai.com/v1'}, ['gpt-6.2-astra'], 'https://platform.openai.com/api-keys',
             ['https://developers.openai.com/api/docs/quickstart'], 'ChatGPT 订阅请使用上方 Codex 登录；API 单独计费。', fmt='openai')}},
+    {'id': 'google', 'name': 'Google Gemini', 'plans': {
+        'metered': plan('按量 API', {'chat': 'https://generativelanguage.googleapis.com/v1beta/openai'},
+            ['gemini-4-hydrogen'], 'https://aistudio.google.com/apikey', ['https://ai.google.dev/gemini-api/docs/openai'],
+            '使用 Google AI Studio 的 API Key。', fmt='chat')}},
     {'id': 'custom', 'name': '自定义', 'plans': {
         'custom': plan('自定义接入', {}, [''], '', [], '填写供应商提供的地址、Key 和模型。')}},
 ]

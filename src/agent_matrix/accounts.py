@@ -94,7 +94,7 @@ def listing(name):
     extra = [a for a in (data.get(name) or []) if folder(name, a["id"]).is_dir()]
     if pick and pick not in {a["id"] for a in extra}:
         pick = ""
-    return [{"id": "", "label": "默认（终端里用的那个）", "chosen": pick == ""}] + \
+    return [{"id": "", "label": "默认账号", "chosen": pick == ""}] + \
         [{"id": a["id"], "label": a.get("label") or "另一个账号", "chosen": pick == a["id"]} for a in extra]
 
 
@@ -109,6 +109,32 @@ def add(name):
     _link_shared(name, acc_id)
     have.append({"id": acc_id, "label": f"账号 {len(have) + 2}"})
     _save(data)
+    return acc_id
+
+
+def add_codex_api(base_url, key):
+    """Create a separate Codex account using its file-based API authentication."""
+    from urllib.parse import urlsplit
+    u = urlsplit(base_url)
+    if not u.hostname or u.username or u.password or u.query or u.fragment or not (
+        u.scheme == "https" or u.scheme == "http" and u.hostname in {"127.0.0.1", "localhost", "::1"}
+    ):
+        raise ValueError("请填写有效的 HTTPS 接入地址。")
+    if not key or len(key) > 4096 or any(c.isspace() for c in key):
+        raise ValueError("请填写有效的 API Key。")
+    acc_id = add("codex")
+    home = folder("codex", acc_id)
+    try:
+        with os.fdopen(os.open(home / "auth.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as auth:
+            json.dump({"auth_mode": "apikey", "OPENAI_API_KEY": key}, auth)
+        (home / "config.toml").write_text(
+            'cli_auth_credentials_store = "file"\nmodel_provider = "superlist"\n[model_providers.superlist]\n'
+            'name = "Codex API"\nwire_api = "responses"\nrequires_openai_auth = true\n'
+            + "base_url = " + json.dumps(base_url.rstrip("/")) + "\n", encoding="utf-8")
+        rename("codex", acc_id, u.hostname)
+    except Exception:
+        remove("codex", acc_id)
+        raise
     return acc_id
 
 

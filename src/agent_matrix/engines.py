@@ -340,7 +340,7 @@ class ClaudeRun(CodexRun):
     def argv(self):
         binary = claude_binary(self.config)
         if not binary:
-            raise MatrixError("找不到 Claude 命令行（claude）。在 config.yaml 的 worker_claude 写上它的路径。")
+            raise MatrixError("这台电脑上没找到 Claude Code，请先安装。")
         settings = json.loads(self.SANDBOX)
         if self.OWNER_SETUP:
             settings["autoMemoryDirectory"] = owner_claude_memory()
@@ -582,7 +582,7 @@ class ApiOpenAIRun(CodexRun):
     def argv(self):
         binary = codex_binary(self.config)
         if not binary:
-            raise MatrixError("OpenAI 格式的 API 要用 Codex 命令行来调，这台电脑上没装 Codex。")
+            raise MatrixError("这种接口格式需要 Codex 来执行，这台电脑上还没装 Codex，请先安装。")
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
             raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小清 → API Key」里填。")
@@ -620,7 +620,7 @@ def api_interactive(config, prompt):
     if run.openai:
         binary = codex_binary(config)
         if not binary:
-            raise MatrixError("OpenAI 格式的 API 要用 Codex 命令行来调，这台电脑上没装 Codex。")
+            raise MatrixError("这种接口格式需要 Codex 来执行，这台电脑上还没装 Codex，请先安装。")
         provider = ApiOpenAIRun.argv(run)
         keep = [a for i, a in enumerate(provider) if provider[i - 1] == "-c" and a.startswith("model_provider")]
         argv = [binary, *[x for k in keep for x in ("-c", k)], "-m", model, prompt]
@@ -760,13 +760,18 @@ def item_engine(root, record_id):
     chosen = (setting(Path(root), "ai:for", None) or {}).get(record_id) if record_id else None
     profile = (setting(Path(root), "provider:for", {}) or {}).get(record_id)
     if profile and chosen == "api":
-        class ProfileRun(ApiRun):
-            PROFILE_ID = profile
-            def __init__(self, config, *args, **kwargs):
-                from .api_profiles import profile_config
-                super().__init__(profile_config(config, profile), *args, **kwargs)
-        return ProfileRun
+        return profile_run(profile)
     return run_class(chosen) if chosen in ENGINES else engine(root)
+
+
+def profile_run(profile):
+    class ProfileRun(ApiRun):
+        PROFILE_ID = profile
+
+        def __init__(self, config, *args, **kwargs):
+            from .api_profiles import profile_config
+            super().__init__(profile_config(config, profile), *args, **kwargs)
+    return ProfileRun
 
 
 def engine(root, purpose="work"):
@@ -774,11 +779,21 @@ def engine(root, purpose="work"):
     meetings and chats, judging new items and learning rules ("sort"; same as "work" unless chosen)."""
     from . import thread as conversation
     work = conversation.setting(Path(root), "engine", "codex")
-    if work not in ENGINES:   # items done by Cindy or another app: what the built-in driver does, it does with the fallback AI
-        work = fallback_engine(root) or "codex"
-    chosen = conversation.setting(Path(root), "engine_sort", work) if purpose == "sort" else work
-    if chosen not in ENGINES:   # sorting handed to an AI in another app: when the built-in driver stands in, the fallback AI does it
-        chosen = fallback_engine(root) or work
+    role, chosen = "engine", work
+    if purpose == "sort":
+        sort = conversation.setting(Path(root), "engine_sort", None)
+        if sort is not None:
+            role, chosen = "engine_sort", sort
+    if chosen not in ENGINES:
+        fallback = conversation.setting(Path(root), "engine_fallback", None)
+        if fallback in ENGINES:   # done in another app: when the built-in driver stands in, the chosen fallback AI does it
+            role, chosen = "engine_fallback", fallback
+        else:                     # no fallback chosen: the work AI if it is a built-in one, else Codex (as before)
+            role, chosen = ("engine", work) if work in ENGINES else ("engine", "codex")
+    if chosen == "api":
+        profile = conversation.setting(Path(root), role + "_profile", "")
+        if profile:
+            return profile_run(profile)
     return run_class(chosen)
 
 
@@ -795,6 +810,7 @@ def fallback_engine(root):
 
 # ---- 接入订阅：像 Cindy 一样直接用本人已经登录的 Claude Code、Codex；只问官方命令行，不读登录凭证 ----------------------
 
+GEMINI_LOGIN_HELP = "个人 Google 账号已无法直接登录 Gemini。请在 aistudio.google.com 申请 API Key 后填入。"
 SUBS = {"claude": ("Claude Code", ["auth", "status", "--json"], ["auth", "login"]),
         "codex": ("Codex（ChatGPT）", ["login", "status"], ["login"]),
         "gemini": ("Gemini", None, [])}
@@ -836,18 +852,18 @@ def subscription(config, name, account=None):
     from .workenv import claude_binary, codex_binary, gemini_binary
     label, status_args, _ = SUBS[name]
     binary = {"claude": claude_binary, "codex": codex_binary, "gemini": gemini_binary}[name](config)
-    out = {"name": name, "label": label, "installed": bool(binary), "state": "没装", "detail": "这台电脑上没装"}
+    out = {"name": name, "label": label, "installed": bool(binary), "state": "没装", "detail": "本机尚未安装。"}
     if not binary:
         return out
     if not status_args:
-        out.update(state="不清楚", detail="装好了；点「测试」看能不能用")
+        out.update(state="不清楚", detail="已安装，请测试连接。")
         return out
     try:
         run = subprocess.run([binary, *status_args], capture_output=True, text=True, encoding="utf-8", errors="replace",
                              timeout=20, env=_account_env(config, name, account))
         said = (run.stdout or "") + (run.stderr or "")
     except (OSError, subprocess.SubprocessError):
-        out.update(state="不清楚", detail="没问到登录状态；点「测试」看能不能用")
+        out.update(state="不清楚", detail="无法确认登录状态，请测试连接。")
         return out
     if name == "claude":
         try:
@@ -856,37 +872,40 @@ def subscription(config, name, account=None):
             data = {}
         method = str(data.get("authMethod") or "")
         if not data.get("loggedIn"):
-            out.update(state="没登录", detail="点「登录」，在打开的终端里登录你的 Claude 账号")
+            out.update(state="没登录", detail="请点击「登录」并完成 Claude 账号授权。")
         elif "api" in method.lower() and "key" in method.lower():
-            out.update(state="API Key", detail="用的是 API Key，按量计费")
+            out.update(state="API Key", detail="已配置 API Key，按量计费。")
         else:
-            out.update(state="订阅", detail="已登录你的 Claude 账号，用订阅额度")
+            out.update(state="订阅", detail="已登录 Claude，使用订阅额度。")
         if data.get("loggedIn") and data.get("email"):
             out["who"] = str(data["email"])
         relay = _claude_relay()
         if relay:
-            out.update(state="第三方中转", detail=f"你的 Claude Code 设置里指向了 {relay}，请求走那里、不走你的 Claude 订阅；那边的 Key 失效时会报 401")
+            out.update(state="第三方中转", relay=relay, detail=f"Claude Code 当前通过第三方中转（{relay}）连接，可用模型以该服务为准。")
     elif name == "codex":
         low = said.lower()
-        relay = _codex_relay()
+        relay = _codex_relay(account)
         if relay:   # the owner's Codex sends to another provider (a relay like CC Switch, or their own): no ChatGPT sign-in needed
-            out.update(state="第三方中转", detail=f"你的 Codex 设置指向「{relay}」，请求走那里、不走 ChatGPT 订阅；能用哪些模型由那边决定")
+            out.update(state="第三方中转", relay=relay, detail=f"Codex 当前通过第三方中转（{relay}）连接，可用模型以该服务为准。")
         elif "chatgpt" in low and "logged in" in low:
-            out.update(state="订阅", detail="已登录你的 ChatGPT 账号，用订阅额度")
+            out.update(state="订阅", detail="已登录 ChatGPT，使用订阅额度。")
         elif "api key" in low:
-            out.update(state="API Key", detail="用的是 API Key，按量计费；想用 ChatGPT 订阅就点「登录」")
+            out.update(state="API Key", detail="已配置 API Key，按量计费。登录 ChatGPT 可使用订阅额度。")
         else:
-            out.update(state="没登录", detail="点「登录」，在打开的浏览器里登录你的 ChatGPT 账号")
+            out.update(state="没登录", detail="请点击「登录」并完成 ChatGPT 账号授权。")
     return out
 
 
-def _codex_relay():
+def _codex_relay(account=None):
     """The provider the owner's own Codex sends to when it is not OpenAI itself: its name and address, or ""."""
     import tomllib
     from urllib.parse import urlparse
     from .workenv import owner_codex_home
     try:
-        data = tomllib.loads((owner_codex_home() / "config.toml").read_text(encoding="utf-8"))
+        from . import accounts
+        account = accounts.chosen("codex") if account is None else account
+        home = accounts.folder("codex", account) if account else owner_codex_home()
+        data = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
     name = str(data.get("model_provider") or "")
@@ -894,7 +913,7 @@ def _codex_relay():
         return ""
     table = (data.get("model_providers") or {}).get(name) or {}
     host = urlparse(str(table.get("base_url") or "")).netloc
-    return f"{table.get('name') or name}" + (f"（{host}）" if host else "")
+    return host or str(table.get("name") or name)
 
 
 def subscriptions(config):
@@ -995,7 +1014,7 @@ def diagnose(name, lines, timed_out=False, limit=""):
     problem = (errors or plain or said or ["没有回复"])[-1][:300]
     low = whole.lower()
     if "no longer supported" in whole or "IneligibleTier" in whole or "GEMINI_API_KEY" in whole:
-        return {"kind": "login", "text": "Google 已不再让个人账号直接登录这个命令行。到 aistudio.google.com 申请一个 Gemini API Key，填到 Gemini 那一栏的「API Key」里再测。"}
+        return {"kind": "login", "text": GEMINI_LOGIN_HELP}
     if BALANCE.search(whole) and (name == "api" or "insufficient" in low or "402" in low):
         return {"kind": "balance", "text": f"{who} 的账户余额或额度不够了：到服务商后台充值后就能接着用。"}
     if QUOTA.search(whole):

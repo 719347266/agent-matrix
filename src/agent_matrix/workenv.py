@@ -228,7 +228,10 @@ def provider_overrides():
     `[model_providers.<name>]` table from the owner's codex config into -c flags."""
     import tomllib
     try:
-        data = tomllib.loads((owner_codex_home() / "config.toml").read_text(encoding="utf-8"))
+        from . import accounts
+        account = accounts.chosen("codex")
+        home = accounts.folder("codex", account) if account else owner_codex_home()
+        data = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     name = data.get("model_provider")
