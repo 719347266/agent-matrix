@@ -448,6 +448,7 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .list-bar .seg{margin-bottom:0}
 .list-bar .btn.ghost{height:30px;padding:0 12px;border-radius:var(--r-pill);font-size:13px}
 .scope-tabs,.dim-seg{display:inline-flex;align-items:center;gap:3px;background:transparent;padding:0;margin:0}
+.dim-seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.dim-seg::-webkit-scrollbar{display:none}
 .scope-tabs button,.dim-seg button{border:0;background:transparent;border-radius:8px;height:30px;padding:0 12px;font-size:13.5px;font-weight:480;color:var(--ink3);white-space:nowrap;display:inline-flex;align-items:center;transition:background .13s var(--ease),color .13s var(--ease)}
 .scope-tabs button:hover,.dim-seg button:hover{color:var(--ink);background:var(--hover)}
 .scope-tabs button.on,.dim-seg button.on{background:var(--subtle);color:var(--ink);font-weight:600;box-shadow:none}
@@ -786,6 +787,7 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .rem-form input{height:32px;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--sheet);color:var(--ink);padding:0 9px;font:inherit;font-size:13.5px}
 .rem-form .rem-acts{grid-column:1/-1}
 .rem-presets{margin-top:8px}
+.pc-t>.n{margin-left:6px;font-weight:400;color:var(--ink3)}
 @media(max-width:520px){.rem-form{grid-template-columns:1fr}}
 .about-row{display:flex;gap:10px;margin-top:10px;font-size:13.5px;color:var(--ink2);line-height:1.6}.about-row .k{flex:none;color:var(--ink3)}
 .about-plan{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--brand-soft);color:var(--brand);font-size:13.5px}
@@ -2087,10 +2089,10 @@ function markItemRead(n){
   if(LIVE) api("/api/read",{ids}).catch(()=>{});
   announce();
 }
-const KIND={date:["客户日子","amber"],dates:["记下日子",""],plan:["小清的计划","amber"],done:["交付","amber"],blocked:[TERM.status.reply,"red"],new:["新事项","violet"],updated:["背景更新","blue"],pending:["到期提醒","amber"],recall:["相关讨论","blue"],
+const KIND={date:["客户日子","amber"],dates:["记下日子",""],plan:["小清的计划","amber"],done:["交付","amber"],blocked:[TERM.status.reply,"red"],new:["新事项","violet"],updated:["背景更新","blue"],pending:["到期提醒","amber"],waited:["在等的事","blue"],recall:["相关讨论","blue"],
   brief:["简报",""],prep:["会前准备",""],weekly:["周报",""],system:["系统",""]};
 function kindOf(m){ return KIND[m.kind]||["消息",""]; }
-function eventTitle(m){ const i=(m.refs||[]).length===1&&byN(m.refs[0]); return i?`#${i.n} ${i.title}`:String(m.title||""); }
+function eventTitle(m){ const i=m.kind!=="waited"&&(m.refs||[]).length===1&&byN(m.refs[0]); return i?`#${i.n} ${i.title}`:String(m.title||""); }
 
 /* ---------- status of one item ---------- */
 function statusOf(i){

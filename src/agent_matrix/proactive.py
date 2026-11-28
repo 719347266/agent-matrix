@@ -20,14 +20,14 @@ from . import db as database
 from .timeutil import TZ
 
 HEADLINE = {"done": "交付已完成，待验收", "blocked": "任务待答复", "new": "收到新事项", "updated": "事项背景已更新",
-            "pending": "等待条件已达成，待确认", "recall": "相关历史话题再次出现",
+            "pending": "等待条件已达成，待确认", "waited": "在等的事有了结果", "recall": "相关历史话题再次出现",
             "date": "客户重要日期临近", "dates": "已记录客户重要日期"}
 
 
 def important(message):
     """Is this inbox message worth interrupting the owner for?"""
     kind, title = message.get("kind"), message.get("title") or ""
-    if kind in {"done", "blocked", "pending", "recall", "updated", "date", "dates"}:
+    if kind in {"done", "blocked", "pending", "waited", "recall", "updated", "date", "dates"}:
         return True
     if kind == "new":
         return bool(title.startswith("飞书任务 · ") or re.search(r"(?:你|AI)\s*#\d+", title)

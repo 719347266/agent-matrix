@@ -35,7 +35,7 @@ TABLE = """CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY AUTOINCR
     created TEXT NOT NULL, updated TEXT NOT NULL, UNIQUE(source, source_ref))"""
 KEYS = ("id", "kind", "wait_for", "then_do", "person", "record_id", "n", "due", "source", "source_ref", "quote", "status",
         "hit", "rejected", "due_told", "created", "updated")
-SOURCE_LABEL = {"item": "卡住", "meeting": "会议", "chat": "聊天", "mail": "邮件", "manual": "手动", "watch": "盯着"}
+SOURCE_LABEL = {"item": "挂起时填写", "meeting": "会议里说的", "chat": "聊天里说的", "mail": "邮件里说的", "manual": "手动添加", "watch": "盯着"}
 PARKED = "本人挂起"   # reply.PARKED: an item the owner parked by hand (the AI's own 卡住 carries its question instead)
 
 
@@ -172,7 +172,7 @@ def hit(root, rid, evidence):
     r = get(root, rid)
     text = notice_text(r)
     from . import inbox
-    inbox.add(root, f"reminder-hit:{rid}:{key}", text, kind="pending")
+    inbox.add(root, f"reminder-hit:{rid}:{key}", text, kind="waited")
     if r["record_id"]:
         from . import thread
         thread.add(root, r["record_id"], "ai", "say", text, dedupe=f"reminder-hit:{rid}:{key}")
@@ -266,7 +266,7 @@ def due_check(root, today=None):
             continue
         days = max(1, (today - date.fromisoformat(r["created"][:10])).days)
         chase = f"要不要催一下{r['person']}？" if r["person"] else "要不要催一下？"
-        inbox.add(root, f"reminder-due:{r['id']}", f"等了 {days} 天，{r['wait_for']}还没结果，{chase}", kind="pending")
+        inbox.add(root, f"reminder-due:{r['id']}", f"等了 {days} 天，{r['wait_for']}还没结果，{chase}", kind="waited")
         if r["record_id"]:
             from . import thread
             thread.add(root, r["record_id"], "ai", "say", f"等了 {days} 天，{r['wait_for']}还没结果。", dedupe=f"reminder-due:{r['id']}")
