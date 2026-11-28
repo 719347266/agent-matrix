@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: superlist
+      POSTGRES_USER: superlist
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在环境文件设置数据库密码}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U superlist -d superlist"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    env_file: ${CLOUD_ENV_FILE:-.env}
+    environment:
+      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@postgres:5432/superlist
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: .
+    env_file: ${CLOUD_ENV_FILE:-.env}
+    environment:
+      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@postgres:5432/superlist
+      CLOUD_STORAGE_PATH: /app/data/attachments
+    ports:
+      - "127.0.0.1:${CLOUD_PORT:-8000}:8000"
+    volumes:
+      - attachments:/app/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  maintenance:
+    build: .
+    env_file: ${CLOUD_ENV_FILE:-.env}
+    environment:
+      CLOUD_DATABASE_URL: postgresql+psycopg://superlist:${POSTGRES_PASSWORD}@postgres:5432/superlist
+      CLOUD_STORAGE_PATH: /app/data/attachments
+    volumes:
+      - attachments:/app/data
+    command: ["python", "-m", "superlist_cloud.maintenance_runner"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  attachments:
