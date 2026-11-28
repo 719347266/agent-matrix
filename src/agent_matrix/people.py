@@ -122,16 +122,17 @@ def _audit_log(root, title, detail):
     from datetime import datetime
     from . import activity, inbox
     from .timeutil import TZ
+    now = datetime.now(TZ)
     activity.log(root, "person", title, detail=detail)
     try:
-        inbox.add(root, "system", title, detail, [])
+        inbox.add(root, f"person:{now.isoformat(timespec='microseconds')}", f"{title}\n{detail}", kind="system")
     except Exception:
         pass
     try:
         log_path = Path(root) / "logs/listen.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("a", encoding="utf-8") as fh:
-            fh.write(f"{datetime.now(TZ):%m-%d %H:%M:%S} person {title} — {detail}\n")
+            fh.write(f"{now:%m-%d %H:%M:%S} person {title} — {detail}\n")
     except OSError:
         pass
 
