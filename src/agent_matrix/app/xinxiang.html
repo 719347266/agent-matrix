@@ -1562,7 +1562,7 @@ async function api(path, body, ms=12000){
 }
 let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=null;
 /* never reload under the owner's hands: something typed and not yet sent, or the first-run guide is open */
-function midEdit(){ return !!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
+function midEdit(){ return !!S.providerEdit||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
 async function load(){
   const seq=++loadSequence;
   try{ const data=await api("/api/state"); if(seq!==loadSequence)return;
@@ -2758,16 +2758,16 @@ function personPage(name,items,pick,kind){
   const line=oneLine(p);
   const editKind=S.pcEditKind===name, draftKind=editKind?(S.pcKindDraft||p.kind):p.kind;
   const kindRow=editKind
-    ?`<div class="pc-sec"><div class="pc-t">联系人身份<span class="hint" style="margin:0 0 0 8px">选择新身份后点击「保存」生效</span><span style="flex:1"></span><div class="chips" style="margin:0">${PEOPLE_KINDS.map(k=>`<button class="chip ${draftKind===k?"on":""}" onclick="S.pcKindDraft='${k}';render()">${k}</button>`).join("")}</div><button class="btn pri" style="margin-left:6px" onclick="savePersonKind(${q})">保存</button><button class="btn ghost" onclick="S.pcEditKind=null;S.pcKindDraft=null;render()">取消</button></div></div>`
-    :`<div class="pc-sec"><div class="pc-t">联系人身份<span class="pill ${p.kind==="客户"?"amber":""}" style="margin-left:8px">${esc(p.kind)}</span><span class="hint" style="margin:0 0 0 8px">修改后将同步更新左侧分组与跟进方式</span><span style="flex:1"></span><button class="btn ghost" onclick="S.pcEditKind=${q};S.pcKindDraft='${esc(p.kind)}';render()">修改</button></div></div>`;
+    ?`<div class="pc-sec"><div class="pc-t">联系人身份<span style="flex:1"></span><div class="chips" style="margin:0">${PEOPLE_KINDS.map(k=>`<button class="chip ${draftKind===k?"on":""}" onclick="S.pcKindDraft='${k}';render()">${k}</button>`).join("")}</div><button class="btn pri" style="margin-left:6px" onclick="savePersonKind(${q})">保存</button><button class="btn ghost" onclick="S.pcEditKind=null;S.pcKindDraft=null;render()">取消</button></div></div>`
+    :`<div class="pc-sec"><div class="pc-t">联系人身份<span class="pill ${p.kind==="客户"?"amber":""}" style="margin-left:8px">${esc(p.kind)}</span><span style="flex:1"></span><button class="btn ghost" onclick="S.pcEditKind=${q};S.pcKindDraft='${esc(p.kind)}';render()">修改</button></div></div>`;
   const aliases=Array.isArray(p.aliases)?p.aliases:[];
   const merging=S.pcMerge===name;
   const others=(D.people||[]).map(x=>x.name).filter(n=>n&&n!==name&&!aliases.includes(n))
     .sort((a,b)=>((b.includes(name)||name.includes(b))?1:0)-((a.includes(name)||name.includes(a))?1:0));
   const aliasChips=aliases.length?`<div class="chips" style="margin:6px 0 0">${aliases.map(a=>`<span class="chip on">已合并：${esc(a)}<button class="x" style="border:0;background:none;padding:0 0 0 5px;cursor:pointer;color:inherit" onclick="unmergePerson(${esc(JSON.stringify(a))})" title="拆分为独立联系人">拆分</button></span>`).join("")}</div>`:"";
   const mergeRow=merging
-    ?`<div class="pc-sec"><div class="pc-t">角色合并<span class="hint" style="margin:0 0 0 8px">将「${esc(name)}」合并到同一人的主账号下，可随时拆分</span><span style="flex:1"></span><select id="merge-target" style="height:28px;max-width:190px;padding:0 8px;border-radius:7px;border:1px solid var(--line);background:var(--sheet);font-size:13px"><option value="">选择合并到…</option>${others.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button class="btn pri" style="margin-left:6px" onclick="doMergePerson(${q})">确认合并</button><button class="btn ghost" onclick="S.pcMerge=null;render()">取消</button></div>${aliasChips}</div>`
-    :`<div class="pc-sec"><div class="pc-t">角色合并<span class="hint" style="margin:0 0 0 8px">${aliases.length?`已合并 ${aliases.length} 个别名，可随时独立拆分`:"微信与飞书昵称不同但为同一人时，可合并在一起并记录日志"}</span><span style="flex:1"></span>${others.length?`<button class="btn ghost" onclick="S.pcMerge=${q};render()">角色合并</button>`:""}</div>${aliasChips}</div>`;
+    ?`<div class="pc-sec"><div class="pc-t">角色合并<span style="flex:1"></span><select id="merge-target" style="height:28px;max-width:190px;padding:0 8px;border-radius:7px;border:1px solid var(--line);background:var(--sheet);font-size:13px"><option value="">选择合并到…</option>${others.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button class="btn pri" style="margin-left:6px" onclick="doMergePerson(${q})">确认合并</button><button class="btn ghost" onclick="S.pcMerge=null;render()">取消</button></div>${aliasChips}</div>`
+    :`<div class="pc-sec"><div class="pc-t">角色合并<span style="flex:1"></span>${others.length?`<button class="btn ghost" onclick="S.pcMerge=${q};render()">角色合并</button>`:""}</div>${aliasChips}</div>`;
   const more=!open?"":`${kindRow}${mergeRow}
     <div class="pc-sec"><div class="pc-t">AI 人物画像${when?`<span class="hint" style="margin:0 0 0 8px">${when}</span>`:""}<span style="flex:1"></span>${p.asked?"":`<button class="btn ghost" onclick="askPerson(${q})">${p.text?"重新生成":"立即生成"}</button>`}</div>
       ${p.text?`<div class="md">${mdLite(client?withoutSec(p.text,FOLLOW):p.text)}</div>`:`<div class="hint" style="margin:0">${empty}</div>`}</div>
@@ -3878,7 +3878,10 @@ function apiRow(st,found){   // in DIY: only how it is doing; it is filled in on
 }
 /* API Key：服务商、接口格式、地址、Key → 保存后向服务商拉取它有的模型 → 选一个 → 自动测一次 */
 function apiCard(){
-  if((D.settings||{}).provider_setup) return providerCard();
+  const st=D.settings||{}, a=st.provider_setup;
+  return a?providerCard()+(!a.profiles.length&&(st.api||{}).key?legacyApiCard():""):legacyApiCard();
+}
+function legacyApiCard(){
   const st=D.settings||{}, a=st.api||{}, on=(st.engine||"")==="api", t=(st.engine_tests||{}).api, testing=(S.testing||{}).api;
   const provs=a.providers||[], cur=provs.find(x=>x.id===a.provider)||provs[0]||{}, [pname,base,model]=a.target||["","",""];
   const L=a.list||{}, ms=L.models||[], pulling=(S.checkingModels||{}).api, fmt=a.format||"anthropic", custom=a.provider==="custom";
@@ -3912,11 +3915,13 @@ function apiCard(){
 }
 function providerEdit(id){
   const a=D.settings.provider_setup, old=a.profiles.find(p=>p.id===id);
+  S.providerError="";
   S.providerEdit=old?{...old}:{provider:a.catalog[0].id,plan:Object.keys(a.catalog[0].plans)[0]};
   S.apiOpen=true; render();
 }
 function providerPick(field,value){
   const e=S.providerEdit||{};
+  if($("#provider-key")) $("#provider-key").value="";
   e[field]=value;
   const vendor=D.settings.provider_setup.catalog.find(x=>x.id===e.provider);
   if(field==='provider') e.plan=Object.keys(vendor.plans)[0];
@@ -3939,7 +3944,7 @@ function providerCard(){
     form=`<div class="api-form"><div class="api-r"><label class="k" for="provider-vendor">供应商</label><select id="provider-vendor" onchange="providerPick('provider',this.value)">${a.catalog.map(x=>`<option value="${x.id}" ${x.id===v.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
       <div class="api-r"><label class="k" for="provider-plan">套餐类型</label><select id="provider-plan" onchange="providerPick('plan',this.value)">${Object.entries(v.plans).map(([id,x])=>`<option value="${id}" ${id===e.plan?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div>
       <div class="d">${esc(p.note)} ${p.keys?`<a href="${esc(p.keys)}" target="_blank" rel="noopener">获取 Key ↗</a>`:''} ${p.docs.length?`<a href="${esc(p.docs[0])}" target="_blank" rel="noopener">官方文档 ↗</a>`:''}</div>
-      <div class="api-r"><label class="k" for="provider-key">API Key</label><input id="provider-key" type="password" autocomplete="new-password" placeholder="${e.has_key?'已填写；留空保留原 Key':'粘贴当前套餐的 Key'}"></div>
+      <div class="api-r"><label class="k" for="provider-key">API Key</label><input id="provider-key" data-profile="${esc([e.id,e.provider,e.plan].join('|'))}" type="password" autocomplete="new-password" placeholder="${e.has_key?'已填写；留空保留原 Key':'粘贴当前套餐的 Key'}"></div>
       <div class="api-r"><label class="k" for="provider-model">模型</label><input id="provider-model" list="provider-models" value="${esc(model)}" placeholder="选择或输入模型名"><datalist id="provider-models">${p.models.filter(Boolean).map(m=>`<option value="${esc(m)}"></option>`).join('')}</datalist></div>
       <details><summary>地址与接口</summary><div class="api-r"><label class="k" for="provider-format">接口</label><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries({anthropic:'Anthropic · Claude Code',openai:'OpenAI Responses · Codex',chat:'OpenAI Chat Completions · Claude Code'}).map(([id,label])=>`<option value="${id}" ${id===fmt?'selected':''}>${label}</option>`).join('')}</select></div>
       ${field('provider-base','接入地址',base,'粘贴控制台的接入地址')}${field('provider-name','配置名称',e.name||'','可选，方便区分账号')}</details>
@@ -5872,6 +5877,7 @@ function demoBlock(on){ const i=byN(44); if(!i) return; if(on){ S.blocked={statu
 function demoWork(on){ S.working=on; S.step=0; clearInterval(demoWork.h); if(on) demoWork.h=setInterval(()=>{ S.step=(S.step+1)%4; render(); },4000); render(); }
 function alignRows(){ /* flat borderless Superlist×Linear rows use natural flex alignment */ }
 function render(){
+  const pk=$("#provider-key"), pkDraft=pk?.dataset?.profile?{value:pk.value,profile:pk.dataset.profile,focused:document.activeElement===pk}:null;
   const focused=document.activeElement, focusKey=focused?.dataset?.draft;
   const selection=focusKey?[focused.selectionStart,focused.selectionEnd]:null;
   for(const field of document.querySelectorAll("#main [data-draft], #detail [data-draft], #onboard [data-draft], #adder [data-draft]")) drafts.set(field.dataset.draft,field.value);
@@ -5910,6 +5916,8 @@ function render(){
   if(changed&&scroller&&S._where===where&&scroller.scrollTop!==keepTop) scroller.scrollTop=keepTop;   // a refresh does not move the page
   S._where=where;
   if(changed) alignRows();
+  const freshKey=$("#provider-key");
+  if(pkDraft&&freshKey&&freshKey.dataset.profile===pkDraft.profile){ freshKey.value=pkDraft.value; if(pkDraft.focused)freshKey.focus({preventScroll:true}); }
   syncQuick(); if(typeof requestAnimationFrame==="function") requestAnimationFrame(syncQuick);   // again once laid out
   if(changed){
     for(const field of document.querySelectorAll("#main [data-draft], #detail [data-draft], #onboard [data-draft], #adder [data-draft]")){
