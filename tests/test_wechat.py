@@ -113,12 +113,44 @@ class WeChatTests(unittest.TestCase):
         read_ones = [{**s, "unread": 0} for s in SESSIONS]
         quiet = wechat.collect(self.config, {}, NOW, run=fake(history=None, sessions=read_ones))
         self.assertEqual({c["id"]: c["lines"] for c in quiet["chats"]}["wxid_li"], [])           # read already: could be either side, so left out
-        # watched new friend: even after the owner glanced at it (unread=0), fast session-stream still captures it without calling history
+        # fast session-stream: read already (unread=0) and nothing tells who wrote it → not guessed as the other side's
         run_fast = fake(history=None, sessions=read_ones)
         fast = wechat.collect(self.config, {}, NOW, run=run_fast, watched={"wxid_li"}, fast_session_only=True)
         self.assertEqual([c[0] for c in run_fast.calls], ["sessions"], "fast_session_only skips slow failing history calls")
+        self.assertEqual({c["id"]: c["lines"] for c in fast["chats"]}["wxid_li"], [])
+        # WeChat's session table says the other side wrote it (read on the phone): theirs
+        fast = wechat.collect(self.config, {}, NOW, run=fake(history=None, sessions=read_ones), watched={"wxid_li"},
+                              fast_session_only=True, senders={"wxid_li": "them"})
         self.assertEqual({c["id"]: c["lines"] for c in fast["chats"]}["wxid_li"],
                          ["[2026-11-20 13:58] 李工: 明天把报价发我一下"])
+
+    def test_the_owners_own_words_in_a_private_chat_are_never_the_other_sides_ask(self):
+        # the owner wrote 「明天把报价发我一下」 to 李工: an ask of 李工, not a todo for the owner
+        read_ones = [{**s, "unread": 0} for s in SESSIONS]
+        read = wechat.collect(self.config, {}, NOW, run=fake(history=None, sessions=read_ones), watched={"wxid_li"},
+                              fast_session_only=True, senders={"wxid_li": "me"})
+        self.assertEqual({c["id"]: c["lines"] for c in read["chats"]}["wxid_li"], ["[2026-11-20 13:58] 我: 明天把报价发我一下"])
+        wechat.store(self.config, self.root, self.state, NOW, read)
+        mine = [m for m in pending(self.state) if m["chat_id"] == "wxid_li"]
+        self.assertEqual([(m["sender_name"], m["kind"]) for m in mine], [("我", "我说的")])   # the AI reads it as the owner's own words
+        self.assertNotEqual(self.state.get("wechat:me"), "我")   # 「我」 is a marker, never taken as the owner's WeChat name
+
+    def test_last_senders_reads_who_wrote_last_from_the_session_table(self):
+        import json, sqlite3
+        cache = Path(self.root) / "wechat_cli_cache"
+        cache.mkdir()
+        db_path = cache / "abc.db"
+        db = sqlite3.connect(db_path)
+        db.execute("CREATE TABLE SessionTable (username TEXT, unread_count INT, last_clear_unread_timestamp INT, last_timestamp INT)")
+        db.executemany("INSERT INTO SessionTable VALUES (?,?,?,?)", [
+            ("wxid_unread", 2, 100, 200),     # unread: the other side
+            ("wxid_read", 0, 250, 200),       # read after it came: either side (opened later) → not told
+            ("wxid_mine", 0, 150, 200),       # never unread, after the last read: the owner's own
+            ("9@chatroom", 0, 0, 200)])       # groups name their sender already
+        db.commit(); db.close()
+        (cache / "_mtimes.json").write_text(json.dumps({"session/session.db": {"path": str(db_path)}}))
+        self.assertEqual(wechat.last_senders(cache), {"wxid_unread": "them", "wxid_mine": "me"})
+        self.assertEqual(wechat.last_senders(Path(self.root) / "nowhere"), {})
 
     def test_session_stream_captures_read_friend_quote_same_second_and_watched_group_while_filtering_promo(self):
         sessions = [
@@ -133,7 +165,7 @@ class WeChatTests(unittest.TestCase):
         ]
         # 1) Session-stream mode captures read friend (unread=0, quote msg_type) & watched group (no @mention needed), skips promo/brandsessionholder
         read = wechat.collect(self.config, {}, NOW, run=fake(history=None, sessions=sessions),
-                              watched={"2002@chatroom"}, fast_session_only=True)
+                              watched={"2002@chatroom"}, fast_session_only=True, senders={"wxid_zhang": "them"})
         self.assertEqual([c["id"] for c in read["chats"]], ["2002@chatroom", "wxid_zhang"])
         out = wechat.store(self.config, self.root, self.state, NOW, read)
         texts = {m["text"] for m in pending(self.state)}
@@ -147,7 +179,7 @@ class WeChatTests(unittest.TestCase):
         read2 = wechat.collect(self.config, wechat.cursors(self.state), NOW,
                                run=fake(history=None, sessions=sessions_same_sec),
                                watched={"2002@chatroom"}, fast_session_only=True,
-                               sigs=wechat.last_sigs(self.state))
+                               sigs=wechat.last_sigs(self.state), senders={"wxid_zhang": "them"})
         self.assertEqual([c["id"] for c in read2["chats"]], ["wxid_zhang"])
         wechat.store(self.config, self.root, self.state, NOW, read2)
         self.assertIn("对了把预算表也带上", {m["text"] for m in pending(self.state)})

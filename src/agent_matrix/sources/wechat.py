@@ -16,13 +16,17 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import subprocess
+import tempfile
 import threading
 
+from .. import db as database
 from ..models import MatrixError
 from .chats import classify, muted_chat, owner_words, recent_lines, skipped_chat, skipped_text
 
 MAX_CHATS_PER_ROUND = 4
+OWNER = "我"   # the sender of a private-chat line the owner wrote, when only the chat list tells it
 LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\] (.*?): (.*)$", re.S)
 NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)(?:/[^\]]*)?\]")
 ALL = re.compile(r"@(所有人|全体成员|all|All|ALL|everyone)(?![\w])")
@@ -109,6 +113,36 @@ def stale_keys(home=None):
     if not files:
         return None
     return [f for f in files if f not in keys]
+
+
+def last_senders(cache=None):
+    """{private chat id: "me" | "them"}: who wrote the last message of each private chat, from WeChat's own session
+    table (the decrypted copy wechat-cli keeps after listing chats). The chat list it prints names no sender in a
+    private chat, but the table tells: a message from the other side is unread until the owner reads it, and reading
+    moves last_clear_unread_timestamp past it; the owner's own message is never unread, so it stays after the last
+    clear. A chat where it cannot be told is left out. {} when the copy cannot be read: nobody is guessed."""
+    base = Path(cache) if cache else Path(tempfile.gettempdir()) / "wechat_cli_cache"
+    try:
+        path = json.loads((base / "_mtimes.json").read_text(encoding="utf-8"))["session/session.db"]["path"]
+        db = database.read(path, timeout=1)
+    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
+        return {}
+    try:
+        rows = db.execute("SELECT username, unread_count, last_clear_unread_timestamp, last_timestamp FROM SessionTable "
+                          "WHERE username NOT LIKE '%@chatroom' AND last_timestamp > 0").fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        db.close()
+    out = {}
+    for u, unread, clear, last in rows:
+        if int(unread or 0) > 0:
+            out[str(u)] = "them"            # sure: the owner's own message is never unread
+        elif int(clear or 0) < int(last or 0):
+            out[str(u)] = "me"              # never unread since the last read: the owner's own
+        # read, cleared after it came: mostly the other side, but also the owner's line when the chat was opened
+        # later (checked on real chats: wrong about 1 in 10) → not told, so not filed as the other side's ask
+    return out
 
 
 def _wechat_app():
@@ -231,7 +265,8 @@ def _chat_ok(config, s):
             and not skipped_chat(config, name) and not PROMO_CHAT.search(name))
 
 
-def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_PER_ROUND, missed=None, stale=None, sessions_limit=40, watched=None, fast_session_only=False, sigs=None):
+def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_PER_ROUND, missed=None, stale=None, sessions_limit=40, watched=None, fast_session_only=False, sigs=None,
+            senders=None):
     """Read what changed since `seen` ({chat id: timestamp}). Slow; no lock, no writes. Raises MatrixError when
     the command cannot list chats at all.
 
@@ -269,6 +304,9 @@ def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_P
         again = [(by_user[u], int(t)) for u, t in sorted(missed.items(), key=lambda x: -int(x[1])) if u in by_user]
         todo = [x for x in todo if x[0]["username"] not in missed] + again[:max_chats]
     chats, behind = [], 0
+    # who wrote each private chat's last line (last_senders); a stand-in command (tests) never reads this computer's WeChat
+    who = senders if senders is not None else (
+        last_senders() if run is _run and any(not x[0].get("is_group") for x in todo) else {})
     for s, since in todo:
         w_chat = is_watched(s)
         if fast_session_only:
@@ -282,7 +320,7 @@ def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_P
         missing = not lines and int(s.get("timestamp") or 0) > since
         if not lines:
             behind += 1
-            lines = _last_line(s, now, watched=w_chat, session_stream=fast_session_only)
+            lines = _last_line(s, now, watched=w_chat, session_stream=fast_session_only, last_from=who.get(s["username"]))
         msg_preview = " ".join(str(s.get("last_message") or "").split())
         chats.append({"id": s["username"], "name": s["chat"], "group": bool(s.get("is_group")), "upto": int(s["timestamp"]),
                       "lines": lines, "watched": w_chat, "sig": f"{int(s['timestamp'])}|{msg_preview}",
@@ -342,19 +380,24 @@ def search_contacts(config, query="", *, limit=30, run=_run):
     return out[:limit]
 
 
-def _last_line(s, now, *, watched=False, session_stream=False):
+def _last_line(s, now, *, watched=False, session_stream=False, last_from=None):
     """The chat list's last message as one history line; [] when it is not text or it is not clear who said it.
     In real-time session-stream mode (or for explicitly watched friends), capture changed private text & quote replies
-    even if the owner already glanced at them on phone (`unread=0`)."""
+    even if the owner already glanced at them on phone (`unread=0`).
+    A private chat names no sender. `last_from` (last_senders) tells: "me" → the owner's line (OWNER), "them" → the
+    other person's. Not known: only an unread line is surely theirs; a read one may be the owner's own words, and
+    filing those as the other side's ask turns the owner's requests into the owner's todos, so it is left out."""
     text = " ".join(str(s.get("last_message") or "").split())
     mtype = str(s.get("msg_type") or "").strip()
     allowed = ("文本", "text", "引用", "") if (session_stream or watched) else ("文本", "text")
     if not text or mtype not in allowed or NOT_TEXT.match(text):
         return []
-    # a private chat names no sender: unread, watched, or active session-stream attributes it to the chat partner
-    sender = str(s.get("sender") or "").strip() or (
-        s["chat"] if not s.get("is_group") and (int(s.get("unread") or 0) > 0 or watched or session_stream) else ""
-    )
+    sender = str(s.get("sender") or "").strip()
+    if not sender and not s.get("is_group"):
+        if last_from == "me":
+            sender = OWNER
+        elif last_from == "them" or int(s.get("unread") or 0) > 0:
+            sender = s["chat"]
     if not sender:
         return []
     return [f"[{datetime.fromtimestamp(int(s['timestamp']), now.tzinfo).strftime('%Y-%m-%d %H:%M')}] {sender}: {text}"]
@@ -393,10 +436,10 @@ def store(config, root, state, now, read):
             if not found:
                 continue
             sent, sender, text = found.group(1), found.group(2).strip(), " ".join(found.group(3).split())
-            if mode == "p2p" and sender and sender != chat["name"] and not me:
+            if mode == "p2p" and sender and sender not in (chat["name"], OWNER) and not me:
                 me = sender   # in a private chat whoever is not the other person is the owner: that is their WeChat name
                 state.set("wechat:me", me)
-            from_owner = bool(sender) and (sender == me or (mode == "p2p" and sender != chat["name"]))
+            from_owner = bool(sender) and (sender in (me, OWNER) or (mode == "p2p" and sender != chat["name"]))
             if not text or NOT_TEXT.match(text) or skipped_text(config, text):
                 continue
             scanned += 1
