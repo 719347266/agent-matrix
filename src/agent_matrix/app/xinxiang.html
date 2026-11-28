@@ -3494,7 +3494,7 @@ const setSec=(id,title,hint,rows,icon="")=>`<div class="set-sec" id="set-${id}">
 const choice=(key,cur,opts)=>`<div class="chips">${opts.map(([v,l,ok])=>{ const ic=brandIcon(v,15); return ok===false?`<button class="chip" disabled title="本机未安装">${ic}<span>${l}（未安装）</span></button>`:`<button class="chip ${cur===v?"on":""}" onclick="setSetting('${key}','${v}')">${ic}<span>${l}</span></button>`; }).join("")}</div>`;
 const SET_IC={clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>',work:'<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>',bug:'<path d="M9 8a3 3 0 0 1 6 0M7 11h10v4a5 5 0 0 1-10 0zM4 13h3M17 13h3M5 19l2.5-2M19 19l-2.5-2M5 8l2.5 2M19 8l-2.5 2"/>',update:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',tool:'<path d="M4 7h16M4 12h16M4 17h10"/>',inbox:'<path d="M4 13l2-8h12l2 8v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/>',ai:'<rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/>',chat:'<path d="M5 5h14v10H9l-4 4z"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20h4"/>',db:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',eye:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>',guide:'<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.2L12 16.8 6.4 20l1.6-6.2-5-4.3 6.5-.5z"/>',adv:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>'};
-const engName = v => String(v||"").startsWith("driver:")?String(v).slice(7):v==="api"&&(((D.settings||{}).api||{}).target||[])[0]?`${D.settings.api.target[0]} API`:(ENGINE_NAME[v]||v||"");   // an AI that said hello goes by its own name
+const engName = v => String(v||"").startsWith("api:")?(((D.settings||{}).provider_setup||{}).profiles||[]).find(p=>p.id===String(v).slice(4))?.name||"供应商 API":String(v||"").startsWith("driver:")?String(v).slice(7):v==="api"&&(((D.settings||{}).api||{}).target||[])[0]?`${D.settings.api.target[0]} API`:(ENGINE_NAME[v]||v||"");   // an AI that said hello goes by its own name
 const ENGINE_NAME={cindy:"Cindy",codex:"本机 GPT",claude:"本机 Claude",gemini:"本机 Gemini",api:"API Key"}, STORE_NAME={feishu:"飞书多维表格",notion:"Notion",device:"仅本地存储"}, THEME_NAME={auto:"跟随系统",light:"浅色",dark:"深色"};
 /* every line of the menu says what is chosen now; the page behind it only shows options that follow from the choices made */
 function setMenu(st,s){ const r=s.record||{};
@@ -3926,7 +3926,7 @@ function providerPick(field,value){
   const vendor=D.settings.provider_setup.catalog.find(x=>x.id===e.provider);
   if(field==='provider') e.plan=Object.keys(vendor.plans)[0];
   const p=vendor.plans[e.plan];
-  if(field==='provider'||field==='plan'){ e.format=p.format;e.name=''; }
+  if(field==='provider'||field==='plan'){ e.format=p.format;e.name='';e.has_key=false; }
   e.base_url=p.endpoints[e.format||p.format]||''; e.model=p.models[0]||'';
   S.providerEdit=e; render();
 }
@@ -3940,12 +3940,12 @@ function providerCard(){
   if(e){
     const v=a.catalog.find(x=>x.id===e.provider)||a.catalog[0], p=v.plans[e.plan]||Object.values(v.plans)[0], fmt=e.format||p.format;
     const base=e.base_url??p.endpoints[fmt]??'', model=e.model??p.models[0]??'';
-    const field=(id,label,value,placeholder='')=>`<div class="api-r"><label class="k" for="${id}">${label}</label><input id="${id}" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off"></div>`;
+    const field=(id,label,value,placeholder='')=>`<div class="api-r"><label class="k" for="${id}">${label}</label><input id="${id}" oninput="S.providerEdit[this.id==='provider-base'?'base_url':'name']=this.value" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off"></div>`;
     form=`<div class="api-form"><div class="api-r"><label class="k" for="provider-vendor">供应商</label><select id="provider-vendor" onchange="providerPick('provider',this.value)">${a.catalog.map(x=>`<option value="${x.id}" ${x.id===v.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
       <div class="api-r"><label class="k" for="provider-plan">套餐类型</label><select id="provider-plan" onchange="providerPick('plan',this.value)">${Object.entries(v.plans).map(([id,x])=>`<option value="${id}" ${id===e.plan?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div>
       <div class="d">${esc(p.note)} ${p.keys?`<a href="${esc(p.keys)}" target="_blank" rel="noopener">获取 Key ↗</a>`:''} ${p.docs.length?`<a href="${esc(p.docs[0])}" target="_blank" rel="noopener">官方文档 ↗</a>`:''}</div>
       <div class="api-r"><label class="k" for="provider-key">API Key</label><input id="provider-key" data-profile="${esc([e.id,e.provider,e.plan].join('|'))}" type="password" autocomplete="new-password" placeholder="${e.has_key?'已填写；留空保留原 Key':'粘贴当前套餐的 Key'}"></div>
-      <div class="api-r"><label class="k" for="provider-model">模型</label><input id="provider-model" list="provider-models" value="${esc(model)}" placeholder="选择或输入模型名"><datalist id="provider-models">${p.models.filter(Boolean).map(m=>`<option value="${esc(m)}"></option>`).join('')}</datalist></div>
+      <div class="api-r"><label class="k" for="provider-model">模型</label><input id="provider-model" oninput="S.providerEdit.model=this.value" list="provider-models" value="${esc(model)}" placeholder="选择或输入模型名"><datalist id="provider-models">${p.models.filter(Boolean).map(m=>`<option value="${esc(m)}"></option>`).join('')}</datalist></div>
       <details><summary>地址与接口</summary><div class="api-r"><label class="k" for="provider-format">接口</label><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries({anthropic:'Anthropic · Claude Code',openai:'OpenAI Responses · Codex',chat:'OpenAI Chat Completions · Claude Code'}).map(([id,label])=>`<option value="${id}" ${id===fmt?'selected':''}>${label}</option>`).join('')}</select></div>
       ${field('provider-base','接入地址',base,'粘贴控制台的接入地址')}${field('provider-name','配置名称',e.name||'','可选，方便区分账号')}</details>
       <div class="acts"><button class="btn pri" ${busy?'disabled':''} onclick="providerSave()">${busy==='saving'?'正在保存测试…':'保存并测试连接'}</button><button class="btn ghost" onclick="S.providerEdit=null;render()">取消</button></div>
@@ -3954,10 +3954,11 @@ function providerCard(){
   return `<div class="sub-card"><div class="sc-h">${brandIcon('api',24)}<b>供应商与 Coding Plan</b><span style="flex:1"></span><button class="btn" onclick="providerEdit('')">添加供应商</button></div><div class="d">支持多个账号。Key 仅保存在这台电脑；单件事项可另选供应商。</div>${cards||'<div class="hint">选择供应商和套餐，粘贴 Key 后测试连接。</div>'}${form}</div>`;
 }
 async function providerSave(){
+  if(S.providerBusy) return;
   if(!LIVE) return toast('演示模式下暂不支持保存');
   const e=S.providerEdit, get=id=>($('#'+id)||{}).value||'';
   const body={action:'save',id:e.id||'',provider:e.provider,plan:e.plan,format:get('provider-format'),base_url:get('provider-base'),name:get('provider-name'),model:get('provider-model'),key:get('provider-key')};
-  S.providerBusy='saving'; S.providerError='';
+  S.providerBusy='saving'; S.providerError=''; render();
   try{
     const r=await api('/api/providers',body); body.key='';
     if($('#provider-key')) $('#provider-key').value='';

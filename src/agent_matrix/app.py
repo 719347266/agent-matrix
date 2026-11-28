@@ -364,6 +364,7 @@ def build_state(root):
     pickups = part("Cindy 接手", lambda: cindy_pickup.latest(root), {})
     from . import aidrivers
     handed = part("单件交给的 AI", lambda: aidrivers.assignments(root), {})
+    provider_assignments = part("单件供应商", lambda: thread.setting(root, "provider:for", {}) or {}, {})
     from . import versions as version_store
     in_version = {}
     for v in part("项目和版本", lambda: version_store.all(root), []):
@@ -375,7 +376,7 @@ def build_state(root):
         item["plan"] = part("小清的计划", lambda: xiaobo.view(root, item["rid"]), None)
         item["cindy_pickup"] = pickups.get(item["rid"])
         item["ai_for"] = handed.get(item["rid"])   # handed to one AI on its own; None = the AI chosen in settings
-        item["provider_for"] = (thread.setting(root, "provider:for", {}) or {}).get(item["rid"])
+        item["provider_for"] = provider_assignments.get(item["rid"])
         item["sessions"] = sessions_of.get(item["rid"], [])
     part("来源和人", lambda: _origins(root, rows, items), None)
     part("看起来办完了", lambda: _done_hints(root, items), None)

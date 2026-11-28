@@ -167,6 +167,9 @@ class CodexRun:
             if line is None:
                 finished = True
             elif line:
+                if self.config.worker_api_key or self.config.worker_api_profiles:
+                    from .api_profiles import redact
+                    line = redact(line, self.config)
                 if line.strip():
                     self.tail = [*self.tail[-39:], line.strip()[:2000]]
                 self._event(line, on_event)
@@ -566,33 +569,7 @@ class GeminiRun(CodexRun):
         return []
 
 
-# Providers whose API speaks Claude's format: the Claude command line runs on them with the owner's own key.
-API_PROVIDERS = {
-    "deepseek": {"name": "DeepSeek", "base": "https://api.deepseek.com/anthropic", "model": "deepseek-chat",
-                 "keys": "https://platform.deepseek.com/api_keys", "format": "anthropic"},
-    "kimi": {"name": "Kimi", "base": "https://api.moonshot.cn/anthropic", "model": "kimi-k2-turbo-preview",
-             "keys": "https://platform.moonshot.cn/console/api-keys", "format": "anthropic"},
-    "zhipu": {"name": "智谱 GLM", "base": "https://open.bigmodel.cn/api/anthropic", "model": "glm-4.6",
-              "keys": "https://open.bigmodel.cn/usercenter/apikeys", "format": "anthropic"},
-    "openai": {"name": "OpenAI", "base": "https://api.openai.com/v1", "model": "", "keys": "https://platform.openai.com/api-keys",
-               "format": "openai"},
-    "custom": {"name": "自定义", "base": "", "model": "", "keys": "", "format": ""},
-}
-API_FORMATS = {"anthropic": "Anthropic 格式（Claude Code 调用）", "openai": "OpenAI 格式（Codex 调用，要支持 Responses 接口）"}
-
-
-def api_format(config):
-    """How the 模型接口 is spoken to: the owner's choice, else what the provider speaks, else Anthropic's."""
-    chosen = str(getattr(config, "worker_api_format", "") or "")
-    if chosen in API_FORMATS:
-        return chosen
-    return (API_PROVIDERS.get(config.worker_api_provider) or {}).get("format") or "anthropic"
-
-
-def api_target(config):
-    """(provider name, base address, model) of the 模型接口, the owner's own entries winning over the known ones."""
-    known = API_PROVIDERS.get(config.worker_api_provider) or API_PROVIDERS["custom"]
-    return known["name"], (config.worker_api_base_url or known["base"]).strip(), (config.worker_api_model or known["model"]).strip()
+from .api_providers import API_PROVIDERS, API_FORMATS, api_format, api_target  # public compatibility exports
 
 
 class ApiOpenAIRun(CodexRun):
@@ -634,6 +611,8 @@ def api_interactive(config, prompt):
     """The 模型接口 opened for the owner to talk with in a terminal (接入飞书 / 微信 …): (argv, env). The key goes in the
     environment, never on the command line, so it is not seen in the terminal or its history."""
     from tempfile import gettempdir
+    if api_format(config) == "chat":
+        raise MatrixError("此配置可在小清内执行事项；终端接入向导请改选供应商的 Anthropic 或 Responses 接口。")
     run = ApiRun(config, Path(gettempdir()), ephemeral=True)
     _, base, model = api_target(config)
     if not (config.worker_api_key and base and model):
@@ -674,10 +653,41 @@ class ApiRun(ClaudeRun):
             began = mark.read_text(encoding="utf-8").strip() if mark.is_file() else "anthropic"   # before OpenAI's: Claude's
             if self.thread and began != fmt:
                 self.thread = None
+                if not self.ephemeral:
+                    (self.workdir / self.THREAD_FILE).unlink(missing_ok=True)
             if not self.ephemeral and self.workdir.is_dir():
                 mark.write_text(fmt, encoding="utf-8")
         except OSError:
             pass
+        # A session belongs to one account/model, even if two profiles use the same protocol.
+        from .api_profiles import signature
+        target = self.workdir / ".api-target"
+        current = signature(config)
+        if (target.is_file() and target.read_text(encoding="utf-8") != current) or (not target.exists() and config.worker_api_profile):
+            self.thread = None
+            if not self.ephemeral:
+                (self.workdir / self.THREAD_FILE).unlink(missing_ok=True)
+        if not self.ephemeral and self.workdir.is_dir():
+            target.write_text(current, encoding="utf-8")
+
+    def run(self, prompt, **kwargs):
+        from .api_profiles import redact
+        original = self.config
+        try:
+            if api_format(original) == "chat":
+                from .api_chat_bridge import serve
+                with serve(original) as (base, token):
+                    self.config = original.model_copy(update={"worker_api_base_url": base, "worker_api_key": token})
+                    return super().run(prompt, **kwargs)
+            return super().run(prompt, **kwargs)
+        finally:
+            self.config = original
+            output = self.workdir / ".last.txt"
+            if output.is_file():
+                text = output.read_text(encoding="utf-8")
+                safe = redact(text, original)
+                if safe != text:
+                    output.write_text(safe, encoding="utf-8")
 
     @staticmethod
     def live(event):   # either command line's events, whichever is running
@@ -715,10 +725,18 @@ class ApiRun(ClaudeRun):
         _, base, model = api_target(self.config)
         home = Path.home() / ".agent-matrix" / "claude-api"
         home.mkdir(parents=True, exist_ok=True)
-        env.pop("ANTHROPIC_API_KEY", None)
+        for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
+            env.pop(key, None)
         env.update(ANTHROPIC_BASE_URL=base, ANTHROPIC_AUTH_TOKEN=self.config.worker_api_key, ANTHROPIC_MODEL=model,
-                   ANTHROPIC_DEFAULT_HAIKU_MODEL=model, ANTHROPIC_SMALL_FAST_MODEL=model, CLAUDE_CONFIG_DIR=str(home),
+                   ANTHROPIC_DEFAULT_HAIKU_MODEL=model,
+                   ANTHROPIC_DEFAULT_SONNET_MODEL=model, ANTHROPIC_DEFAULT_OPUS_MODEL=model,
+                   CLAUDE_CODE_SUBAGENT_MODEL=model, ANTHROPIC_SMALL_FAST_MODEL=model, CLAUDE_CONFIG_DIR=str(home),
                    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+        if self.config.worker_api_provider == "kimi" and "/coding" in base:
+            env.pop("ANTHROPIC_AUTH_TOKEN", None)
+            env["ANTHROPIC_API_KEY"] = self.config.worker_api_key
+        if base.startswith("http://127.0.0.1:"):
+            env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost"
         return env
 
 
@@ -740,6 +758,14 @@ def item_engine(root, record_id):
     """The local AI for one item: the one it was handed to, else the one chosen in settings."""
     from .thread import setting
     chosen = (setting(Path(root), "ai:for", None) or {}).get(record_id) if record_id else None
+    profile = (setting(Path(root), "provider:for", {}) or {}).get(record_id)
+    if profile and chosen == "api":
+        class ProfileRun(ApiRun):
+            PROFILE_ID = profile
+            def __init__(self, config, *args, **kwargs):
+                from .api_profiles import profile_config
+                super().__init__(profile_config(config, profile), *args, **kwargs)
+        return ProfileRun
     return run_class(chosen) if chosen in ENGINES else engine(root)
 
 
@@ -1001,6 +1027,12 @@ def test_engine(root, config, name):
     """Can this AI be reached right now? One tiny turn in a scratch folder: did it answer, how long, which model.
     The result is kept for the settings page."""
     from . import thread as conversation
+    if name == "api":
+        from .api_profiles import probe
+        result = probe(config)
+        result.update(at=now().strftime("%m-%d %H:%M"), name="API Key")
+        conversation.set_setting(Path(root), "engine_test:api", result)
+        return {k: v for k, v in result.items() if k != "sig"}
     base = run_class(name)
 
     class Probe(base):

@@ -155,6 +155,11 @@ def run_item_job(root, config, job):
                  stage="找背景", step="读任务单和背景", item_started=now().isoformat(timespec="seconds"),
                  stage_at=now().isoformat(timespec="seconds"))
     Run = item_engine(root, item.rid)
+    if isinstance(getattr(Run, "PROFILE_ID", None), str) and Run.PROFILE_ID:
+        from . import aistatus
+        down = aistatus.down(root, "api:" + Run.PROFILE_ID)
+        if down:
+            raise MatrixError(down["text"])
     from . import approvals
     mode = approvals.mode(root)
     if mode != "off" and Run is not ClaudeRun:
@@ -230,12 +235,18 @@ def _check_ai(root, Run, run):
     from . import aistatus
     from .engines import engine_name
     name = engine_name(Run)
+    profile = getattr(Run, "PROFILE_ID", "")
+    profile = profile if isinstance(profile, str) else ""
+    if profile:
+        name = "api:" + profile
     error, messages = getattr(run, "error", ""), getattr(run, "messages", 0)
     if not (getattr(run, "returncode", 0) or getattr(run, "timed_out", False) or (error and not messages)):   # Codex says 「Reconnecting…」 and goes on
         aistatus.clear(root, name)
         return
     entry = aistatus.mark(root, name, _diag(Run, run))
     if entry:
+        if profile:
+            raise MatrixError(entry["text"])  # one supplier's credentials must not stop the other suppliers
         raise aistatus.Down(entry["text"])
 
 
@@ -293,6 +304,8 @@ def run_loop(root, config, *, max_jobs=200):
         return {"ok": True, "jobs": 0, "paused": run["text"]}
     only_chats = not run["on"]   # 下班后只盯急事: only the chat extraction (it runs for urgent lines only then)
     used = {engine_name(engine(root)), engine_name(engine(root, "sort"))} - {""}
+    used.update("api:" + pid for pid in (conversation.setting(root, "provider:for", {}) or {}).values()
+                if pid in config.worker_api_profiles)
     downs = [aistatus.down(root, n) for n in used]
     if used and all(downs):   # every AI it would use is out (limit used up …): wait for it, quietly; it goes on by itself
         activity.beat(root, "AI 员工", f"暂停：{downs[0]['text']}")

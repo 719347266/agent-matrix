@@ -165,5 +165,27 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   await refused.run("load()");
   assert.equal(refused.run("reloads"),1,"not again within a minute");
   assert.match(refused.run("demoBar()"),/会话已失效/);
+  // Provider setup sends the typed secret only in the save POST and then clears it.
+  const providerRemote=clone(base), providerPosts=[];
+  providerRemote.settings.provider_setup={default:'',profiles:[],catalog:[{id:'custom',name:'自定义',plans:{custom:{label:'自定义接入',format:'chat',endpoints:{},models:['fictional'],docs:[],note:''}}}]};
+  const provider=harness(async(url,opts)=>{
+    if(url==='/api/state')return response(providerRemote);
+    const body=JSON.parse(opts.body); providerPosts.push(body);
+    if(body.action==='save'){
+      providerRemote.settings.provider_setup.profiles=[{id:'p1',name:'测试供应商',provider:'custom',plan:'custom',model:'fictional',format:'chat',has_key:true,key_last4:'1234',test:{}}];
+      return response({ok:true,id:'p1'});
+    }
+    if(body.action==='test')return response({ok:true,result:{ok:false,error:'API Key 不对'}});
+    return response({ok:true});
+  });
+  await provider.run('load()'); provider.run('providerEdit("")');
+  for(const [id,value] of Object.entries({'provider-key':'fake-private-1234','provider-base':'https://example.invalid/v1','provider-model':'fictional','provider-format':'chat'}))provider.run('document.querySelector('+JSON.stringify('#'+id)+').value='+JSON.stringify(value));
+  const saving=provider.run('providerSave()'); await provider.run('providerSave()'); await saving;
+  assert.deepEqual(providerPosts.map(p=>p.action),['save','test']);
+  assert.equal(providerPosts[0].key,'fake-private-1234');
+  assert.equal(providerPosts[1].key,undefined);
+  assert.equal(provider.elements.get('#provider-key').value,'');
+  assert.doesNotMatch(provider.run('JSON.stringify(D.settings)'),/fake-private-1234/);
+  assert.equal(provider.run('S.providerBusy'),null);
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

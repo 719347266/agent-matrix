@@ -144,6 +144,20 @@ function reset(item) {
   evaluate('D.settings.wake={cindy:{name:"Cindy",hook:false,standin:{since:"2026-11-23T15:20:00+08:00",why:"Cindy 没开着",engine:"api"}}}');
   assert.match(pane("ai"),/当前由 DeepSeek API 接管（15:20 起）：Cindy 没开着/);
   evaluate('delete D.settings.engine_fallback; delete D.settings.api; delete D.settings.wake');
+  // Local provider profiles expose only a presence flag and suffix; per-item choices remain separate.
+  evaluate('D.settings.provider_setup={default:"p1",profiles:[{id:"p1",name:"智谱套餐",model:"fictional-model",has_key:true,key_last4:"1234",test:{ok:true},provider:"zhipu",plan:"coding",format:"anthropic"}],catalog:[{id:"zhipu",name:"智谱 GLM",plans:{coding:{label:"订阅 · Coding Plan",format:"anthropic",endpoints:{anthropic:"https://example.invalid/anthropic"},models:["fictional-model"],note:"套餐 Key 不互通",keys:"https://example.invalid/keys",docs:["https://example.invalid/docs"]}}}]}');
+  assert.match(evaluate('apiCard()'),/Key 已填 ····1234/);
+  assert.match(evaluate('apiCard()'),/添加供应商/);
+  evaluate('providerEdit("p1")');
+  const providerForm=evaluate('apiCard()');
+  for(const label of ['供应商','套餐类型','API Key','模型','保存并测试连接']) assert.ok(providerForm.includes(label));
+  assert.match(providerForm,/id="provider-key"[^>]+type="password"/);
+  assert.doesNotMatch(providerForm,/id="provider-key"[^>]+value=/);
+  assert.doesNotMatch(providerForm,/id="provider-key"[^>]+data-draft=/);
+  evaluate('S.aiPick=45');
+  assert.match(evaluate('aiPickView(byN(45))'),/provider:p1/);
+  assert.match(evaluate('aiOfItem({...byN(45),ai_for:"api",provider_for:"p1"})'),/智谱套餐/);
+  evaluate('delete D.settings.provider_setup;S.providerEdit=null;S.aiPick=null;S.apiOpen=undefined');
   assert.match(one,/class="chip on" onclick="setSetting\('engine','cindy'\)"/); assert.match(one,/class="chip on" onclick="setSetting\('engine_sort','cindy'\)"/);
   evaluate('D.settings.engine_sort="codex"');
   evaluate('D.settings={intake_mode:"all"}; D.system={record:{feishu_ready:true,mode:"feishu"}}');

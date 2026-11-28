@@ -2133,7 +2133,7 @@ def hand_over(root, config, record_id, value, *, by, why="", n=None, title="", j
     root = Path(root)
     usual = conversation_setting(root, "engine", "codex")
     to = aidrivers.label(value or usual)
-    if value == usual:
+    if value == usual and not (value == "api" and (conversation_setting(root, "provider:for", {}) or {}).get(record_id)):
         value = ""   # handed to the one chosen in settings anyway: it follows the settings again
     if job is not None:
         _close(root, job, "handed")
