@@ -339,6 +339,18 @@ function reset(item) {
   assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/飞书（无法读取）/);
   evaluate('D.system.record.feishu_broken=null'); assert.deepEqual(plain("setupProblems()"),[]); assert.doesNotMatch(pane("tool"),/飞书读取异常/);
   // 数据接入：折叠式来源卡——接好且正常的默认收起（只看状态），未接入/异常的默认展开，点一下能展开或收起
+  // 邮箱一键授权：Gmail / Outlook 选中后是一个「用 Google / 微软账号授权」按钮；没开通时 Gmail 退回应用专用密码，Outlook 说明还没开通
+  const P = {gmail:{name:"Gmail",code:"应用专用密码",oauth:"google",steps:"…",help:""},outlook:{name:"Outlook / Hotmail",code:"",oauth:"microsoft",steps:"",help:""},qq:{name:"QQ 邮箱",code:"授权码",steps:"…",help:""},other:{name:"其他邮箱",code:"密码或授权码",steps:"",help:""}};
+  const mailWith = (oauth, form) => evaluate(`S.mailForm=${JSON.stringify(form)}; mailRows({mail:{enabled:false,accounts:[],presets:${JSON.stringify(P)},oauth:${JSON.stringify(oauth)}}})`);
+  let mf = mailWith({google:true,microsoft:true},{provider:"gmail"});
+  assert.match(mf,/mailOauth\('google'\)">用Google账号授权/); assert.match(mf,/改用应用专用密码/); assert.doesNotMatch(mf,/id="mail-pass"/);
+  assert.match(mailWith({google:true,microsoft:true},{provider:"gmail",useCode:true}),/id="mail-pass"/, "Gmail can still use an app password");
+  assert.match(mailWith({google:true,microsoft:true},{provider:"outlook"}),/mailOauth\('microsoft'\)">用微软账号授权/);
+  assert.match(mailWith({google:true,microsoft:true},{provider:"gmail",oauthWait:"s1"}),/完成后这里会自动接入/);
+  assert.match(mailWith({google:false,microsoft:false},{provider:"gmail"}),/id="mail-pass"/, "not opened yet: the app password way");
+  assert.match(mailWith({google:false,microsoft:false},{provider:"outlook"}),/还没开通/);
+  assert.match(mailWith({google:true},{provider:"qq"}),/id="mail-pass"/, "QQ / 163 keep the 授权码");
+  evaluate('S.mailForm=null');
   evaluate('S.srcOpen={}; D.settings={sources:{}}; D.system={record:{feishu_ready:true},slack:{team:"t"},wechat:{},jira:null,mail:{}}');
   const raw = evaluate('S.setTab="tool"; sysPage()');
   assert.match(raw,/class="src-card/); assert.match(raw,/class="src-head"/, "每个来源一张可折叠卡");

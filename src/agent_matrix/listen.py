@@ -205,7 +205,7 @@ def _read_outside(root, config, module, wake):
     now = datetime.now(TZ)
     state = State(root / "state/state.db")
     try:
-        read = module.collect(config, state, now)
+        read = module.collect(config, state, now, root=root) if getattr(module, "WANTS_ROOT", False) else module.collect(config, state, now)
     except MatrixError as exc:
         outside.set_status(state, module.SOURCE, now, ok=False, error=str(exc)[:160])
         log(module.SOURCE, "→", str(exc)[:160])
