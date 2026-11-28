@@ -2745,7 +2745,11 @@ function personPage(name,items,pick,kind){
   const empty=p.asked?"已加入队列，AI 空闲时将自动生成画像。":p.enough===false?"当前互动记录较少，积累足够信息后 AI 将自动生成。":"AI 空闲时将自动生成画像。";
   const ms=(D.meetings||[]).filter(m=>p.meetings.includes(m.id));
   const line=oneLine(p);
-  const more=!open?"":`<div class="pc-sec"><div class="pc-t">联系人身份<span class="hint" style="margin:0 0 0 8px">修改后将同步更新左侧分组与跟进方式</span><span style="flex:1"></span><span class="seg" title="修改联系人身份">${PEOPLE_KINDS.map(k=>`<button class="${p.kind===k?"on":""}" onclick="markPerson(${q},'${k}')">${k}</button>`).join("")}</span></div></div>
+  const editKind=S.pcEditKind===name, draftKind=editKind?(S.pcKindDraft||p.kind):p.kind;
+  const kindRow=editKind
+    ?`<div class="pc-sec"><div class="pc-t">联系人身份<span class="hint" style="margin:0 0 0 8px">选择新身份后点击「保存」生效</span><span style="flex:1"></span><div class="chips" style="margin:0">${PEOPLE_KINDS.map(k=>`<button class="chip ${draftKind===k?"on":""}" onclick="S.pcKindDraft='${k}';render()">${k}</button>`).join("")}</div><button class="btn pri" style="margin-left:6px" onclick="savePersonKind(${q})">保存</button><button class="btn ghost" onclick="S.pcEditKind=null;S.pcKindDraft=null;render()">取消</button></div></div>`
+    :`<div class="pc-sec"><div class="pc-t">联系人身份<span class="pill ${p.kind==="客户"?"amber":""}" style="margin-left:8px">${esc(p.kind)}</span><span class="hint" style="margin:0 0 0 8px">修改后将同步更新左侧分组与跟进方式</span><span style="flex:1"></span><button class="btn ghost" onclick="S.pcEditKind=${q};S.pcKindDraft='${esc(p.kind)}';render()">修改</button></div></div>`;
+  const more=!open?"":`${kindRow}
     <div class="pc-sec"><div class="pc-t">AI 人物画像${when?`<span class="hint" style="margin:0 0 0 8px">${when}</span>`:""}<span style="flex:1"></span>${p.asked?"":`<button class="btn ghost" onclick="askPerson(${q})">${p.text?"重新生成":"立即生成"}</button>`}</div>
       ${p.text?`<div class="md">${mdLite(client?withoutSec(p.text,FOLLOW):p.text)}</div>`:`<div class="hint" style="margin:0">${empty}</div>`}</div>
     <div class="pc-sec"><div class="pc-t">个人备注<span class="hint" style="margin:0 0 0 8px">AI 处理与TA相关的事项时优先参考此备注</span></div>
@@ -2773,6 +2777,12 @@ async function personApi(body,done){
   catch(e){ toast(e.message||"保存失败"); }
 }
 const markPerson = (name,kind) => personApi({name,kind},`已将「${name}」标记为${kind}`);
+async function savePersonKind(name){
+  const kind=S.pcKindDraft;
+  S.pcEditKind=null; S.pcKindDraft=null;
+  if(!kind) return render();
+  return markPerson(name,kind);
+}
 const askPerson = name => personApi({name,ask:true},`已加入队列，AI 空闲时将生成「${name}」的画像`);
 function savePersonNote(name){ const v=($("#pnote")||{}).value||""; drafts.delete("pnote:"+name); return personApi({name,note:v},"备注已保存"); }
 /* 分类：顶部水平锚点条，全宽展示列表 */

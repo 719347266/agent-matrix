@@ -564,8 +564,10 @@ function reset(item) {
   for (const label of [">按来源<",">按联系人<",">按分工<",">按项目<","王客户","陈娈娇","搜索联系人、会议或群聊"]) assert.ok(recent.includes(label), label);
   assert.doesNotMatch(recent, /怎么分组|按类型/, "the way to look is switched on the left");
   evaluate('S.ent="p:王客户"'); assert.match(evaluate("allPage()"),/<span class="pill amber">客户<\/span>/, "collapsed header shows read-only identity pill");
-  assert.doesNotMatch(evaluate("allPage()"),/markPerson\(&quot;王客户&quot;/, "identity editing stays inside expanded panel");
-  evaluate('S.pcOpen="王客户"'); assert.match(evaluate("allPage()"),/联系人身份[\s\S]*class="on" onclick="markPerson\(&quot;王客户&quot;,'客户'\)">客户</, "expanded panel has clearly labeled identity editor"); evaluate('S.pcOpen=null');
+  assert.doesNotMatch(evaluate("allPage()"),/savePersonKind\(&quot;王客户&quot;/, "identity editing stays inside expanded panel");
+  evaluate('S.pcOpen="王客户"'); assert.match(evaluate("allPage()"),/联系人身份[\s\S]*>修改<\/button>/, "expanded panel shows read-only identity + 修改 button");
+  evaluate('S.pcEditKind="王客户"; S.pcKindDraft="客户"'); assert.match(evaluate("allPage()"),/savePersonKind\(&quot;王客户&quot;\)/, "explicit save required after clicking 修改");
+  evaluate('S.pcOpen=null; S.pcEditKind=null; S.pcKindDraft=null');
   evaluate('setDim("people")'); const book = evaluate("allPage()");
   for (const label of ["搜索联系人","许佳婷","陈娈娇","王客户"]) assert.ok(book.includes(label), label);
   assert.ok(book.indexOf(">客户<") < book.indexOf(">同事<"), "clients first");
@@ -577,7 +579,7 @@ function reset(item) {
   evaluate('S.whoQ="陈"'); assert.match(evaluate("allPage()"),/class="proj-list q"/, "searching shows folded groups"); evaluate('S.whoQ=""');
   evaluate('foldKind("同事")'); assert.doesNotMatch(evaluate("allPage()"),/data-fold/, "and back");
   evaluate('S.who="陈娈娇"; S.pcOpen="陈娈娇"'); const chen = evaluate("allPage()");
-  assert.match(chen,/联系人身份[\s\S]*markPerson\(&quot;陈娈娇&quot;,'好友'\)">好友</); assert.match(chen,/AI 空闲时将自动生成画像/, "nobody written about yet says so");
+  assert.match(chen,/联系人身份[\s\S]*>修改<\/button>/); assert.match(chen,/AI 空闲时将自动生成画像/, "nobody written about yet says so");
   evaluate('S.pcOpen=null');
   // someone from WeChat is a 好友 unless the owner says otherwise; the 好友 group comes after 同事
   assert.equal(evaluate('whoKind("微信里的人",false,true)'), "好友"); assert.equal(evaluate('whoKind("飞书外部",true,false)'), "客户");
