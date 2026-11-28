@@ -27,6 +27,7 @@ from .chats import classify, muted_chat, owner_words, recent_lines, skipped_chat
 
 MAX_CHATS_PER_ROUND = 4
 OWNER = "我"   # the sender of a private-chat line the owner wrote, when only the chat list tells it
+AMBIGUOUS_HINT = "[提示：此条微信私聊已读、微信未标发送人，多为对方发来后你已看过，少数是你发完又点开窗口；若明显是你指派对方办事（如「你把文件发我」「帮我改下」），不算你的待办]"
 LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\] (.*?): (.*)$", re.S)
 NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)(?:/[^\]]*)?\]")
 ALL = re.compile(r"@(所有人|全体成员|all|All|ALL|everyone)(?![\w])")
@@ -318,12 +319,17 @@ def collect(config, seen, now, *, run=_run, since_hours=2, max_chats=MAX_CHATS_P
             except MatrixError:
                 lines = []   # a chat the command cannot open: do not ask again for the same message
         missing = not lines and int(s.get("timestamp") or 0) > since
+        last_from = who.get(s["username"])
+        ambiguous = False
         if not lines:
             behind += 1
-            lines = _last_line(s, now, watched=w_chat, session_stream=fast_session_only, last_from=who.get(s["username"]))
+            lines = _last_line(s, now, watched=w_chat, session_stream=fast_session_only, last_from=last_from)
+            ambiguous = bool(lines and not s.get("is_group") and not str(s.get("sender") or "").strip()
+                             and int(s.get("unread") or 0) == 0 and last_from is None and (fast_session_only or w_chat))
         msg_preview = " ".join(str(s.get("last_message") or "").split())
         chats.append({"id": s["username"], "name": s["chat"], "group": bool(s.get("is_group")), "upto": int(s["timestamp"]),
                       "lines": lines, "watched": w_chat, "sig": f"{int(s['timestamp'])}|{msg_preview}",
+                      **({"ambiguous_sender": True} if ambiguous else {}),
                       **({"missed_since": since} if missing else {})})
     return {"chats": chats, "waiting": max(0, len(changed) - len(chats)), "listed": len(sessions), "behind": behind,
             "stale": stale}
@@ -382,11 +388,13 @@ def search_contacts(config, query="", *, limit=30, run=_run):
 
 def _last_line(s, now, *, watched=False, session_stream=False, last_from=None):
     """The chat list's last message as one history line; [] when it is not text or it is not clear who said it.
-    In real-time session-stream mode (or for explicitly watched friends), capture changed private text & quote replies
-    even if the owner already glanced at them on phone (`unread=0`).
-    A private chat names no sender. `last_from` (last_senders) tells: "me" → the owner's line (OWNER), "them" → the
-    other person's. Not known: only an unread line is surely theirs; a read one may be the owner's own words, and
-    filing those as the other side's ask turns the owner's requests into the owner's todos, so it is left out."""
+    A private chat names no sender. `last_from` (from SessionTable via last_senders) tells:
+    - "me"   → definitely the owner's line (OWNER, kind="我说的")
+    - "them" or unread > 0 → definitely the other person's line
+    - None + unread == 0 (already read, clear >= last, or cache unavailable):
+      In real-time session-stream mode or for explicitly watched friends, DO NOT silently drop it (~90% are real
+      incoming messages the owner already glanced at on phone/desktop within the 25s poll window). Keep it with the
+      partner as sender and let store() attach AMBIGUOUS_HINT so the AI filters out the rare ~10% owner-to-partner asks."""
     text = " ".join(str(s.get("last_message") or "").split())
     mtype = str(s.get("msg_type") or "").strip()
     allowed = ("文本", "text", "引用", "") if (session_stream or watched) else ("文本", "text")
@@ -397,6 +405,8 @@ def _last_line(s, now, *, watched=False, session_stream=False, last_from=None):
         if last_from == "me":
             sender = OWNER
         elif last_from == "them" or int(s.get("unread") or 0) > 0:
+            sender = s["chat"]
+        elif session_stream or watched:
             sender = s["chat"]
     if not sender:
         return []
@@ -451,9 +461,12 @@ def store(config, root, state, now, read):
                 history.append(f"{'我' if from_owner else sender}：{text[:120]}")
                 continue
             mid = "wechat:" + sha1(f"{chat['id']}|{sent}|{sender}|{text}".encode("utf-8")).hexdigest()[:24]
+            ctx = list(history[-2:])
+            if chat.get("ambiguous_sender") and mode == "p2p" and not from_owner:
+                ctx.append(AMBIGUOUS_HINT)
             state.db.execute("INSERT OR IGNORE INTO chat_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)", (
                 mid, chat["id"], cname, mode, sender, "我" if from_owner else sender, sent, text[:500],
-                json.dumps(history[-2:], ensure_ascii=False), kind, "pending"))
+                json.dumps(ctx, ensure_ascii=False), kind, "pending"))
             kept += state.db.execute("SELECT changes()").fetchone()[0]
             history.append(f"{'我' if from_owner else sender}：{text[:120]}")
         state.set(history_key, history[-2:])

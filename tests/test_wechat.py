@@ -113,16 +113,27 @@ class WeChatTests(unittest.TestCase):
         read_ones = [{**s, "unread": 0} for s in SESSIONS]
         quiet = wechat.collect(self.config, {}, NOW, run=fake(history=None, sessions=read_ones))
         self.assertEqual({c["id"]: c["lines"] for c in quiet["chats"]}["wxid_li"], [])           # read already: could be either side, so left out
-        # fast session-stream: read already (unread=0) and nothing tells who wrote it → not guessed as the other side's
-        run_fast = fake(history=None, sessions=read_ones)
+        # fast session-stream: read already (unread=0) and SessionTable is ambiguous (clear >= last) → still captured
+        # (never silently drop ~40% of real read private messages or watched friends!), with AMBIGUOUS_HINT in context
+        read_new = [{**s, "unread": 0, "last_message": "下午三点前把合同发我看看"} if s["username"] == "wxid_li" else {**s, "unread": 0}
+                    for s in SESSIONS]
+        run_fast = fake(history=None, sessions=read_new)
         fast = wechat.collect(self.config, {}, NOW, run=run_fast, watched={"wxid_li"}, fast_session_only=True)
         self.assertEqual([c[0] for c in run_fast.calls], ["sessions"], "fast_session_only skips slow failing history calls")
-        self.assertEqual({c["id"]: c["lines"] for c in fast["chats"]}["wxid_li"], [])
-        # WeChat's session table says the other side wrote it (read on the phone): theirs
+        self.assertEqual({c["id"]: c["lines"] for c in fast["chats"]}["wxid_li"],
+                         ["[2026-11-20 13:58] 李工: 下午三点前把合同发我看看"])
+        self.assertTrue({c["id"]: c.get("ambiguous_sender") for c in fast["chats"]}["wxid_li"])
+        wechat.store(self.config, self.root, self.state, NOW, fast)
+        amb = [m for m in pending(self.state) if m["chat_id"] == "wxid_li" and wechat.AMBIGUOUS_HINT in (m.get("context") or [])]
+        self.assertEqual(len(amb), 1)
+        # AMBIGUOUS_HINT must not pollute saved rolling history
+        self.assertNotIn(wechat.AMBIGUOUS_HINT, self.state.get("wechat:recent:wxid_li") or [])
+        # WeChat's session table says the other side wrote it (unread > 0): theirs, no ambiguity hint
         fast = wechat.collect(self.config, {}, NOW, run=fake(history=None, sessions=read_ones), watched={"wxid_li"},
                               fast_session_only=True, senders={"wxid_li": "them"})
         self.assertEqual({c["id"]: c["lines"] for c in fast["chats"]}["wxid_li"],
                          ["[2026-11-20 13:58] 李工: 明天把报价发我一下"])
+        self.assertFalse({c["id"]: bool(c.get("ambiguous_sender")) for c in fast["chats"]}["wxid_li"])
 
     def test_the_owners_own_words_in_a_private_chat_are_never_the_other_sides_ask(self):
         # the owner wrote 「明天把报价发我一下」 to 李工: an ask of 李工, not a todo for the owner
