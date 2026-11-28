@@ -4416,9 +4416,9 @@ function toolPage(st,s){
    +(manual&&any?`<p class="hint" style="margin:2px 2px 12px">当前已暂停自动接入，以下来源暂不自动同步。</p>`:"")
    +connBlock+availBlock
    +(any?setSec("filter","过滤与频率","",filterRow(r)
-      +setRow("消息整理频率",every?`适用于所有已接入的消息来源：提及你或催办的消息在对话静默后优先整理，其余每 ${every} 分钟整理一次（22:00 后仅处理紧急消息）。`:`适用于所有已接入的消息来源：提及你或催办的消息在对话静默后优先整理，其余于每日 ${esc((r.review_times||[]).join("、"))} 定时整理。`,
+      +setRow("多久整理一次待办",every?`每 ${every} 分钟把新消息整理成待办；@你或紧急消息会优先处理（22:00 后仅处理紧急消息）。`:`每天 ${esc((r.review_times||[]).join("、"))} 定时把新消息整理成待办；@你或紧急消息会优先处理。`,
         `<div class="chips">${[[5,"5 分钟"],[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[0,"固定时间"]].map(([m,l])=>`<button class="chip ${every===m?"on":""}" onclick="setSetting('chat_review_every_minutes',${m})">${l}</button>`).join("")}</div>`)
-      +(()=>{ const sm=r.settle_minutes??3; return setRow("对话静默沉淀",sm?`同一会话连续发消息时暂标记为「正在沟通中」，等对话静默 ${sm} 分钟后再合并整理为同一件事，避免一句话拆成多条待办；如当场已解决则不建单。`:"已关闭：新消息到达后直接进入下一轮提取，不再等待对话静默合并。",
+      +(()=>{ const sm=r.settle_minutes??3; return setRow("聊完再合并待办",sm?`对方连续发消息时先等 ${sm} 分钟，聊完再合并成一条待办，不会一句拆一条；聊完已解决就不建待办。`:"已关闭：收到新消息就直接整理，不等对方说完。",
         `<div class="chips">${[[0,"关闭"],[2,"2 分钟"],[3,"3 分钟"],[5,"5 分钟"],[10,"10 分钟"]].map(([m,l])=>`<button class="chip ${sm===m?"on":""}" onclick="setSetting('chat_settle_minutes',${m})">${l}</button>`).join("")}</div>`); })())
      :`<p class="hint" style="margin:14px 2px 0">暂未接入任何外部工具，可点击上方工具卡片接入，或点击右上角「＋ 新建事项」手动创建。</p>`);
 }
