@@ -1138,12 +1138,20 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .sub-other>:last-child{margin-bottom:16px}
 
 .set-row{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,auto);gap:8px 24px;align-items:center;padding:15px 18px;border-top:1px solid var(--line2)}
-.src-cards{display:flex;flex-direction:column;gap:10px}
-.src-card{background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.src-group{margin-bottom:18px}
+.src-group-hd{display:flex;align-items:center;justify-content:space-between;margin:0 2px 8px;font-size:12.5px;font-weight:600;color:var(--ink3);letter-spacing:.02em}
+.src-group-hd .cnt{font-family:var(--mono);font-size:11.5px;font-weight:500;opacity:.85}
+.src-cards{display:flex;flex-direction:column;gap:9px}
+.src-cards.unconf{gap:7px}
+.src-card{background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;transition:border-color .15s var(--ease)}
+.src-card:hover{border-color:var(--line-strong)}
+.src-cards.unconf .src-card{background:color-mix(in srgb,var(--sheet) 82%,var(--subtle))}
 .src-card.attn{border-color:var(--red);box-shadow:0 0 0 1px var(--red) inset}
-.src-head{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:13px 15px;cursor:pointer}
+.src-head{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:12px 15px;cursor:pointer}
 .src-head:hover{background:var(--hover)}
 .src-name{font-size:15px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src-freq{font-size:12px;color:var(--ink3);background:var(--subtle);border:1px solid var(--line2);border-radius:99px;padding:2px 8px;flex:none;font-variant-numeric:tabular-nums}
+.src-add-hint{font-size:12.5px;color:var(--ink3);flex:none}
 .src-chev{color:var(--ink3);font-size:15px;flex:none}
 .src-body{border-top:1px solid var(--line2)}
 .src-body .list{background:transparent}
@@ -4023,7 +4031,7 @@ function wechatRows(st,s){
   if(w.enabled&&t.ok===false&&t.fda) return setRow("读微信","已开启。",toggle("wechat_enabled",true))
     +wxFdaRow(t.fda);   // only the owner can allow it: one button, then it checks by itself
   if(w.enabled&&wxStale(s)){
-    if(wxBlocked(s)) return setRow("读微信",`已开启，每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次（可在下方「消息同步频率」调整）。`,`<button class="btn" onclick="wechatRetry()">立即同步</button>`+toggle("wechat_enabled",true))+wxWatchRow(s);
+    if(wxBlocked(s)) return setRow("读微信",`已开启，每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息。`,`<button class="btn" onclick="wechatRetry()">立即同步</button>`+toggle("wechat_enabled",true))+wxWatchRow(s);
     return setRow("读微信","已开启。",toggle("wechat_enabled",true))+wxKeysRow(s)+wxWatchRow(s);
   }
   return setRow("读微信",w.enabled?`每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息，仅提取与你相关的内容。全程本地处理，不上传。`:"已关闭。",toggle("wechat_enabled",!!w.enabled))
@@ -4337,9 +4345,12 @@ async function jiraOff(){
   if(!(await openConfirm({title:"断开 Jira 连接",body:"断开后将停止同步新任务，已同步的事项不受影响。",confirmText:"断开连接",danger:true}))) return;
   try{ await api("/api/jira/disconnect",{}); toast("已断开"); load(); }catch(e){ toast(e.message); }
 }
-/* 数据接入：每个来源一张可折叠卡，收起只看「图标+名称+状态」，点开再配置，页面不再又长又挤 */
-// 默认：未接入 / 有问题的来源自动展开（用户要处理的直接可见），接好且正常的收起；用户的手动展开/收起优先
-function srcIsOpen(id,st,s){ const o=S.srcOpen||{}; return id in o?o[id]:srcStatus(id,st,s)[0]!=="ok"; }
+/* 数据接入：已接入的置顶、默认收起；未接入的聚在下方、按需点开；每个已接入来源自带专属同步频率 */
+function srcIsOpen(id,st,s){
+  const o=S.srcOpen||{};
+  if(id in o) return o[id];
+  return srcStatus(id,st,s)[0]==="bad";
+}
 function toggleSrc(id,cur){ (S.srcOpen||(S.srcOpen={}))[id]=!cur; render(); if(!cur){ const el=document.querySelector(`.src-card[data-src="${id}"]`); if(el) el.scrollIntoView({block:"nearest"}); } }
 const srcChip=(state,text)=>`<span class="eng-state ${state}">${text}</span>`;   // state: ok / bad / warn / ""
 function srcStatus(id,st,s){
@@ -4353,29 +4364,31 @@ function srcStatus(id,st,s){
   if(id==="telegram"){ const g=s.telegram||{}; if(!g.configured) return ["","未接入"]; if(!g.enabled) return ["warn","已暂停"]; return (g.status||{}).ok===false?["bad","读取异常"]:["ok","已接入"]; }
   return ["",""];
 }
+const SRC_POLL_OPTS={
+  wechat:[15,25,60,120,300],
+  feishu:[60,300,600,900,1800,3600],
+  wecom:[60,300,900,1800,3600],
+  dingtalk:[60,300,900,1800,3600],
+  slack:[60,300,600,900,1800,3600],
+  mail:[300,900,1800,3600],
+  telegram:[60,300,900,1800,3600],
+};
+function srcPollRow(s,id){
+  const opts=SRC_POLL_OPTS[id];
+  if(!opts) return "";
+  const cur=srcIntervalSec(s,id);
+  return setRow("同步频率",`每 ${fmtInterval(cur)}扫描一次新消息，频率越高响应越快，消耗也略高。`,"",
+    `<div class="chips" style="margin:0">${opts.map(v=>`<button class="chip ${cur===v?"on":""}" onclick="setSyncInterval('${id}',${v})">${fmtInterval(v)}</button>`).join("")}</div>`);
+}
 function srcCard(id,name,st,s,rows){
   const open=srcIsOpen(id,st,s), [cls,txt]=srcStatus(id,st,s);
+  const configured=cls!=="", hasPoll=configured&&!!SRC_POLL_OPTS[id];
+  const freqPill=hasPoll&&cls!=="warn"?`<span class="src-freq">每 ${fmtInterval(srcIntervalSec(s,id))}</span>`:"";
+  const rightMeta=configured?`${freqPill}${txt?srcChip(cls,txt):""}`:`<span class="src-add-hint">去接入</span>`;
+  const bodyRows=rows+(hasPoll?srcPollRow(s,id):"");
   return `<div class="src-card ${cls==="bad"?"attn":""}" data-src="${id}">
-    <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}</span>${txt?srcChip(cls,txt):""}<span class="src-chev">${open?"▾":"›"}</span></button>
-    ${open?`<div class="src-body"><div class="list">${rows}</div></div>`:""}</div>`;
-}
-function pollRows(s,fs){
-  const defs=[
-    ["wechat","微信",wxOn(s),[15,25,60,120,300]],
-    ["feishu","飞书",fs,[60,300,600,900,1800,3600]],
-    ["wecom","企业微信",workOn(s,"wecom"),[60,300,900,1800,3600]],
-    ["dingtalk","钉钉",workOn(s,"dingtalk"),[60,300,900,1800,3600]],
-    ["slack","Slack",!!s.slack,[60,300,600,900,1800,3600]],
-    ["mail","邮箱",mailOn(s),[300,900,1800,3600]],
-    ["telegram","电报",tgOn(s),[60,300,900,1800,3600]]
-  ];
-  const active=defs.filter(x=>x[2]);
-  if(!active.length) return "";
-  const list=`<div class="poll-list">${active.map(([k,label,,opts])=>{
-    const cur=srcIntervalSec(s,k);
-    return `<div class="poll-item"><span class="pl-l">${brandIcon(k,18)}<span>${label}</span></span><div class="chips">${opts.map(v=>`<button class="chip ${cur===v?"on":""}" onclick="setSyncInterval('${k}',${v})">${fmtInterval(v)}</button>`).join("")}</div></div>`;
-  }).join("")}</div>`;
-  return setRow("消息同步频率","每个已接入工具均自带合理默认扫描间隔，也可按需单独调整。频率越高响应越快，但接口与本机消耗也略高。","",list);
+    <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}</span>${rightMeta}<span class="src-chev">${open?"▾":"›"}</span></button>
+    ${open?`<div class="src-body"><div class="list">${bodyRows}</div></div>`:""}</div>`;
 }
 function toolPage(st,s){
   const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s)||tgOn(s);
@@ -4385,19 +4398,29 @@ function toolPage(st,s){
      +setRow("读会议","开完会从录音文字里找出你的事。",toggle("meeting_watch_enabled",on.meetings))
      +setRow("读聊天","从私聊和群里找出别人找你的事。",toggle("chat_watch_enabled",on.chats))
      +setRow("读飞书任务","分给你的飞书任务同步进来。",toggle("feishu_tasks_enabled",on.tasks));
-  const cards=srcCard("feishu","飞书",st,s,feishu)+srcCard("wecom","企业微信",st,s,workRows("wecom"))
-   +srcCard("dingtalk","钉钉",st,s,workRows("dingtalk"))+srcCard("wechat","微信",st,s,wechatRows(st,s))
-   +srcCard("slack","Slack",st,s,slackRow(s))+srcCard("jira","Jira",st,s,jiraRow(s))+srcCard("mail","邮箱",st,s,mailRows(s))+srcCard("telegram","电报",st,s,telegramRows(s));
+  const allDefs=[
+    ["wechat","微信",wechatRows(st,s)],
+    ["feishu","飞书",feishu],
+    ["wecom","企业微信",workRows("wecom")],
+    ["dingtalk","钉钉",workRows("dingtalk")],
+    ["slack","Slack",slackRow(s)],
+    ["telegram","电报",telegramRows(s)],
+    ["jira","Jira",jiraRow(s)],
+    ["mail","邮箱",mailRows(s)],
+  ];
+  const connected=allDefs.filter(([id])=>srcStatus(id,st,s)[0]!=="");
+  const available=allDefs.filter(([id])=>srcStatus(id,st,s)[0]==="");
+  const connBlock=connected.length?`<div class="src-group"><div class="src-group-hd"><span>已接入</span><span class="cnt">${connected.length}</span></div><div class="src-cards">${connected.map(([id,name,rows])=>srcCard(id,name,st,s,rows)).join("")}</div></div>`:"";
+  const availBlock=available.length?`<div class="src-group"><div class="src-group-hd"><span>更多可接入</span><span class="cnt">${available.length}</span></div><div class="src-cards unconf">${available.map(([id,name,rows])=>srcCard(id,name,st,s,rows)).join("")}</div></div>`:"";
   return problemRows("tool",["feishu","wechat","tools"])
    +(manual&&any?`<p class="hint" style="margin:2px 2px 12px">当前已暂停自动接入，以下来源暂不自动同步。</p>`:"")
-   +`<div class="src-cards">${cards}</div>`
+   +connBlock+availBlock
    +(any?setSec("filter","过滤与频率","",filterRow(r)
-      +pollRows(s,fs)
       +setRow("消息整理频率",every?`适用于所有已接入的消息来源：提及你或催办的消息在对话静默后优先整理，其余每 ${every} 分钟整理一次（22:00 后仅处理紧急消息）。`:`适用于所有已接入的消息来源：提及你或催办的消息在对话静默后优先整理，其余于每日 ${esc((r.review_times||[]).join("、"))} 定时整理。`,
         `<div class="chips">${[[5,"5 分钟"],[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[0,"固定时间"]].map(([m,l])=>`<button class="chip ${every===m?"on":""}" onclick="setSetting('chat_review_every_minutes',${m})">${l}</button>`).join("")}</div>`)
       +(()=>{ const sm=r.settle_minutes??3; return setRow("对话静默沉淀",sm?`同一会话连续发消息时暂标记为「正在沟通中」，等对话静默 ${sm} 分钟后再合并整理为同一件事，避免一句话拆成多条待办；如当场已解决则不建单。`:"已关闭：新消息到达后直接进入下一轮提取，不再等待对话静默合并。",
         `<div class="chips">${[[0,"关闭"],[2,"2 分钟"],[3,"3 分钟"],[5,"5 分钟"],[10,"10 分钟"]].map(([m,l])=>`<button class="chip ${sm===m?"on":""}" onclick="setSetting('chat_settle_minutes',${m})">${l}</button>`).join("")}</div>`); })())
-     :`<p class="hint" style="margin:14px 2px 0">暂未接入任何外部工具，可点击右上角「＋ 新建事项」手动创建。</p>`);
+     :`<p class="hint" style="margin:14px 2px 0">暂未接入任何外部工具，可点击上方工具卡片接入，或点击右上角「＋ 新建事项」手动创建。</p>`);
 }
 const PUSH=[["im.message.receive_v1","你的回复"],["card.action.trigger","卡片按钮"],["task.task.update_user_access_v2","飞书任务"]];
 function pushLine(s){

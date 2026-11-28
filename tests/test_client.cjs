@@ -303,13 +303,17 @@ function reset(item) {
   assert.match(raw,/class="src-card/); assert.match(raw,/class="src-head"/, "每个来源一张可折叠卡");
   assert.ok(raw.includes("飞书</span>")&&raw.includes("已接入"), "接好的飞书显示状态");
   assert.match(raw,/toggleSrc\('wechat'/, "点卡头可展开/收起");
-  // 接好且正常的飞书默认收起（不显示里面的开关），未接入的 Jira 默认展开
-  assert.ok(raw.indexOf('data-src="feishu"')>=0 && raw.indexOf('data-src="jira"')>=0);
+  // 已接入的置顶且默认收起，未接入的聚在下方且默认收起（按需点开）
+  assert.ok(raw.indexOf("已接入")>=0 && raw.indexOf("更多可接入")>raw.indexOf("已接入"), "已接入在上，未接入在下");
+  assert.ok(raw.indexOf('data-src="feishu"')>=0 && raw.indexOf('data-src="jira"')>raw.indexOf('data-src="feishu"'));
   const fOpen = evaluate('srcIsOpen("feishu",D.settings,D.system)'), jOpen = evaluate('srcIsOpen("jira",D.settings,D.system)');
-  assert.equal(fOpen,false,"接好的飞书默认收起"); assert.equal(jOpen,true,"未接入的 Jira 默认展开");
-  assert.equal(evaluate('S.srcOpen={feishu:true}; srcIsOpen("feishu",D.settings,D.system)'),true,"手动展开优先"); evaluate('S.srcOpen={}');
-  // 电报：没接入时一个「接入」，点开是三步说明和 token 框；接好后显示机器人名、开关、检测、移除；token 不回到页面
-  assert.match(raw,/data-src="telegram"/); assert.equal(evaluate('srcIsOpen("telegram",D.settings,D.system)'),true,"未接入的电报默认展开");
+  assert.equal(fOpen,false,"接好的飞书默认收起"); assert.equal(jOpen,false,"未接入的 Jira 默认收起，按需点开");
+  assert.equal(evaluate('S.srcOpen={feishu:true}; srcIsOpen("feishu",D.settings,D.system)'),true,"手动展开优先");
+  const fExpanded = evaluate('srcCard("feishu","飞书",D.settings,D.system,"")');
+  assert.match(fExpanded,/同步频率[\s\S]*setSyncInterval\('feishu'/,"展开飞书卡片内自带专属同步频率");
+  evaluate('S.srcOpen={}');
+  // 电报：没接入时聚在下方默认收起；点开是三步说明和 token 框；接好后显示机器人名、开关、检测、移除；token 不回到页面
+  assert.match(raw,/data-src="telegram"/); assert.equal(evaluate('srcIsOpen("telegram",D.settings,D.system)'),false,"未接入的电报默认收起");
   assert.match(evaluate('telegramRows({telegram:{}})'),/onclick="S.tgForm=\{\};render\(\)">接入/);
   const tgForm = evaluate('S.tgForm={}; telegramRows({telegram:{}})');
   assert.match(tgForm,/@BotFather/); assert.match(tgForm,/\/setprivacy/); assert.match(tgForm,/Telegram Business/); assert.match(tgForm,/id="tg-token" type="password"/);
@@ -1008,12 +1012,13 @@ function reset(item) {
   const keysCard = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:2,status:{missed:3}}})');
   assert.match(keysCard, /读取钥匙需要更新/); assert.match(keysCard, /已记下 3 个会话，更新后自动补读/); assert.match(keysCard, /onclick="wxRenew\(\)">更新钥匙/);
   assert.match(evaluate('S.wxRenew={busy:true}; wxKeysRow({wechat:{enabled:true,stale:1,status:{}}})'), /更新中…[\s\S]*输入电脑密码/);
-  // 微信无法更新密钥时：不给会失败的更新按钮，不在微信卡片里重复渲染频率按钮（统一在下方「消息同步频率」调整），也不进「待处理」
+  // 微信无法更新密钥时：不给会失败的更新按钮；展开微信卡片时自带微信专属同步频率，不在下方「过滤与频率」重复出现
   const blockedSys = '{wechat:{enabled:true,installed:true,stale:4,status:{blocked:true}}}';
   const blocked = evaluate(`wechatRows({}, ${blockedSys})`);
-  assert.match(blocked, /每 25 秒自动同步一次/); assert.match(blocked, /wechatRetry\(\)/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button"); assert.doesNotMatch(blocked, /setSyncInterval\('wechat'/, "blocked: no duplicate frequency chips inside WeChat card");
-  const polls = evaluate(`pollRows(${blockedSys}, false)`);
-  assert.match(polls, /消息同步频率/); assert.match(polls, /setSyncInterval\('wechat'/);
+  assert.match(blocked, /每 25 秒自动同步一次/); assert.match(blocked, /wechatRetry\(\)/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button");
+  const wxCardOpen = evaluate(`S.srcOpen={wechat:true}; srcCard("wechat","微信",{},${blockedSys},wechatRows({},${blockedSys}))`);
+  assert.match(wxCardOpen, /同步频率[\s\S]*setSyncInterval\('wechat'/);
+  evaluate('S.srcOpen={}');
   evaluate('D.system.wechat={installed:true,enabled:true,stale:4,status:{blocked:true,stale:4}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)").filter(k=>k==="wechat-keys"),[],"blocked is not an actionable problem");
   evaluate('S.wxRenew=null');
