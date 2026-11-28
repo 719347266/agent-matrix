@@ -2760,7 +2760,15 @@ function personPage(name,items,pick,kind){
   const kindRow=editKind
     ?`<div class="pc-sec"><div class="pc-t">联系人身份<span class="hint" style="margin:0 0 0 8px">选择新身份后点击「保存」生效</span><span style="flex:1"></span><div class="chips" style="margin:0">${PEOPLE_KINDS.map(k=>`<button class="chip ${draftKind===k?"on":""}" onclick="S.pcKindDraft='${k}';render()">${k}</button>`).join("")}</div><button class="btn pri" style="margin-left:6px" onclick="savePersonKind(${q})">保存</button><button class="btn ghost" onclick="S.pcEditKind=null;S.pcKindDraft=null;render()">取消</button></div></div>`
     :`<div class="pc-sec"><div class="pc-t">联系人身份<span class="pill ${p.kind==="客户"?"amber":""}" style="margin-left:8px">${esc(p.kind)}</span><span class="hint" style="margin:0 0 0 8px">修改后将同步更新左侧分组与跟进方式</span><span style="flex:1"></span><button class="btn ghost" onclick="S.pcEditKind=${q};S.pcKindDraft='${esc(p.kind)}';render()">修改</button></div></div>`;
-  const more=!open?"":`${kindRow}
+  const aliases=Array.isArray(p.aliases)?p.aliases:[];
+  const merging=S.pcMerge===name;
+  const others=(D.people||[]).map(x=>x.name).filter(n=>n&&n!==name&&!aliases.includes(n))
+    .sort((a,b)=>((b.includes(name)||name.includes(b))?1:0)-((a.includes(name)||name.includes(a))?1:0));
+  const aliasChips=aliases.length?`<div class="chips" style="margin:6px 0 0">${aliases.map(a=>`<span class="chip on">已合并：${esc(a)}<button class="x" style="border:0;background:none;padding:0 0 0 5px;cursor:pointer;color:inherit" onclick="unmergePerson(${esc(JSON.stringify(a))})" title="拆分为独立联系人">拆分</button></span>`).join("")}</div>`:"";
+  const mergeRow=merging
+    ?`<div class="pc-sec"><div class="pc-t">角色合并<span class="hint" style="margin:0 0 0 8px">将「${esc(name)}」合并到同一人的主账号下，可随时拆分</span><span style="flex:1"></span><select id="merge-target" style="height:28px;max-width:190px;padding:0 8px;border-radius:7px;border:1px solid var(--line);background:var(--sheet);font-size:13px"><option value="">选择合并到…</option>${others.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button class="btn pri" style="margin-left:6px" onclick="doMergePerson(${q})">确认合并</button><button class="btn ghost" onclick="S.pcMerge=null;render()">取消</button></div>${aliasChips}</div>`
+    :`<div class="pc-sec"><div class="pc-t">角色合并<span class="hint" style="margin:0 0 0 8px">${aliases.length?`已合并 ${aliases.length} 个别名，可随时独立拆分`:"微信与飞书昵称不同但为同一人时，可合并在一起并记录日志"}</span><span style="flex:1"></span>${others.length?`<button class="btn ghost" onclick="S.pcMerge=${q};render()">角色合并</button>`:""}</div>${aliasChips}</div>`;
+  const more=!open?"":`${kindRow}${mergeRow}
     <div class="pc-sec"><div class="pc-t">AI 人物画像${when?`<span class="hint" style="margin:0 0 0 8px">${when}</span>`:""}<span style="flex:1"></span>${p.asked?"":`<button class="btn ghost" onclick="askPerson(${q})">${p.text?"重新生成":"立即生成"}</button>`}</div>
       ${p.text?`<div class="md">${mdLite(client?withoutSec(p.text,FOLLOW):p.text)}</div>`:`<div class="hint" style="margin:0">${empty}</div>`}</div>
     <div class="pc-sec"><div class="pc-t">个人备注<span class="hint" style="margin:0 0 0 8px">AI 处理与TA相关的事项时优先参考此备注</span></div>
@@ -2793,6 +2801,29 @@ async function savePersonKind(name){
   S.pcEditKind=null; S.pcKindDraft=null;
   if(!kind) return render();
   return markPerson(name,kind);
+}
+async function doMergePerson(alias){
+  const sel=$("#merge-target"), target=(sel&&sel.value||"").trim();
+  if(!target) return toast("请先选择要合并到的联系人");
+  if(!LIVE) return toast("演示模式下暂不支持合并");
+  try{
+    const r=await api("/api/person",{merge:{alias,target}});
+    S.pcMerge=null;
+    const finalName=(r&&r.target)||target;
+    if(S.who===alias) S.who=finalName;
+    if(S.ent==="p:"+alias) S.ent="p:"+finalName;
+    S.pcOpen=finalName;
+    await load();
+    toast(`已将「${alias}」合并到「${finalName}」，操作已记入日志`);
+  }catch(e){ toast(e.message||"合并失败"); }
+}
+async function unmergePerson(alias){
+  if(!LIVE) return toast("演示模式下暂不支持拆分");
+  try{
+    await api("/api/person",{unmerge:alias});
+    await load();
+    toast(`已将「${alias}」拆分为独立联系人，操作已记入日志`);
+  }catch(e){ toast(e.message||"拆分失败"); }
 }
 const askPerson = name => personApi({name,ask:true},`已加入队列，AI 空闲时将生成「${name}」的画像`);
 function savePersonNote(name){ const v=($("#pnote")||{}).value||""; drafts.delete("pnote:"+name); return personApi({name,note:v},"备注已保存"); }
@@ -3847,6 +3878,7 @@ function apiRow(st,found){   // in DIY: only how it is doing; it is filled in on
 }
 /* API Key：服务商、接口格式、地址、Key → 保存后向服务商拉取它有的模型 → 选一个 → 自动测一次 */
 function apiCard(){
+  if((D.settings||{}).provider_setup) return providerCard();
   const st=D.settings||{}, a=st.api||{}, on=(st.engine||"")==="api", t=(st.engine_tests||{}).api, testing=(S.testing||{}).api;
   const provs=a.providers||[], cur=provs.find(x=>x.id===a.provider)||provs[0]||{}, [pname,base,model]=a.target||["","",""];
   const L=a.list||{}, ms=L.models||[], pulling=(S.checkingModels||{}).api, fmt=a.format||"anthropic", custom=a.provider==="custom";
@@ -3872,12 +3904,71 @@ function apiCard(){
     <div class="api-r"><span class="k">服务商</span><div class="chips" style="margin:0">${provs.map(x=>`<button class="chip ${x.id===a.provider?"on":""}" onclick="saveApi({worker_api_provider:'${x.id}'})">${brandIcon(x.id,15)}<span>${esc(x.name)}</span></button>`).join("")}</div></div>
     <div class="api-r"><span class="k">接口格式</span><div>${fmtLine}<div class="hint" style="margin:4px 0 0">${fmtNote}</div></div></div>
     <div class="api-r"><span class="k">地址</span><input id="apibase" data-draft="apibase:${esc(a.provider)}:${esc(a.base||"")}" autocomplete="off" value="${esc(a.base||"")}" placeholder="${esc(cur.base||(fmt==="openai"?"https://…/v1":"https://…/anthropic"))}" onkeydown="if(event.key==='Enter')saveApi()">${cur.base?`<span class="hint" style="margin:0">留空则使用 ${esc(cur.name)} 默认地址</span>`:""}</div>
-    <div class="api-r"><span class="k">API Key</span><input id="apikey" data-draft="apikey:${esc(a.provider)}" type="password" autocomplete="off" placeholder="${a.key?"已配置（粘贴新 Key 可替换）":"粘贴服务商提供的 API Key"}" onkeydown="if(event.key==='Enter')saveApi()">${cur.keys?`<a href="${esc(cur.keys)}" target="_blank" rel="noopener">前往 ${esc(cur.name)} 控制台获取</a>`:""}</div>
+    <div class="api-r"><span class="k">API Key</span><input id="apikey" type="password" autocomplete="off" placeholder="${a.key?"已配置（粘贴新 Key 可替换）":"粘贴服务商提供的 API Key"}" onkeydown="if(event.key==='Enter')saveApi()">${cur.keys?`<a href="${esc(cur.keys)}" target="_blank" rel="noopener">前往 ${esc(cur.name)} 控制台获取</a>`:""}</div>
     <div class="api-r"><span class="k"></span><button class="btn pri" onclick="saveApi()">保存并获取模型</button></div>
     <div class="api-r"><span class="k">模型</span><div style="flex:1;min-width:0">${models}<div class="mdl-in" style="margin-top:8px">${typed}</div></div></div>
     <div class="api-r"><span class="k"></span><span class="eng-state ${t&&!testing?(t.ok?"ok":"bad"):""}">${testing?"正在测试…":t?(t.ok?`已连通，${t.seconds} 秒（${esc(t.at)}）`:`连接失败（${esc(t.at)}）`):"未测试"}</span><button class="btn" ${testing||!a.key||!model?"disabled":""} onclick="testEngine('api')">测试连接</button></div>
     ${err}</div></div>`;
 }
+function providerEdit(id){
+  const a=D.settings.provider_setup, old=a.profiles.find(p=>p.id===id);
+  S.providerEdit=old?{...old}:{provider:a.catalog[0].id,plan:Object.keys(a.catalog[0].plans)[0]};
+  S.apiOpen=true; render();
+}
+function providerPick(field,value){
+  const e=S.providerEdit||{};
+  e[field]=value;
+  const vendor=D.settings.provider_setup.catalog.find(x=>x.id===e.provider);
+  if(field==='provider') e.plan=Object.keys(vendor.plans)[0];
+  const p=vendor.plans[e.plan];
+  if(field==='provider'||field==='plan'){ e.format=p.format;e.name=''; }
+  e.base_url=p.endpoints[e.format||p.format]||''; e.model=p.models[0]||'';
+  S.providerEdit=e; render();
+}
+function providerCard(){
+  const a=D.settings.provider_setup, busy=S.providerBusy, selected=(D.settings.engine==='api'), e=S.providerEdit;
+  const cards=a.profiles.map(p=>{
+    const t=p.test||{}, active=selected&&p.id===a.default;
+    return `<div class="api-r" style="align-items:center"><div style="flex:1;min-width:0"><b>${esc(p.name)}</b> ${active?'<span class="eng-state ok">✓ 使用中</span>':''}<div class="hint" style="margin:4px 0">${esc(p.model)} · ${p.has_key?'Key 已填'+(p.key_last4?' ····'+esc(p.key_last4):''):'Key 未填'} · ${t.ok?'连接通过':t.error?esc(t.error):'未测试'}</div></div><button class="btn" onclick="providerEdit('${p.id}')">编辑</button><button class="btn" ${busy?'disabled':''} onclick="providerAction('test','${p.id}')">${busy===p.id?'测试中…':'测试连接'}</button>${active?'':`<button class="btn pri" ${!t.ok||busy?'disabled':''} onclick="providerAction('default','${p.id}')">设为默认</button>`}${p.id===a.default?'':`<button class="btn ghost" onclick="providerAction('remove','${p.id}')">删除</button>`}</div>`;
+  }).join('');
+  let form='';
+  if(e){
+    const v=a.catalog.find(x=>x.id===e.provider)||a.catalog[0], p=v.plans[e.plan]||Object.values(v.plans)[0], fmt=e.format||p.format;
+    const base=e.base_url??p.endpoints[fmt]??'', model=e.model??p.models[0]??'';
+    const field=(id,label,value,placeholder='')=>`<div class="api-r"><label class="k" for="${id}">${label}</label><input id="${id}" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off"></div>`;
+    form=`<div class="api-form"><div class="api-r"><label class="k" for="provider-vendor">供应商</label><select id="provider-vendor" onchange="providerPick('provider',this.value)">${a.catalog.map(x=>`<option value="${x.id}" ${x.id===v.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+      <div class="api-r"><label class="k" for="provider-plan">套餐类型</label><select id="provider-plan" onchange="providerPick('plan',this.value)">${Object.entries(v.plans).map(([id,x])=>`<option value="${id}" ${id===e.plan?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div>
+      <div class="d">${esc(p.note)} ${p.keys?`<a href="${esc(p.keys)}" target="_blank" rel="noopener">获取 Key ↗</a>`:''} ${p.docs.length?`<a href="${esc(p.docs[0])}" target="_blank" rel="noopener">官方文档 ↗</a>`:''}</div>
+      <div class="api-r"><label class="k" for="provider-key">API Key</label><input id="provider-key" type="password" autocomplete="new-password" placeholder="${e.has_key?'已填写；留空保留原 Key':'粘贴当前套餐的 Key'}"></div>
+      <div class="api-r"><label class="k" for="provider-model">模型</label><input id="provider-model" list="provider-models" value="${esc(model)}" placeholder="选择或输入模型名"><datalist id="provider-models">${p.models.filter(Boolean).map(m=>`<option value="${esc(m)}"></option>`).join('')}</datalist></div>
+      <details><summary>地址与接口</summary><div class="api-r"><label class="k" for="provider-format">接口</label><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries({anthropic:'Anthropic · Claude Code',openai:'OpenAI Responses · Codex',chat:'OpenAI Chat Completions · Claude Code'}).map(([id,label])=>`<option value="${id}" ${id===fmt?'selected':''}>${label}</option>`).join('')}</select></div>
+      ${field('provider-base','接入地址',base,'粘贴控制台的接入地址')}${field('provider-name','配置名称',e.name||'','可选，方便区分账号')}</details>
+      <div class="acts"><button class="btn pri" ${busy?'disabled':''} onclick="providerSave()">${busy==='saving'?'正在保存测试…':'保存并测试连接'}</button><button class="btn ghost" onclick="S.providerEdit=null;render()">取消</button></div>
+      <div role="status" aria-live="polite" class="d">${esc(S.providerError||'')}</div></div>`;
+  }
+  return `<div class="sub-card"><div class="sc-h">${brandIcon('api',24)}<b>供应商与 Coding Plan</b><span style="flex:1"></span><button class="btn" onclick="providerEdit('')">添加供应商</button></div><div class="d">支持多个账号。Key 仅保存在这台电脑；单件事项可另选供应商。</div>${cards||'<div class="hint">选择供应商和套餐，粘贴 Key 后测试连接。</div>'}${form}</div>`;
+}
+async function providerSave(){
+  if(!LIVE) return toast('演示模式下暂不支持保存');
+  const e=S.providerEdit, get=id=>($('#'+id)||{}).value||'';
+  const body={action:'save',id:e.id||'',provider:e.provider,plan:e.plan,format:get('provider-format'),base_url:get('provider-base'),name:get('provider-name'),model:get('provider-model'),key:get('provider-key')};
+  S.providerBusy='saving'; S.providerError='';
+  try{
+    const r=await api('/api/providers',body); body.key='';
+    if($('#provider-key')) $('#provider-key').value='';
+    S.providerEdit=null; await load();
+    await providerAction('test',r.id);
+  }catch(err){ S.providerError=err.message||'保存失败'; toast(S.providerError); }
+  finally{ body.key=''; S.providerBusy=null; render(); }
+}
+async function providerAction(action,id){
+  if(!LIVE) return;
+  S.providerBusy=id; render();
+  try{ const r=await api('/api/providers',{action,id},45000); if(r.result) toast(r.result.ok?'连接通过，可设为默认':r.result.error); else toast(action==='default'?'已设为默认供应商':'已删除'); await load(); }
+  catch(err){toast(err.message||'操作失败');}
+  finally{S.providerBusy=null;render();}
+}
+
 const API_FMT={anthropic:"Anthropic 格式",openai:"OpenAI 格式"};
 async function saveApi(extra){
   const v=id=>{ const el=$("#"+id); return el?String(el.value||"").trim():undefined; };
@@ -5392,7 +5483,8 @@ async function loadPrompt(rid){
 const HANDOFF="handoff";
 function aiOfItem(i){
   const st=D.settings||{}, mine=i.ai_for;
-  const name=mine===HANDOFF?"等待外部 AI 接管":mine?engName(mine):engName(st.engine||"codex");
+  const supplier=((st.provider_setup||{}).profiles||[]).find(p=>p.id===i.provider_for);
+  const name=supplier?supplier.name:mine===HANDOFF?"等待外部 AI 接管":mine?engName(mine):engName(st.engine||"codex");
   return `<button class="proj-chip" onclick="S.aiPick=S.aiPick===${i.n}?null:${i.n};S.handoff=null;render()" title="仅调整当前事项">${esc(name)}</button>${mine&&mine!==HANDOFF?`<span class="quiet-link" style="margin:0">仅当前事项</span>`:""}`;
 }
 function aiPickView(i){
@@ -5402,7 +5494,7 @@ function aiPickView(i){
   if(S.aiPick!==i.n) return "";
   const found=(D.system||{}).engines||{}, usual=st.engine||"codex", now=i.ai_for||"";
   const opts=[["",`跟随默认设置（${engName(usual)}）`],...(st.drivers||[]).map(d=>["driver:"+d.name,d.name+(d.online?"":"（离线）")]),["cindy","Cindy"],
-    ...LOCAL_ENGINES.filter(e=>found[e]!==false).map(e=>[e,ENGINE_NAME[e]]),[HANDOFF,"其他 AI…"]].filter(([v])=>v===""||v!==usual);
+    ...LOCAL_ENGINES.filter(e=>found[e]!==false).map(e=>[e,ENGINE_NAME[e]]),...((st.provider_setup||{}).profiles||[]).map(p=>["provider:"+p.id,p.name]),[HANDOFF,"其他 AI…"]].filter(([v])=>v===""||v!==usual);
   return `<div class="chips" style="margin:12px 0 0;align-items:center"><span class="hint" style="margin:0 4px 0 0">仅调整当前事项，不影响默认配置：</span>${opts.map(([v,l])=>`<button class="chip ${v===now?"on":""}" data-v="${esc(v)}" onclick="handTo(${i.n},this.dataset.v)">${esc(l)}</button>`).join("")}</div>`;
 }
 async function handTo(n,to){

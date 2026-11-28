@@ -181,11 +181,14 @@ def directory(root, self_names, extra=()):
     Who only talked in a group, sent an ad or an @所有人 is not filed. Someone from WeChat is a 好友 unless the owner
     said otherwise."""
     from . import people
-    tags, notes, meta = people.tags(root), _get(root, NOTES), _get(root, META)
+    tags, notes, meta, alias_map = people.tags(root), _get(root, NOTES), _get(root, META), people.aliases(root)
     found = {}
 
+    def canon(name):
+        return people.canonical(_name(name), alias_map)
+
     def one(name):
-        name = _name(name)
+        name = canon(name)
         if not name or name in self_names:
             return None
         return found.setdefault(name, {"name": name, "messages": 0, "chats": [], "meetings": [], "sources": [], "last": "", "client": False})
@@ -208,12 +211,13 @@ def directory(root, self_names, extra=()):
 
     def who_of(chat, mode, sender):   # the other person: in a private chat it is the chat (「微信 · 老张」 is 老张)
         if _name(sender) in self_names:
-            return re.sub(r"^(微信|企业微信|钉钉|邮箱) · ", "", _name(chat)) if mode == "p2p" else None
-        return _name(sender)
+            raw = re.sub(r"^(微信|企业微信|钉钉|邮箱) · ", "", _name(chat)) if mode == "p2p" else None
+            return canon(raw) if raw else None
+        return canon(sender)
     real = {who_of(chat, mode, sender) for cid, chat, mode, sender, at, _, status in rows if str(status or "").startswith(REAL)} - {None}
-    chosen = {_name(n) for n in (*tags, *notes) if not str(n).startswith(("微信 · ", "企业微信 · ", "钉钉 · ", "邮箱 · "))}   # the owner wrote about or sorted them
-    extra = {_name(n) for n in extra if _name(n)}
-    met = {_name(w) for m in meetings(root) for w in m["people"]}
+    chosen = {canon(n) for n in (*tags, *notes) if not str(n).startswith(("微信 · ", "企业微信 · ", "钉钉 · ", "邮箱 · "))}   # the owner wrote about or sorted them
+    extra = {canon(n) for n in extra if _name(n)}
+    met = {canon(w) for m in meetings(root) for w in m["people"]}
     real |= chosen | extra | met   # who is filed; what else they said in chats is theirs too
     for cid, chat, mode, sender, at, _, status in rows:
         who = who_of(chat, mode, sender)
@@ -250,7 +254,8 @@ def directory(root, self_names, extra=()):
         kind = tag if tag in people.KINDS else "客户" if p["client"] else "好友" if p.get("wechat") and not p.get("work") else "同事"
         m = meta.get(p["name"]) or {}
         out.append({"name": p["name"], "kind": kind, "guessed": tag not in people.KINDS, "messages": p["messages"],
-                    "chats": p["chats"][:8], "meetings": p["meetings"], "sources": p["sources"], "last": p["last"],
+                    "chats": p["chats"][:8], "meetings": p["meetings"], "sources": p["sources"],
+                    "aliases": sorted(a for a, t in alias_map.items() if t == p["name"]), "last": p["last"],
                     "understood": m.get("at") if _file(root, p["name"]).is_file() else None,
                     "note": str(notes.get(p["name"]) or "")})
     return sorted(out, key=lambda x: x["last"], reverse=True)

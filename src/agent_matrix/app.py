@@ -375,6 +375,7 @@ def build_state(root):
         item["plan"] = part("小清的计划", lambda: xiaobo.view(root, item["rid"]), None)
         item["cindy_pickup"] = pickups.get(item["rid"])
         item["ai_for"] = handed.get(item["rid"])   # handed to one AI on its own; None = the AI chosen in settings
+        item["provider_for"] = (thread.setting(root, "provider:for", {}) or {}).get(item["rid"])
         item["sessions"] = sessions_of.get(item["rid"], [])
     part("来源和人", lambda: _origins(root, rows, items), None)
     part("看起来办完了", lambda: _done_hints(root, items), None)
@@ -466,6 +467,8 @@ def build_state(root):
         from . import worktime   # 运行时间: the owner's choice, and whether 小清 runs right now
         settings["run"] = {**worktime.get(root), "state": worktime.state(root)}
         from .engines import API_FORMATS, API_PROVIDERS, api_format, api_target
+        from . import api_profiles
+        settings["provider_setup"] = api_profiles.view(root, cfg)
         listed = modelcheck.known(root, "api") or {}
         settings["api"] = {"provider": cfg.worker_api_provider, "base": cfg.worker_api_base_url, "model": cfg.worker_api_model,
                            "key": bool(cfg.worker_api_key), "target": api_target(cfg), "format": api_format(cfg),
@@ -572,16 +575,16 @@ def _origins(root, rows, items):
     cfg = load(Path(root) / "config.yaml")
     self_names = {"我", "本人", cfg.owner_name, *cfg.owner_aliases} - {"", None}
     meetings, chats = people.known(root)
-    tags = people.tags(root)
+    tags, alias_map = people.tags(root), people.aliases(root)
     by_rid, by_n = {r.get("record_id"): r for r in rows}, {i["n"]: i for i in items}
     from . import contacts
     for item in items:
-        o = item["origin"] = people.origin(by_rid.get(item["rid"]) or {}, item.get("source_url"), meetings, chats, self_names, tags)
+        o = item["origin"] = people.origin(by_rid.get(item["rid"]) or {}, item.get("source_url"), meetings, chats, self_names, tags, alias_map)
         if o["kind"] == "会议":   # which meeting, and who said the words it came from (not the owner)
             made = re.match(r"meeting:([^:]+):", str((by_rid.get(item["rid"]) or {}).get("去重键") or ""))   # 企业微信 / 钉钉 meetings
             o["meeting"] = people._param(item.get("source_url"), "meetingId") or (made.group(1) if made else "")
             who = contacts.speaker_at(root, o["meeting"], item.get("quote"))
-            o["person"] = who if who and who not in self_names else None
+            o["person"] = people.canonical(who, alias_map) if who and who not in self_names else None
     for item in items:
         parent = by_n.get(item.get("parent"))
         if parent and item["origin"]["kind"] == "手动":
@@ -1410,14 +1413,36 @@ class Handler(BaseHTTPRequestHandler):
                 from .snapshot import _snapshot
                 row = next((r for r in _snapshot(root).get("rows") or [] if str(r.get("编号")) == str(body.get("n"))), None)
                 to = str(body.get("to") or "")
+                profile_id = to.removeprefix("provider:") if to.startswith("provider:") else ""
+                cfg = load(root / "config.yaml")
+                if profile_id:
+                    if profile_id not in cfg.worker_api_profiles:
+                        return self._send(400, {"ok": False, "reply": "找不到这项供应商配置。"})
+                    to = "api"
                 names = {"driver:" + d["name"] for d in aidrivers.known(root)}
                 if not row:
                     return self._send(400, {"ok": False, "reply": "找不到这件事。"})
                 if to not in {"", aidrivers.HANDOFF, "cindy", *aidrivers.LOCAL} | names:
                     return self._send(400, {"ok": False, "reply": "没有这个 AI。"})
                 try:
-                    return self._send(200, drive.hand_over(root, load(root / "config.yaml"), row["record_id"], to, by="本人",
-                                                           n=row.get("编号"), title=str(row.get("标题") or "")))
+                    from . import thread as conversation
+                    assigned = dict(conversation.setting(root, "provider:for", {}) or {})
+                    previous = dict(assigned)
+                    if profile_id:
+                        assigned[row["record_id"]] = profile_id
+                    else:
+                        assigned.pop(row["record_id"], None)
+                    conversation.set_setting(root, "provider:for", assigned)
+                    try:
+                        result = drive.hand_over(root, cfg, row["record_id"], to, by="本人",
+                                                 n=row.get("编号"), title=str(row.get("标题") or ""))
+                        if profile_id:
+                            aidrivers.assign(root, row["record_id"], "api")
+                            result.update(to=cfg.worker_api_profiles[profile_id]["name"], note="当前事项已切换供应商。")
+                    except Exception:
+                        conversation.set_setting(root, "provider:for", previous)
+                        raise
+                    return self._send(200, result)
                 except MatrixBusy:
                     return self._send(400, {"ok": False, "reply": "后台正忙，过几秒再点一次。"})
                 except MatrixError as exc:
@@ -1574,6 +1599,13 @@ class Handler(BaseHTTPRequestHandler):
                         else:
                             keydates.put(root, body.get("name"), id=str(body["date"]), on=bool(body.get("on")))
                         return self._send(200, {"ok": True})
+                    if body.get("merge"):
+                        m = body["merge"] if isinstance(body["merge"], dict) else {}
+                        amap, target = people.merge_person(root, m.get("alias") or body.get("name"), m.get("target"))
+                        return self._send(200, {"ok": True, "aliases": amap, "target": target})
+                    if body.get("unmerge"):
+                        amap, old_target = people.unmerge_person(root, body["unmerge"])
+                        return self._send(200, {"ok": True, "aliases": amap, "target": old_target})
                     if "note" in body:
                         return self._send(200, {"ok": True, "note": contacts.set_note(root, body.get("name"), body.get("note"))})
                     if body.get("ask"):
@@ -1920,6 +1952,24 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/cindy/setup":
                 from . import local_sessions
                 return self._send(200, {"ok": True, "text": local_sessions.cindy_setup_text(root)})
+            if path == "/api/providers":
+                from . import api_profiles
+                from .models import MatrixError
+                try:
+                    action, pid = body.get("action"), str(body.get("id") or "")
+                    if action == "save":
+                        return self._send(200, {"ok": True, "id": api_profiles.save_profile(root, body)})
+                    if action == "test":
+                        return self._send(200, {"ok": True, "result": api_profiles.test_profile(root, pid)})
+                    if action == "default":
+                        api_profiles.set_default(root, pid)
+                    elif action == "remove":
+                        api_profiles.remove(root, pid)
+                    else:
+                        return self._send(400, {"ok": False, "reply": "不认识这个操作。"})
+                    return self._send(200, {"ok": True})
+                except (ValueError, MatrixError) as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/engine/test":
                 from .config import load
                 from .engines import test_engine
