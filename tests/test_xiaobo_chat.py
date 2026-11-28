@@ -24,6 +24,8 @@ class FakeRun:
     old_reply = None   # a conversation begun the old way: 回复.json
     steps = ()
     hold = None        # a threading.Event: wait for it mid-turn (to look at the turn, or stop it)
+    mail = None        # a lookup to make with 「xinxiang mail」 from inside the turn (the answer lands in mail_answer)
+    mail_answer = None
 
     def __init__(self, config, folder, thread=None, timeout_minutes=None, **k):
         self.folder, self.thread, self.stopped, self.timed_out = Path(folder), thread, False, False
@@ -36,8 +38,18 @@ class FakeRun:
         if on_event:
             on_event(json.loads(line))
 
-    def run(self, prompt, on_event=None, should_stop=None):
+    def run(self, prompt, on_event=None, on_tick=None, should_stop=None):
         FakeRun.seen.append((self.thread, prompt))
+        if FakeRun.mail is not None:   # what the sandboxed AI does: ask through the folder in its env, wait while the program ticks
+            from agent_matrix import mailtool
+            env = getattr(self, "extra_env", {})
+            got = {}
+            t = threading.Thread(target=lambda: got.update(mailtool.ask(env[mailtool.RELAY_ENV], *FakeRun.mail, wait=5)))
+            t.start()
+            while t.is_alive():
+                on_tick()
+                time.sleep(0.05)
+            FakeRun.mail_answer = got
         (self.folder / self.THREAD_FILE).write_text("session-1", encoding="utf-8")
         send = lambda e: self._event(json.dumps(e, ensure_ascii=False), on_event)
         for name, args in FakeRun.steps:
@@ -430,3 +442,43 @@ class ModelAndEffortTests(unittest.TestCase):
             new = xiaobo_chat.new(root)
             self.assertEqual((new["engine"], new["model"], new["effort"]), ("claude", "sonnet", "high"))
 
+
+class XiaoboMailTests(unittest.TestCase):
+    """小清对话（总对话和每件事自己的那段）也能查邮件：在沙箱里写进对话文件夹，沙箱外代查，用完即删。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "state").mkdir()
+        p = patch("agent_matrix.xiaobo_chat.context", lambda *a, **k: "（现在的情况）")
+        p.start()
+        self.addCleanup(p.stop)
+        FakeRun.seen, FakeRun.say, FakeRun.actions, FakeRun.old_reply, FakeRun.steps = [], "查到了。", None, None, ()
+        self.addCleanup(lambda: setattr(FakeRun, "mail", None))
+
+    def test_both_conversations_look_up_mail_through_their_folder(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).parent))
+        from test_mailtool import FakeImap, ME
+        from agent_matrix import mailtool
+        config = Config(mail_enabled=True, mail_accounts=[{"address": ME, "password": "fictional-app-code", "host": "imap.fiction.invalid"}])
+        FakeRun.mail = ("search", {"query": "税率"})
+        for cid in ("", xiaobo_chat.for_item(self.root, "r118", 118, "人生模拟器开脑洞")):
+            FakeRun.mail_answer = None
+            with patch("agent_matrix.sources.mail.connect", lambda account: FakeImap()):
+                xiaobo_chat.answer(self.root, config, [{"id": "a", "text": "李四的报价邮件说了什么"}], run=FakeRun, cid=cid)
+            self.assertTrue(FakeRun.mail_answer["ok"], FakeRun.mail_answer)
+            self.assertEqual([m["subject"] for m in FakeRun.mail_answer["messages"]], ["Re: 报价单", "报价单"])
+            self.assertNotIn("fictional-app-code", json.dumps(FakeRun.mail_answer, ensure_ascii=False))
+            relay = mailtool.relay_dir(xiaobo_chat._folder(self.root, cid))
+            self.assertEqual(list(relay.iterdir()), [], "used and gone")
+        FakeRun.mail = ("search", {"query": "x"})
+        xiaobo_chat.answer(self.root, Config(), [{"id": "b", "text": "查下邮件"}], run=FakeRun)
+        self.assertFalse(FakeRun.mail_answer["ok"])
+        self.assertTrue(FakeRun.mail_answer["error"].startswith("查不到邮件："), "no mailbox connected: one sentence")
+
+    def test_the_conversation_is_told_to_use_this_command_for_mail(self):
+        talk = (Path(xiaobo_chat.__file__).parent / "prompts" / "talk.md").read_text(encoding="utf-8")
+        self.assertIn("xinxiang mail search", talk)
+        self.assertIn("不要用别的邮件", talk)
