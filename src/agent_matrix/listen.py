@@ -33,6 +33,7 @@ import traceback
 
 from .bitable import js
 from .config import load
+from .account_gate import allowed as account_allowed
 from .feishu import Feishu
 from .models import MatrixError, MatrixBusy
 from .state import State, exclusive_lock
@@ -53,6 +54,7 @@ def hymem_loop(root, path):
     while True:
         time.sleep(30)
         try:
+            if not account_allowed(root):continue
             config = load(path)
             hymem.mark(root, hymem.ready(config))   # writers in other processes check this flag
             if hymem.ready(config):
@@ -126,6 +128,7 @@ def wechat_loop(root, path, wake=None):
         wechat.NOW.wait(wait_sec)   # customizable per-channel interval (default 25s in session-stream mode)
         wechat.NOW.clear()
         try:
+            if not account_allowed(root):continue
             config = load(path)
             if not config.wechat_enabled or config.intake_mode == "manual":
                 continue
@@ -204,6 +207,9 @@ def cloud_loop(root, stop=None):
         try:
             if cloudaccount.account(root):
                 cloudaccount.sync(root, full=n % 5 == 0)
+            if not account_allowed(root):
+                (stop.wait if stop else time.sleep)(60)
+                continue
             told = cloudaccount.quota_notices(root)   # 80% of the plan: said once a month in 消息
             if told:
                 log("cloud", "额度提醒", told)
@@ -231,6 +237,7 @@ def outside_loop(root, path, wake=None):
         forced = outside.NOW.wait(30)
         outside.NOW.clear()
         try:
+            if not account_allowed(root):continue
             config = load(path)
             if config.intake_mode == "manual":
                 continue
@@ -296,6 +303,7 @@ def backup_loop(root, path):
     while True:
         time.sleep(wait)
         try:
+            if not account_allowed(root):continue
             config = load(path)
             if not itemstore.enabled(config) or not itemstore.imported(root) or not itemstore.status(root)["pending"]:
                 wait = 3
@@ -327,15 +335,21 @@ class Consumer(threading.Thread):
     def __init__(self, key, identity, inbox, status, binary):
         super().__init__(daemon=True)
         self.key, self.identity, self.inbox, self.status, self.binary = key, identity, inbox, status, binary
+        self.stopped=threading.Event();self.proc=None
+
+    def stop(self):
+        self.stopped.set()
+        if self.proc and self.proc.poll() is None:self.proc.terminate()
 
     def run(self):
         delay = 10
-        while True:
+        while not self.stopped.is_set():
             env = dict(os.environ, LARKSUITE_CLI_NO_UPDATE_NOTIFIER="1", LARKSUITE_CLI_NO_SKILLS_NOTIFIER="1")
             from .feishu import resolve_lark
             proc = subprocess.Popen([resolve_lark(self.binary), "event", "consume", self.key, "--as", self.identity],
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     text=True, env=env)  # stdin stays open: EOF would end the stream
+            self.proc=proc
             errors = []
             def read_errors():
                 for line in proc.stderr:
@@ -355,6 +369,7 @@ class Consumer(threading.Thread):
                 except ValueError:
                     log("bad event line", self.key)
             proc.wait()
+            if self.stopped.is_set():return
             text = "".join(errors)
             if "not subscribed in console" in text:
                 self.status[self.key] = "not_subscribed"
@@ -495,6 +510,7 @@ class Listener:
         return feishu_tasks.sync(config, client, state, datetime.now(TZ)) if config.feishu_tasks_enabled else "off"
 
     def dispatch(self, key, event):
+        if not account_allowed(self.root):return
         handler = {"im.message.receive_v1": self.on_message, "vc.note.generated_v1": self.on_meeting,
                    "vc.meeting.participant_meeting_ended_v1": self.on_meeting,
                    "task.task.update_user_access_v2": self.on_task, "card.action.trigger": self.on_card, "slack.item": self.on_slack_item, "slack.text": self.on_slack_text}[key]
@@ -578,6 +594,7 @@ class Listener:
     def wake_worker(self, config, force=False):
         """The AI employee runs in its own process; this only starts it when it is idle."""
         try:
+            if not account_allowed(self.root):return
             from .workenv import kick
             if kick(self.root, config, force=force) == "started":
                 log("worker", "started")
@@ -652,6 +669,7 @@ class Listener:
             return False
 
     def timers(self):
+        if not account_allowed(self.root):return
         jobs = []
         from .itemstore import feishu_free, reads_feishu
         cfg = load(self.path)
@@ -823,8 +841,7 @@ class Listener:
             return
         config = load(self.path)
         from .itemstore import feishu_free
-        for key, identity in [] if feishu_free(config) else EVENTS:
-            Consumer(key, identity, self.inbox, self.status, config.lark_binary).start()
+        self._consumers_started=False;self._consumers=[]
         from .app import start_background
         served = start_background(self.root, config)
         threading.Thread(target=backup_loop, args=(self.root, self.path), daemon=True, name="xinxiang-backup").start()
@@ -837,6 +854,13 @@ class Listener:
                                                      lambda e: self.inbox.put(("slack.text", e))), daemon=True, name="xinxiang-slack-approval").start()
         log("listener started", self.root, "· 小清", f"http://127.0.0.1:{config.app_port}/" if served else "(port busy, served elsewhere)")
         while True:
+            if account_allowed(self.root) and not self._consumers_started:
+                for key, identity in [] if feishu_free(load(self.path)) else EVENTS:
+                    consumer=Consumer(key, identity, self.inbox, self.status, config.lark_binary);consumer.start();self._consumers.append(consumer)
+                self._consumers_started=True
+            if not account_allowed(self.root) and self._consumers_started:
+                for consumer in self._consumers:consumer.stop()
+                self._consumers=[];self._consumers_started=False
             try:
                 key, event = self.inbox.get(timeout=5)
                 self.dispatch(key, event)

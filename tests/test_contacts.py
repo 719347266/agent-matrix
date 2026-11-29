@@ -71,7 +71,7 @@ class Directory(Base):
         self.assertEqual(found["陈娈娇"]["messages"], 2, "in a private chat the owner's words count for the other person")
         self.assertEqual((found["杨奕菲"]["messages"], found["杨奕菲"]["meetings"], found["杨奕菲"]["chats"]), (1, ["m1"], ["产品组"]))
         self.assertEqual(found["许佳婷"]["meetings"], ["m1"], "on their device: they were there")
-        self.assertEqual((found["王客户"]["kind"], found["陈娈娇"]["kind"]), ("客户", "同事"), "an external chat is a client")
+        self.assertEqual((found["王客户"]["kind"], found["陈娈娇"]["kind"]), ("同事", "同事"), "an external chat alone does not establish customer identity")
         people.set_kind(self.root, "老张", "同事")
         self.assertEqual(self.person("老张")["kind"], "同事", "the owner's word")
         people.set_kind(self.root, "陈娈娇", "客户")
@@ -101,10 +101,10 @@ class MailPeople(Base):
     def test_a_public_mailbox_mails_clients(self):
         self.add([("owner@gmail.com|buyer@example-glass.com", "邮箱 · 示例客户", "p2p", "示例客户", "2026-11-26 14:46", "请把合作流程和参考价发我", "item:rec9"),
                   ("owner@gmail.com|buyer@example-glass.com", "邮箱 · 示例客户", "p2p", "我", "2026-11-26 14:49", "已附上目录和参考价", "skip:已办完")])
-        self.assertEqual(self.person("示例客户")["kind"], "客户")
+        self.assertEqual(self.person("示例客户")["kind"], "同事")
         from agent_matrix import people
         _, chats = people.known(self.root)
-        self.assertTrue(chats["name:邮箱 · 示例客户"].get("external"), "an item from this mail shows the person as a client")
+        self.assertFalse(chats["name:邮箱 · 示例客户"].get("external"), "mail domain is not customer evidence")
 
     def test_a_company_mailbox_tells_colleagues_from_clients(self):
         from agent_matrix import people

@@ -57,3 +57,13 @@ Apple Developer 配置服务端通知 URL：HTTPS_PUBLIC_URL/v1/auth/apple/notif
 ## 隔离验收
 
 PYTHONPATH=src:cloud cloud/.venv/bin/python tests/serve_apple_preview.py 启动 48011 电脑版和 48010 虚构 Apple/邮箱服务。临时独立 SQLite、自动生成虚构 RSA/EC key、固定本机 HTTP；Apple authorize 页面只接受虚构用户。完整真实签名/code exchange/form_post/领取/设备登记经真实路由执行，只有 Apple HTTPS 传输被替换。发码仅允许 fictional-login@example.com，永不发送真实邮件；/preview/mail 只显示本测试实例的虚构验证码。脚本在 tests 中，正式 create_app 不含这些路由。
+
+## 真实本机认证进展（更新，取代上述“尚未配置”的早期记录）
+
+用户已明确选定 YUHAO LIN / ZMN7Q8RTTG。已为本产品注册 Hyper List Superlist / com.agent-matrix.monitor，并开通 Sign in with Apple；专用Key 8665Z88BX5仅绑定本App。已注册当前Mac并生成匹配现有Apple Development证书的HyperList Mac Development profile（到期2027-11-29）。未改其它App、未创建Services ID、未改DNS或公网服务。
+
+本机真实服务127.0.0.1:48020使用正式AppleOAuth、官方JWKS与Apple token接口，无Mock、无test_login、无开发发码替身。用户已在真正签名的WKWebView App内完成Apple授权。服务端读回：Apple身份已建立、隐藏邮箱、设备登记成功，真实库1个账号/2次完整原生授权及加密grant。未记录或展示真实token与私钥。
+
+此前“登录成功但进不去”是引导错误等待listener心跳，与Apple授权无关；引导条件已经修正。既有本机资料归属须本人确认，不能自动绑定到新账号。此处成功仅表示真实本机原生认证，不表示公网网页版或手机完整产品已上线。邮箱验证码代码保留；当前真实本机认证服务未配SMTP，明确不可发送真实验证码，未伪造成功。
+
+私钥/profile/密钥环境文件保存在用户Library/Application Support/Superlist下受保护目录，未进git。实际App安装前保留原包和业务SQLite备份，后台FDA helper不重签。

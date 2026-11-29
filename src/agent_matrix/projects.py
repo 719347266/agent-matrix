@@ -153,6 +153,11 @@ def project_for_item(root, rid, rows=()):
     live = {p["id"]: p for p in all(root)}
     if not live or not rid:
         return None
+    from .organization import stored, resolve
+    explicit=stored(root).get(rid)
+    if explicit and explicit.get("ownership"):
+        home=resolve({"record_id":rid},explicit,projects=list(live.values()))
+        return live.get(home.get("project_id"))
     pid = chosen(root).get(rid)
     if pid is not None:
         return live.get(pid)  # 0 = explicitly unsorted
@@ -166,20 +171,17 @@ def project_for_item(root, rid, rows=()):
     return None
 
 
-def assign(root, record_ids, project_id):
+def assign(root, record_ids, project_id, *, overwrite=True):
     """The owner puts items in a project. 0 means "none of them", which is also a choice and is not guessed over."""
-    project_id = int(project_id or 0)
-    db = _db(root)
-    try:
-        with db:
-            if project_id and not db.execute("SELECT 1 FROM projects WHERE id=? AND active=1", (project_id,)).fetchone():
-                raise MatrixError("找不到这个项目。")
-            for rid in record_ids:
-                db.execute("INSERT INTO item_projects (record_id, project_id, created) VALUES (?,?,?) "
-                           "ON CONFLICT(record_id) DO UPDATE SET project_id=excluded.project_id, created=excluded.created",
-                           (rid, project_id, _now()))
-    finally:
-        db.close()
+    from .organization import edit
+    pid=int(project_id or 0)
+    rids=list(record_ids)
+    if not overwrite:
+        from .organization import stored
+        manual=stored(root); legacy=chosen(root)
+        rids=[r for r in rids if not manual.get(r,{}).get("ownership") and r not in legacy]
+    if not rids:return
+    edit(root,rids,ownership={"kind":"project" if pid else "daily","project_id":pid or None})
 
 
 AI_PICKS = "projects:ai"
@@ -194,6 +196,9 @@ def ai_picks(root):
 
 def ai_pick(root, record_id, project_id):
     from .thread import set_setting
+    from .organization import stored
+    if (stored(root).get(record_id) or {}).get("ownership") is not None or record_id in chosen(root):
+        return
     value = ai_picks(root)
     if project_id:
         value[record_id] = int(project_id)
@@ -226,10 +231,18 @@ def chosen(root):
 
 def place(root, rows):
     """{record_id: (project_id, OWNER | GUESS)} for every row that has a project. `rows` are table rows."""
-    live = {p["id"]: p["name"] for p in all(root)}
+    live_projects=all(root)
+    live = {p["id"]: p["name"] for p in live_projects}
     if not live:
         return {}
+    from .organization import stored, resolve
+    records=stored(root)
     mine = {rid: pid for rid, pid in chosen(root).items()}
+    for row in rows:
+        rid=row.get("record_id")
+        home=resolve(row,records.get(rid),chosen=mine,projects=live_projects)
+        if home["kind"] in {"client","personal"} or records.get(rid,{}).get("ownership") is not None:
+            mine[rid]=home.get("project_id") or 0
     title = {r.get("record_id"): r.get("标题") or "" for r in rows}
     members = {}
     for rid, pid in mine.items():

@@ -272,6 +272,16 @@ def cloud_action(root, body):
     from .config import load as load_config
     op, config = str(body.get("op") or ""), load_config(root / "config.yaml")
     try:
+        if op not in {"methods","login","poll","cancel","email_code","email_login","apple_native_start","apple_native_complete","logout","claim_local_data","account_deletion","cancel_deletion"}:
+            from .account_gate import require
+            from .models import MatrixError
+            try:require(root)
+            except MatrixError as exc:return 401,{"ok":False,"reply":str(exc)}
+        if op == "claim_local_data":
+            from .account_gate import claim
+            from .models import MatrixError
+            try:return 200,{"ok":True,**claim(root,body.get("confirmation"))}
+            except MatrixError as exc:return 400,{"ok":False,"reply":str(exc)}
         if op == "methods":
             return 200, {"ok": True, "methods": ca.methods(root, config, str(body.get("region") or "cn"))}
         if op == "account_deletion":
@@ -328,6 +338,27 @@ def cloud_action(root, body):
     return 200, {"ok": True, "cloud": ca.view(root, config)}
 
 
+def organization_action(root, body):
+    from . import organization
+    from .snapshot import _snapshot
+    from .models import MatrixError
+    nums=body.get("numbers")
+    if not isinstance(nums,list) or not nums or len(nums)>300 or any(type(n) is not int for n in nums):
+        raise MatrixError("请选择有效的事项编号。")
+    rows=_snapshot(root).get("rows") or []
+    ids={_num(r.get("编号")):r.get("record_id") for r in rows}
+    if any(not ids.get(n) for n in nums):raise MatrixError("部分事项已不存在，本次没有修改。")
+    return organization.edit(root,[ids[n] for n in nums],ownership=body.get("ownership"),participants=body.get("participants"),request_id=body.get("request_id"),revisions=body.get("revisions"))
+
+
+def login_state(root,gate):
+    from . import cloudaccount
+    from .config import load
+    config=load(Path(root)/"config.yaml")
+    cloud={"servers":{k:True for k in cloudaccount.servers(config)},"regions":cloudaccount.REGIONS,"methods":{},"logged_in":gate['state'] not in {"login"},"legal":cloudaccount.legal(config)}
+    return {"gate":gate,"page":page_version(),"today":datetime.now(TZ).date().isoformat(),"items":[],"threads":{},"deliverables":{},"inbox":[],"worker":{},"settings":{"cloud":cloud},"commands":[]}
+
+
 def build_state(root):
     from . import inbox, positioning, thread, task_calendar
     from .snapshot import _snapshot
@@ -345,6 +376,10 @@ def build_state(root):
             activity.swallowed(root, f"app.build_state.{name}", exc)
             print(f"超级清单页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
             return default
+    from .account_gate import status as account_status
+    gate=account_status(root)
+    if not gate['allowed']:
+        return login_state(root,gate)
     snap = part("事项", lambda: _snapshot(root), {})
     rows = snap.get("rows") or []
     n_of = {r.get("record_id"): _num(r.get("编号")) for r in rows}
@@ -447,6 +482,8 @@ def build_state(root):
         item["provider_for"] = provider_assignments.get(item["rid"])
         item["sessions"] = sessions_of.get(item["rid"], [])
     part("来源和人", lambda: _origins(root, rows, items), None)
+    from . import organization
+    part("事项归属", lambda: organization.decorate(root, rows, items, project_list, placed), None)
     part("看起来办完了", lambda: _done_hints(root, items), None)
     part("交付规格和这一轮", lambda: _work_views(root, items), None)
     from . import drive
@@ -561,7 +598,7 @@ def build_state(root):
                         gpt_open=local_sessions.gpt_open_choice(root, found))
     except Exception as exc:
         activity.swallowed(root, "app.build_state", exc)
-    return {"demo": False, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
+    return {"demo": False, "gate":gate, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
             "settings": settings, "judgments": judged, "reply_timing_summary": timing_summary,
             "guide": part("接入说明", lambda: drive.guide_text(str(drive.shim_path())), ""),
             **part("记忆", lambda: memory_view(root, items), {}),
@@ -624,6 +661,9 @@ def _contacts_view(root, items):
     from . import contacts, keydates
     dates = keydates.view(root, datetime.now(TZ).date())
     extra = [(i.get("origin") or {}).get("person") for i in items] + list(dates)
+    for item in items:
+        p=item.get("participants") or {}
+        extra.extend([p.get("initiator"),p.get("executor"),p.get("feedback"),*(p.get("related") or []),(item.get("ownership") or {}).get("client")])
     asked = contacts._get(root, contacts.ASKED)
     people = contacts.directory(root, contacts.self_names(root), [x for x in extra if x])
     for p in people:
@@ -1263,6 +1303,10 @@ class Handler(BaseHTTPRequestHandler):
             page = PAGE.read_text(encoding="utf-8")
             page = page.replace("/*__PAGE__*/\"\"", json.dumps(page_version())).replace("/*__TOKEN__*/\"\"", json.dumps(self.server.token))
             return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+        if path not in {"/api/state"} and not path.startswith(("/xiaobo/","/brands/","/icon","/favicon")):
+            from .account_gate import status as account_status
+            gate=account_status(self.server.root)
+            if not gate['allowed']:return self._send(401,{"error":gate['message'],"code":"LOGIN_REQUIRED"})
         if path == "/oauth/mail":   # back from Google / Microsoft's consent page (the state ties it to the click here)
             return self._send(200, _mail_oauth_back(self.server.root, self.path).encode("utf-8"),
                               "text/html; charset=utf-8")
@@ -1334,8 +1378,9 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
             try:
-                commands = self.server.commands.recent()
-                return self._send(200, {**build_state(self.server.root), "commands": commands})
+                data=build_state(self.server.root)
+                commands = self.server.commands.recent() if data.get("gate",{}).get("allowed") else []
+                return self._send(200, {**data, "commands": commands})
             except Exception as exc:
                 import traceback
                 print("超级清单页面数据出错：", traceback.format_exc(), file=sys.stderr, flush=True)   # into logs/listen.log
@@ -1345,6 +1390,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
+        if urlparse(self.path).path != "/api/cloud":
+            from .account_gate import status as account_status
+            gate=account_status(self.server.root)
+            if not gate['allowed']:return self._send(401,{"ok":False,"reply":gate['message'],"code":"LOGIN_REQUIRED"})
         if urlparse(self.path).path == "/api/xiaobo/file":   # a file or picture added to what the owner says to 小清
             from urllib.parse import unquote
             from . import xiaobo_chat
@@ -1816,6 +1865,25 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "text": "", "at": ""})
                 at = datetime.fromtimestamp(target.stat().st_mtime, TZ).strftime("%m-%d %H:%M")
                 return self._send(200, {"ok": True, "text": target.read_text(encoding="utf-8"), "at": at})
+            if path == "/api/listener/recover":
+                import subprocess,plistlib
+                plist=Path.home()/"Library/LaunchAgents/com.agent-matrix.listen.plist"
+                try:
+                    configured=plistlib.loads(plist.read_bytes()) if plist.exists() else {}
+                    if sys.platform=="darwin" and Path(configured.get("WorkingDirectory","")).resolve()==Path(root).resolve():
+                        result=subprocess.run(["launchctl","kickstart",f"gui/{os.getuid()}/com.agent-matrix.listen"],capture_output=True,timeout=10)
+                        if result.returncode:raise ValueError("后台启动请求未完成，请从菜单栏重启监听")
+                    else:
+                        return self._send(400,{"ok":False,"reply":"此工作空间尚未安装后台服务；请从正式超级清单窗口继续，配置已可保存。"})
+                except (OSError,ValueError,subprocess.TimeoutExpired) as exc:
+                    return self._send(400,{"ok":False,"reply":str(exc) if isinstance(exc,ValueError) else "后台暂未启动，请稍后重试"})
+                return self._send(200,{"ok":True,"reply":"已请求启动后台，正在等待心跳"})
+            if path == "/api/item/organization":
+                from .models import MatrixError
+                try:
+                    return self._send(200, {"ok":True,"items":organization_action(root,body)})
+                except (MatrixError,ValueError,TypeError) as exc:
+                    return self._send(400,{"ok":False,"reply":str(exc) if isinstance(exc,MatrixError) else "事项归属参数不正确"})
             if path == "/api/item/project":  # put items in a project (0 = none)
                 from . import projects
                 from .models import MatrixError

@@ -137,3 +137,10 @@ class VagueDateTests(unittest.TestCase):
             self.assertEqual(chat_review.validate(config, exact, tmp)[0][0].due_date, "2026-11-20")
             guessed = chat_review.ChatReview(batch_id="b1", actions=[action(due_date="2026-11-30", due_phrase=None)])
             self.assertIsNone(chat_review.validate(config, guessed, tmp)[0][0].due_date)
+
+
+def setUpModule():
+    from unittest.mock import patch
+    global _auth_status
+    _auth_status=patch("agent_matrix.account_gate.status",return_value={"allowed":True,"state":"ready","user":"test-owner"});_auth_status.start()
+def tearDownModule():_auth_status.stop()

@@ -68,7 +68,7 @@ def place(root, record_id, version_id, by=AI):
                 db.execute("INSERT INTO item_versions (record_id, version_id, by, created) VALUES (?,?,?,?) ON CONFLICT(record_id) "
                            "DO UPDATE SET version_id=excluded.version_id, by=excluded.by", (record_id, int(version_id), by, _now()))
                 pid = db.execute("SELECT project_id FROM versions WHERE id=?", (int(version_id),)).fetchone()
-                if pid and (by == OWNER or not db.execute("SELECT 1 FROM item_projects WHERE record_id=?", (record_id,)).fetchone()):
+                if pid and not db.execute("SELECT 1 FROM item_organization WHERE record_id=? AND ownership IS NOT NULL",(record_id,)).fetchone() and (by == OWNER or not db.execute("SELECT 1 FROM item_projects WHERE record_id=?", (record_id,)).fetchone()):
                     db.execute("INSERT INTO item_projects (record_id, project_id, created) VALUES (?,?,?) ON CONFLICT(record_id) "
                                "DO UPDATE SET project_id=excluded.project_id", (record_id, pid[0], _now()))
             else:

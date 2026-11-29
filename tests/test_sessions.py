@@ -172,3 +172,15 @@ class TerminalPickTests(unittest.TestCase):
         self.assertEqual(pick(set(), ["Tabby", "iTerm"]), "tabby")             # none running: installed one
         self.assertEqual(pick({"Tabby", "iTerm2"}, ["Tabby", "iTerm"]), "tabby")
         self.assertEqual(pick(set(), []), "terminal")                          # Apple's Terminal last
+
+
+# These business-unit tests use a verified owner; authentication boundaries are tested in test_account_gate.py.
+def setUpModule():
+    from unittest.mock import patch
+    global _auth_allowed, _auth_status
+    _auth_allowed=patch("agent_matrix.account_gate.allowed",return_value=True)
+    _auth_status=patch("agent_matrix.account_gate.status",return_value={"allowed":True,"state":"ready","user":"test-owner"})
+    _auth_allowed.start();_auth_status.start()
+
+def tearDownModule():
+    _auth_allowed.stop();_auth_status.stop()

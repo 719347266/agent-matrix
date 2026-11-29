@@ -364,6 +364,10 @@ def worker_view(root, rows, moving, now):
 
 def build(root, now=None):
     now = now or datetime.now(TZ)
+    from .account_gate import status as account_status
+    gate=account_status(root)
+    if not gate['allowed']:
+        return {"generated_at":now.isoformat(),"level":"warning","headline":"请登录超级清单","summary":gate['message'],"worker":{"state":"idle","line":"登录后开始"},"unread":0,"alerts":{"quiet":True,"items":[]},"recent":[],"focus":{"total":0},"need_you":[],"in_progress":[],"backlog_count":0,"done_recent":[],"timeline":[],"issues":[],"counts":{},"board_url":"","snapshot_at":None,"auto_restart_listener":False,"latest_event_id":0,"notify":[]}
     today = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
     events, beats = activity.recent(root, since=today)
     streams, heartbeat, board, counts = _state(root)

@@ -237,3 +237,15 @@ class PlaceMatchesExisting(unittest.TestCase):
             self.assertEqual(projects.place(root, [{"record_id": "r3", "标题": "x"}])["r3"], (pid, projects.GUESS), "it is a guess on the item")
             projects.assign(root, ["r3"], 0)
             self.assertNotIn("r3", projects.place(root, [{"record_id": "r3", "标题": "x"}]), "the owner's word beats the AI's pick")
+
+
+# These business-unit tests use a verified owner; authentication boundaries are tested in test_account_gate.py.
+def setUpModule():
+    from unittest.mock import patch
+    global _auth_allowed, _auth_status
+    _auth_allowed=patch("agent_matrix.account_gate.allowed",return_value=True)
+    _auth_status=patch("agent_matrix.account_gate.status",return_value={"allowed":True,"state":"ready","user":"test-owner"})
+    _auth_allowed.start();_auth_status.start()
+
+def tearDownModule():
+    _auth_allowed.stop();_auth_status.stop()

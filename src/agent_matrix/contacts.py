@@ -231,8 +231,8 @@ def directory(root, self_names, extra=()):
         if mode != "p2p" and chat and chat not in p["chats"]:
             p["chats"].append(chat)
         src = chat_src(chat)
-        if cid in external or (src == "mail" and people.mail_external(cid)):
-            p["client"] = True
+        # An external address/chat proves a source, not a customer relationship.
+        # Only the explicit people tag below makes someone a customer.
         add_src(p, src)
         if src == "wechat":
             p["wechat"] = True
@@ -251,7 +251,7 @@ def directory(root, self_names, extra=()):
     out = []
     for p in found.values():
         tag = tags.get(p["name"])
-        kind = tag if tag in people.KINDS else "客户" if p["client"] else "好友" if p.get("wechat") and not p.get("work") else "同事"
+        kind = tag if tag in people.KINDS else "好友" if p.get("wechat") and not p.get("work") else "同事"
         m = meta.get(p["name"]) or {}
         out.append({"name": p["name"], "kind": kind, "guessed": tag not in people.KINDS, "messages": p["messages"],
                     "chats": p["chats"][:8], "meetings": p["meetings"], "sources": p["sources"],

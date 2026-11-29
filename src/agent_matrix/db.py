@@ -155,6 +155,11 @@ SCHEMAS = {
         _add_columns("judgments", "reach TEXT", "deliverable TEXT"),
     ], [
         _add_columns("jobs", "session_engine TEXT"),
+    ], [
+        # Separate one authoritative home from non-exclusive people/source associations.
+        "CREATE TABLE IF NOT EXISTS item_organization (record_id TEXT PRIMARY KEY, ownership TEXT, participants TEXT, revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS organization_receipts (request_id TEXT PRIMARY KEY, payload TEXT NOT NULL, result TEXT NOT NULL, created TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS organization_history (id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT, record_id TEXT NOT NULL, previous TEXT NOT NULL, current TEXT NOT NULL, created TEXT NOT NULL)",
     ]],
     "inbox": [[
         """CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,
@@ -249,3 +254,10 @@ def open(root, schema, *, timeout=30):
 def read(path, *, timeout=5):
     """A read-only connection. Never creates the file; raises sqlite3.Error when it cannot be read."""
     return sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=timeout)
+
+
+def backup(source, target):
+    """Consistent online SQLite snapshot, including WAL contents, without modifying the source."""
+    from contextlib import closing
+    with closing(read(source)) as src, closing(sqlite3.connect(target)) as dst:
+        src.backup(dst)

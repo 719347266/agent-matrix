@@ -135,3 +135,15 @@ class Scan(unittest.TestCase):
                              "a small change is made at once; a newer one at the same spot replaces it instead of piling up")
             self.assertEqual(tidy.updates(root), [], "nothing waits")
             self.assertEqual(memory.draft(root)["text"].strip(), "老草稿")
+
+
+# These business-unit tests use a verified owner; authentication boundaries are tested in test_account_gate.py.
+def setUpModule():
+    from unittest.mock import patch
+    global _auth_allowed, _auth_status
+    _auth_allowed=patch("agent_matrix.account_gate.allowed",return_value=True)
+    _auth_status=patch("agent_matrix.account_gate.status",return_value={"allowed":True,"state":"ready","user":"test-owner"})
+    _auth_allowed.start();_auth_status.start()
+
+def tearDownModule():
+    _auth_allowed.stop();_auth_status.stop()

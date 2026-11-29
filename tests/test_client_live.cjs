@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("node:vm"), path=require("node:path");
 const raw=fs.readFileSync(path.join(__dirname,"../src/agent_matrix/app/xinxiang.html"),"utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
 const clone=x=>JSON.parse(JSON.stringify(x));
-const base={today:"2026-11-17",items:[{n:1,title:"测试",status:"进行中",who:"我"}],threads:{},deliverables:{},inbox:[],worker:{},settings:{},judgments:{},commands:[]};
+const base={gate:{allowed:true,user:"test-owner",state:"ready"},today:"2026-11-17",items:[{n:1,title:"测试",status:"进行中",who:"我"}],threads:{},deliverables:{},inbox:[],worker:{},settings:{},judgments:{},commands:[]};
 function harness(fetch,storage=new Map()){
   const elements=new Map();
   const document={documentElement:{dataset:{}},addEventListener(){},activeElement:null,querySelectorAll:()=>[],querySelector:s=>{
@@ -361,5 +361,19 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   tl.run('document.querySelector("#em-code").value="8888"'); await tl.run("cloudEmailLogin()");
   assert.deepEqual(tlPosts.at(-1),{op:"email_login",region:"cn",email:"Miles",code:"8888"});
   assert.match(tl.run("accountPage()"),/Miles · 测试账号 · 仅本机/);
+  // Required login gate: no stale items, deep-link views or onboarding before verified login.
+  const gatedState=clone(base);gatedState.gate={allowed:false,state:"login",user:null};gatedState.settings={onboarded:true,cloud:{servers:{cn:true},methods:{},regions:{cn:"国内"}}};
+  const gated=harness(async(url,opts)=>url==="/api/state"?response(gatedState):response({ok:true,methods:[{provider:"email",configured:true}]}));
+  await gated.run("load()");gated.run('S.item=1;S.view="mem";S.ob={step:0};render()');
+  assert.match(gated.elements.get("#main").innerHTML,/登录超级清单/);assert.doesNotMatch(gated.elements.get("#main").innerHTML,/认识你|测试事项/);assert.equal(gated.elements.get("#side").innerHTML,"");
+  gatedState.gate={allowed:true,state:"ready",user:"one"};gatedState.settings={onboarded:false,guide_version:7};await gated.run("load()");assert(gated.run("S.ob"));
+  gated.run('S.ob={step:OB.length-1};S.subs=[{name:"claude",state:"live",installed:true,label:"Claude",models:[{value:""}]}];D.settings.engine="claude";D.settings.engine_tests={claude:{ok:true}};D.system={listener:"没在运行",engines:{claude:true,codex:false}}');
+  assert.equal(gated.run("obReady(setupSteps())"),true);assert.match(gated.run("obView()"),/>开始使用</);assert.match(gated.run("obView()"),/retryListener/);
+  gated.run('D.settings.engine="api";D.settings.api={key:true,target:["fake","https://example.invalid","model"]};D.settings.engine_tests={api:{ok:true}}');assert.equal(gated.run("obReady(setupSteps())"),true);
+  gated.run('D.settings.engine="driver:External";D.settings.drivers=[{name:"External",online:true}]');assert.equal(gated.run("obReady(setupSteps())"),true);
+  gated.run('D.settings.drivers=[];D.settings.api={};D.settings.engine_tests={}');assert.equal(gated.run("obReady(setupSteps())"),false);
+  gatedState.gate={allowed:false,state:"different_account",user:"two",message:"另一账号的资料"};await gated.run("load()");assert.match(gated.elements.get("#main").innerHTML,/另一账号的资料/);assert.equal(gated.run("S.item"),null);
+  const saveFailure=harness(async(url)=>url==="/api/state"?response({...clone(base),settings:{onboarded:false,engine:"claude",engine_tests:{claude:{ok:true}}}}):{ok:false,status:500,json:async()=>({error:"保存失败"})});
+  await saveFailure.run("load()");saveFailure.run('S.ob={step:OB.length-1};D.system={listener:"没在运行"}');await saveFailure.run("obDone()");assert(saveFailure.run("S.ob"));assert.equal(saveFailure.run("D.settings.onboarded"),false);
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -159,6 +159,8 @@ class Commands:
 
 
 def run_action(root, payload, request_id, progress):
+    from .account_gate import require
+    require(root)
     from .bitable import require_owned
     from .config import load
     from .feishu import Feishu

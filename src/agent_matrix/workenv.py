@@ -298,6 +298,8 @@ def gemini_binary(config):
 
 
 def kick(root, config=None, force=False):
+    from .account_gate import allowed
+    if not allowed(root):return "login-required"
     """Start `run` in the background unless it is already running. Cheap; safe to call every minute.
 
     Timers call it plainly (a run that just finished is not repeated within 90 s); events that bring

@@ -5,10 +5,8 @@ task list they came from, and 「事项 → 按人」 lists them by person, clie
                   person or None, "client": a guess, "friend": a guess, "at": when it was said}
     set_kind      the owner says a person (or a group) is a client, a colleague or a friend; that wins over the guess
 
-The guess, in code, no model: someone from WeChat is a friend; a Feishu chat marked external is a client; someone
-the owner mails is a client when they are outside the owner's company (the owner's mailbox is Gmail / QQ / 163… —
-then everyone they mail is outside — or the other address is on another domain); everyone else (企业微信, 钉钉
-included) is a colleague. Only the owner makes a WeChat friend a colleague or a client. Nothing here is written by the AI.
+A WeChat contact may default to friend. Mail domains and external chat membership are source evidence,
+not customer or private-life classification. Customer roles require an explicit saved tag.
 """
 from pathlib import Path
 import json
@@ -62,8 +60,6 @@ def known(root):
             meetings[str(mid)] = {"topic": topic, "at": str(m.get("start_time") or "")[:16]}
         for cid, name, mode in db.execute("SELECT chat_id, chat_name, chat_mode FROM chat_candidates GROUP BY chat_id"):
             chats[cid] = {"name": name or "", "mode": mode or ""}
-            if str(name or "").startswith("邮箱 · ") and mail_external(cid):
-                chats[cid]["external"] = True
             if str(name or "").startswith(WORK_CHATS):   # no link to find them by: by their name
                 chats["name:" + name] = chats[cid]
         row = db.execute("SELECT value FROM kv WHERE key='chats:external'").fetchone()
@@ -108,7 +104,7 @@ def origin(row, url, meetings, chats, self_names, tags=None, aliases=None):
         if work and p2p and mine:   # 「钉钉 · 老张」 is 老张
             person = re.sub(r"^(企业微信|钉钉|邮箱) · ", "", name)
         out.update(group=name or ("微信" if wechat else "Slack" if slack else "聊天"), person=person or None,
-                   client=bool(chat.get("external")) and not wechat, friend=wechat,
+                   client=False, friend=wechat,
                    at=(q.group("at")[:16].replace("T", " ") if q else out["at"]))
     if aliases and out["person"]:
         out["person"] = canonical(out["person"], aliases)

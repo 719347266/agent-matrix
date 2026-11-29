@@ -17,8 +17,8 @@ function harness({live=false,fetch,storage=new Map()}={}){
 (async()=>{
  const legacy=new Map([['xinxiang.space','personal'],['xinxiang.dim','people'],['xinxiang.all','已结束'],['xinxiang.proj','2']]);
  const h=harness({storage:legacy});
- assert.equal(h.run('listSplit()'),'need');assert.equal(h.run('listGroup()'),'action');assert.equal(h.run('S.listContext'),undefined);
- assert.deepEqual(h.plain('LIST_SPLITS.map(([k])=>[k,listItems().filter(i=>listMatches(i,k)).length])'),[['need',6],['due',7],['ai',3],['all',13],['done',2]]);
+ assert.equal(h.run('listSplit()'),'all');assert.equal(h.run('listGroup()'),'project');assert.equal(h.run('listPerspective()'),'project');assert.equal(h.run('S.listContext'),undefined);
+ assert.deepEqual(h.plain('LIST_SPLITS.map(([k])=>[k,listItems().filter(i=>listMatches(i,k)).length])'),[['all',13],['need',6],['progress',2],['done',2]]);
  assert.deepEqual(h.plain('listItems().map(i=>i.n)'),[1,2,3,4,5,6,7,8,9,10,13,14,15,16,17]);
  for(const [key] of h.plain('LIST_SPLITS')){
   h.run('pickListSplit('+JSON.stringify(key)+')');
@@ -28,31 +28,35 @@ function harness({live=false,fetch,storage=new Map()}={}){
   }
  }
  h.run('pickListSplit("need");setListGroup("source");pickListSplit("all");setListGroup("project");pickListSplit("need")');assert.equal(h.run('listGroup()'),'source');
- const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'need');assert.equal(reload.run('listGroup()'),'source');
- h.run('S.space="personal";S.who="旧联系人";S.ent="m:旧会议";openListContext({kind:"project",id:1})');
- assert.equal(h.run('listSplit()'),'all');assert.equal(h.run('S.who'),null);assert.equal(h.run('S.ent'),null);
+ const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'all');assert.equal(reload.run('listGroup()'),'project');
+ h.run('pickListSplit("all");S.space="personal";S.who="旧联系人";S.ent="m:旧会议";openListContext({kind:"project",id:1})');
+ assert.equal(h.run('S.who'),null);assert.equal(h.run('S.ent'),null);
  assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[3,7,8,17]);
  assert.match(h.run('sideHTML()'),/示例 App<\/span><span class="c">4</);
- h.run('openPerson("示例玻璃公司")');assert.equal(h.run('S.proj'),'all');assert.deepEqual(h.plain('contextItems().map(i=>i.n)'),[2]);assert.match(h.run('allPage()'),/合作方案需先确认报价|续约/);
- h.run('openMeeting("meeting-1")');assert.equal(h.run('S.who'),null);assert.deepEqual(h.plain('contextItems().map(i=>i.n)'),[9]);assert.match(h.run('allPage()'),/会议记录 ↗/);
+ h.run('openClient("示例玻璃公司")');assert.equal(h.run('S.proj'),'all');assert.deepEqual(h.plain('contextItems().map(i=>i.n)'),[2]);assert.match(h.run('allPage()'),/合作方案需先确认报价|续约/);
+ h.run('openMeeting("meeting-1")');assert.deepEqual(h.plain('contextItems().map(i=>i.n)'),[9]);assert.match(h.run('allPage()'),/会议记录 ↗/);
  h.run('openListContext({kind:"project",id:0})');assert(h.plain('contextItems().map(i=>i.n)').includes(10));assert.match(h.run('allPage()'),/未知项目也能找到/);
- h.run('D.projects=D.projects.filter(p=>p.id!==2);openListHome();pickListSplit("all");setListGroup("project")');
- assert(h.plain('listGroups(listItems().filter(isOpen)).find(g=>g.key==="loose").items.map(i=>i.n)').includes(1));
+ h.run('D.projects=D.projects.filter(p=>p.id!==2);openListHome();setListGroup("project")');
+ assert(h.plain('listGroups(listItems().filter(isOpen)).find(g=>g.key==="daily").items.map(i=>i.n)').includes(1));
+ const homes=h.plain('listItems().map(i=>[i.n,homeOf(i).kind])');assert(homes.every(([,k])=>["project","daily","client","personal"].includes(k)));
  for(const n of [1,2,3,4,5,6,7,17]){
-  const actions=h.plain('listButtons(byN('+n+')).map(b=>b[1])');assert(!actions.includes('done'));assert(actions.includes('cancel'));
-  assert.match(h.run('row(byN('+n+'))'),/class="t row-title"/);
+  const actions=h.plain('listButtons(byN('+n+')).map(b=>b[1])');assert(actions.includes('cancel'));
+  assert.match(h.run('row(byN('+n+'))'),/title="完成"/);assert.match(h.run('row(byN('+n+'))'),/class="t row-title"/);
  }
  assert.match(h.run('row(byN(2))'),/href="https:\/\/example.invalid\/delivery"/);
- h.run('globalThis.keys=[{dataset:{listSplit:"need"}},{dataset:{listSplit:"due"}},{dataset:{listSplit:"all"}}];document.querySelectorAll=s=>s==="[data-list-split]"?keys:[];globalThis.prevented=false;listSplitKey({key:"ArrowRight",preventDefault(){prevented=true}},keys[0])');
- assert.equal(h.run('listSplit()'),'due');assert.equal(h.run('prevented'),true);
- h.run('listSplitKey({key:"End",preventDefault(){}},keys[0])');assert.equal(h.run('listSplit()'),'all');
- h.run('document.querySelectorAll=()=>[];globalThis.dragged={};startItemDrag({dataTransfer:{setData(k,v){dragged[k]=v}}},1)');
- assert.deepEqual(h.plain('dragged'),{'text/plain':'1'});assert.match(h.run('listDrop(2)'),/moveItems\(\[n\],2\)/);
- h.run('openListHome();pickListSplit("all");S.picking=true;togglePick(1);S.moving=[...S.pick]');assert.match(h.run('moveView()'),/moveItems\(\[1\],0\)/);
- h.run('pickListSplit("done");S.picking=true;togglePick(13)');assert.match(h.run('allPage()'),/恢复事项/);assert.doesNotMatch(h.run('allPage()').split('class="batch"')[1],/groupDo/);
- h.run('D.items=[];pickListSplit("due")');assert.match(h.run('allPage()'),/data-list-split="due"/);assert.match(h.run('allPage()'),/当前分栏暂无事项/);
- assert.doesNotMatch(h.run('allPage()'),/data-list-split="ai"/);h.run('listPrefs().hideEmpty=false');assert.match(h.run('allPage()'),/data-list-split="ai"/);
- h.run('S.listMenu=true');for(const handler of h.events.get('keydown'))handler({key:'Escape'});assert.equal(h.run('S.listMenu'),false);assert(h.elements.get('#list-display').focused);
+ h.run('pickPerspective("people")');const allIDs=h.plain('contextItems().filter(isOpen).map(i=>i.n)');
+ assert.equal(new Set(allIDs).size,13);assert.equal(allIDs.length,13);
+ h.run('openPerson("示例玻璃公司")');assert.deepEqual(h.plain('contextItems().map(i=>i.n)'),[2]);assert.deepEqual(h.plain('personRoles(byN(2),"示例玻璃公司")'),['发起人','反馈对象']);
+ h.run('openListHome();pickPerspective("people");S.listRole="related"');assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[2,9]);
+ h.run('S.listRole="all";pickPerspective("project");S.listDate="overdue"');assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[5,7]);
+ h.run('S.q="角色头像"');assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[7]);h.run('S.q="";S.listDate="all"');
+ h.run('globalThis.dragged={};startItemDrag({dataTransfer:{setData(k,v){dragged[k]=v}}},1)');assert.deepEqual(h.plain('dragged'),{'text/plain':'1'});
+ await h.run('saveOwnership([1],{kind:"client",client:"示例玻璃公司"})');assert.equal(h.run('homeOf(byN(1)).kind'),'client');assert.equal(h.run('byN(1).project'),null);
+ h.run('openClient("示例玻璃公司")');assert.equal(h.run('contextItems().filter(isOpen).length'),2);
+ await h.run('moveItems([1],1)');assert.equal(h.run('homeOf(byN(1)).kind'),'project');assert.equal(h.run('contextItems().filter(isOpen).length'),1);
+ h.run('openListHome();S.moving=[1]');assert.match(h.run('moveView()'),/日常工作|个人生活|客户名称/);
+ h.run('D.items=[];pickListSplit("need")');assert.match(h.run('allPage()'),/暂无需要你处理/);assert.equal(h.run('listSplit()'),'need');
+ h.run('S.listMenu=true');for(const handler of h.events.get('keydown'))handler({key:'Escape'});assert.equal(h.run('S.listMenu'),false);
  // In-flight and rejected commands never masquerade as completion/cancellation.
  for(const status of ['failed','unknown','queued','done'])for(const action of ['done','cancel']){
   let remote=clone(base),calls=0;
@@ -75,5 +79,5 @@ function harness({live=false,fetch,storage=new Map()}={}){
  }
  assert.match(html,/\.side-scroll\{[^}]*overflow:auto[^}]*min-height:0[^}]*flex:1/);
  assert.match(html,/\.row-title\{[^}]*text-align:left/);assert.match(html,/text-overflow:ellipsis/);
- console.log('Navigation checks passed: legacy preferences, 5 tab counts × 8 groups, hidden/child/orphan items, unknown projects, contexts, empty tabs, all AI actions, errors/undo/idempotency, refresh selection, keyboard markup.');
+ console.log('Navigation checks passed: legacy preferences, exclusive homes, dual views, role/date/search filters × 8 groups, hidden/child/orphan items, unknown projects, contexts, empty tabs, all AI actions, errors/undo/idempotency, refresh selection, keyboard markup.');
 })().catch(e=>{console.error(e);process.exitCode=1});

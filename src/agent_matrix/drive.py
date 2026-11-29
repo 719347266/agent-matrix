@@ -1487,6 +1487,8 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
     kinds limits what it takes: e.g. Cindy takes only items, the built-in driver then only sorting work.
     builtin: the built-in driver asks (it takes the items of the local AIs, each run with its own AI).
     only: one item by its record id, that the owner or another AI handed to whoever got the message."""
+    from .account_gate import allowed
+    if not allowed(root):return None
     chats_only = False
     if not only and not builtin:   # another AI asking for work after hours: none (or only the chats, if so chosen)
         from . import worktime

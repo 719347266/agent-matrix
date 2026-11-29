@@ -212,13 +212,13 @@ function reset(item) {
   await evaluate("setStyle('start','none')"); assert.equal(evaluate("wsNow().preset"), "custom"); await evaluate("setGlobalMode('auto')");
   // setup check: every essential thing says whether it works, and what to do next when it does not
   evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"",aliases:[]},engine_tests:{}}; D.system={listener:"没在运行",engines:{codex:false,claude:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac",root:"/x/小清",python:"/x/py",lark_cli:true}}');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["listener","engine","me"]);
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine","me"]);
   let check = evaluate("checkList()");
-  for (const label of ["还需完成 3 项配置","前往填写","前往处理"]) assert.ok(check.includes(label), label);
+  for (const label of ["还需完成 2 项配置","前往填写","前往处理"]) assert.ok(check.includes(label), label);
   assert.doesNotMatch(check,/复制给 AI 的话|copySetupPrompt|不用自己动手/, "nothing here an AI can do: no prompt to copy");
   assert.doesNotMatch(check,/npm install|install-listen|class="cmd"/, "the owner is not handed commands: the AI gets them");
-  assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">[^<]* · 待配置 2 项/, "the menu counts each page's own: 称呼 is not the AI's");
-  assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/还需完成 3 项配置/);
+  assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">[^<]* · 待配置 1 项/, "the menu counts each page's own: 称呼 is not the AI's");
+  assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/还需完成 2 项配置/);
   evaluate('D.system.here.client=true'); assert.match(evaluate("checkList()"),/从开始菜单重新启动/); evaluate('D.system.here.client=false');
   // what an AI can fix has one button: 小清's own AI (a subscription) does it; with no AI yet, a prompt to copy
   evaluate('D.settings.engine="claude"; S.subs=null; D.system.problems={scopes:["vc:note:read"]}');
@@ -269,7 +269,7 @@ function reset(item) {
   evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 飞书/);
   evaluate('D.settings.want_feishu=false');
-  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","account","tools","know","role","run","ai"], "who you are, the account (may be skipped), where work comes from, what the AI may look at, your role, when 小清 runs, then the AI");
+  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","run","ai"], "who you are, the account (may be skipped), where work comes from, what the AI may look at, your role, when 小清 runs, then the AI");
   // 超级清单账号: sign-in by region in the browser; signed out it runs as the free plan on this computer
   const cloudFree={servers:{},regions:{cn:"国内",global:"海外"},methods:{cn:[{provider:"dingtalk",name:"钉钉"},{provider:"feishu",name:"飞书"},{provider:"wecom",name:"企业微信"}],global:[{provider:"google",name:"Google"},{provider:"apple",name:"Apple"}]},
     logged_in:false,limits:{name:"免费版",wechat_conversations:5,monthly_meetings:10},usage:{wechat:{used:4,limit:5},meetings:{used:2,limit:10}},wechat_held:0,meetings_waiting:0};
@@ -277,7 +277,7 @@ function reset(item) {
   assert.match(pane("account"),/账号服务尚未开通/); assert.doesNotMatch(pane("account"),/登录即表示/, "no sign-in, no line");
   evaluate('D.settings.cloud.servers={cn:true,global:true}; S.cloudMethods=Object.fromEntries(Object.entries(D.settings.cloud.methods).map(([r,ms])=>[r,ms.map(m=>({...m,configured:true,...(m.provider==="apple"?{browser:true,native:false}:{})}))])); S.cloudRegion="cn"');
   let acct = pane("account");
-  for (const label of ["钉钉","飞书","企业微信","cloudLogin('cn','dingtalk')","国内","海外","免费版"]) assert.ok(acct.includes(label), label);
+  for (const label of ["钉钉","飞书","企业微信","cloudLogin('cn','dingtalk')","国内","海外","登录后可使用超级清单"]) assert.ok(acct.includes(label), label);
   assert.doesNotMatch(acct,/本机号码|Google|退出登录/, "one region at a time; the phone-number sign-in is only on the phone");
   evaluate('S.cloudRegion="global"'); assert.match(pane("account"),/cloudLogin\('global','apple'\)/);
   // 用户协议、隐私政策: one quiet line under the sign-in list, opened in the system browser; no box to tick
@@ -285,7 +285,7 @@ function reset(item) {
   acct = pane("account");
   assert.match(acct,/<p class="legal-line">登录即表示你同意<a href="https:\/\/hyperlist.example\/terms" target="_blank" rel="noopener">《用户协议》<\/a>和<a href="https:\/\/hyperlist.example\/privacy" target="_blank" rel="noopener">《隐私政策》<\/a><\/p>/);
   assert.doesNotMatch(acct,/type="checkbox"[^>]*协议/, "nothing to tick, nothing in the way");
-  evaluate('S.ob={step:1,started:true}'); assert.match(evaluate("obView()"),/登录即表示你同意[\s\S]*《隐私政策》/, "the guide's sign-in step says it too"); evaluate("S.ob=null");
+  assert.match(evaluate("loginGatePage()"),/登录即表示你同意[\s\S]*《隐私政策》/,"dedicated login page shows agreements before onboarding");
   evaluate('S.cloudLogin={provider:"apple"}'); assert.match(pane("account"),/等待浏览器授权[\s\S]*cloudCancel\(\)/); evaluate('S.cloudLogin=null');
   let member = pane("member");
   for (const label of ["免费版","未登录","微信会话","4 / 5","已用 80%","会议（本月）","2 / 10","升级"]) assert.ok(member.includes(label), label);
@@ -318,10 +318,10 @@ function reset(item) {
   evaluate('cloudWxToggle("b"); cloudWxToggle("c")'); assert.deepEqual(plain("S.cloudDlg.keep"),["a","c"]);
   assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/我的会员<\/span><span class="val">高级会员 · 微信超出额度/);
   evaluate('S.cloudDlg=null; D.settings.cloud.wechat_held=0'); assert.equal(evaluate("quotaCard()"),"");
-  evaluate('S.ob={step:1,started:true}'); let obAcct = evaluate("obView()");
-  assert.match(obAcct,/登录账号（可跳过）[\s\S]*钉钉账号[\s\S]*已登录/);
-  evaluate(`D.settings.cloud=${JSON.stringify({...cloudFree,servers:{cn:true}})}`); obAcct = evaluate("obView()");
-  assert.match(obAcct,/cloudLogin\('cn','feishu'\)[\s\S]*>跳过<\/button>/, "signed out: the step says 跳过");
+  evaluate('S.ob={step:1,started:true}'); let obAcct = evaluate("accountPage()");
+  assert.match(obAcct,/钉钉账号[\s\S]*退出登录/);
+  evaluate(`D.settings.cloud=${JSON.stringify({...cloudFree,servers:{cn:true}})}`); obAcct = evaluate("loginGatePage()");
+  assert.match(obAcct,/cloudLogin\('cn','feishu'\)/);assert.doesNotMatch(obAcct,/>跳过</,"login cannot be skipped");
   // 邮箱验证码登录: only when the server can send the code; email → code (60 s before another) → sign in
   evaluate(`D.settings.cloud=${JSON.stringify({...cloudFree,servers:{cn:true}})}; S.ob=null; S.cloudMethods={cn:[]}; S.emailLogin=null`);
   assert.doesNotMatch(pane("account"),/用验证码登录/, "the server has no email sign-in: nothing shown");
@@ -334,7 +334,7 @@ function reset(item) {
   assert.match(acct,/id="em-send"[^>]* disabled [^>]*>60 秒后重发</); assert.match(acct,/id="em-code"[^>]*maxlength="6"[\s\S]*cloudEmailLogin\(\)">登录/);
   assert.match(acct,/验证码已发到 wang@example.com/);
   evaluate('S.emailLogin.until=0'); assert.match(pane("account"),/id="em-send" class="btn"  onclick="cloudEmailCode\(\)">重新发送</);
-  evaluate('S.emailLogin={region:"cn"}; S.ob={step:1,started:true}'); assert.match(evaluate("obView()"),/登录账号（可跳过）[\s\S]*id="em-addr"/, "the guide signs in by email too");
+  evaluate('S.emailLogin={region:"cn"}; S.ob={step:1,started:true}'); assert.match(evaluate("loginGatePage()"),/登录超级清单[\s\S]*id="em-addr"/, "email is available before onboarding");
   evaluate('S.ob=null; S.emailLogin=null; S.cloudMethods=null; delete D.settings.cloud');
   // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小清 says so
   evaluate(`D.settings.positioning={text:"产品",by:"AI"}; S.ob={step:OB.findIndex(x=>x.key==="role")}`);
@@ -618,12 +618,12 @@ function reset(item) {
   assert.match(all,/数据看板|日常工作/); assert.doesNotMatch(all,/class="proj-grid"/);
   assert.equal(evaluate("contextItems({kind:\"project\",id:1}).filter(isOpen).length"),2,"sidebar and project view share the same collection");
   evaluate("S.more=2"); assert.match(evaluate("itemView(byN(2))"),/AI 推测/); evaluate("S.more=1"); assert.doesNotMatch(evaluate("itemView(byN(1))"),/AI 推测/); evaluate("S.more=null");
-  evaluate("S.more=3"); assert.match(evaluate("itemView(byN(3))"),/未归类/); evaluate("S.more=null");
+  evaluate("S.more=3"); assert.match(evaluate("itemView(byN(3))"),/日常工作/); evaluate("S.more=null");
   await evaluate("moveItems([2,3],2)");
   assert.deepEqual(plain("D.items.map(i=>[i.project,i.project_by])"),[[1,"本人"],[2,"本人"],[2,"本人"]]);
   evaluate('openListContext({kind:"project",id:2})'); assert.doesNotMatch(evaluate("allPage()").split('class="proj-head"')[1],/写标签文档/);
   evaluate('openListHome(); S.listSplit="all"; S.picking=true; togglePick(1); S.moving=[...S.pick]');
-  assert.match(evaluate("moveView()"),/移动至项目/); assert.match(evaluate("moveView()"),/moveItems\(\[1\],0\)/);
+  assert.match(evaluate("moveView()"),/修改事项归属/); assert.match(evaluate("moveView()"),/日常工作/);
   await evaluate("moveItems([1],0)");
   assert.deepEqual(plain("[byN(1).project,S.picking,S.moving,S.pick.size]"),[null,false,null,0]);
   await evaluate("removeProject(2)");
@@ -639,15 +639,15 @@ function reset(item) {
     D.inbox=[{id:1,at:TODAY+"T09:00:00",kind:"done",title:"#1 做完了",refs:[1],read:false},{id:2,at:TODAY+"T08:30:00",kind:"brief",title:"早报",text:"早报\\n第二行",read:false},{id:3,at:"2026-01-01T08:30:00",kind:"pending",title:"「投流方案」该定了",read:false}]; S.view=null; S.listSplit="need"; S.dim="type"; S.openMsg=null; S.working=false; render()`);
   assert.equal(evaluate("S.view"),"all", "事项 opens first");
   const today = evaluate("allPage()");
-  for (const label of ["等我处理","有截止","AI 在做","全部","显示","等验收的事","问你的事","提醒","投流方案"]) assert.ok(today.includes(label),label);
+  for (const label of ["按项目","按通讯录","截止","未结束","显示","等验收的事","问你的事","提醒","投流方案"]) assert.ok(today.includes(label),label);
   assert.doesNotMatch(today,/别人的事|下周的事|排队的事|今天要交的事/, "default only needs an owner decision; due work has its own tab");
-  assert.match(today,/验收交付/); assert.match(today,/答复 AI/);
+  assert.match(today,/日常工作/);
   const everything = evaluate('S.listSplit="all"; allPage()');
   for (const label of ["排队的事","别人的事","下周的事"]) assert.ok(everything.includes(label),label);
   assert.equal(evaluate("needCount()"),2);
   const side = evaluate("sideHTML()");
   assert.match(side,/事项<span class="c hot">2</); assert.doesNotMatch(side,/今天|新进来|收件箱|等我处理/);
-  assert.match(today,/data-list-split="need"[^>]*>等我处理<span class="n">2</,"real counts appear in tabs");
+  assert.match(today,/待我处理 · 2/,"real counts appear in state filter");
   assert.match(side,/>消息</, "消息 has its own quiet place in the menu");
   evaluate('S.view="inbox"'); assert.match(evaluate("sideHTML()"),/class="nav on" onclick="go\('inbox'\)"/);
   evaluate('S.view="today"; render()'); assert.equal(evaluate("S.view"),"all", "an old link to 今天 lands on 事项");
@@ -667,7 +667,7 @@ function reset(item) {
   for (const label of ["待分配","观己日常运营沟通","完成","取消"]) assert.ok(t2.includes(label),label);
   for (const label of ["全部我来做","全部交给 AI","全部取消"]) assert.ok(evaluate("freshGroups(D.items.filter(i=>i.status===\"待确认\"))").includes(label),label);
   const heads = [...t2.matchAll(/class="sec-h"[^>]*>([^<]+)</g)].map(m=>m[1]);
-  assert.match(t2,/未归类/); assert.equal(evaluate("listGroups(listItems().filter(isOpen)).flatMap(g=>g.items).length"),6,"each root item occurs once");
+  assert.match(t2,/日常工作/); assert.equal(evaluate("listGroups(listItems().filter(isOpen)).flatMap(g=>g.items).length"),6,"each root item occurs once");
   assert.ok(t2.includes("告诉实习生安排") && t2.includes("AI 已备好材料，待验收"), "the 备材料 shows inside its item");
   assert.doesNotMatch(t2,/备材料：告诉实习生安排/, "not as a row of its own");
   assert.ok(t2.includes("陈娈娇"), "why it is here: who it came from (the words themselves are in the item)");
@@ -727,12 +727,13 @@ function reset(item) {
   evaluate(`S.view="all"; S.dim=null; S.listSplit="all"; S.who=null; S.ent=null; S.pcOpen=null; D.people=[{name:"许佳婷",kind:"同事",guessed:true,messages:7,meetings:["m1"],chats:[],last:"2026-11-26 14:06",
     text:"## 是谁\\n- 测试，负责走查（11-24 例会）",note:"",understood:"2026-11-26T14:52:00",enough:true}];
     D.meetings=[{id:"m1",topic:"AI项目例会",at:"2026-11-24 09:15",url:"https://x.test/m",people:["许佳婷","陈娈娇"]}]`);
+  evaluate('for(const i of D.items){const name=i.origin?.person;i.participants={initiator:null,executor:null,feedback:null,related:name?[name]:[]};}');
   const recent = evaluate("allPage()");
   for (const label of ["王客户","陈娈娇"]) assert.ok(recent.includes(label),label);
   assert.doesNotMatch(recent,/class="proj-grid"|搜索联系人、会议或群聊/);
   evaluate("S.listMenu=true"); for(const label of ["按来源","按联系人","按分工","按项目"]) assert.ok(evaluate("allPage()").includes(label)); evaluate("S.listMenu=false");
   assert.doesNotMatch(recent, /怎么分组|按类型/, "the way to look is switched on the left");
-  evaluate('openPerson("王客户")'); assert.match(evaluate("allPage()"),/<span class="pill amber">客户<\/span>/, "collapsed header shows read-only identity pill");
+  evaluate('openClient("王客户")'); assert.match(evaluate("allPage()"),/<span class="pill amber">客户<\/span>/, "collapsed header shows read-only identity pill");
   assert.doesNotMatch(evaluate("allPage()"),/savePersonKind\(&quot;王客户&quot;/, "identity editing stays inside expanded panel");
   evaluate('S.pcOpen="王客户"'); assert.match(evaluate("allPage()"),/class="pc-foot"[\s\S]*修改身份（客户）/, "expanded footer has quiet identity edit button");
   evaluate('S.pcEditKind="王客户"; S.pcKindDraft="客户"'); assert.match(evaluate("allPage()"),/savePersonKind\(&quot;王客户&quot;\)/, "explicit save required after clicking 修改");
@@ -759,11 +760,11 @@ function reset(item) {
   for (const label of ["AI 人物画像","重新生成","个人备注","优先参考此备注","共同参会记录","AI项目例会","聊天 7 条",">收起<"]) assert.ok(xu.includes(label), label);
   evaluate('openMeeting("m1")'); assert.equal(plain("[S.dim,S.ent]").join(), "recent,m:m1");
   const meet = evaluate("allPage()");
-  for (const label of ["AI项目例会","参会人","许佳婷","陈娈娇","会议记录 ↗","全部"]) assert.ok(meet.includes(label), label);
+  for (const label of ["AI项目例会","参会人","许佳婷","陈娈娇","会议记录 ↗","未结束"]) assert.ok(meet.includes(label), label);
   evaluate('openPerson("陈娈娇")'); assert.equal(plain("[S.dim,S.who]").join(), "people,陈娈娇", "an attendee opens their page");
   evaluate('openListHome();S.listSplit="all";setListGroup("person")'); assert.doesNotMatch(evaluate("allPage()"),/class="proj-grid"/,"grouping is full-width");
   // a client: who they are, what to follow up (each can become an item), the dates to remember, and a word to 小清
-  evaluate(`S.listContext={kind:"person",name:"王总"}; S.listSplit="all"; S.dim="people"; S.who="王总"; S.pcOpen=null; S.kdAsk=null; D.people=[{name:"王总",kind:"客户",guessed:false,messages:3,meetings:[],chats:[],last:"2026-11-26 10:00",style:"偏商务",
+  evaluate(`S.listContext={kind:"client",name:"王总"}; S.listSplit="all"; S.dim="people"; S.who="王总"; S.pcOpen=null; S.kdAsk=null; D.people=[{name:"王总",kind:"客户",guessed:false,messages:3,meetings:[],chats:[],last:"2026-11-26 10:00",style:"偏商务",
     text:"## 是谁\\n- 曼朗采购负责人，在谈明年续约（11-25 续约会）\\n\\n## 接下来怎么跟进\\n- 12-05 前发报价单：11-25 会上TA说等报价再定（11-25 续约会）",note:"",enough:true,
     dates:[{id:"d1",what:"合同到期",date:"2027-01-31",yearly:false,remind:[7],on:true,by:"AI",source:"11-25 续约会",next:"2027-01-31",left:65},
            {id:"d2",what:"生日",date:"03-12",yearly:true,remind:[7],on:false,by:"本人",next:"2027-03-12",left:105}]}]`);
@@ -814,7 +815,7 @@ function reset(item) {
   evaluate('D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}; D.settings.want_feishu=false; D.memory.profile={text:"x"}');
   assert.doesNotMatch(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/pg-card/, "nothing going on: no progress card");
   // who sees the guide: a new owner; an owner from an older guide who was never got to know; the rest only hear what is new
-  for (const [st, known, ob, news] of [[{onboarded:false},false,true,false],[{onboarded:true,guide_version:1},false,true,false],[{onboarded:true,guide_version:1},true,false,true],[{onboarded:true,guide_version:7},true,false,false],[{onboarded:true,guide_version:5},true,false,true],[{onboarded:true,guide_version:2},true,false,true]]) {
+  for (const [st, known, ob, news] of [[{onboarded:false},false,true,false],[{onboarded:true,guide_version:1},false,false,true],[{onboarded:true,guide_version:1},true,false,true],[{onboarded:true,guide_version:7},true,false,false],[{onboarded:true,guide_version:5},true,false,true],[{onboarded:true,guide_version:2},true,false,true]]) {
     const g = plain(`guideFor(${JSON.stringify(st)}, ${known?'{text:"岗位"}':'{text:""}'})`);
     assert.deepEqual([g.ob, g.news], [ob, news], JSON.stringify(st)+known);
   }

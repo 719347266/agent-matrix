@@ -121,3 +121,10 @@ class Boost(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def setUpModule():
+    from unittest.mock import patch
+    global _auth_status
+    _auth_status=patch("agent_matrix.account_gate.status",return_value={"allowed":True,"state":"ready","user":"test-owner"});_auth_status.start()
+def tearDownModule():_auth_status.stop()

@@ -332,3 +332,9 @@ class ProbeBodyStatusTests(unittest.TestCase):
             out = api_profiles.probe(cfg)
         self.assertEqual((out["ok"], out["kind"]), (False, "key"))
         self.assertEqual(api_profiles.error_message(400, '{"error":{"message":"Please pass a valid API key"}}')[0], "key")
+
+
+def setUpModule():
+    global _auth
+    _auth=patch("agent_matrix.account_gate.status",return_value={"allowed":True,"state":"ready","user":"test-owner"});_auth.start()
+def tearDownModule():_auth.stop()

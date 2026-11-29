@@ -45,7 +45,7 @@ class Origin(unittest.TestCase):
 
     def test_in_a_group_it_is_the_speaker_and_an_external_group_is_a_client(self):
         o = self.origin({"来源": ["聊天"], "原话引用": "[曼朗外部群 2026-11-26 10:00 王客户] 发票开一下"}, CHAT + "oc_grp")
-        self.assertEqual((o["group"], o["person"], o["client"]), ("曼朗外部群", "王客户", True))
+        self.assertEqual((o["group"], o["person"], o["client"]), ("曼朗外部群", "王客户", False))
         own = self.origin({"来源": ["聊天"], "原话引用": "[产品组 2026-11-26 10:00 王小明] 我来改"}, CHAT + "oc_team")
         self.assertEqual((own["group"], own["person"], own["client"]), ("产品组", None, False))
 

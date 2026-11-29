@@ -179,3 +179,15 @@ class ChatPolling(unittest.TestCase):
         self.assertEqual(rows[rec148]["状态"], ["完成"])
         new_yh = [rid for rid, r in rows.items() if "试用小周" in (r.get("标题") or "")][0]
         self.assertIn(rec148, itemlinks.upstream(self.root, new_yh))
+
+
+# These business-unit tests use a verified owner; authentication boundaries are tested in test_account_gate.py.
+def setUpModule():
+    from unittest.mock import patch
+    global _auth_allowed, _auth_status
+    _auth_allowed=patch("agent_matrix.account_gate.allowed",return_value=True)
+    _auth_status=patch("agent_matrix.account_gate.status",return_value={"allowed":True,"state":"ready","user":"test-owner"})
+    _auth_allowed.start();_auth_status.start()
+
+def tearDownModule():
+    _auth_allowed.stop();_auth_status.stop()

@@ -566,7 +566,7 @@ def _apply(root, kind, d):
             vid = have["id"] if have else versions.upsert(root, name, d["version"])
             versions.place(root, d["rid"], vid, by=versions.OWNER)
         else:
-            projects.assign(root, [d["rid"]], known["id"] if known else projects.create(root, name))
+            projects.assign(root, [d["rid"]], known["id"] if known else projects.create(root, name), overwrite=False)
     elif kind == "version_status":
         if not any(v["project"] == d["project"] and v["name"] == d["version"] for v in versions.all(root)):
             return "这个版本已经不在了"
