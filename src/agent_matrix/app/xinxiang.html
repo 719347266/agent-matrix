@@ -1705,6 +1705,22 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
   .ob-tool-card{min-width:0;gap:6px;padding:8px}.ob-tool-sub{display:none}.ob-tool-ic{flex:none}
   .ai-line,.ai-current{gap:7px;padding:6px 9px}.ai-line-info{gap:8px}.ai-model{max-width:33%}
 }
+
+/* Approved task navigation: one tab row, full-width lists, anchored assistant. */
+.app[data-view="all"] .content,.app[data-view="all"] .topbar{max-width:none;padding-left:26px;padding-right:26px}
+.side{overflow:hidden;min-height:0}.side>.app-brand,.side>.aicard{flex:none}.side-scroll{overflow:auto;min-height:0;flex:1;padding-bottom:12px;scrollbar-width:thin}.side>.aicard{margin-top:10px}
+.list-nav{margin:0 0 8px 16px}.list-nav-head{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 10px 4px;border:0;background:none;color:var(--ink3);font:600 12px/1.5 var(--font);cursor:pointer}
+.list-nav .list-nav-item{width:100%;height:32px;padding:4px 10px;font-size:13.5px;gap:8px;margin:1px 0}.list-nav-item .lab{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}.list-nav-item .c{flex:none;margin-left:0}.list-nav-item .pdot{flex:none}.list-nav .list-nav-add{color:var(--brand)}.list-nav-empty{display:block;color:var(--ink3);font-size:12.5px;padding:5px 10px}.list-nav-links{margin-top:8px}.list-nav-links .nav{font-size:13.5px}
+.list-tabs{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line2);padding:0 0 12px;margin:4px 0 10px;position:relative}.list-splits{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.list-split{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 12px;border:0;border-radius:9px;background:none;color:var(--ink2);font:500 14px/1.5 var(--font);white-space:nowrap;cursor:pointer}.list-split:hover{background:var(--subtle)}.list-split .n{font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}.list-split.on{background:var(--cta);color:var(--cta-ink)}.list-split.on .n{color:inherit;opacity:.8}.list-split .late{font-size:12px}.list-split.on .late{color:inherit}.list-split.ended:not(.on){color:var(--ink3)}
+.list-display{position:relative;flex:none;align-self:flex-start}.list-display>.btn{height:32px;font-size:13px;border-radius:8px}.list-menu{position:absolute;z-index:30;right:0;top:40px;width:244px;max-width:calc(100vw - 32px);padding:8px;background:var(--sheet);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-md)}.list-menu-title{padding:6px 8px;color:var(--ink3);font-size:12px;font-weight:600}.list-menu button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:8px;background:none;color:var(--ink);padding:8px;font:inherit;font-size:13.5px;text-align:left;cursor:pointer}.list-menu button:hover{background:var(--subtle)}.list-menu button small{margin-left:auto;color:var(--ink3);font-size:12px}.list-menu-check{width:14px;color:var(--brand)}.list-menu-toggle{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding:12px 8px;font-size:13px}.list-menu-toggle input{width:16px;height:16px;accent-color:var(--brand)}
+.list-context{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;min-width:0}.list-context h2{margin:0;font-size:19px;line-height:1.5;min-width:0;overflow-wrap:anywhere}.list-context .hint{margin:0}.list-section{min-width:0}.list-section .sec-h{font-size:13px;font-weight:600;margin:18px 6px 4px;padding:0;border:0}.list-section .row{margin:0;display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;padding:10px 8px;align-items:start;min-width:0}.list-section .row>.meta{display:none}.list-section .row:not(.flat)>.acts{position:static;transform:none;opacity:1;pointer-events:auto;background:none;padding:0;max-width:340px;justify-content:flex-end;gap:6px}.list-section .row>.acts .btn{border-radius:99px;font-size:12.5px;box-shadow:none}.list-section .row .t{font-size:15px;font-weight:500;line-height:1.55}.row-title{border:0;background:none;padding:0;text-align:left;cursor:pointer;font-family:inherit}.row-title:hover{text-decoration:underline;text-underline-offset:3px}.list-section .row-subline{font-size:13px}.list-section .ck-hit{min-width:22px;min-height:24px}.list-section .pick{align-self:center}
+.list-section.drop,.list-nav-item.drop{outline:2px solid var(--brand);outline-offset:-2px;background:var(--brand-soft)}.new-project{display:flex;gap:8px;flex-wrap:wrap}.new-project input,.proj-head input{height:32px;max-width:100%;min-width:0}.directory-list{display:flex;flex-direction:column}.directory-entry{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid var(--line2);background:none;color:var(--ink);padding:12px 8px;text-align:left;cursor:pointer;font:inherit;min-width:0}.directory-entry:hover{background:var(--subtle)}.directory-entry>span:first-child{flex:1;min-width:0}.directory-entry b,.directory-entry small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.directory-entry b{font-size:14.5px;font-weight:550}.directory-entry small,.directory-entry .n{font-size:12.5px;color:var(--ink3)}.directory-entry .n{flex:none}
+/* Native buttons keep Enter/Space activation and visible focus (WCAG 2.1.1, 2.4.7). */
+.list-tabs button:focus-visible,.list-nav button:focus-visible,.row-title:focus-visible,.directory-entry:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media(min-width:821px){.app.with-detail .list-section .row{grid-template-columns:22px minmax(0,1fr)}.app.with-detail .list-section .row>.acts{grid-column:2;justify-content:flex-start;max-width:none}.side-scroll>.nav{flex:none}}
+@media(max-width:820px){.side{flex-wrap:wrap;overflow:visible;position:relative}.side-scroll{display:flex;flex-wrap:wrap;overflow:visible;gap:2px;flex-basis:calc(100% - 48px)}.side-scroll>.nav{font-size:13px}.side-scroll>.list-nav{order:3;display:flex;flex-wrap:wrap;gap:10px;width:100%;margin:0}.list-nav-group{flex:1;min-width:125px;max-height:150px;overflow:auto}.list-nav-head{padding-top:4px}.list-nav-links{display:flex;margin:0}.side>.aicard{display:block;width:100%;margin:0}.side>.aicard .brand-name{display:block}.side>.aicard .brand-hit{max-width:230px}.list-context{gap:6px}.list-tabs{flex-wrap:wrap}.list-display{margin-left:auto}.list-section .row{grid-template-columns:22px minmax(0,1fr)}.list-section .row:not(.flat)>.acts{grid-column:2;justify-content:flex-start;max-width:none}.list-menu{max-width:calc(100vw - 32px)}.list-split{padding:5px 8px}.list-section .row .t{font-size:14.5px}.list-section .row-date{font-size:12.5px}}
+
 </style>
 </head>
 <body>
@@ -1810,7 +1826,7 @@ function announce(){
   newestSeen=Math.max(newestSeen||0,top);
   const n=unreadCount(); document.title=n?`(${n}) 超级清单`:"超级清单";
 }
-const S = {view:null, item:null, inline:null, q:"", tab:"talk", mode:"ai", all:"今天", proj:"all", pick:new Set(), picking:false, moving:null, doneTab:"已完成", inboxTab:null, openMsg:null, working:false, step:0, blocked:null};
+const S = {view:null, item:null, inline:null, q:"", tab:"talk", mode:"ai", all:"全部", proj:"all", pick:new Set(), picking:false, moving:null, doneTab:"已完成", inboxTab:null, openMsg:null, working:false, step:0, blocked:null};
 // Requests stay visible across refreshes; an ambiguous transport error keeps the
 // same ID for reconciliation instead of creating another write.
 const localCommands = new Map();
@@ -1841,8 +1857,9 @@ function commandView(){
     const refs=c.message.startsWith("#")?"":c.numbers.map(n=>"#"+n).join("、");
     const extra=c.status==="unknown"?"":waiting(c)?`（已等 ${elapsed} 秒）`:"";
     const retry=["failed","unknown"].includes(c.status)?`<button class="btn" onclick="retryCommand('${c.id}')">核对并重试</button>`:"";
+    const undo=c.status==="done"&&/^(?:\d+\s+)+(完成|不做)$/.test(c.text||"")?`<button class="btn" onclick="groupRestore([${c.numbers.join(",")}])">撤销</button>`:"";
     const close=["done","failed"].includes(c.status)?`<button class="btn ghost" aria-label="收起处理结果" onclick="dismissCommand('${c.id}')">收起</button>`:"";
-    return `<div class="command-result ${c.status}"><div><b>${esc(refs)}</b> ${esc(c.message)}${extra}${failing&&waiting(c)?"，连接中断，正在重新核对":""}</div>${retry}${close}</div>`;
+    return `<div class="command-result ${c.status}"><div><b>${esc(refs)}</b> ${esc(c.message)}${extra}${failing&&waiting(c)?"，连接中断，正在重新核对":""}</div>${retry}${undo}${close}</div>`;
   }).join("");
 }
 async function submitCommand(body,numbers,existing=null){
@@ -2146,14 +2163,12 @@ const avatar = i => `<span class="who ${i.who==="AI"?"ai":i.who==="我"?"me":""}
 const CMD={usable:n=>`${n} 过`,elsewhere:n=>`${n} 完成`,restore:n=>`${n} 恢复`,approve:n=>`${n} 过`,reject:(n,t)=>`${n} 退 ${t}`,revise:(n,t)=>`${n} 改 ${t}`,add:(n,t)=>`${n} + ${t}`,me:n=>`${n} 我来`,ai:n=>`${n} AI做`,prep:n=>`${n} AI备`,cancel:n=>`${n} 不做`,
   done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,block:(n,t)=>`${n} 卡住 ${t}`,answer:(n,t)=>`${n} + ${t}`,
   rename:(n,t)=>`${n} 改名：${t}`,describe:(n,t)=>`${n} 说明：${String(t).replace(/\s*\n\s*/g," ")}`,undate:n=>`${n} 截止未定`,delegate:(n,t)=>`${n} 给 ${t}`};
-/* one row, at most two quiet actions; everything else is in the detail panel */
-function rowButtons(i){ return stepButtons(i).slice(0,i.status==="待确认"?2:1); }   // a list row: only what AI waits on you for
-/* a list row: its one or two next steps, then 「取消」 for anything still open (a small thing done on the side) */
-function listButtons(i){ return rowButtons(i); }
-/* 按钮只有一条规则（列表和详情一样）：
-   ① 左边的圆圈 = 完成。任何时候、AI 做到哪一步都能点；已结束的再点 = 恢复。
-   ② 只有 AI 在等你拍板时，才多出按钮（最多两个，第一个是主按钮），用大白话写：开始做 / 可以，完成 / 回答… / 交给 AI…
-   ③ 其它不常用的（等某件事、取消事项）在详情右上角「⋯」里。截止日、负责人在标题下的小标签里改。 */
+/* The next AI actions are shared with inbox cards; lists add permanent completion/cancel controls. */
+function rowButtons(i){ return stepButtons(i); }   // state-specific AI actions
+/* Completion/cancel never depend on AI progress. Existing command submission handles all writes. */
+function listButtons(i){ return isOpen(i)?[...rowButtons(i),...(hinted(i)?[[TERM.act.notdone,"not_done",""]]:[]),["完成","done",""],["取消","cancel",""]]:[[TERM.act.restore,"restore",""]]; }
+/* Lists always offer 完成 / 取消; up to two AI decisions precede them.
+   The completion circle and detail actions retain the same command path. */
 const DONE_LIKE=new Set(["done","approve","usable","elsewhere"]);
 function stepButtons(i){
   const A=TERM.act;
@@ -2178,7 +2193,7 @@ async function quickDone(n){
   const i=byN(n); if(!i) return;
   if(["完成","取消"].includes(i.status)) return apply(n,"restore");
   await apply(n,"done");
-  if(LIVE) toast(`#${n} 已完成`,"撤销",()=>submitCommand({kind:"cmd",text:CMD.restore(n)},[n]));
+  if(LIVE&&byN(n)?.status==="完成"&&!pendingFor(n)) toast(`#${n} 已完成`,"撤销",()=>submitCommand({kind:"cmd",text:CMD.restore(n)},[n]));
 }
 function doneCircle(i){
   const shut=["完成","取消"].includes(i.status);
@@ -2280,6 +2295,8 @@ function btn(i,[label,k,cls,ph]){ return `<button data-n="${i.n}" ${pendingFor(i
 function act(n,k,ph,el){
   if(k==="focus"){ const it=byN(n); if(it&&it.plan&&it.status==="待验收") planFeedback(n,"revise"); if(S.item!==n) openItem(n); else render(); setTimeout(()=>$("#saybox")?.focus(),30); return; }
   if(pendingFor(n))return;
+  if(k==="done") return quickDone(n);
+  if(k==="not_done") return notDone(n);
   if(ph){ S.inline={n,k,ph,at:el?.closest?.("[data-msg]")?.dataset?.msg??null};render();$("#inline-"+n)?.focus();return; }
   apply(n,k,null);
 }
@@ -2291,7 +2308,7 @@ async function apply(n,k,arg){
     if(pendingFor(n))return;
     const body=k==="answer"||k==="add"?{kind:"say",n,text:arg}:{kind:"cmd",text:CMD[k](n,arg)};
     await submitCommand(body,[n]);
-    if(k==="cancel"&&!commands().some(c=>c.numbers.includes(n)&&c.status==="failed"))
+    if(k==="cancel"&&byN(n)?.status==="取消"&&!pendingFor(n))
       toast(`#${n} 已取消`,"撤销",()=>submitCommand({kind:"cmd",text:CMD.restore(n)},[n]));
     return;
   }
@@ -2385,7 +2402,7 @@ function row(i, opts={}){
   const shut=["完成","取消"].includes(i.status);
   const acts=opts.noButtons||opts.pick?"":listButtons(i).map(b=>btn(i,b)).join("");
   return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="startItemDrag(event,${i.n})"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:doneCircle(i)}
-    <div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span>${open}</div><div class="row-subline">${rowSrc(i)}${rowDate(i)}${sub(i)}</div></div>
+    <div class="row-main"><div class="t-line"><button type="button" class="t row-title" title="${esc(i.title)}" onclick="event.stopPropagation();${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${esc(i.title)}</button>${open}</div><div class="row-subline">${rowSrc(i)}${rowDate(i)}${sub(i)}</div></div>
     <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
     <div class="acts">${acts}</div></div>${inlineForm(i)}`;
 }
@@ -2552,7 +2569,7 @@ const waitsOnYou = i => live(i)&&topLevel(i)&&(needsYou(i)||kidNeeds(i)||hinted(
 const isOpen = i => !["完成","取消"].includes(i.status);
 // 今天: what waits on you now, your own work due today or late, what the AI is doing, and what came in today
 const isToday = i => isOpen(i)&&(needsYou(i)||kidNeeds(i)||hinted(i)||itemDates(i).some(p=>p.day===TODAY&&p.kind!=="建议时间")||(i.who==="我"&&i.due&&i.due<=TODAY)||isWorking(i)||String(i.created||"").slice(0,10)===TODAY);
-const needCount = () => D.items.filter(waitsOnYou).length;
+const needCount = () => listItems().filter(listNeeds).length;
 function doneRow(i){
   return `<div class="row has-acts" onclick="openItem(${i.n})">${statusGlyph(i)}<div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span></div>${sub(i)}</div>
     <div class="meta"><span class="no">#${i.n}</span></div><div class="acts">${i.done_hint.url?`<a class="btn link" href="${esc(i.done_hint.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${TERM.act.evidence}</a>`:""}${btn(i,[TERM.act.done,"done","pri"])}<button class="btn ghost" onclick="event.stopPropagation();notDone(${i.n})">${TERM.act.notdone}</button></div></div>`;
@@ -2615,11 +2632,13 @@ function freshGroups(list){
   }).join("");
 }
 function toggleGroup(k){ const g=FRESH_SHOWN[k]; if(!g) return; const o=S.grpOpen||(S.grpOpen=new Set()); o.has(g.key)?o.delete(g.key):o.add(g.key); render(); }
+async function groupRestore(ns){ for(const n of ns) if(byN(n)&&!pendingFor(n)) await apply(n,"restore"); }
 async function groupDo(ns,k){
   ns=ns.filter(n=>byN(n)&&!pendingFor(n)); if(!ns.length) return;
   for(const n of ns) await apply(n,k,null);
   const said={me:"已设为我负责",ai:"已交给 AI",cancel:"已取消"}[k];
-  toast(`${ns.length} 项${said}`, "撤销", ()=>ns.forEach(n=>apply(n,"restore",null)));
+  const confirmed=ns.filter(n=>!pendingFor(n)&&!commands().some(c=>c.numbers.includes(n)&&c.status==="failed")&&(k==="cancel"?byN(n)?.status==="取消":byN(n)?.who===(k==="ai"?"AI":"我")));
+  if(confirmed.length) toast(`${confirmed.length} 项${said}`,"撤销",()=>confirmed.forEach(n=>apply(n,"restore",null)));
 }
 /* 今天才有：会快开了、等的条件到了（消息，不是事项） */
 function remindRows(){
@@ -2775,48 +2794,161 @@ function spaceNow(){
 }
 function setSpace(k){ S.space=k; S.who=null; S.ent=null; try{ localStorage.setItem("xinxiang.space",k); }catch(e){} render(); }
 function setAllScope(k){ S.all=k; try{ localStorage.setItem("xinxiang.all",k); }catch(e){} render(); }
-function setProjSel(k){ S.proj=k; S.renaming=false; try{ localStorage.setItem("xinxiang.proj",String(k)); }catch(e){} render(); }
+function setProjSel(k){ k==="all"?openListHome():openListContext({kind:"project",id:k}); }
+/* The tabs, groups and sidebar share one collection. Legacy space/dim/all storage is ignored. */
+const LIST_SPLITS=[["need","等我处理","action"],["due","有截止","date"],["ai","AI 在做","progress"],["all","全部","project"],["done","已结束","finished"]];
+const LIST_GROUPS=[["action","按所需动作"],["date","按截止时间"],["progress","按进度"],["project","按项目"],["source","按来源"],["contact","按联系人"],["person","按分工"],["finished","按结束时间"]];
+const LIST_PREF_KEY="xinxiang.list.v2";
+function listPrefs(){
+  if(!S.listPrefs){
+    let saved={}; try{ saved=JSON.parse(localStorage.getItem(LIST_PREF_KEY)||"{}"); }catch{}
+    const groups={};
+    for(const [key] of LIST_SPLITS) if(LIST_GROUPS.some(([g])=>g===saved?.groups?.[key])) groups[key]=saved.groups[key];
+    S.listPrefs={groups,hideEmpty:saved?.hideEmpty!==false,folds:{clients:!!saved?.folds?.clients,projects:!!saved?.folds?.projects}};
+  }
+  return S.listPrefs;
+}
+function saveListPrefs(){ try{ localStorage.setItem(LIST_PREF_KEY,JSON.stringify(listPrefs())); }catch{} }
+const listSplit=()=>LIST_SPLITS.some(([k])=>k===S.listSplit)?S.listSplit:"need";
+const listGroup=()=>listPrefs().groups[listSplit()]||LIST_SPLITS.find(([k])=>k===listSplit())[2];
+const listItems=()=>D.items.filter(i=>!i.hidden&&topLevel(i));
+const listNeeds=i=>isOpen(i)&&(needsYou(i)||kidNeeds(i)||hinted(i));
+const hasDeadline=i=>/^\d{4}-\d{2}-\d{2}$/.test(String(i.due||"").slice(0,10));
+function listMatches(i,key){
+  if(key==="done") return !isOpen(i);
+  if(!isOpen(i)) return false;
+  return key==="need"?listNeeds(i):key==="due"?hasDeadline(i):key==="ai"?i.who==="AI"&&!listNeeds(i):true;
+}
+function contextItems(ctx=S.listContext,items=listItems()){
+  if(!ctx) return items;
+  if(ctx.kind==="project") return items.filter(i=>ctx.id===0?!projOf(i.project):i.project===ctx.id);
+  if(ctx.kind==="person") return contactsOf(items).people.find(p=>p.name===ctx.name)?.items||[];
+  if(ctx.kind==="meeting") return items.filter(i=>entityOf(i).key==="m:"+ctx.id);
+  return items;
+}
+function clearListSelection(){ Object.assign(S,{space:"all",dim:null,all:"全部",proj:"all",who:null,ent:null,whoQ:"",inline:null,item:null,picking:false,pick:new Set(),renaming:false,listMenu:false,listDirectory:null}); drafts.delete("who-q"); }
+function openListContext(ctx){
+  clearListSelection(); S.listContext=ctx; S.listSplit="all";
+  if(ctx?.kind==="project") S.proj=ctx.id;
+  if(ctx?.kind==="person"){ S.who=ctx.name; S.dim="people"; }
+  if(ctx?.kind==="meeting"){ S.ent="m:"+ctx.id; S.dim="recent"; }
+  go("all");
+}
+function openListHome(){ clearListSelection(); S.listContext=null; S.listSplit="need"; go("all"); }
+function pickListSplit(key){
+  if(!LIST_SPLITS.some(([k])=>k===key)) return;
+  S.listSplit=key; S.listMenu=false; S.inline=null; S.picking=false; S.pick=new Set(); render();
+  document.querySelector(`[data-list-split="${key}"]`)?.focus?.();
+}
+// Arrow keys move between visible tabs; native Enter/Space remain available (WCAG 2.1.1).
+function listSplitKey(e,button){
+  if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
+  const tabs=[...document.querySelectorAll("[data-list-split]")], index=tabs.indexOf(button);
+  if(index<0) return;
+  e.preventDefault();
+  const next=e.key==="Home"?0:e.key==="End"?tabs.length-1:(index+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length;
+  pickListSplit(tabs[next].dataset.listSplit);
+}
+function setListGroup(key){
+  if(!LIST_GROUPS.some(([k])=>k===key)) return;
+  listPrefs().groups[listSplit()]=key; saveListPrefs(); S.listMenu=false; render();
+  document.querySelector("#list-display")?.focus?.();
+}
+function foldListNav(key){ const f=listPrefs().folds; f[key]=!f[key]; saveListPrefs(); render(); }
+function listDrop(id){ return `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const n=+event.dataTransfer.getData('text/plain');if(n)moveItems([n],${id})"`; }
+function listNav(){
+  const items=listItems().filter(isOpen), clients=contactsOf(items).people.filter(p=>whoKind(p.name,p.kind==="客户")==="客户"), prefs=listPrefs();
+  const selected=ctx=>S.view==="all"&&!S.q&&S.listContext?.kind===ctx.kind&&(ctx.kind==="person"?S.listContext.name===ctx.name:S.listContext.id===ctx.id);
+  const cell=(name,count,ctx,extra="",dot="")=>`<button type="button" class="nav list-nav-item ${selected(ctx)?"on":""}" title="${esc(name)}" data-nav-key="${esc(ctx.kind+":"+(ctx.name??ctx.id))}" onclick="openListContext(${esc(JSON.stringify(ctx))})" ${extra}>${dot}<span class="lab">${esc(name)}</span><span class="c">${count}</span></button>`;
+  const group=(key,label,body)=>`<div class="list-nav-group"><button type="button" class="list-nav-head" aria-expanded="${!prefs.folds[key]}" data-nav-key="${key}" onclick="foldListNav('${key}')"><span>${label}</span><span aria-hidden="true">${prefs.folds[key]?"▸":"▾"}</span></button>${prefs.folds[key]?"":body}</div>`;
+  const ps=(D.projects||[]).map(p=>cell(p.name,contextItems({kind:"project",id:p.id},items).length,{kind:"project",id:p.id},listDrop(p.id),projDot(p))).join("");
+  const loose=contextItems({kind:"project",id:0},items).length;
+  return `<div class="list-nav">${group("clients","客户",clients.map(p=>cell(p.name,p.items.length,{kind:"person",name:p.name})).join("")||'<span class="list-nav-empty">暂无客户</span>')}${group("projects","项目",ps+((loose||(D.projects||[]).length)?cell("未归类",loose,{kind:"project",id:0},listDrop(0)):"")+`<button type="button" class="nav list-nav-item list-nav-add" onclick="openNewProject()">＋ 新建项目</button>`)}</div>`;
+}
+function listDisplay(){
+  const key=listSplit(), def=LIST_SPLITS.find(([k])=>k===key)[2], cur=listGroup();
+  return `<div class="list-display"><button type="button" class="btn" id="list-display" aria-expanded="${!!S.listMenu}" aria-controls="list-display-options" onclick="S.listMenu=!S.listMenu;render();document.querySelector('#list-display')?.focus()">显示 ▾</button>${S.listMenu?`<div class="list-menu" id="list-display-options"><div class="list-menu-title">分组方式</div>${LIST_GROUPS.map(([k,l])=>`<button type="button" id="list-group-${k}" aria-pressed="${cur===k}" onclick="setListGroup('${k}')"><span class="list-menu-check">${cur===k?"✓":""}</span>${l}${def===k?'<small>默认</small>':""}</button>`).join("")}<label class="list-menu-toggle"><input id="list-hide-empty" type="checkbox" ${listPrefs().hideEmpty?"checked":""} onchange="listPrefs().hideEmpty=this.checked;saveListPrefs();render()">隐藏空分栏</label><button type="button" onclick="S.picking=!S.picking;S.pick=new Set();S.listMenu=false;render()">${S.picking?"结束多选":"多选事项"}</button></div>`:""}</div>`;
+}
+function listBar(items){
+  const key=listSplit();
+  return `<div class="list-tabs"><div class="list-splits" role="group" aria-label="事项分栏">${LIST_SPLITS.map(([k,l])=>{
+    const xs=items.filter(i=>listMatches(i,k)), late=xs.filter(i=>i.due<TODAY).length;
+    if(listPrefs().hideEmpty&&!xs.length&&k!==key&&k!=="need"&&k!=="all") return "";
+    return `<button type="button" class="list-split ${key===k?"on":""} ${k==="done"?"ended":""}" aria-pressed="${key===k}" data-list-split="${k}" onkeydown="listSplitKey(event,this)" onclick="pickListSplit('${k}')">${l}<span class="n">${xs.length}</span>${k==="due"&&late?`<span class="late">${late} 逾期</span>`:""}</button>`;
+  }).join("")}</div>${listDisplay()}</div>`;
+}
+function listGroups(items,group=listGroup()){
+  const buckets=new Map(), order=[];
+  const put=(key,label,i)=>{ if(!buckets.has(key)){ buckets.set(key,{key,label,items:[]}); order.push(key); } buckets.get(key).items.push(i); };
+  const actions=["确认计划","答复 AI","验收交付","分配事项","确认完成","查看准备材料","其他事项"];
+  const progress=["正在做","排队中","等待处理","已结束"];
+  const dates=["已逾期","今天到期","明天到期","本周内","更晚","截止未定"];
+  const ended=["今天结束","近七天结束","更早结束","结束时间未记录","尚未结束"];
+  for(const i of items){
+    let key,label;
+    if(group==="action") key=label=planWaits(i)?actions[0]:blockedAI(i)?actions[1]:i.status==="待验收"&&!isWorking(i)?actions[2]:i.status==="待确认"?actions[3]:hinted(i)?actions[4]:kidNeeds(i)?actions[5]:actions[6];
+    else if(group==="date"){
+      const diff=hasDeadline(i)?Math.round((new Date(String(i.due).slice(0,10)+"T00:00:00Z")-new Date(TODAY+"T00:00:00Z"))/864e5):null;
+      key=label=diff===null?dates[5]:diff<0?dates[0]:diff===0?dates[1]:diff===1?dates[2]:diff<=7?dates[3]:dates[4];
+    }else if(group==="progress") key=label=!isOpen(i)?progress[3]:isWorking(i)?progress[0]:listNeeds(i)||i.status==="卡住"?progress[2]:progress[1];
+    else if(group==="project"){ const p=projOf(i.project); key=p?"project:"+p.id:"loose"; label=p?.name||"未归类"; }
+    else if(group==="source"){ const g=groupOf(i); key=g.key; label=g.label; }
+    else if(group==="contact"){ const e=entityOf(i); key=e.person?e.key:"none"; label=e.person||"未关联联系人"; }
+    else if(group==="person") key=label=i.status==="待确认"?"待分配":i.who==="AI"?"AI 负责":i.who==="我"?"我负责":i.owner_name||"他人负责";
+    else if(group==="finished"){
+      const at=String(i.finished||i.updated||"").slice(0,10);
+      key=label=isOpen(i)?ended[4]:!/^\d{4}-\d{2}-\d{2}$/.test(at)?ended[3]:at>=TODAY?ended[0]:at>=addDays(TODAY,-6)?ended[1]:ended[2];
+    }
+    put(key||"all",label||"事项",i);
+  }
+  const fixed={action:actions,date:dates,progress,finished:ended}[group];
+  const keys=fixed?fixed.filter(k=>buckets.has(k)):order;
+  return keys.map(k=>buckets.get(k));
+}
+function listBody(items){
+  if(!items.length) return emptyList(listSplit()==="need"?"暂无需要你处理的事项":"当前分栏暂无事项");
+  return listGroups(items).map(g=>{
+    const pid=g.key.startsWith("project:")?Number(g.key.slice(8)):g.key==="loose"?0:null;
+    const rows=g.items.slice().sort(listSplit()==="done"?(a,b)=>String(b.finished||b.updated||"").localeCompare(String(a.finished||a.updated||""))||b.n-a.n:byDue);
+    return `<section class="list-section" ${pid===null?"":listDrop(pid)}><h2 class="sec-h ${g.label==="已逾期"?"late":""}">${esc(g.label)}<span class="n">${g.items.length}</span></h2><div class="list">${rows.map(i=>row(i,{drag:true,pick:!!S.picking})).join("")}</div></section>`;
+  }).join("");
+}
+function listProjectTools(){
+  const here=S.listContext?.kind==="project"&&projOf(S.listContext.id);
+  const rename=here&&S.renaming?`<input id="proj-rename" data-draft="proj-rename" value="${esc(here.name)}" maxlength="20" aria-label="项目名称" onkeydown="if(event.key==='Enter')renameProject(${here.id});if(event.key==='Escape'){S.renaming=false;render()}"><button class="btn pri" onclick="renameProject(${here.id})">保存</button>`:"";
+  const manage=here?(rename||`${here.folder?`<span class="pill" title="${esc(here.folder)}">${esc(here.folder.split('/').filter(Boolean).pop())}</span>`:""}<button class="btn ghost" onclick="bindProjectFolder(${here.id},${esc(JSON.stringify(here.name))},${esc(JSON.stringify(here.folder||""))})">${here.folder?"更换目录":"绑定目录"}</button><button class="btn ghost" onclick="S.renaming=true;render()">重命名</button><button class="btn ghost" onclick="confirmRemoveProject(${here.id},${esc(JSON.stringify(here.name))})">删除项目</button>`):"";
+  const add=S.newProj?`<div class="new-project"><input id="proj-name" data-draft="proj-name" maxlength="20" placeholder="输入项目名称" aria-label="新项目名称" onkeydown="if(event.key==='Enter'&&!event.isComposing)newProject(null,'proj-name');if(event.key==='Escape'){S.newProj=false;render()}"><button class="btn pri" onclick="newProject(null,'proj-name')">创建项目</button><button class="btn ghost" onclick="S.newProj=false;render()">取消</button></div>`:"";
+  return manage||add?`<div class="proj-head">${manage}${add}</div>`:"";
+}
+function openListDirectory(kind){ clearListSelection(); S.listContext=null; S.listDirectory=kind; S.directoryQ=""; drafts.delete("directory-q"); go("all"); }
+function listDirectoryPage(){
+  const people=S.listDirectory==="people", q=String(S.directoryQ||"").trim();
+  const search=`<input class="who-q" data-draft="directory-q" value="${esc(q)}" placeholder="${people?"搜索联系人":"搜索会议"}" aria-label="${people?"搜索联系人":"搜索会议"}" oninput="S.directoryQ=this.value;render()">`;
+  let body;
+  if(people){
+    const all=contactsOf(listItems().filter(isOpen)).people, folded=peopleFolded();
+    body=PEOPLE_KINDS.map(kind=>{
+      const xs=all.filter(p=>whoKind(p.name,p.kind==="客户",p.kind==="好友")===kind&&(!q||p.name.includes(q))), open=!!q||!folded.has(kind);
+      return xs.length?`<section><button class="sec-h" aria-expanded="${open}" onclick="foldKind('${kind}')">${kind}<span class="n">${xs.length}</span></button>${open?`<div class="directory-list">${xs.map(p=>`<button class="directory-entry" onclick="openPerson(${esc(JSON.stringify(p.name))})"><span><b>${esc(p.name)}</b><small>${esc(oneLine(p))}</small></span>${channelIcons(p)}<span class="n">${p.items.length} 项</span></button>`).join("")}</div>`:""}</section>`:"";
+    }).join("");
+  }else body=`<div class="directory-list">${(D.meetings||[]).filter(m=>!q||String(m.topic||"").includes(q)).map(m=>`<button class="directory-entry" onclick="openMeeting(${esc(JSON.stringify(m.id))})"><span><b>${esc(m.topic||"会议")}</b><small>${esc(String(m.at||"").slice(0,16))}</small></span><span class="n">${contextItems({kind:"meeting",id:m.id}).filter(isOpen).length} 项</span></button>`).join("")}</div>`;
+  return `<div class="list-context"><button class="btn ghost" onclick="openListHome()">← 返回事项</button><h2>${people?"通讯录":"会议"}</h2></div>${search}${body||emptyList("暂无匹配记录")}`;
+}
 function allPage(){
-  const F={"今天":isToday,"全部":isOpen,"已结束":i=>!isOpen(i)};
-  if(!S.all){ try{ const saved=localStorage.getItem("xinxiang.all"); if(saved&&F[saved]) S.all=saved; }catch(e){} }
-  if(!F[S.all]) S.all="今天";
-  if(S.proj===undefined||S.proj===null){ try{ const sp=localStorage.getItem("xinxiang.proj"); if(sp) S.proj=sp==="all"?"all":Number(sp); }catch(e){} }
-  const P=D.projects||[], cur=S.proj==="all"||S.proj===0||projOf(S.proj)?S.proj:"all", pick=!!S.picking, by=dimNow(), sp=spaceNow();
-  const baseShown=D.items.filter(i=>!i.hidden&&topLevel(i)&&F[S.all](i));
-  const spCounts={all:baseShown.length,work:0,client:0,personal:0};
-  for(const i of baseShown) spCounts[itemSpace(i)]++;
-  const shown=sp==="all"?baseShown:baseShown.filter(i=>itemSpace(i)===sp);
-  const spaceBar=`<div class="space-tabs" role="tablist" aria-label="工作空间">${SPACES.map(([k,l])=>`<button class="${k===sp?"on":""}" role="tab" aria-selected="${k===sp}" onclick="setSpace('${k}')">${l}${k!=="all"&&spCounts[k]?`<span class="sc">${spCounts[k]}</span>`:""}</button>`).join("")}</div>`;
-  const scopeBar=`<div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="setAllScope('${k}')">${k}</button>`).join("")}</div>`;
-  const dimSelect=`<select class="dim-sel" aria-label="事项分组方式" onchange="setDim(this.value)">${DIMS.map(([k,l])=>`<option value="${k}" ${k===by?"selected":""}>${l}</option>`).join("")}</select>`;
-  const bar=`<div class="list-bar">${spaceBar}<div class="list-bar-r">${scopeBar}${dimSelect}</div></div>`;
-  const chips="";
-  const inP=(i,k)=>k==="all"||(i.project||0)===k;
-  const dim=bar, top=offHoursBar()+(S.all==="今天"?todayTop()+waitBlock():"");
-  const bottom=(S.all!=="已结束"?settlingBlock():"")+(S.all==="今天"?closedByAI():S.all==="全部"?laterBlock():"");
-  if(by==="recent") return top+dim+recentView(shown,pick)+bottom;
-  if(by==="people") return top+dim+peopleView(shown,pick)+bottom;
-  if(by==="due") return top+dim+`<div class="read-col">${remind(S.all)}${dueView(shown,pick)}</div>`+bottom;
-  if(by==="type") return top+dim+`<div class="read-col type-workspace">${typeJump(shown)}${remind(S.all)}${typeView(shown,false)||emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项")}</div>`+bottom;
-  const count=k=>shown.filter(i=>inP(i,k)).length, need=k=>shown.filter(i=>inP(i,k)&&needsYou(i)).length;
-  const drop=k=>`ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const n=+event.dataTransfer.getData('text/plain');if(n)moveItems([n],${k})"`;
-  const cell=(k,name,p)=>`<button class="cell ${cur===k?"on":""}" onclick="setProjSel(${k==="all"?"'all'":k})" ${k==="all"?"":drop(k)}>${k==="all"?"":projDot(p)}<span class="lab">${esc(name)}</span>${need(k)?`<span class="need-dot" title="含 ${need(k)} 项待处理"></span>`:""}<span class="val">${count(k)}</span></button>`;
-  const rows=list=>list.sort(byDue).map(i=>row(i,{drag:true,pick})).join("");
-  const group=(p,list)=>list.length?`<div class="proj-drop-sec" ${drop(p.id||0)}><div class="sec-h">${projDot(p)}${esc(p.name)}<span class="n">${list.length}</span></div><div class="list">${rows(list)}</div></div>`:"";
-  const list=shown.filter(i=>inP(i,cur)), here=projOf(cur);
-  const body=!list.length?'<div class="list"><div class="empty">暂无事项</div></div>'
-    :cur==="all"&&P.length?P.map(p=>group(p,list.filter(i=>i.project===p.id))).join("")+group({name:"未归类"},list.filter(i=>!i.project))
-    :`<div class="list">${rows(list)}</div>`;
-  const folderTag=here&&here.folder?`<span class="pill" title="${esc(here.folder)}">${esc(here.folder.split("/").filter(Boolean).pop()||here.folder)}</span>`:"";
-  const manage=!here?"":S.renaming?`<input id="proj-rename" data-draft="proj-rename" value="${esc(here.name)}" maxlength="20" style="height:30px;width:150px" onkeydown="if(event.key==='Enter')renameProject(${here.id});if(event.key==='Escape'){S.renaming=false;render()}"><button class="btn pri" onclick="renameProject(${here.id})">保存</button>`
-    :`${folderTag}<button class="btn ghost" onclick="bindProjectFolder(${here.id},'${esc(here.name).replace(/'/g,"\\'")}','${esc(here.folder||"").replace(/'/g,"\\'")}')">${here.folder?"更换目录":"绑定目录"}</button><button class="btn ghost" onclick="S.renaming=true;render()">重命名</button><button class="btn ghost" onclick="confirmRemoveProject(${here.id},'${esc(here.name).replace(/'/g,"\\'")}')">删除项目</button>`;
-  const add=S.newProj?`<input id="proj-name" data-draft="proj-name" maxlength="20" placeholder="输入项目名称" aria-label="新项目名称" style="height:30px;width:150px" onkeydown="if(event.key==='Enter')newProject(null,'proj-name');if(event.key==='Escape'){S.newProj=false;render()}"><button class="btn pri" onclick="newProject(null,'proj-name')">创建</button>`:"";
-  const head=`<div class="proj-head">${chips}${manage}
-        ${P.length?`<button class="btn" onclick="S.picking=!S.picking;S.pick=new Set();render()">${pick?"完成":"多选"}</button>`:""}</div>`;
-  const right=`${head}${body}${pick?`<div class="batch">已选 ${S.pick.size} 项<button class="btn pri" ${S.pick.size?"":"disabled"} onclick="S.moving=[...S.pick];render()">移动至…</button></div>`:""}`;
-  return top+dim+`<div class="proj-grid"><div class="proj-list"><div class="list">${P.length?cell("all","全部项目")+P.map(p=>cell(p.id,p.name,p)).join("")+cell(0,"未归类"):""}
-      ${S.newProj?`<div class="cell new">${add}</div>`:`<button class="cell" style="color:var(--brand)" onclick="openNewProject()"><span class="lab">＋ 新建项目</span></button>`}</div></div>
-    <div>${right}</div></div>`+bottom;
+  listPrefs();
+  if(S.listDirectory) return listDirectoryPage();
+  const ctx=S.listContext, all=contextItems(), shown=all.filter(i=>listMatches(i,listSplit()));
+  S.pick=new Set([...S.pick].filter(n=>shown.some(i=>i.n===n)));
+  const name=ctx?.kind==="project"?(projOf(ctx.id)?.name||(ctx.id===0?"未归类":"项目已删除")):ctx?.kind==="person"?ctx.name:ctx?.kind==="meeting"?((D.meetings||[]).find(m=>m.id===ctx.id)?.topic||"会议"):"";
+  const head=ctx?`<div class="list-context"><button class="btn ghost" onclick="openListHome()">← 返回事项</button><h2 title="${esc(name)}">${esc(name)}</h2><span class="hint">${all.filter(isOpen).length} 项未结束</span></div>`:"";
+  const top=offHoursBar()+todayTop(), reminders=!ctx&&listSplit()==="need"?waitBlock()+remind("今天"):"";
+  let body=listBody(shown);
+  if(ctx?.kind==="person") body=personPage(ctx.name,shown,false,contactsOf(all).people.find(p=>p.name===ctx.name)?.kind||whoKind(ctx.name),true)+body;
+  if(ctx?.kind==="meeting"){ const e=entityFromKey("m:"+ctx.id); if(e) body=meetingPage(e,shown,false,true)+body; }
+  const batchActions=listSplit()==="done"?`<button class="btn" ${S.pick.size?"":"disabled"} onclick="groupRestore([...S.pick])">恢复事项</button>`
+    :[ ["me","我来做"],["ai","交给 AI"],["cancel","取消事项"] ].map(([k,l])=>`<button class="btn" ${S.pick.size?"":"disabled"} onclick="groupDo([...S.pick],'${k}')">${l}</button>`).join("");
+  const batch=S.picking?`<div class="batch">已选 ${S.pick.size} 项${batchActions}<button class="btn pri" ${S.pick.size?"":"disabled"} onclick="S.moving=[...S.pick];render()">移动至…</button><button class="btn ghost" onclick="S.picking=false;S.pick=new Set();render()">结束多选</button></div>`:"";
+  return top+head+listBar(all)+reminders+listProjectTools()+body+batch+(listSplit()!=="done"?settlingBlock():"")+(!ctx&&listSplit()==="need"?closedByAI():"")+(!ctx&&listSplit()==="all"?laterBlock():"");
 }
 function laterBlock(){
   const M=D.memory||{}, n=(M.waiting||[]).length+(M.recent||[]).filter(m=>m.label==="还没定").length;
@@ -3120,8 +3252,8 @@ function clientPart(p){
   const said=a?(a.busy?"小清在改…":[...(a.acts||[]),a.reply].filter(Boolean).join("　")):"";
   return follow?`<div class="pc-sec"><div class="pc-t">${FOLLOW}</div><div class="pc-rows">${follow}</div></div>`:"";
 }
-function openClient(name){ go("all"); S.dim="people"; S.who=name; render(); }
-function personPage(name,items,pick,kind){
+function openClient(name){ openListContext({kind:"person",name}); }
+function personPage(name,items,pick,kind,headerOnly=false){
   const p={name,guessed:true,messages:0,meetings:[],chats:[],last:"",text:"",note:"",dates:[],...(personInfo(name)||{})};
   p.kind=kind||whoKind(name);
   const client=p.kind==="客户"||(p.dates||[]).length>0;
@@ -3153,18 +3285,18 @@ function personPage(name,items,pick,kind){
     <div class="pc-h"><b>${esc(name)}</b><span class="pill ${p.kind==="客户"?"amber":""}">${esc(p.kind)}</span>${channelBadges({...p,items})}${client&&p.style?`<span class="pc-style">${esc(p.style)}</span>`:""}${facts?`<span class="hint" style="margin:0">${facts}</span>`:""}<span style="flex:1"></span>
       <button class="btn ghost" onclick="S.pcOpen=S.pcOpen===${q}?null:${q};render()">${open?"收起":"展开"}</button></div>
     ${open?"":`<div class="pc-one">${line?esc(line):`<span class="hint" style="margin:0">${empty}</span>`}</div>`}${client?clientPart(p):""}${watchPart(p,client)}${more}</div>`
-    +`<div class="sec-h">关联事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList(S.all==="全部"?"暂无事项":`「${esc(S.all)}」下暂无事项，可切换至「全部」查看`));
+    +(headerOnly?"":`<div class="sec-h">关联事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList("暂无事项")));
 }
-function meetingPage(e,items,pick){
+function meetingPage(e,items,pick,headerOnly=false){
   const m=e.meeting||{people:[],topic:e.name,at:e.at||""};
   const who=(m.people||[]).map(n=>`<button class="btn ghost" onclick="openPerson(${esc(JSON.stringify(n))})">${esc(n)}</button>`).join("");
   return `<div class="person-card"><div class="pc-h"><span class="pill blue">会议</span><b>${esc(m.topic||e.name)}</b><span class="hint" style="margin:0">${esc(String(m.at||"").slice(0,16))}</span><span style="flex:1"></span>${m.url?`<a class="doc-link" href="${esc(m.url)}" target="_blank" rel="noopener">会议记录 ↗</a>`:""}</div>
     ${who?`<div class="pc-people"><span class="hint" style="margin:0">参会人</span>${who}</div>`:""}</div>`
-    +`<div class="sec-h">会议产出事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList());
+    +(headerOnly?"":`<div class="sec-h">会议产出事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList()));
 }
 function pickPerson(k){ const x=PEOPLE_SHOWN[k]; S.who=x?x.name:null; render(); }
-function openPerson(name){ S.dim="people"; S.who=name; render(); }
-function openMeeting(id){ S.dim="recent"; S.ent="m:"+id; render(); }
+function openPerson(name){ openListContext({kind:"person",name}); }
+function openMeeting(id){ openListContext({kind:"meeting",id}); }
 async function personApi(body,done){
   if(!LIVE) return toast("演示模式下暂不支持修改");
   try{ await api("/api/person",body); await load(); toast(done); }
@@ -3186,6 +3318,7 @@ async function doMergePerson(alias){
     S.pcMerge=null;
     const finalName=(r&&r.target)||target;
     if(S.who===alias) S.who=finalName;
+    if(S.listContext?.kind==="person"&&S.listContext.name===alias) S.listContext.name=finalName;
     if(S.ent==="p:"+alias) S.ent="p:"+finalName;
     S.pcOpen=finalName;
     await load();
@@ -3208,7 +3341,7 @@ function typeJump(shown){
   const done=shown.length&&shown.every(i=>!isOpen(i));
   return done||!secs.length?"":`<div class="jump-bar">${secs.map(([title,xs,k])=>`<button class="jump-chip ${k===0&&xs.length?"hot":""}" onclick="document.getElementById('ts-${k}')?.scrollIntoView({behavior:'smooth',block:'start'})">${title}<span class="n">${xs.length}</span></button>`).join("")}</div>`;
 }
-function openNewProject(){ S.newProj=true; render(); setTimeout(()=>$("#proj-name")?.focus(),30); }
+function openNewProject(){ S.newProj=true; S.listDirectory=null; go("all"); setTimeout(()=>$("#proj-name")?.focus(),30); }
 function togglePick(n){ S.pick.has(n)?S.pick.delete(n):S.pick.add(n); render(); }
 function moveView(){
   const ns=S.moving.filter(n=>byN(n)), one=ns.length===1&&byN(ns[0]);
@@ -3230,7 +3363,7 @@ async function newProject(ns,field){
   else{ const old=(D.projects||=[]).find(p=>p.name===name); id=old?old.id:Math.max(0,...D.projects.map(p=>p.id))+1; if(!old) D.projects.push({id,name,color:"#5856d6"}); }
   drafts.delete(field); if(el) el.value=""; S.newProj=false;
   if(ns&&ns.length) return moveItems(ns,id);
-  S.proj=id; toast(`已创建项目「${name}」`); render();
+  S.proj=id; toast(`已创建项目「${name}」`); openListContext({kind:"project",id});
 }
 async function renameProject(id){
   const el=$("#proj-rename"), name=String(el&&el.value||"").trim(); if(!name) return el&&el.focus();
@@ -3242,7 +3375,7 @@ async function removeProject(id){
   if(LIVE){ try{ D.projects=(await api("/api/projects",{remove:id})).projects; }catch(e){ return toast("删除失败，无法连接本地服务"); } }
   else D.projects=D.projects.filter(p=>p.id!==id);
   D.items.forEach(i=>{ if(i.project===id) Object.assign(i,{project:null,project_by:null}); });
-  S.proj="all"; render(); if(LIVE) load();
+  S.proj="all"; S.listContext=null; S.listSplit="all"; render(); if(LIVE) load();
 }
 function searchPage(){
   const q=S.q.replace(/^#/,"").toLowerCase();
@@ -3252,7 +3385,7 @@ function searchPage(){
 }
 function closedByAI(){
   const J=D.judgments||{}, week=addDays(TODAY,-7);
-  const list=D.items.filter(i=>J[i.n]&&["skip","done"].includes(J[i.n].decision)&&["取消","完成"].includes(i.status)&&String(J[i.n].at||"")>=week.slice(5));
+  const list=listItems().filter(i=>J[i.n]&&["skip","done"].includes(J[i.n].decision)&&["取消","完成"].includes(i.status)&&String(J[i.n].at||"")>=week.slice(5));
   if(!list.length) return "";
   return `<div class="sec-h">${TERM.sec.closed}<span class="n">${list.length}</span></div><div class="list">${list.map(i=>`<div class="row shut has-acts" onclick="openItem(${i.n})">${statusGlyph(i)}<div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span></div>
     <div class="judge"><b>${J[i.n].decision==="done"?"已完成":"已忽略"}</b>　${esc(J[i.n].reason||"")}</div></div><div class="meta">${pill(i)}<span class="no">#${i.n}</span></div><div class="acts">${btn(i,[TERM.act.restore,"restore",""])}</div></div>`).join("")}</div>`;
@@ -6726,9 +6859,9 @@ function sideHTML(){
   const stText=replying?`AI 回复中 · ${replying}`:off?"后台已暂停":rs.on?"运行中":(rs.text||"AI 空闲");
   const stIcon=replying?aiSvg:`<span class="ai-dot ${stCls}" aria-hidden="true"></span>`;
   const xbOn=S.view==="xiaobo"&&!S.q;
-  const appBrand=`<button type="button" class="app-brand" onclick="go('all')" title="超级清单 · Hyper List"><svg class="app-brand-ic" viewBox="0 0 120 120" fill="none" aria-hidden="true"><defs><clipPath id="hl-sb-c"><rect x="4" y="4" width="112" height="112" rx="26"/></clipPath><linearGradient id="hl-sb-bg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f1f5fc"/></linearGradient><linearGradient id="hl-sb-b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient><linearGradient id="hl-sb-f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient></defs><g clip-path="url(#hl-sb-c)"><rect x="4" y="4" width="112" height="112" rx="26" fill="url(#hl-sb-bg)"/><g transform="rotate(10 60 76)"><path d="M24 44C24 33 32 25 43 25H76L102 51V126H24V44Z" fill="url(#hl-sb-b)"/><path d="M76 44C76 48 79 51 83 51H102V55H81C75.5 55 72 51.5 72 46V25H76V44Z" fill="#083EA8" opacity="0.16"/><path d="M76 25V44C76 48 79 51 83 51H102L76 25Z" fill="url(#hl-sb-f)"/><rect x="44" y="59" width="8.5" height="23" rx="4.25" fill="#ffffff"/><rect x="64" y="62.5" width="8.5" height="18.5" rx="4.25" fill="#ffffff"/></g></g><rect x="4.75" y="4.75" width="110.5" height="110.5" rx="25.25" stroke="currentColor" stroke-opacity="0.10" stroke-width="1.5"/></svg><span class="app-brand-tx"><span class="app-brand-cn">超级清单</span><span class="app-brand-en">Hyper List</span></span></button>`;
-  return appBrand+nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q?"on":""}" onclick="go('${x[0]}')">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">思考中</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>`:`<div class="sep"></div>`).join("")+
-    `<button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button>`+
+  const appBrand=`<button type="button" class="app-brand" onclick="openListHome()" title="超级清单 · Hyper List"><svg class="app-brand-ic" viewBox="0 0 120 120" fill="none" aria-hidden="true"><defs><clipPath id="hl-sb-c"><rect x="4" y="4" width="112" height="112" rx="26"/></clipPath><linearGradient id="hl-sb-bg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f1f5fc"/></linearGradient><linearGradient id="hl-sb-b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient><linearGradient id="hl-sb-f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient></defs><g clip-path="url(#hl-sb-c)"><rect x="4" y="4" width="112" height="112" rx="26" fill="url(#hl-sb-bg)"/><g transform="rotate(10 60 76)"><path d="M24 44C24 33 32 25 43 25H76L102 51V126H24V44Z" fill="url(#hl-sb-b)"/><path d="M76 44C76 48 79 51 83 51H102V55H81C75.5 55 72 51.5 72 46V25H76V44Z" fill="#083EA8" opacity="0.16"/><path d="M76 25V44C76 48 79 51 83 51H102L76 25Z" fill="url(#hl-sb-f)"/><rect x="44" y="59" width="8.5" height="23" rx="4.25" fill="#ffffff"/><rect x="64" y="62.5" width="8.5" height="18.5" rx="4.25" fill="#ffffff"/></g></g><rect x="4.75" y="4.75" width="110.5" height="110.5" rx="25.25" stroke="currentColor" stroke-opacity="0.10" stroke-width="1.5"/></svg><span class="app-brand-tx"><span class="app-brand-cn">超级清单</span><span class="app-brand-en">Hyper List</span></span></button>`;
+  return appBrand+`<div class="side-scroll">`+nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q&&(x[0]!=="all"||(!S.listContext&&!S.listDirectory))?"on":""}" onclick="${x[0]==="all"?"openListHome()":`go('${x[0]}')`}">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">思考中</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>${x[0]==="all"?listNav():""}`:`<div class="sep"></div>`).join("")+
+    `<div class="list-nav-links"><button class="nav" onclick="openListDirectory('people')">通讯录</button><button class="nav" onclick="openListDirectory('meetings')">会议</button></div><button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button></div>`+
     `<div class="aicard ${replying?"busy":""} ${aiOpen?"open":""}"><div class="xb-dock ${xbOn?"on":""}"><button class="brand-hit ${xbOn?"on":""}" onmouseenter="if(!XB_LIFE.act)xbReact('curious')" onclick="xbReact('excited');go('xiaobo')" title="和小清聊天 · ${esc(rs.detail||stText)}">${brandFace()}<span class="xb-dock-tx"><span class="xb-dock-top"><span class="brand-name">小清</span>${XB_CHAT.thinking?`<span class="brand-st">思考中</span>`:""}</span><span class="xb-dock-sub">${stIcon}<span class="ai-lbl">${esc(stText)}</span></span></span></button>${updBtn}<button class="xb-dock-pop" onclick="event.stopPropagation();S.aiOpen=!S.aiOpen;render()" aria-expanded="${aiOpen}" title="查看运行状态与正在回复的 AI">${aiOpen?"▾":"▴"}</button></div><div class="ai-pop" role="dialog" aria-label="AI 运行状态"><div class="ai-pop-h"><b>${replying?`AI 正在回复（${replying}）`:"小清运行状态"}</b><button class="btn ghost" style="height:22px;padding:0 6px;font-size:12.5px" onclick="S.aiOpen=false;S.bindKey=null;render()">收起</button></div><div class="ai-pop-b">${replying?now.map(sessCard).join(""):idle}${runLine()?`<div class="ai-pop-foot">${runLine()}</div>`:""}</div></div></div>`;
 }
 function localBindControl(s){
@@ -6861,6 +6994,8 @@ function render(){
   const apiSecret=$("#codex-api-key"), typedApiSecret=S.aiDetail==="codex"&&apiSecret?.value;
   const pk=$("#provider-key"), pkDraft=pk?.dataset?.profile?{value:pk.value,profile:pk.dataset.profile,focused:document.activeElement===pk}:null;
   const focused=document.activeElement, focusKey=focused?.dataset?.draft;
+  const listFocus=focused?.closest?.(".list-tabs")?focused.getAttribute?.("data-list-split")||focused.id:null;
+  const navigationKey=focused?.dataset?.navKey, sideTop=document.querySelector(".side-scroll")?.scrollTop||0;
   const vendorInput=S.providerEdit&&focused?.closest?.("#ai-dialog")&&focused.tagName==="INPUT"&&focused.type!=="password"?{id:focused.id,start:focused.selectionStart,end:focused.selectionEnd}:null;
   const selection=focusKey?[focused.selectionStart,focused.selectionEnd]:null;
   for(const field of document.querySelectorAll("#main [data-draft], #detail [data-draft], #onboard [data-draft], #adder [data-draft]")) drafts.set(field.dataset.draft,field.value);
@@ -6877,6 +7012,8 @@ function render(){
   appEl.classList.toggle("with-detail",split);
   if(appEl.dataset) appEl.dataset.view=solo?"detail":S.q?"search":S.view;
   putHTML("#side",sideHTML());
+  const sideScroll=document.querySelector(".side-scroll"); if(sideScroll) sideScroll.scrollTop=sideTop;
+  if(navigationKey) [...document.querySelectorAll("[data-nav-key]")].find(e=>e.dataset.navKey===navigationKey)?.focus?.({preventScroll:true});
   const title=solo?`#${item.n}`:S.q?`搜索：${S.q}`:TITLES[S.view];
   const dateTag=!S.q&&!solo&&S.view==="all"&&/^\d{4}-\d{2}-\d{2}$/.test(TODAY)?`<span class="today-date">${Number(TODAY.slice(5,7))}月${Number(TODAY.slice(8,10))}日</span>`:"";
   putHTML("#ttl",esc(title)+dateTag);
@@ -6893,6 +7030,7 @@ function render(){
     hp.style.top=top+"px"; hp.style.left=left+"px";
   }
   changed=putHTML("#detail",split?itemView(item):"")||changed;
+  if(listFocus) (document.querySelector("#"+listFocus)||document.querySelector(`[data-list-split="${listFocus}"]`))?.focus?.({preventScroll:true});
   const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
   const aiModal=S.providerEdit?providerDialog():S.aiDetail?subDialog(S.aiDetail):S.sourceDialog?sourceDialog():S.cloudDlg?cloudDialog():"";
@@ -6954,6 +7092,7 @@ window.addEventListener("hashchange",()=>{ if(D) openFromHash(); });
 let resizeTimer; window.addEventListener("resize",()=>{ clearTimeout(resizeTimer); resizeTimer=setTimeout(render,120); });
 document.addEventListener("keydown",e=>{
   const typing=["INPUT","TEXTAREA"].includes(document.activeElement?.tagName);
+  if(e.key==="Escape"&&S.listMenu){ S.listMenu=false; render(); document.querySelector("#list-display")?.focus?.(); return; }
   if(e.key==="Escape"&&S.dlg){ dialogCancel(); return; }
   if(S.providerEdit||S.aiDetail||S.sourceDialog){
     if(e.key==="Escape"){ e.preventDefault(); closeAiDialog(); }
@@ -6975,6 +7114,7 @@ document.addEventListener("keydown",e=>{
   if(e.key==="/"&&!typing&&!S.dlg){ e.preventDefault(); $("#q").focus(); }
 });
 document.addEventListener("click",e=>{
+  if(S.listMenu&&e.target?.closest&&!e.target.closest(".list-display")){ S.listMenu=false; render(); }
   if((S.aiOpen||S.bindKey)&&e.target&&e.target.closest&&!e.target.closest(".aicard")){ S.aiOpen=false; S.bindKey=null; render(); }
 });
 // Opened by the Windows client ("#win"): Edge reuses the size of its last app window, which may be a sliver.
