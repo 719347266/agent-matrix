@@ -91,11 +91,21 @@ function harness({live=false,fetch,storage=new Map()}={}){
  const book=harness();
  book.run('D.people.push({name:"零事项联系人",kind:"好友",note:"保留的资料",meetings:[],chats:[]});D.people.push(...Array.from({length:80},(_,i)=>({name:"列表联系人 "+i,kind:"同事",meetings:[],chats:[]})));pickPerspective("people")');
  assert.doesNotMatch(book.run('sideHTML()'),/openListDirectory\('people'\)|>通讯录</);
- assert.match(book.run('sideHTML()'),/零事项联系人<\/span><span class="c">0</);
- assert.equal((book.run('sideHTML()').match(/data-contact-name=/g)||[]).length,85);
+ assert.match(book.run('sideHTML()'),/零事项联系人<\/span><span class="contact-role">好友<\/span><span class="c">0</);
+ assert.equal(new Set([...book.run('sideHTML()').matchAll(/data-contact-name="([^"]+)"/g)].map(m=>m[1])).size,85);
  book.run('openPerson("示例玻璃公司")');assert.deepEqual(book.plain('contextItems().map(i=>i.n)'),[2]);assert.match(book.run('allPage()'),/合作方案需先确认报价/);
  book.run('openPerson("零事项联系人")');assert.match(book.run('allPage()'),/保留的资料/);assert.equal(book.run('contextItems().length'),0);
- book.run('S.contactQ="零事项";render()');assert.match(book.run('sideHTML()'),/data-contact-name="列表联系人 0" hidden/);assert.match(book.run('sideHTML()'),/data-contact-name="零事项联系人" >/);
+ book.run('S.contactQ="零事项";render()');assert.match(book.run('sideHTML()'),/data-contact-name="列表联系人 0" hidden/);assert.match(book.run('sideHTML()'),/data-contact-name="零事项联系人" >/);assert.match(book.run('sideHTML()'),/class="contact-nav searching"|contact-nav searching/);
+ { const h2=book.run('sideHTML()');
+  assert.ok(h2.indexOf('data-channel="feishu"')<h2.indexOf('data-channel="mail"')&&h2.indexOf('data-channel="mail"')<h2.indexOf('data-channel="other"'),'channel groups are the first level, 其他来源 last');
+  assert.match(h2,/data-channel="other"[\s\S]*?其他来源<\/span><span class="c">81</,'people without a source are kept, not dropped');
+  assert.equal((h2.match(/data-contact-name="示例同事"/g)||[]).length,2,'a person with two sources appears under each channel as a reference');
+  assert.equal(book.plain('D.people.filter(p=>p.name==="示例同事").length'),1,'but is one person');
+  book.run('foldContactGroup("other")');assert.match(book.run('sideHTML()'),/data-channel="other"[^>]*>[\s\S]*?contact-group-body" hidden/);
+  book.run('foldContactGroup("feishu")');const kept=harness({storage:book.storage});kept.run('pickPerspective("people")');
+  assert.match(kept.run('sideHTML()'),/aria-label="展开飞书"/,'fold is kept on this computer');
+  book.run('foldContactGroup("feishu");foldContactGroup("other")');
+ }
  book.run('render()');assert.equal(book.run('S.listContext.name'),"零事项联系人");assert.equal(book.run('S.contactQ'),"零事项");
  book.run('pickPerspective("project")');assert.equal(book.run('S.listContext'),null);assert.doesNotMatch(book.run('sideHTML()'),/contact-search|data-contact-name/);assert.match(book.run('sideHTML()'),/会议记录/);
  book.run('pickPerspective("people");filterContactNav("")');assert.equal(book.run('S.contactQ'),"");

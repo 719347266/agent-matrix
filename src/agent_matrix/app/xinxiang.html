@@ -1745,6 +1745,10 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 
 .folder-path{overflow-wrap:anywhere;font-size:13px;color:var(--ink2)}.folder-choice{border:1px solid var(--line);border-radius:10px;padding:12px;text-align:left;background:var(--sheet);display:flex;flex-direction:column;gap:5px}.folder-choice span,.folder-choice small{font-size:12px;color:var(--ink3);overflow-wrap:anywhere}
 .list-toolbar{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}.wait-tool{position:relative}.waiting-button{font-size:13px;height:32px;gap:5px}.waiting-dot{height:5px;width:5px;border-radius:50%;background:var(--amber)}.waiting-popover{position:absolute;right:0;top:40px;width:410px;max-width:calc(100vw - 36px);border:1px solid var(--line);border-radius:12px;background:var(--sheet);box-shadow:var(--shadow-md);z-index:25;padding:12px}.waiting-head{display:flex;justify-content:space-between;align-items:center;font-size:14px}.waiting-scroll{max-height:min(390px,60vh);overflow:auto}.waiting-scroll h3{font-size:12px;font-weight:600;color:var(--ink3);margin:10px 0 5px}.waiting-popover .rem-row{min-width:0}.waiting-popover .rem-acts{flex-wrap:wrap}@media(max-width:600px){.waiting-popover{position:fixed;left:12px;right:12px;top:auto;bottom:16px;width:auto;max-width:none}.waiting-scroll{max-height:60vh}}
+.contact-group{margin:2px 0 6px}.contact-group-h{display:flex;align-items:center;gap:2px}
+.contact-group-title{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;padding:7px 8px;border-radius:8px;font-size:14px;font-weight:550;color:var(--ink);text-align:left}.contact-group-title:hover{background:var(--hover)}.contact-group-title .lab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-group-title .c{font-size:12px;font-weight:450;color:var(--ink3);font-variant-numeric:tabular-nums}
+.contact-group-body{padding-left:26px}.contact-nav.searching .contact-group-body[hidden]{display:block}
+.contact-entry{flex-direction:row!important;align-items:center;gap:8px!important;font-size:13px;font-weight:420}.contact-entry .lab{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-entry .contact-role{font-size:11px;color:var(--ink3);flex:none}.contact-entry .c{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums;flex:none}
 .contact-entry{width:100%;padding:8px 9px;border:0;border-radius:8px;background:none;text-align:left;color:var(--ink2);display:flex;flex-direction:column;gap:4px}.contact-entry:hover{background:var(--hover)}.contact-entry.on{background:var(--navsel);color:var(--ink)}.contact-entry-top{display:flex;gap:8px;align-items:center;width:100%;font-size:13px}.contact-entry-top .lab{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-entry-top .c{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}.contact-entry-meta{display:flex;gap:5px;flex-wrap:wrap;align-items:center;font-size:10.5px;color:var(--ink3)}.contact-channel{display:inline-flex;align-items:center;gap:3px}.contact-role{padding-right:3px}.contact-entry:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 </style>
 </head>
@@ -2859,7 +2863,7 @@ function listPrefs(){
     let saved={}; try{ saved=JSON.parse(localStorage.getItem(LIST_PREF_KEY)||"{}"); }catch{}
     const groups={};
     for(const [key] of LIST_SPLITS) if(LIST_GROUPS.some(([g])=>g===saved?.groups?.[key])) groups[key]=saved.groups[key];
-    S.listPrefs={groups,hideEmpty:saved?.hideEmpty!==false,folds:{clients:!!saved?.folds?.clients,projects:!!saved?.folds?.projects,blocks:Object.fromEntries(Object.entries(saved?.folds?.blocks||{}).filter(([,v])=>v===true))}};
+    S.listPrefs={groups,hideEmpty:saved?.hideEmpty!==false,folds:{clients:!!saved?.folds?.clients,projects:!!saved?.folds?.projects,contacts:Object.fromEntries(Object.entries(saved?.folds?.contacts||{}).filter(([,v])=>v===true)),blocks:Object.fromEntries(Object.entries(saved?.folds?.blocks||{}).filter(([,v])=>v===true))}};
   }
   return S.listPrefs;
 }
@@ -2932,21 +2936,30 @@ function listNav(){
     // Directory membership is independent of the current status/search filter; only counts use it.
     const people=contactsOf(listItems()).people, q=String(S.contactQ||"").trim().toLocaleLowerCase();
     const matches=p=>!q||p.name.toLocaleLowerCase().includes(q);
-    const entry=p=>{const ctx={kind:"person",name:p.name,...(p.id?{id:p.id}:{})},channels=channelsOf(p),n=contextItems(ctx,items).length;
-      return `<div data-contact-name="${esc(p.name)}" ${matches(p)?"":"hidden"}><button type="button" class="contact-entry ${selected(ctx)?"on":""}" data-nav-key="${esc(contactKey(p))}" onclick="openListContext(${esc(JSON.stringify(ctx))})"><span class="contact-entry-top"><span class="lab">${esc(p.name)}</span><span class="c">${n}</span></span><span class="contact-entry-meta"><span class="contact-role">${esc(p.kind||"联系人")}</span>${channels.map(c=>`<span class="contact-channel">${brandIcon(c,12)}${SRC_LABELS[c]}</span>`).join("")}</span></button></div>`;};
-    return `<div class="list-nav contact-nav"><input id="contact-search" class="contact-search" aria-label="搜索联系人" placeholder="搜索联系人" value="${esc(S.contactQ||"")}" oninput="filterContactNav(this.value)"><div class="contact-entries">${people.map(entry).join("")}</div><p class="list-nav-empty" id="contact-search-empty" ${people.some(matches)?"hidden":""}>${people.length?"没有匹配的联系人":"暂无已收录联系人"}</p></div>`;
+    const entry=p=>{const ctx={kind:"person",name:p.name,...(p.id?{id:p.id}:{})},n=contextItems(ctx,items).length;
+      return `<div data-contact-name="${esc(p.name)}" ${matches(p)?"":"hidden"}><button type="button" class="contact-entry ${selected(ctx)?"on":""}" data-nav-key="${esc(contactKey(p))}" onclick="openListContext(${esc(JSON.stringify(ctx))})"><span class="lab">${esc(p.name)}</span><span class="contact-role">${esc(p.kind||"联系人")}</span><span class="c">${n}</span></button></div>`;};
+    // 渠道一级、人二级：同一个人有多个来源就在各渠道各出现一次（只是引用，不复制资料）；没有来源的归「其他来源」
+    const groups=[...Object.keys(SRC_LABELS),"other"].map(c=>({c,xs:people.filter(p=>c==="other"?!channelsOf(p).length:channelsOf(p).includes(c))})).filter(g=>g.xs.length);
+    const gFolds=prefs.folds.contacts||{};
+    const group=g=>{const label=g.c==="other"?"其他来源":SRC_LABELS[g.c],folded=gFolds[g.c]===true,hit=g.xs.some(matches);
+      return `<section class="contact-group" data-channel="${g.c}" ${hit?"":"hidden"}><div class="contact-group-h"><button type="button" class="list-nav-fold" aria-label="${folded?"展开":"折叠"}${label}" aria-expanded="${!folded}" onclick="foldContactGroup('${g.c}')">${folded?"▸":"▾"}</button><button type="button" class="contact-group-title" onclick="focusContactGroup('${g.c}')">${g.c==="other"?"":brandIcon(g.c,15)}<span class="lab">${label}</span><span class="c">${g.xs.length}</span></button></div><div class="contact-group-body" ${folded?"hidden":""}>${g.xs.map(entry).join("")}</div></section>`;};
+    return `<div class="list-nav contact-nav ${q?"searching":""}"><input id="contact-search" class="contact-search" aria-label="搜索联系人" placeholder="搜索联系人" value="${esc(S.contactQ||"")}" oninput="filterContactNav(this.value)"><div class="contact-entries">${groups.map(group).join("")}</div><p class="list-nav-empty" id="contact-search-empty" ${people.some(matches)?"hidden":""}>${people.length?"没有匹配的联系人":"暂无已收录联系人"}</p></div>`;
   }
   const clients=[...new Set([...(D.people||[]).filter(p=>p.kind==="客户"&&!p.guessed).map(p=>p.name),...listItems().filter(i=>homeOf(i).kind==="client").map(i=>homeOf(i).client)])].filter(Boolean);
   const ps=(D.projects||[]).map(p=>cell(p.name,{kind:"project",id:p.id},listDrop(p.id),projDot(p))).join("");
   return `<div class="list-nav">${primary("all","全部事项",null)}${primary("projects","项目",{kind:"category",id:"project"},ps)}${primary("daily","日常工作",{kind:"project",id:0})}${primary("clients","客户",{kind:"category",id:"client"},clients.map(name=>cell(name,{kind:"client",name})).join(""))}${primary("meetings","会议记录",null,"","meetings")}<div class="sep"></div>${primary("personal","个人生活",{kind:"category",id:"personal"})}</div>`;
 }
+function foldContactGroup(c){ const f=listPrefs().folds; const m=f.contacts||(f.contacts={}); if(m[c])delete m[c]; else m[c]=true; saveListPrefs(); render(); }
+function focusContactGroup(c){ const m=listPrefs().folds.contacts; if(m&&m[c]){ delete m[c]; saveListPrefs(); render(); } document.querySelector(`[data-channel="${c}"]`)?.scrollIntoView?.({block:"start"}); }
 function filterContactNav(value){
   S.contactQ=value;
   const q=String(value||"").trim().toLocaleLowerCase();let visible=0;
+  document.querySelector(".contact-nav")?.classList?.toggle("searching",!!q);
   for(const row of document.querySelectorAll(".contact-entries [data-contact-name]")){
     row.hidden=!!q&&!row.dataset.contactName.toLocaleLowerCase().includes(q);
     if(!row.hidden)visible++;
   }
+  for(const g of document.querySelectorAll(".contact-group")) g.hidden=!!q&&![...g.querySelectorAll("[data-contact-name]")].some(r=>!r.hidden);
   const empty=document.querySelector("#contact-search-empty");if(empty)empty.hidden=visible>0;
 }
 function listDisplay(){
