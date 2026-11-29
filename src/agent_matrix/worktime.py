@@ -136,7 +136,7 @@ def state(root, now=None):
     if s["mode"] == "urgent":
         return {**base, "on": False, "urgent": True, "text": "下班 · 只盯急事",
                 "detail": f"下班了，只处理 @你、私聊和催你的；{when} 正常开始。", "why": "after_hours"}
-    return {**base, "on": False, "text": f"已停 · {when} 开始", "detail": f"下班了，已停；{when} 开始，先把夜里的消息补上。", "why": "after_hours"}
+    return {**base, "on": False, "text": f"已停 · {when} 开始", "detail": f"非工作时段，已暂停同步新消息；{when} 自动恢复并处理期间遗漏的消息。", "why": "after_hours"}
 
 
 def running(root, now=None):
