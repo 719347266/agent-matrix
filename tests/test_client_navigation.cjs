@@ -76,6 +76,33 @@ function harness({live=false,fetch,storage=new Map()}={}){
  const refreshed=harness({live:true,fetch:async()=>({ok:true,json:async()=>clone(contactRemote)})});
  await refreshed.run('load()');refreshed.run('pickPerspective("people");openPerson("空联系人");S.contactQ="空";document.querySelector(".side-scroll").scrollTop=240');
  await refreshed.run('load()');assert.equal(refreshed.run('S.listContext.name'),"空联系人");assert.equal(refreshed.run('S.contactQ'),"空");assert.equal(refreshed.elements.get('.side-scroll').scrollTop,240);
+ // Legacy source associations remain references, never fabricated participant roles or title guesses.
+ const legacyPeople=harness();legacyPeople.run('D.people=[{id:"wx-1",name:"同名联系人",kind:"好友",sources:["wechat"],note:"微信资料",meetings:[],chats:[]},{id:"fs-1",name:"同名联系人",kind:"同事",sources:["feishu"],note:"飞书资料",meetings:[],chats:[]},{name:"多来源联系人",kind:"客户",sources:["wechat","feishu"],meetings:[],chats:[],text:"保留历史画像"}];D.items=[{n:31,title:"微信事项",status:"未开始",who:"我",origin:{kind:"聊天",person:"同名联系人",person_id:"wx-1",friend:true},participants:{related:[]}},{n:32,title:"飞书事项",status:"未开始",who:"别人",source:"飞书任务",origin:{kind:"聊天",person:"同名联系人",person_id:"fs-1",group:"飞书任务"}},{n:33,title:"提到多来源联系人但没有关联",status:"未开始",who:"我"}];S.listSplit="all";pickPerspective("people")');
+ const legacySide=legacyPeople.run('sideHTML()');assert.match(legacySide,/wechat.png/);assert.match(legacySide,/feishu.png/);assert.match(legacySide,/微信/);assert.match(legacySide,/飞书/);assert.equal((legacySide.match(/data-contact-name="同名联系人"/g)||[]).length,2);
+ legacyPeople.run('openListContext({kind:"person",name:"同名联系人",id:"wx-1"})');assert.deepEqual(legacyPeople.plain('contextItems().map(i=>i.n)'),[31]);assert.match(legacyPeople.run('allPage()'),/微信资料/);assert.doesNotMatch(legacyPeople.run('allPage()'),/飞书资料/);
+ assert.deepEqual(legacyPeople.plain('personRoles(byN(31),"同名联系人")'),["来源关联"]);assert.equal(legacyPeople.run('participantsOf(byN(31)).initiator'),null);
+ await legacyPeople.run('saveOwnership([31],{kind:"personal"})');assert.deepEqual(legacyPeople.plain('contextItems().map(i=>i.n)'),[31]);
+ legacyPeople.run('openPerson("多来源联系人")');assert.equal(legacyPeople.run('contextItems().length'),0);assert.match(legacyPeople.run('allPage()'),/保留历史画像/);
+ legacyPeople.run('D.items.push({n:34,title:"本人发出的群消息",status:"未开始",origin:{person:null,kind:"聊天"}})');assert.equal(legacyPeople.run('peopleFor(byN(34)).length'),0);
+ // Context titles and project editing exist only in the actual top bar.
+ const layout=harness();layout.run('openListContext({kind:"project",id:1});S.listSplit="due";render()');
+ assert.match(layout.elements.get('#ttl').innerHTML,/title-back[\s\S]*示例 App/);
+ assert.doesNotMatch(layout.run('allPage()'),/class="list-context"|返回事项|绑定目录|重命名|删除项目|class="offhours"/);
+ assert.match(layout.run('projectTopMenu()'),/aria-label="项目操作"/);
+ layout.run('S.projectMenu=true;render()');assert.match(layout.run('projectTopMenu()'),/项目资料位置[\s\S]*重命名[\s\S]*删除项目[\s\S]*新建项目/);
+ for(const fn of layout.events.get('keydown'))fn({key:'Escape'});assert.equal(layout.run('S.projectMenu'),false);assert(layout.elements.get('#project-menu-button').focused);
+ assert.doesNotMatch(layout.run('listBar(contextItems())'),/class="late"|逾期/);assert.match(layout.run('allPage()'),/逾期 1 项/);
+ layout.run('D.settings.run={mode:"urgent",state:{why:"after_hours",on:false,urgent:true,when:"明天 09:00",detail:"明天恢复"}};D.system.listener="运行中"');
+ assert.match(layout.run('sideHTML()'),/已下班·关注紧急消息/);assert.doesNotMatch(layout.run('allPage()'),/class="offhours"/);
+ layout.run('S.aiOpen=true');assert.match(layout.run('sideHTML()'),/调整运行时段/);
+ // One lightweight reminder button; one list, triggered first, matching the selected context.
+ layout.run('openListHome();D.reminders=Array.from({length:8},(_,i)=>({id:100+i,status:i===0?"hit":"open",kind:"wait",n:i<3?3:2,person:i<3?"示例同事":"示例玻璃公司",wait_for:"虚构等待 "+i,days:2,hit:i===0?{quote:"已收到",where:"虚构邮件"}:null}))');
+ assert.equal(layout.run('scopedWaits().length'),8);assert.match(layout.run('allPage()'),/待跟进 8/);assert.doesNotMatch(layout.run('allPage()'),/在等的事|还在等|class="rem-row/);
+ layout.run('S.waitPanel=true');const waiting=layout.run('waitingButton()');assert.match(waiting,/已发生 1/);assert.match(waiting,/仍在等 7/);assert.equal((waiting.match(/class="rem-row/g)||[]).length,8);
+ layout.run('openListContext({kind:"project",id:1})');assert.equal(layout.run('scopedWaits().length'),3);
+ layout.run('pickListSplit("done")');assert.equal(layout.run('scopedWaits().length'),3,'scope stays reachable regardless of selected status tab');
+ layout.run('S.waitPanel=true');for(const fn of layout.events.get('keydown'))fn({key:'Escape'});assert.equal(layout.run('S.waitPanel'),false);assert(layout.elements.get('#waiting-button').focused);
+ layout.run('D.reminders=[]');assert.equal(layout.run('waitingButton()'),'');
  // In-flight and rejected commands never masquerade as completion/cancellation.
  for(const status of ['failed','unknown','queued','done'])for(const action of ['done','cancel']){
   let remote=clone(base),calls=0;

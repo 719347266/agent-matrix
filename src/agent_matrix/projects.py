@@ -41,22 +41,48 @@ def folders_map(root):
     return {str(k): str(v) for k, v in value.items() if str(v or "").strip()} if isinstance(value, dict) else {}
 
 
-def set_folder(root, project_id, path):
-    """Bind or clear a local folder for a project (optional; validated to be an existing directory)."""
-    from .thread import set_setting
-    pid = str(int(project_id))
-    cur = folders_map(root)
-    clean = str(path or "").strip().strip('"').strip("'")
-    if not clean:
-        cur.pop(pid, None)
-        set_setting(root, FOLDERS_KEY, cur)
-        return ""
-    p = Path(clean).expanduser()
-    if not p.is_dir():
-        raise MatrixError("找不到这个文件夹，请检查路径是否存在。")
-    cur[pid] = str(p.resolve())
-    set_setting(root, FOLDERS_KEY, cur)
-    return cur[pid]
+def folder_version(root, project_id):
+    import hashlib,json
+    db=_db(root)
+    try:
+        row=db.execute("SELECT name,active FROM projects WHERE id=?",(int(project_id),)).fetchone()
+        saved=db.execute("SELECT value FROM settings WHERE key=?",(FOLDERS_KEY,)).fetchone()
+        folders=json.loads(saved[0]) if saved else {}
+        revisions=db.execute("SELECT value FROM settings WHERE key='projects:folder_versions'").fetchone()
+        versions=json.loads(revisions[0]) if revisions else {}
+        return hashlib.sha256(json.dumps([row,folders.get(str(project_id)),versions.get(str(project_id),0)],ensure_ascii=False).encode()).hexdigest()
+    finally:db.close()
+
+
+def set_folder(root, project_id, path, *, expected_version=None, automatic=False, authorized_roots=None):
+    """Persist an existing authorized location; compare-and-set protects manual choices and renames."""
+    import json,hashlib
+    pid=str(int(project_id));clean=str(path or "").strip().strip('"').strip("'")
+    if clean:
+        p=Path(clean).expanduser()
+        if not p.is_dir():raise MatrixError("找不到这个文件夹，请重新查找。")
+        clean=str(p.resolve())
+        if expected_version is not None:
+            permitted=[Path(f).resolve() for f in authorized_roots or []]
+            if not any(p.resolve()==f or p.resolve().is_relative_to(f) for f in permitted):raise MatrixError("该目录不在已授权范围内，未关联。")
+    db=_db(root)
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT name,active FROM projects WHERE id=?",(int(pid),)).fetchone()
+            if not row or not row[1]:raise MatrixError("项目不存在或已删除。")
+            saved=db.execute("SELECT value FROM settings WHERE key=?",(FOLDERS_KEY,)).fetchone();folders=json.loads(saved[0]) if saved else {}
+            saved=db.execute("SELECT value FROM settings WHERE key='projects:folder_versions'").fetchone();versions=json.loads(saved[0]) if saved else {}
+            version=hashlib.sha256(json.dumps([row,folders.get(pid),versions.get(pid,0)],ensure_ascii=False).encode()).hexdigest()
+            if expected_version is not None and version!=expected_version:raise MatrixError("项目或资料位置已被修改，本次查找没有覆盖。")
+            if automatic and folders.get(pid):raise MatrixError("已有确认的资料位置，自动查找不会覆盖。")
+            if clean:folders[pid]=clean
+            else:folders.pop(pid,None)
+            versions[pid]=versions.get(pid,0)+1
+            for key,value in [(FOLDERS_KEY,folders),("projects:folder_versions",versions)]:
+                db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,json.dumps(value,ensure_ascii=False)))
+        return clean
+    finally:db.close()
 
 
 def folder_of(root, project_id):

@@ -1838,6 +1838,22 @@ class Handler(BaseHTTPRequestHandler):
                 if not donecheck.dismiss(root, str(body.get("rid") or "")):
                     return self._send(400, {"ok": False, "reply": "这件事没有待确认的「看起来办完了」。"})
                 return self._send(200, {"ok": True})
+            if path == "/api/project/location":
+                from . import project_locations
+                from .models import MatrixError
+                try:
+                    pid=int(body.get("id") or 0);op=body.get("op","status")
+                    if op=="find":result=project_locations.start(root,pid,retry=bool(body.get("retry")))
+                    elif op=="choose":result=project_locations.choose(root,pid,body.get("candidate"),body.get("version"))
+                    elif op=="clear":
+                        if not isinstance(body.get("version"),str) or len(body["version"])!=64:raise MatrixError("资料位置版本缺失，请重新打开后重试")
+                        from . import projects
+                        projects.set_folder(root,pid,"",expected_version=body.get("version"))
+                        result=project_locations.status(root,pid)
+                    else:result=project_locations.status(root,pid)
+                    return self._send(200,{"ok":True,"location":result})
+                except (MatrixError,ValueError,TypeError) as exc:
+                    return self._send(400,{"ok":False,"reply":str(exc) if isinstance(exc,MatrixError) else "项目资料请求无效"})
             if path == "/api/projects":  # the owner's projects: add one, rename one, bind folder, or take one away
                 from . import projects, xiaobo
                 from .models import MatrixError

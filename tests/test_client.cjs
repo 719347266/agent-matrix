@@ -90,7 +90,7 @@ function reset(item) {
   // 下班了：事项页最上面一句话；开了「盯着要紧事」说急事会通知，没开说不再收新事；你在用就先照常做；上班或一直运行时不出现
   evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,why:"after_hours",when:"明天 08:30",text:"已停 · 明天 08:30 开始"}}`);
   assert.match(evaluate("offHoursBar()"),/已下班，不再扫描新消息、不收新事项。明天 08:30 自动恢复/);
-  assert.match(evaluate('S.view="all"; S.listSplit="all"; allPage()'),/class="offhours"/);
+  assert.doesNotMatch(evaluate('S.view="all"; S.listSplit="all"; allPage()'),/class="offhours"/);assert.match(evaluate("sideHTML()"),/已下班/);
   evaluate(`D.settings.run.mode="urgent"; D.settings.run.state={...D.settings.run.state,urgent:true}`);
   assert.match(evaluate("offHoursBar()"),/已下班。有紧急消息（@你、私聊、催你的）我会通知你。明天 08:30/);
   evaluate(`D.settings.run.state={on:true,why:"owner",when:"明天 08:30"}`);
@@ -358,7 +358,7 @@ function reset(item) {
   evaluate("S.remOpen=1"); waits = evaluate("waitBlock()");
   assert.match(waits,/您的 App 已通过审核[\s\S]*remDraft\(1\)">帮我起草消息[\s\S]*remAct\(1,'notyet'\)">还没好/);
   evaluate("S.remOpen=null");
-  assert.match(evaluate('S.listSplit="need"; S.dim="recent"; allPage()'),/在等的事/);
+  assert.match(evaluate('S.listSplit="need"; S.dim="recent"; allPage()'),/waiting-button/);
   const about = evaluate("aboutCard(byN(812))");
   assert.match(about,/<section class="about">[\s\S]*class="about-wait"><span class="k">在等<\/span>[\s\S]*App 审核通过[\s\S]*<\/section>/, "在等 is inside 这件事");
   assert.doesNotMatch(about,/openItem\(812\)/, "no link to the item it is already in");
@@ -621,7 +621,7 @@ function reset(item) {
   evaluate("S.more=3"); assert.match(evaluate("itemView(byN(3))"),/日常工作/); evaluate("S.more=null");
   await evaluate("moveItems([2,3],2)");
   assert.deepEqual(plain("D.items.map(i=>[i.project,i.project_by])"),[[1,"本人"],[2,"本人"],[2,"本人"]]);
-  evaluate('openListContext({kind:"project",id:2})'); assert.doesNotMatch(evaluate("allPage()").split('class="proj-head"')[1],/写标签文档/);
+  evaluate('openListContext({kind:"project",id:2})'); assert.doesNotMatch(evaluate("allPage()"),/写标签文档/);
   evaluate('openListHome(); S.listSplit="all"; S.picking=true; togglePick(1); S.moving=[...S.pick]');
   assert.match(evaluate("moveView()"),/修改事项归属/); assert.match(evaluate("moveView()"),/日常工作/);
   await evaluate("moveItems([1],0)");
@@ -631,8 +631,8 @@ function reset(item) {
   evaluate(`D.items=${keep}; D.projects=[]; S.proj="all"`);
   { const none=evaluate("allPage()"); assert.doesNotMatch(none,/class="proj-grid"/, "no second project sidebar");
     assert.equal((evaluate("sideHTML()").match(/新建项目/g)||[]).length,0,"no creation entry in the sidebar");
-    evaluate('openListDirectory("projects")'); assert.match(evaluate("allPage()"),/＋ 新建项目/,"created from the project overview"); evaluate("openListHome()"); }
-  evaluate("S.newProj=true"); assert.match(evaluate("allPage()"),/id="proj-name"/); evaluate("S.newProj=false");
+    evaluate('openListDirectory("projects");S.projectMenu=true'); assert.match(evaluate("projectTopMenu()"),/＋ 新建项目/,"created from the project toolbar menu"); evaluate("openListHome()"); }
+  evaluate("S.newProj=true"); assert.match(evaluate("listProjectTools()"),/id="proj-name"/); evaluate("S.newProj=false");
   // 事项 is the one page: 今天 is a filter, and by type: 要你看, 等你定 (grouped by where it came from), 看起来已经办完, 你来做, AI 做, 别人做
   const keepAll = evaluate("JSON.stringify([D.items,D.inbox])");
   evaluate(`D.items=[{n:1,title:"等验收的事",status:"待验收",who:"AI"},{n:2,title:"问你的事",status:"卡住",who:"AI",blocker:"按哪个口径"},{n:3,title:"今天要交的事",status:"进行中",who:"我",due:TODAY},{n:4,title:"排队的事",status:"进行中",who:"AI"},{n:5,title:"别人的事",status:"进行中",who:"别人"},{n:6,title:"下周的事",status:"进行中",who:"我",due:"2099-01-01"}];
@@ -759,7 +759,7 @@ function reset(item) {
   evaluate('S.pcOpen="许佳婷"'); const xu = evaluate("allPage()");
   for (const label of ["AI 人物画像","重新生成","个人备注","优先参考此备注","共同参会记录","AI项目例会","聊天 7 条",">收起<"]) assert.ok(xu.includes(label), label);
   evaluate('openMeeting("m1")'); assert.equal(plain("[S.dim,S.ent]").join(), "recent,m:m1");
-  const meet = evaluate("allPage()");
+  const meet = evaluate("contextTitle()+allPage()");
   for (const label of ["AI项目例会","参会人","许佳婷","陈娈娇","会议记录 ↗","全部"]) assert.ok(meet.includes(label), label);
   evaluate('openPerson("陈娈娇")'); assert.equal(plain("[S.dim,S.who]").join(), "people,陈娈娇", "an attendee opens their page");
   evaluate('openListHome();S.listSplit="all";setListGroup("person")'); assert.doesNotMatch(evaluate("allPage()"),/class="proj-grid"/,"grouping is full-width");
