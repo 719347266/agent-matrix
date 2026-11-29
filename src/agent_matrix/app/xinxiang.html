@@ -1714,8 +1714,12 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .list-tabs{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line2);padding:0 0 12px;margin:4px 0 10px;position:relative}.list-splits{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
 .list-split{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 12px;border:0;border-radius:9px;background:none;color:var(--ink2);font:500 14px/1.5 var(--font);white-space:nowrap;cursor:pointer}.list-split:hover{background:var(--subtle)}.list-split .n{font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}.list-split.on{background:var(--cta);color:var(--cta-ink)}.list-split.on .n{color:inherit;opacity:.8}.list-split .late{font-size:12px}.list-split.on .late{color:inherit}.list-split.ended:not(.on){color:var(--ink3)}
 .list-display{position:relative;flex:none;align-self:flex-start}.list-display>.btn{height:32px;font-size:13px;border-radius:8px}.list-menu{position:absolute;z-index:30;right:0;top:40px;width:244px;max-width:calc(100vw - 32px);padding:8px;background:var(--sheet);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-md)}.list-menu-title{padding:6px 8px;color:var(--ink3);font-size:12px;font-weight:600}.list-menu button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:8px;background:none;color:var(--ink);padding:8px;font:inherit;font-size:13.5px;text-align:left;cursor:pointer}.list-menu button:hover{background:var(--subtle)}.list-menu button small{margin-left:auto;color:var(--ink3);font-size:12px}.list-menu-check{width:14px;color:var(--brand)}.list-menu-toggle{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding:12px 8px;font-size:13px}.list-menu-toggle input{width:16px;height:16px;accent-color:var(--brand)}
-.list-context{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;min-width:0}.list-context h2{margin:0;font-size:19px;line-height:1.5;min-width:0;overflow-wrap:anywhere}.list-context .hint{margin:0}.list-section{min-width:0}.list-section .sec-h{font-size:13px;font-weight:600;margin:18px 6px 4px;padding:0;border:0}.list-section .row{margin:0;display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;padding:10px 8px;align-items:start;min-width:0}.list-section .row>.meta{display:none}.list-section .row:not(.flat)>.acts{position:static;transform:none;opacity:1;pointer-events:auto;background:none;padding:0;max-width:340px;justify-content:flex-end;gap:6px}.list-section .row>.acts .btn{border-radius:99px;font-size:12.5px;box-shadow:none}.list-section .row .t{font-size:15px;font-weight:500;line-height:1.55}.row-title{border:0;background:none;padding:0;text-align:left;cursor:pointer;font-family:inherit}.row-title:hover{text-decoration:underline;text-underline-offset:3px}.list-section .row-subline{font-size:13px}.list-section .ck-hit{min-width:22px;min-height:24px}.list-section .pick{align-self:center}
+.list-context{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;min-width:0}.list-context h2{margin:0;font-size:19px;line-height:1.5;min-width:0;overflow-wrap:anywhere}.list-context .hint{margin:0}.list-section{min-width:0}.list-section .sec-h{font-size:13px;font-weight:600;margin:18px 6px 4px;padding:0;border:0}.list-section .row{margin:0;display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;padding:10px 8px;align-items:start;min-width:0}.list-section .row>.meta{display:none}.list-section .row:not(.flat)>.acts{position:static;transform:none;opacity:0;pointer-events:none;transition:opacity .12s;background:none;padding:0;max-width:340px;justify-content:flex-end;gap:6px}.list-section .row>.acts .btn{border-radius:99px;font-size:12.5px;box-shadow:none}.list-section .row .t{font-size:15px;font-weight:500;line-height:1.55}.row-title{border:0;background:none;padding:0;text-align:left;cursor:pointer;font-family:inherit}.row-title:hover{text-decoration:underline;text-underline-offset:3px}.list-section .row-subline{font-size:13px}.list-section .ck-hit{min-width:22px;min-height:24px}.list-section .pick{align-self:center}
 .list-section.drop,.list-nav-item.drop{outline:2px solid var(--brand);outline-offset:-2px;background:var(--brand-soft)}.new-project{display:flex;gap:8px;flex-wrap:wrap}.new-project input,.proj-head input{height:32px;max-width:100%;min-width:0}.directory-list{display:flex;flex-direction:column}.directory-entry{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid var(--line2);background:none;color:var(--ink);padding:12px 8px;text-align:left;cursor:pointer;font:inherit;min-width:0}.directory-entry:hover{background:var(--subtle)}.directory-entry>span:first-child{flex:1;min-width:0}.directory-entry b,.directory-entry small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.directory-entry b{font-size:14.5px;font-weight:550}.directory-entry small,.directory-entry .n{font-size:12.5px;color:var(--ink3)}.directory-entry .n{flex:none}
+.list-section .row:hover>.acts,.list-section .row:focus-within>.acts{opacity:1;pointer-events:auto}
+@media(hover:none){.list-section .row:not(.flat)>.acts{opacity:1;pointer-events:auto}}
+.list-nav-headrow{display:flex;align-items:center}.list-nav-headrow .list-nav-head{flex:1;width:auto}.list-nav-headrow .list-nav-head:hover{color:var(--ink)}.list-nav-fold{border:0;background:none;color:var(--ink3);cursor:pointer;padding:4px 8px}.list-nav>.list-nav-group>.list-nav-item{margin-top:6px}
+.app[data-dir] #sync-btn,.app[data-dir] #add-btn{display:none}
 /* Native buttons keep Enter/Space activation and visible focus (WCAG 2.1.1, 2.4.7). */
 .list-tabs button:focus-visible,.list-nav button:focus-visible,.row-title:focus-visible,.directory-entry:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 @media(min-width:821px){.app.with-detail .list-section .row{grid-template-columns:22px minmax(0,1fr)}.app.with-detail .list-section .row>.acts{grid-column:2;justify-content:flex-start;max-width:none}.side-scroll>.nav{flex:none}}
@@ -2166,7 +2170,7 @@ const CMD={usable:n=>`${n} 过`,elsewhere:n=>`${n} 完成`,restore:n=>`${n} 恢�
 /* The next AI actions are shared with inbox cards; lists add permanent completion/cancel controls. */
 function rowButtons(i){ return stepButtons(i); }   // state-specific AI actions
 /* Completion/cancel never depend on AI progress. Existing command submission handles all writes. */
-function listButtons(i){ return isOpen(i)?[...rowButtons(i),...(hinted(i)?[[TERM.act.notdone,"not_done",""]]:[]),["完成","done",""],["取消","cancel",""]]:[[TERM.act.restore,"restore",""]]; }
+function listButtons(i){ return isOpen(i)?[...rowButtons(i),...(hinted(i)?[[TERM.act.notdone,"not_done",""]]:[]),["取消","cancel",""]]:[[TERM.act.restore,"restore",""]]; }
 /* Lists always offer 完成 / 取消; up to two AI decisions precede them.
    The completion circle and detail actions retain the same command path. */
 const DONE_LIKE=new Set(["done","approve","usable","elsewhere"]);
@@ -2821,7 +2825,8 @@ function listMatches(i,key){
 }
 function contextItems(ctx=S.listContext,items=listItems()){
   if(!ctx) return items;
-  if(ctx.kind==="project") return items.filter(i=>ctx.id===0?!projOf(i.project):i.project===ctx.id);
+  if(ctx.kind==="project") return items.filter(i=>ctx.id===0?!projOf(i.project)&&itemSpace(i)==="work":i.project===ctx.id);
+  if(ctx.kind==="space") return items.filter(i=>itemSpace(i)===ctx.id);
   if(ctx.kind==="person") return contactsOf(items).people.find(p=>p.name===ctx.name)?.items||[];
   if(ctx.kind==="meeting") return items.filter(i=>entityOf(i).key==="m:"+ctx.id);
   return items;
@@ -2860,10 +2865,11 @@ function listNav(){
   const items=listItems().filter(isOpen), clients=contactsOf(items).people.filter(p=>whoKind(p.name,p.kind==="客户")==="客户"), prefs=listPrefs();
   const selected=ctx=>S.view==="all"&&!S.q&&S.listContext?.kind===ctx.kind&&(ctx.kind==="person"?S.listContext.name===ctx.name:S.listContext.id===ctx.id);
   const cell=(name,count,ctx,extra="",dot="")=>`<button type="button" class="nav list-nav-item ${selected(ctx)?"on":""}" title="${esc(name)}" data-nav-key="${esc(ctx.kind+":"+(ctx.name??ctx.id))}" onclick="openListContext(${esc(JSON.stringify(ctx))})" ${extra}>${dot}<span class="lab">${esc(name)}</span><span class="c">${count}</span></button>`;
-  const group=(key,label,body)=>`<div class="list-nav-group"><button type="button" class="list-nav-head" aria-expanded="${!prefs.folds[key]}" data-nav-key="${key}" onclick="foldListNav('${key}')"><span>${label}</span><span aria-hidden="true">${prefs.folds[key]?"▸":"▾"}</span></button>${prefs.folds[key]?"":body}</div>`;
+  const group=(key,label,body,dir)=>`<div class="list-nav-group"><div class="list-nav-headrow"><button type="button" class="list-nav-head" data-nav-key="${key}-open" onclick="openListDirectory('${dir}')" title="${label}总览">${label}</button><button type="button" class="list-nav-fold" aria-label="${prefs.folds[key]?"展开":"折叠"}${label}" aria-expanded="${!prefs.folds[key]}" data-nav-key="${key}" onclick="foldListNav('${key}')">${prefs.folds[key]?"▸":"▾"}</button></div>${prefs.folds[key]?"":body}</div>`;
   const ps=(D.projects||[]).map(p=>cell(p.name,contextItems({kind:"project",id:p.id},items).length,{kind:"project",id:p.id},listDrop(p.id),projDot(p))).join("");
-  const loose=contextItems({kind:"project",id:0},items).length;
-  return `<div class="list-nav">${group("clients","客户",clients.map(p=>cell(p.name,p.items.length,{kind:"person",name:p.name})).join("")||'<span class="list-nav-empty">暂无客户</span>')}${group("projects","项目",ps+((loose||(D.projects||[]).length)?cell("未归类",loose,{kind:"project",id:0},listDrop(0)):"")+`<button type="button" class="nav list-nav-item list-nav-add" onclick="openNewProject()">＋ 新建项目</button>`)}</div>`;
+  const daily=cell("日常工作",contextItems({kind:"project",id:0},items).length,{kind:"project",id:0},listDrop(0));
+  const personal=cell("个人",contextItems({kind:"space",id:"personal"},items).length,{kind:"space",id:"personal"});
+  return `<div class="list-nav">${group("projects","项目",ps+daily,"projects")}${group("clients","客户",clients.map(p=>cell(p.name,p.items.length,{kind:"person",name:p.name})).join("")||'<span class="list-nav-empty">暂无客户</span>',"people")}<div class="list-nav-group">${personal}</div></div>`;
 }
 function listDisplay(){
   const key=listSplit(), def=LIST_SPLITS.find(([k])=>k===key)[2], cur=listGroup();
@@ -2920,8 +2926,15 @@ function listProjectTools(){
   const add=S.newProj?`<div class="new-project"><input id="proj-name" data-draft="proj-name" maxlength="20" placeholder="输入项目名称" aria-label="新项目名称" onkeydown="if(event.key==='Enter'&&!event.isComposing)newProject(null,'proj-name');if(event.key==='Escape'){S.newProj=false;render()}"><button class="btn pri" onclick="newProject(null,'proj-name')">创建项目</button><button class="btn ghost" onclick="S.newProj=false;render()">取消</button></div>`:"";
   return manage||add?`<div class="proj-head">${manage}${add}</div>`:"";
 }
+function projectsDirectory(){
+  const items=listItems().filter(isOpen), P=D.projects||[];
+  const add=S.newProj?listProjectTools():`<button class="btn" onclick="S.newProj=true;render();setTimeout(()=>$('#proj-name')?.focus(),30)">＋ 新建项目</button>`;
+  const entry=(name,n,ctx,dot="")=>`<button class="directory-entry" onclick="openListContext(${esc(JSON.stringify(ctx))})"><span>${dot}<b>${esc(name)}</b></span><span class="n">${n} 项</span></button>`;
+  return `<div class="list-context"><button class="btn ghost" onclick="openListHome()">← 返回事项</button><h2>项目</h2>${add}</div><div class="directory-list">${P.map(p=>entry(p.name,contextItems({kind:"project",id:p.id},items).length,{kind:"project",id:p.id},projDot(p))).join("")}${entry("日常工作",contextItems({kind:"project",id:0},items).length,{kind:"project",id:0})}</div>`;
+}
 function openListDirectory(kind){ clearListSelection(); S.listContext=null; S.listDirectory=kind; S.directoryQ=""; drafts.delete("directory-q"); go("all"); }
 function listDirectoryPage(){
+  if(S.listDirectory==="projects") return projectsDirectory();
   const people=S.listDirectory==="people", q=String(S.directoryQ||"").trim();
   const search=`<input class="who-q" data-draft="directory-q" value="${esc(q)}" placeholder="${people?"搜索联系人":"搜索会议"}" aria-label="${people?"搜索联系人":"搜索会议"}" oninput="S.directoryQ=this.value;render()">`;
   let body;
@@ -2932,14 +2945,14 @@ function listDirectoryPage(){
       return xs.length?`<section><button class="sec-h" aria-expanded="${open}" onclick="foldKind('${kind}')">${kind}<span class="n">${xs.length}</span></button>${open?`<div class="directory-list">${xs.map(p=>`<button class="directory-entry" onclick="openPerson(${esc(JSON.stringify(p.name))})"><span><b>${esc(p.name)}</b><small>${esc(oneLine(p))}</small></span>${channelIcons(p)}<span class="n">${p.items.length} 项</span></button>`).join("")}</div>`:""}</section>`:"";
     }).join("");
   }else body=`<div class="directory-list">${(D.meetings||[]).filter(m=>!q||String(m.topic||"").includes(q)).map(m=>`<button class="directory-entry" onclick="openMeeting(${esc(JSON.stringify(m.id))})"><span><b>${esc(m.topic||"会议")}</b><small>${esc(String(m.at||"").slice(0,16))}</small></span><span class="n">${contextItems({kind:"meeting",id:m.id}).filter(isOpen).length} 项</span></button>`).join("")}</div>`;
-  return `<div class="list-context"><button class="btn ghost" onclick="openListHome()">← 返回事项</button><h2>${people?"通讯录":"会议"}</h2></div>${search}${body||emptyList("暂无匹配记录")}`;
+  return `<div class="list-context"><button class="btn ghost" onclick="openListHome()">← 返回事项</button><h2>${people?"联系人":"会议"}</h2></div>${search}${body||emptyList("暂无匹配记录")}`;
 }
 function allPage(){
   listPrefs();
   if(S.listDirectory) return listDirectoryPage();
   const ctx=S.listContext, all=contextItems(), shown=all.filter(i=>listMatches(i,listSplit()));
   S.pick=new Set([...S.pick].filter(n=>shown.some(i=>i.n===n)));
-  const name=ctx?.kind==="project"?(projOf(ctx.id)?.name||(ctx.id===0?"未归类":"项目已删除")):ctx?.kind==="person"?ctx.name:ctx?.kind==="meeting"?((D.meetings||[]).find(m=>m.id===ctx.id)?.topic||"会议"):"";
+  const name=ctx?.kind==="project"?(projOf(ctx.id)?.name||(ctx.id===0?"日常工作":"项目已删除")):ctx?.kind==="space"?"个人":ctx?.kind==="person"?ctx.name:ctx?.kind==="meeting"?((D.meetings||[]).find(m=>m.id===ctx.id)?.topic||"会议"):"";
   const head=ctx?`<div class="list-context"><button class="btn ghost" onclick="openListHome()">← 返回事项</button><h2 title="${esc(name)}">${esc(name)}</h2><span class="hint">${all.filter(isOpen).length} 项未结束</span></div>`:"";
   const top=offHoursBar()+todayTop(), reminders=!ctx&&listSplit()==="need"?waitBlock()+remind("今天"):"";
   let body=listBody(shown);
@@ -3341,7 +3354,7 @@ function typeJump(shown){
   const done=shown.length&&shown.every(i=>!isOpen(i));
   return done||!secs.length?"":`<div class="jump-bar">${secs.map(([title,xs,k])=>`<button class="jump-chip ${k===0&&xs.length?"hot":""}" onclick="document.getElementById('ts-${k}')?.scrollIntoView({behavior:'smooth',block:'start'})">${title}<span class="n">${xs.length}</span></button>`).join("")}</div>`;
 }
-function openNewProject(){ S.newProj=true; S.listDirectory=null; go("all"); setTimeout(()=>$("#proj-name")?.focus(),30); }
+function openNewProject(){ openListDirectory("projects"); S.newProj=true; render(); setTimeout(()=>$("#proj-name")?.focus(),30); }
 function togglePick(n){ S.pick.has(n)?S.pick.delete(n):S.pick.add(n); render(); }
 function moveView(){
   const ns=S.moving.filter(n=>byN(n)), one=ns.length===1&&byN(ns[0]);
@@ -4321,9 +4334,13 @@ function cloudLoginRows(c,inGuide){
   if(!have.length) return `<div class="ai-list"><div class="ai-line">${cloudIcon("cloud")}<span class="ai-line-info" style="cursor:default"><span><b>账号服务尚未开通</b><small>按免费版在本机运行</small></span></span></div></div>`;
   const region=cloudRegion(c), wait=S.cloudLogin;
   const seg=have.length>1?`<div class="vendor-segments cloud-regions" role="group" aria-label="地区">${have.map(r=>`<button aria-pressed="${r===region}" onclick="S.cloudRegion='${r}';render()">${esc((c.regions||{})[r]||r)}</button>`).join("")}</div>`:"";
-  const rows=(c.methods[region]||[]).map(m=>{
-    const busy=wait&&wait.provider===m.provider;
-    return `<div class="ai-line">${cloudIcon(m.provider)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(m.name)}</b><small>${busy?"等待浏览器授权…":"在浏览器中授权"}</small></span></span>${busy?`<button class="btn" onclick="cloudCancel()">取消</button>`:`<button class="btn ${inGuide?"":"pri"}" ${wait?"disabled":""} onclick="cloudLogin('${region}','${m.provider}')">登录</button>`}</div>`;}).join("");
+  const M=S.cloudMethods||(S.cloudMethods={});
+  if(LIVE&&!(region in M)) emailOn(region);
+  const rows=(M[region]||[]).filter(m=>m.provider!=="email").map(m=>{
+    const busy=wait&&wait.provider===m.provider, native=m.provider==="apple"&&window.superlistApple?.available&&m.native&&(m.client_ids||[]).includes(window.superlistApple.bundleID);
+    const enabled=m.configured&&(m.provider!=="apple"||native||m.browser);
+    const note=!enabled?"暂未开通，可使用邮箱验证码":busy?(native?"等待 Apple 授权…":"等待浏览器授权…"):native?"使用这台 Mac 的 Apple 账户":"在浏览器中授权";
+    return `<div class="ai-line">${cloudIcon(m.provider)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(m.name)}</b><small>${note}</small></span></span>${busy?`<button class="btn" onclick="cloudCancel()">取消</button>`:`<button class="btn ${inGuide?"":"pri"}" ${wait||!enabled?"disabled":""} onclick="${native?`cloudAppleNative('${region}')`:`cloudLogin('${region}','${m.provider}')`}">${m.provider==="apple"?"通过 Apple 登录":"登录"}</button>`}</div>`;}).join("");
   const L=c.legal||{}, legal=L.terms&&L.privacy?`<p class="legal-line">登录即表示你同意<a href="${esc(L.terms)}" target="_blank" rel="noopener">《用户协议》</a>和<a href="${esc(L.privacy)}" target="_blank" rel="noopener">《隐私政策》</a></p>`:"";
   return `${seg}<div class="ai-list">${rows}${emailRow(region,inGuide)}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}`;
 }
@@ -4438,6 +4455,31 @@ function cloudDialog(){
   return "";
 }
 async function cloudCall(body,ms=20000){ const r=await api("/api/cloud",body,ms); if(r.cloud&&D.settings) D.settings.cloud=r.cloud; return r; }
+async function cloudAppleNative(region){
+  const bridge=window.webkit?.messageHandlers?.superlistApple;
+  if(!window.superlistApple?.available||!bridge) return toast("此版本尚未启用原生 Apple 登录，请使用邮箱验证码");
+  const attempt={provider:"apple",native:true}; S.cloudLogin=attempt; render();
+  try{
+    const flow=await cloudCall({op:"apple_native_start",region,client_id:window.superlistApple.bundleID});
+    if(S.cloudLogin!==attempt) return;
+    const result=await bridge.postMessage({op:"authorize",nonce:flow.nonce,state:flow.state});
+    if(S.cloudLogin!==attempt) return;
+    if(!result?.ok) throw new Error(result?.cancelled?"已取消 Apple 登录":result?.message||"Apple 授权未完成，请重试");
+    if(result.state!==flow.state) throw new Error("Apple 授权与当前请求不匹配");
+    await cloudCall({op:"apple_native_complete",state:flow.state,id_token:result.id_token,code:result.code});
+    S.cloudLogin=null; toast("已登录"); await load();
+  }catch(e){
+    if(S.cloudLogin!==attempt) return;
+    S.cloudLogin=null; toast(e.message||"Apple 登录未完成");
+    try{ await cloudCall({op:"cancel"}); }catch{}
+    render();
+  }
+}
+// A native revocation signal only signs this client out; it never deletes business data.
+window.addEventListener("superlist-apple-revoked",async()=>{
+  if((D?.cloud||{}).provider!=="apple") return;
+  try{ await cloudCall({op:"logout"}); await load(); toast("Apple 授权已撤销，请重新登录"); }catch{ toast("Apple 授权已撤销，请在账号设置退出后重新登录"); }
+});
 async function cloudLogin(region,provider){
   if(!LIVE) return toast("演示模式下暂不支持登录");
   try{ const r=await cloudCall({op:"login",region,provider}); S.cloudLogin={provider}; S.cloudLoginUrl=r.url; render(); cloudPoll(); }
@@ -6861,7 +6903,7 @@ function sideHTML(){
   const xbOn=S.view==="xiaobo"&&!S.q;
   const appBrand=`<button type="button" class="app-brand" onclick="openListHome()" title="超级清单 · Hyper List"><svg class="app-brand-ic" viewBox="0 0 120 120" fill="none" aria-hidden="true"><defs><clipPath id="hl-sb-c"><rect x="4" y="4" width="112" height="112" rx="26"/></clipPath><linearGradient id="hl-sb-bg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f1f5fc"/></linearGradient><linearGradient id="hl-sb-b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient><linearGradient id="hl-sb-f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient></defs><g clip-path="url(#hl-sb-c)"><rect x="4" y="4" width="112" height="112" rx="26" fill="url(#hl-sb-bg)"/><g transform="rotate(10 60 76)"><path d="M24 44C24 33 32 25 43 25H76L102 51V126H24V44Z" fill="url(#hl-sb-b)"/><path d="M76 44C76 48 79 51 83 51H102V55H81C75.5 55 72 51.5 72 46V25H76V44Z" fill="#083EA8" opacity="0.16"/><path d="M76 25V44C76 48 79 51 83 51H102L76 25Z" fill="url(#hl-sb-f)"/><rect x="44" y="59" width="8.5" height="23" rx="4.25" fill="#ffffff"/><rect x="64" y="62.5" width="8.5" height="18.5" rx="4.25" fill="#ffffff"/></g></g><rect x="4.75" y="4.75" width="110.5" height="110.5" rx="25.25" stroke="currentColor" stroke-opacity="0.10" stroke-width="1.5"/></svg><span class="app-brand-tx"><span class="app-brand-cn">超级清单</span><span class="app-brand-en">Hyper List</span></span></button>`;
   return appBrand+`<div class="side-scroll">`+nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q&&(x[0]!=="all"||(!S.listContext&&!S.listDirectory))?"on":""}" onclick="${x[0]==="all"?"openListHome()":`go('${x[0]}')`}">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">思考中</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>${x[0]==="all"?listNav():""}`:`<div class="sep"></div>`).join("")+
-    `<div class="list-nav-links"><button class="nav" onclick="openListDirectory('people')">通讯录</button><button class="nav" onclick="openListDirectory('meetings')">会议</button></div><button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button></div>`+
+    `<button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button></div>`+
     `<div class="aicard ${replying?"busy":""} ${aiOpen?"open":""}"><div class="xb-dock ${xbOn?"on":""}"><button class="brand-hit ${xbOn?"on":""}" onmouseenter="if(!XB_LIFE.act)xbReact('curious')" onclick="xbReact('excited');go('xiaobo')" title="和小清聊天 · ${esc(rs.detail||stText)}">${brandFace()}<span class="xb-dock-tx"><span class="xb-dock-top"><span class="brand-name">小清</span>${XB_CHAT.thinking?`<span class="brand-st">思考中</span>`:""}</span><span class="xb-dock-sub">${stIcon}<span class="ai-lbl">${esc(stText)}</span></span></span></button>${updBtn}<button class="xb-dock-pop" onclick="event.stopPropagation();S.aiOpen=!S.aiOpen;render()" aria-expanded="${aiOpen}" title="查看运行状态与正在回复的 AI">${aiOpen?"▾":"▴"}</button></div><div class="ai-pop" role="dialog" aria-label="AI 运行状态"><div class="ai-pop-h"><b>${replying?`AI 正在回复（${replying}）`:"小清运行状态"}</b><button class="btn ghost" style="height:22px;padding:0 6px;font-size:12.5px" onclick="S.aiOpen=false;S.bindKey=null;render()">收起</button></div><div class="ai-pop-b">${replying?now.map(sessCard).join(""):idle}${runLine()?`<div class="ai-pop-foot">${runLine()}</div>`:""}</div></div></div>`;
 }
 function localBindControl(s){
@@ -7010,12 +7052,12 @@ function render(){
   const item=S.item&&byN(S.item), split=!!item&&wide(), solo=!!item&&!split;
   const appEl=$("#app");
   appEl.classList.toggle("with-detail",split);
-  if(appEl.dataset) appEl.dataset.view=solo?"detail":S.q?"search":S.view;
+  if(appEl.dataset) { appEl.dataset.view=solo?"detail":S.q?"search":S.view; if(S.view==="all"&&S.listDirectory&&!S.q&&!solo) appEl.dataset.dir="1"; else delete appEl.dataset.dir; }
   putHTML("#side",sideHTML());
   const sideScroll=document.querySelector(".side-scroll"); if(sideScroll) sideScroll.scrollTop=sideTop;
   if(navigationKey) [...document.querySelectorAll("[data-nav-key]")].find(e=>e.dataset.navKey===navigationKey)?.focus?.({preventScroll:true});
-  const title=solo?`#${item.n}`:S.q?`搜索：${S.q}`:TITLES[S.view];
-  const dateTag=!S.q&&!solo&&S.view==="all"&&/^\d{4}-\d{2}-\d{2}$/.test(TODAY)?`<span class="today-date">${Number(TODAY.slice(5,7))}月${Number(TODAY.slice(8,10))}日</span>`:"";
+  const title=solo?`#${item.n}`:S.q?`搜索：${S.q}`:(S.view==="all"&&S.listDirectory)?({people:"联系人",projects:"项目",meetings:"会议"}[S.listDirectory]):(S.view==="all"&&S.listContext)?"事项":TITLES[S.view];
+  const dateTag=!S.q&&!solo&&S.view==="all"&&!S.listDirectory&&!S.listContext&&/^\d{4}-\d{2}-\d{2}$/.test(TODAY)?`<span class="today-date">${Number(TODAY.slice(5,7))}月${Number(TODAY.slice(8,10))}日</span>`:"";
   putHTML("#ttl",esc(title)+dateTag);
   if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
   const page=S.q?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];

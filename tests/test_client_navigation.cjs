@@ -39,7 +39,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
  h.run('D.projects=D.projects.filter(p=>p.id!==2);openListHome();pickListSplit("all");setListGroup("project")');
  assert(h.plain('listGroups(listItems().filter(isOpen)).find(g=>g.key==="loose").items.map(i=>i.n)').includes(1));
  for(const n of [1,2,3,4,5,6,7,17]){
-  const actions=h.plain('listButtons(byN('+n+')).map(b=>b[1])');assert(actions.includes('done'));assert(actions.includes('cancel'));
+  const actions=h.plain('listButtons(byN('+n+')).map(b=>b[1])');assert(!actions.includes('done'));assert(actions.includes('cancel'));
   assert.match(h.run('row(byN('+n+'))'),/class="t row-title"/);
  }
  assert.match(h.run('row(byN(2))'),/href="https:\/\/example.invalid\/delivery"/);

@@ -614,8 +614,8 @@ function reset(item) {
   const keep = evaluate("JSON.stringify(D.items)");
   evaluate('D.projects=[{id:1,name:"数据看板",color:"#5856d6"},{id:2,name:"招人",color:"#ff9500"}]; D.items=[{n:1,title:"写标签文档",status:"进行中",who:"AI",project:1,project_by:"本人"},{n:2,title:"标签更新",status:"待验收",who:"AI",project:1,project_by:"猜"},{n:3,title:"发招聘",status:"进行中",who:"我"}]; S.listSplit="all"; S.proj="all"');
   let all = evaluate("allPage()");
-  for (const label of ["数据看板","招人","未归类","新建项目"]) assert.ok(evaluate("sideHTML()").includes(label), label);
-  assert.match(all,/数据看板|未归类/); assert.doesNotMatch(all,/class="proj-grid"/);
+  for (const label of ["数据看板","招人","日常工作","个人"]) assert.ok(evaluate("sideHTML()").includes(label), label);
+  assert.match(all,/数据看板|日常工作/); assert.doesNotMatch(all,/class="proj-grid"/);
   assert.equal(evaluate("contextItems({kind:\"project\",id:1}).filter(isOpen).length"),2,"sidebar and project view share the same collection");
   evaluate("S.more=2"); assert.match(evaluate("itemView(byN(2))"),/AI 推测/); evaluate("S.more=1"); assert.doesNotMatch(evaluate("itemView(byN(1))"),/AI 推测/); evaluate("S.more=null");
   evaluate("S.more=3"); assert.match(evaluate("itemView(byN(3))"),/未归类/); evaluate("S.more=null");
@@ -630,8 +630,8 @@ function reset(item) {
   assert.deepEqual(plain("[D.projects.length,byN(3).project,S.proj]"),[1,null,"all"]);
   evaluate(`D.items=${keep}; D.projects=[]; S.proj="all"`);
   { const none=evaluate("allPage()"); assert.doesNotMatch(none,/class="proj-grid"/, "no second project sidebar");
-    assert.equal((evaluate("sideHTML()").match(/＋ 新建项目/g)||[]).length,1,"one sidebar creation entry"); }
-  assert.match(evaluate("sideHTML()"),/openNewProject\(\)/);
+    assert.equal((evaluate("sideHTML()").match(/新建项目/g)||[]).length,0,"no creation entry in the sidebar");
+    evaluate('openListDirectory("projects")'); assert.match(evaluate("allPage()"),/＋ 新建项目/,"created from the project overview"); evaluate("openListHome()"); }
   evaluate("S.newProj=true"); assert.match(evaluate("allPage()"),/id="proj-name"/); evaluate("S.newProj=false");
   // 事项 is the one page: 今天 is a filter, and by type: 要你看, 等你定 (grouped by where it came from), 看起来已经办完, 你来做, AI 做, 别人做
   const keepAll = evaluate("JSON.stringify([D.items,D.inbox])");
@@ -1046,7 +1046,7 @@ function reset(item) {
     +'steps:["读项目 README","写玩法说明"],skills:["frontend-design"],folders:["/x/人生模拟器"],question:""}';
   evaluate(`D.items.push({n:118,rid:"rec118",title:"人生模拟器开脑洞",status:"未开始",who:"AI",plan:${PLAN}})`);
   assert.ok(evaluate("needsYou(byN(118))"), "a plan waiting for the owner is something to do");
-  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["开始执行","修改计划…","完成","取消"]);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["开始执行","修改计划…","取消"]);
   assert.match(evaluate("row(byN(118))"), /计划已生成，待确认/);
   let pv = evaluate("S.tab=null; itemView(byN(118))");   // a plan waiting for the owner: the detail opens on it
   for (const label of ["plan-card wait","小清","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","开始执行","修改计划…","frontend-design"])
@@ -1157,14 +1157,14 @@ function reset(item) {
   pv = evaluate("itemView(byN(118))");
   for (const label of ["核对通过：三屏都能点","✓</b>写清第三阶段为什么做","## 为什么做","?</b>出 3 屏原型","设计稿没权限","本次已遵循以下历史要求","给老板看的先讲用途","通过","让 AI 再改"])
     assert.ok(pv.includes(label), label);
-  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["通过","让 AI 再改","完成","取消"]);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["通过","让 AI 再改","取消"]);
   evaluate('byN(118).plan.check={state:"failed",round:2,summary:"还差",problems:["读者：开头先讲用途"]}');
   assert.match(evaluate("itemView(byN(118))"), /经两轮核对仍有以下问题，请重点检查[\s\S]*开头先讲用途/);
   await evaluate("apply(118,'usable',null)"); assert.equal(evaluate("byN(118).status"), "完成");
   evaluate("D.items=D.items.filter(i=>i.n!==118); S.setTab=null");
   // Lists keep completion/cancel available alongside the current AI decisions.
-  assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), ["完成","取消"]);
-  assert.deepEqual(plain("listButtons(byN(71)).map(b=>b[0])"), ["按提纲写","修改提纲…","完成","取消"]);
+  assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), ["取消"]);
+  assert.deepEqual(plain("listButtons(byN(71)).map(b=>b[0])"), ["按提纲写","修改提纲…","取消"]);
   assert.deepEqual(plain('listButtons({n:97,title:"完",status:"完成",who:"我"}).map(b=>b[1])'), ["restore"]);
   assert.match(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /class="ck-hit"[^>]*title="完成"[^>]*onclick="event.stopPropagation\(\);quickDone\(98\)"/);
   assert.doesNotMatch(outline, /## 提纲/, "the outline reads as headings, not as # marks");
