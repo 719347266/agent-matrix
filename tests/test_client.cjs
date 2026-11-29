@@ -131,7 +131,7 @@ function reset(item) {
   assert.doesNotMatch(pane("ai"),/checkModels\('codex'\)/, "no GPT row once nothing uses it");
   evaluate('D.settings.engine_fallback="api"; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   one = pane("ai");
-  assert.match(one,/<b>DeepSeek<\/b>/); assert.match(one,/按量 · API Key/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
+  assert.match(one,/<b>DeepSeek<\/b>/); assert.match(one,/按量付费/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
   one=evaluate('S.apiOpen=true;subDialog("legacy")');
   assert.match(one,/前往 DeepSeek 控制台获取/); assert.match(one,/保存并获取模型/); assert.match(one,/Anthropic 格式/);
   assert.equal((one.match(/id="apikey"/g)||[]).length, 1, "one place to fill the key in, not again under DIY");
@@ -288,35 +288,65 @@ function reset(item) {
   assert.match(evaluate("loginGatePage()"),/登录即表示你同意[\s\S]*《隐私政策》/,"dedicated login page shows agreements before onboarding");
   evaluate('S.cloudLogin={provider:"apple"}'); assert.match(pane("account"),/等待浏览器授权[\s\S]*cloudCancel\(\)/); evaluate('S.cloudLogin=null');
   let member = pane("member");
-  for (const label of ["免费版","未登录","微信会话","4 / 5","已用 80%","会议（本月）","2 / 10","升级"]) assert.ok(member.includes(label), label);
+  for (const label of ["免费版","未登录","接入来源","本月自动收进","免费版与 Pro","手机 App","（开发中）","升级 Pro"]) assert.ok(member.includes(label), label);
+  assert.doesNotMatch(member,/会议（本月）|微信会话|基础会员|高级会员/, "per-channel quotas and the old tiers are gone");
   assert.doesNotMatch(member,/AI 点数/, "points come with an account");
   evaluate('S.cloudDlg={kind:"plans"}'); const plans=evaluate("cloudDialog()");
-  for (const label of ["基础会员","50 个","高级会员","不限","在线购买尚未开通"]) assert.ok(plans.includes(label), label);
-  assert.doesNotMatch(plans,/支付|付款|购买<\/button>/, "no payment");
+  for (const label of ["升级 Pro","扫码加我微信，付款后开通","添加时发送你的账号 ID","接入来源","每月自动收进","（开发中）"]) assert.ok(plans.includes(label), label);
+  assert.doesNotMatch(plans,/基础会员|高级会员|在线购买|立即支付/, "no online payment, no old tiers");
+  assert.doesNotMatch(plans,/月付|年付/, "no price shown until the server gave one");
+  evaluate('D.settings.cloud.membership={plan:"free",account_id:"acc-0000-1111",upgrade:{wechat_id:"",qr:"/upgrade/wechat-qr.jpg"},prices:{monthly_cny:29,yearly_cny:199}}');
+  const upgrade=evaluate("cloudDialog()");
+  for (const label of ["月付 ¥29","年付 ¥199","约 ¥16.6/月","推荐","/upgrade/wechat-qr.jpg","acc-0000-1111","复制账号 ID"]) assert.ok(upgrade.includes(label), label);
+  evaluate('D.settings.cloud.membership={plan:"free",account_id:"acc-0000-1111",upgrade:{wechat_id:"",qr:""}}');
+  assert.match(evaluate("cloudDialog()"),/联系方式即将提供/, "no QR and no id: say so, never blank");
+  evaluate('D.settings.cloud.membership=undefined');
   evaluate('S.cloudDlg=null');
   assert.match(pane("devices"),/登录后可管理/);
-  const signedIn={...cloudFree,servers:{cn:true},logged_in:true,region:"cn",provider:"dingtalk",provider_name:"钉钉",label:"钉钉账号",device_id:"d1",plan:"premium",plan_name:"高级会员",trial:true,days_left:12,
-    limits:{name:"高级会员",wechat_conversations:null,monthly_meetings:null},usage:{wechat:{used:7,limit:null},meetings:{used:3,limit:null}},credits:{remaining:900,limit:1000,used:100},
+  const signedIn={...cloudFree,servers:{cn:true},logged_in:true,region:"cn",provider:"dingtalk",provider_name:"钉钉",label:"钉钉账号",device_id:"d1",plan:"pro",plan_name:"Pro",trial:true,days_left:12,
+    membership:{plan:"pro",name:"Pro",max_sources:null,wechat_allowed:true,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true},{kind:"wechat",name:"微信",allowed:true}],limit:null,selection_required:false,wechat_locked:false},intake:{limit:null,used:42,full:false},account_id:"acc-0000-1111",upgrade:{wechat_id:"",qr:""}},
+    limits:{name:"Pro",wechat_conversations:null,monthly_meetings:null},usage:{wechat:{used:7,limit:null},meetings:{used:3,limit:null}},credits:{remaining:900,limit:1000,used:100},
     devices:[{id:"d1",kind:"desktop",name:"工作电脑",online:true},{id:"m1",kind:"mobile",name:"虚构的手机",online:false,last_seen:"2026-11-28T08:00:00Z"},{id:"old",kind:"mobile",name:"已下线",revoked_at:"2026-11-01T00:00:00Z"}]};
   evaluate(`D.settings.cloud=${JSON.stringify(signedIn)}`);
   acct = pane("account");
-  for (const label of ["钉钉账号","钉钉 · 国内","手机扫码登录","显示二维码","退出登录"]) assert.ok(acct.includes(label), label);
+  for (const label of ["钉钉账号","钉钉 · 国内","手机扫码登录","显示二维码","退出登录","账号 ID","acc-0000-1111","复制"]) assert.ok(acct.includes(label), label);
   assert.doesNotMatch(acct,/token|cloudLogin\(/i);
   member = pane("member");
-  for (const label of ["高级会员","试用剩余 12 天","7 · 不限","AI 点数","余额 900"]) assert.ok(member.includes(label), label);
+  for (const label of ["Pro","试用剩余 12 天","2 种 · 不限","42 件 · 不限","AI 点数","余额 900"]) assert.ok(member.includes(label), label);
+  assert.doesNotMatch(member,/升级 Pro|免费版与 Pro/, "a Pro account is not sold Pro");
   let devs = pane("devices");
   for (const label of ["工作电脑","这台电脑","虚构的手机","手机 · 最近在线","添加手机","管理"]) assert.ok(devs.includes(label), label);
   assert.doesNotMatch(devs,/已下线/, "a device kicked out is not listed");
   evaluate('S.cloudDlg={kind:"device",id:"m1"}'); assert.match(evaluate("cloudDialog()"),/value="虚构的手机"[\s\S]*cloudRemove\('m1',false\)[\s\S]*cloudRename\('m1'\)/);
   evaluate('S.cloudDlg={kind:"qr",q:{id:"q1",status:"scanned",device_name:"虚构的手机",confirmation_code:"123456",svg:"<svg></svg>"}}');
   assert.match(evaluate("cloudDialog()"),/「虚构的手机」请求登录[\s\S]*123 456[\s\S]*不是我，取消[\s\S]*确认登录/);
+  // 免费版：自动收进满 30 件的弱提示、来源超出时选择保留、微信仅 Pro、升级弹窗
+  { const free=(m)=>`D.settings.cloud={...${JSON.stringify(signedIn)},plan:"free",plan_name:"免费版",trial:false,days_left:null,membership:${JSON.stringify(m)}}`;
+    const base={plan:"free",name:"免费版",max_sources:2,wechat_allowed:false,account_id:"acc-0000-1111",upgrade:{wechat_id:"",qr:"/upgrade/wechat-qr.jpg"},prices:{monthly_cny:29,yearly_cny:199}};
+    evaluate(free({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true},{kind:"mail",name:"邮箱",allowed:true}],limit:2,selection_required:false,wechat_locked:false,full:true},intake:{limit:30,used:12,full:false}}));
+    let mem=pane("member");
+    for (const label of ["免费版","2 / 2","12 / 30","免费版与 Pro","升级 Pro","已用完"]) assert.ok(mem.includes(label), label);
+    assert.equal(evaluate("quotaCard()"),"","nothing in the way while there is room");
+    evaluate(free({...base,sources:{connected:[],limit:2,selection_required:false,wechat_locked:false,full:false},intake:{limit:30,used:30,full:true}}));
+    assert.match(evaluate("quotaCard()"),/本月自动收进已满 30 件，升级 Pro 继续；已读到的消息会在升级后自动补上/);
+    assert.match(pane("member"),/本月自动收进已满 30 件[\s\S]*已读到的消息会保留，升级后自动补上；手动新建不受限/);
+    evaluate(free({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:false},{kind:"mail",name:"邮箱",allowed:false},{kind:"jira",name:"Jira",allowed:false},{kind:"wechat",name:"微信",allowed:false}],limit:2,selection_required:true,wechat_locked:true,full:false},intake:{limit:30,used:3,full:false}}));
+    assert.match(evaluate("quotaCard()"),/来源超出免费版[\s\S]*mbPickSources\(\)/);
+    mem=pane("member"); for (const label of ["来源超出免费版","微信仅 Pro 可用","授权和数据都保留"]) assert.ok(mem.includes(label), label);
+    assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/来源超出免费版/);
+    evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),[], "nothing is kept until the owner picks");
+    let dlg=evaluate("cloudDialog()"); assert.doesNotMatch(dlg,/微信/, "WeChat is not one of the choices");
+    evaluate('mbToggle("feishu"); mbToggle("mail"); mbToggle("jira")'); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"], "never more than the plan allows");
+    dlg=evaluate("cloudDialog()"); assert.match(dlg,/已选 2 \/ 2/); assert.match(dlg,/<input type="checkbox"  disabled onchange="mbToggle\('jira'\)/);
+    evaluate("mbToggle('mail')"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu"]);
+    evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
   // over the WeChat quota: a card, and the owner picks which to keep (no more than the plan allows)
   evaluate('D.settings.cloud.wechat_held=2; S.cloudDlg={kind:"wechat",w:{limit:2,used:2,chats:[{id:"a",name:"虚构群甲",allowed:true},{id:"b",name:"虚构群乙",allowed:true},{id:"c",name:"虚构好友",allowed:false,held:true}],other:0},keep:["a","b"]}');
   assert.match(evaluate("quotaCard()"),/2 个微信会话超出额度/);
   let wxPick = evaluate("cloudDialog()");
   assert.match(wxPick,/已选 2 \/ 2/); assert.match(wxPick,/<input type="checkbox"  disabled onchange="cloudWxToggle\(&quot;c&quot;\)/, "the plan is full: the third cannot be ticked");
   evaluate('cloudWxToggle("b"); cloudWxToggle("c")'); assert.deepEqual(plain("S.cloudDlg.keep"),["a","c"]);
-  assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/我的会员<\/span><span class="val">高级会员 · 微信超出额度/);
+  assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/我的会员<\/span><span class="val">Pro · 微信超出额度/);
   evaluate('S.cloudDlg=null; D.settings.cloud.wechat_held=0'); assert.equal(evaluate("quotaCard()"),"");
   evaluate('S.ob={step:1,started:true}'); let obAcct = evaluate("accountPage()");
   assert.match(obAcct,/钉钉账号[\s\S]*退出登录/);
@@ -491,8 +521,8 @@ function reset(item) {
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);
   let any = pane("ai");
-  for (const label of ["已登录订阅（推荐）","执行","小清","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","离线","setSetting('engine','driver:Antigravity')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
-  assert.ok(any.indexOf("已登录订阅") < any.indexOf("任务分工") && any.indexOf("任务分工") < any.indexOf("自定义配置"), "subscriptions first, then who does what, then build your own");
+  for (const label of ["AI 订阅套餐使用","执行","小清","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","离线","setSetting('engine','driver:Antigravity')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
+  assert.ok(any.indexOf("AI 订阅套餐使用") < any.indexOf("任务分工") && any.indexOf("任务分工") < any.indexOf("自定义配置"), "subscriptions first, then who does what, then build your own");
   assert.doesNotMatch(any,/setSetting\('engine','driver:Claude Code'\)/);
   const ready=plain('availableRoleAis({cindy:{installed:true,ready:false},drivers:[{name:"登记在线",online:true},{name:"登记离线",online:false}],provider_setup:{profiles:[{id:"good",name:"可用账号",has_key:true,test:{ok:true}},{id:"bad",has_key:true,test:{ok:false}}]}}).map(x=>x[0])');
   assert.ok(ready.includes("api:good")&&ready.includes("driver:登记在线"));
@@ -830,7 +860,7 @@ function reset(item) {
   assert.match(evaluate("newsView()"),/重新引导/); evaluate("S.ob=null; S.news=false");
   // no subscription that works here: the guide offers the subscriptions it found, and the paste-a-prompt way for any other AI
   const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.length-1,copied:true}; obView()`);
-  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","外部 AI 接入（不推荐）"]) assert.ok(last.includes(label), label);
+  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","AI 提示词驱动","把提示词交给你电脑上的其他 AI 工具执行，适合无法使用上面方式时"]) assert.ok(last.includes(label), label);
   assert.match(evaluate('subDialog("codex")'), /subLogin\(/);
   assert.match(evaluate('subDialog("claude")'), /安装指南/);
   // Codex: one 「＋ 添加账号」 — it asks which kind (subscription sign-in, or an API address and key), done in the same place

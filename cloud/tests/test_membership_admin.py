@@ -167,3 +167,10 @@ def test_the_migration_folds_legacy_plans_into_pro_and_is_idempotent(database_ur
 def test_a_not_yet_migrated_legacy_row_still_reads_as_pro(account):
     assert account(plan="premium").get("/v1/membership").json()["plan"] == "pro"
     assert account(plan="basic").get("/v1/membership").json()["plan"] == "pro"
+
+
+def test_membership_serves_the_configured_prices(app, account):
+    prices = account(plan="free").get("/v1/membership").json()["prices"]
+    assert prices == {"monthly_cny": 29, "yearly_cny": 199}
+    app.state.plans["pro"]["price_cny_yearly"] = 188
+    assert account(plan="free").get("/v1/membership").json()["prices"]["yearly_cny"] == 188
