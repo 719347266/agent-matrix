@@ -571,6 +571,11 @@ def build_state(root):
         settings["setup"] = setup_view(root)   # what the owner asked the driving AI to set up, and how far it got
         from . import cloudaccount   # 超级清单账号: what the page shows, read from this computer only (no network, no tokens)
         settings["cloud"] = cloudaccount.view(root, cfg)
+        try:
+            from . import membership
+            settings["cloud"]["membership"] = membership.summary(root, cfg)
+        except Exception as exc:
+            activity.swallowed(root, "app.membership", exc)
         settings["gemini_key"] = bool(cfg.worker_gemini_api_key)   # only whether one is set; the key itself never leaves the config
         from . import worktime   # 运行时间: the owner's choice, and whether 小清 runs right now
         settings["run"] = {**worktime.get(root), "state": worktime.state(root)}

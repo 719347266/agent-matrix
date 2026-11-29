@@ -144,8 +144,17 @@ class Gateway:
                 raise MatrixError('创建回执不完整，停止重试。')
             row = next((r for r in self.rows() if r['record_id'] == ids[0]), {})
             if not matches(row, fields): raise MatrixError('新事项读回未一致，停止重试。')
+            if source in AUTO_INTAKE_SOURCES:   # 只数 AI 从来源自动收进的新事项；手动新建、并入已有、已办完不建都不经过这里
+                try:
+                    from . import membership
+                    membership.record_auto(self.client.root)
+                except Exception:
+                    pass
             return {**receipt, 'readback':row, 'verified_by_readback':True}
         return self.state.once(key, write)
+
+AUTO_INTAKE_SOURCES = {'chat-review', 'feishu-task', 'jira'}
+
 
 def roll_forward(gateway, now):
     """One original-due +1/day mutation, never touch AI/others or parent rows."""

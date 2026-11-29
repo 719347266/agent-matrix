@@ -62,6 +62,7 @@ class FakeCloud:
         self.wechat_limit, self.meeting_limit, self.flows, self.access = wechat_limit, meeting_limit, {}, 0
         self.selection_required, self.seed = False, SEED
         self.email, self.mailed, self.test_login = None, {}, False
+        self.plan, self.limit_extra, self.usage_reports = "basic", {}, []
         cloud = self
 
         class H(BaseHTTPRequestHandler):
@@ -174,14 +175,17 @@ class FakeCloud:
             return 200, self.devices.get("dev-1", {})
         if path == "/v1/membership/entitlement":
             now = int(time.time())
-            return 200, {"credential": credential({"sub": "user-0001", "device_id": "dev-1", "plan": "basic", "iss": "superlist:cn",
+            return 200, {"credential": credential({"sub": "user-0001", "device_id": "dev-1", "plan": self.plan, "iss": "superlist:cn",
                                                    "aud": "superlist-desktop-entitlement", "type": "entitlement", "iat": now, "exp": now + 7 * 86400,
-                                                   "limits": {"wechat_conversations": self.wechat_limit, "monthly_meetings": self.meeting_limit}}, self.seed),
+                                                   "limits": {"wechat_conversations": self.wechat_limit, "monthly_meetings": self.meeting_limit, **self.limit_extra}}, self.seed),
                          "expires_at": "x"}
         if path == "/v1/membership":
-            return 200, {"plan": "basic", "subscription": {"plan": "basic", "trial": False, "expires_at": None},
+            return 200, {"plan": self.plan, "subscription": {"plan": self.plan, "trial": False, "expires_at": None},
                          "usage": {"wechat_conversations": len(self.wechat), "monthly_meetings": len(self.claims)},
                          "credits": {"remaining": 0, "limit": 0, "active_used": 0}, "warnings": [{"message": "微信会话数已达到额度的 80%"}]}
+        if path == "/v1/membership/usage":
+            self.usage_reports.append(body)
+            return 200, body
         if path == "/v1/account":
             return 200, {"id":"user-0001","deletion_at":None}
         if path == "/v1/account/identities":
@@ -271,23 +275,20 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(sent, [{"kind": "desktop", "name": "我的电脑"}])
         self.assertTrue(out["url"])
 
-    def test_eighty_percent_is_said_once_per_kind_plan_and_month(self):
+    def test_eighty_percent_of_the_months_automatic_intake_is_said_once_per_plan_and_month(self):
         from datetime import datetime
-        from agent_matrix import inbox
+        from agent_matrix import inbox, membership
         from agent_matrix.timeutil import TZ
-        for i in range(3):
-            ca.wechat_allow(self.root, f"wxid_{i}", "虚构")
-        self.assertEqual(ca.quota_notices(self.root), [], "3 of 5 is not yet 80%")
-        ca.wechat_allow(self.root, "wxid_3", "虚构")
-        for i in range(8):
-            ca.meeting_allow(self.root, f"70000000{i:02d}")
-        self.assertEqual(ca.quota_notices(self.root), ["wechat", "meetings"])
-        self.assertEqual(ca.quota_notices(self.root), [], "once")
+        membership.record_auto(self.root, 23)
+        self.assertEqual(membership.notices(self.root), [], "23 of 30 is not yet 80%")
+        membership.record_auto(self.root, 1)
+        self.assertEqual(membership.notices(self.root), ["auto_items"])
+        self.assertEqual(membership.notices(self.root), [], "once")
         titles = [m["title"] for m in inbox.messages(self.root)]
-        self.assertIn("微信会话已用 4 / 5 个（免费版），快到上限了", titles)
-        self.assertIn("本月整理会议已用 8 / 10 场（免费版），快到上限了", titles)
-        self.assertEqual(ca.quota_notices(self.root, now=datetime(2027, 1, 3, tzinfo=TZ)), ["wechat", "meetings"],
-                         "a new month: said again (the meetings of the new month are counted afresh by the plan)")
+        self.assertIn("本月自动收进已达 24 / 30 件（免费版），快到上限了", titles)
+        self.assertEqual(membership.notices(self.root, now=datetime(2027, 1, 3, tzinfo=TZ)), [], "a new month starts from nothing")
+        membership.record_auto(self.root, 24, now=datetime(2027, 1, 3, tzinfo=TZ))
+        self.assertEqual(membership.notices(self.root, now=datetime(2027, 1, 3, tzinfo=TZ)), ["auto_items"], "said again in the new month")
 
     def test_a_credential_signed_by_another_key_or_for_another_computer_is_refused(self):
         self.login()
@@ -350,15 +351,12 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(ca.meetings_waiting(self.root), [])
 
     def test_signed_out_runs_as_the_free_plan_on_this_computer(self):
-        for i in range(5):
-            self.assertTrue(ca.wechat_allow(self.root, f"wxid_{i}", f"虚构会话{i}"))
-        self.assertFalse(ca.wechat_allow(self.root, "wxid_5"))
-        for i in range(10):
-            self.assertTrue(ca.meeting_allow(self.root, f"80000000{i:02d}"))
-        self.assertFalse(ca.meeting_allow(self.root, "8000000099"))
+        from agent_matrix import membership
+        self.assertFalse(ca.wechat_allow(self.root, "wxid_0", "虚构会话"), "WeChat is for Pro only")
         self.assertEqual(self.cloud.calls, [], "nothing is sent while signed out")
+        lim = membership.limits(self.root)
+        self.assertEqual((lim["plan"], lim["max_sources"], lim["wechat_allowed"], lim["monthly_auto_items"]), ("free", 2, False, 30))
         v = ca.view(Path(self.root), Config())
-        self.assertEqual((v["usage"]["wechat"], v["usage"]["meetings"]), ({"used": 5, "limit": 5}, {"used": 10, "limit": 10}))
         self.assertEqual(v["servers"], {}, "no account service set: the page says so")
 
     def test_the_cloud_out_of_reach_does_not_stop_local_work(self):
@@ -514,7 +512,7 @@ class QuotaHookTests(unittest.TestCase):
             return sessions if args[0] == "sessions" else {"messages": [f"[2026-11-20 13:59] 甲: 虚构消息 {args[1]}"]}
         gate = WechatGate(self.root, SimpleNamespace(_run=run, last_senders=lambda: {}))
         config = Config(owner_name="王小明", wechat_enabled=True, wechat_binary="/x/wechat-cli")
-        with patch.object(ca, "limits", lambda root: {**ca.FREE, "wechat_conversations": 1}):
+        with patch.object(ca, "limits", lambda root: {**ca.FREE, "wechat_conversations": 1, "wechat_allowed": True}):
             read = wechat.collect(config, {}, now, run=gate.run, senders=gate)
             kept = gate.keep(read["chats"])
         self.assertEqual([c["id"] for c in kept], ["wxid_b"], "the newest first, up to the plan")

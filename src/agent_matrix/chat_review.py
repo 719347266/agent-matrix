@@ -226,12 +226,16 @@ def ready(config, waiting, now, slot=None, *, force=False):
     return None
 
 
-def check(config, state, now):
+def check(config, state, now, root=None):
     open_batch = state.get("chat-review:open")
     if open_batch:
         return {"ok": True, "run_model": True, "reason": "batch_open", "batch": open_batch}
     chats.expire_old(state, now)   # said days ago (a backlog, a first read): filed with the reason, not for the AI
     waiting = chats.pending(state)
+    if root is not None:
+        from . import membership
+        if not membership.intake_open(root, now):   # 本月自动收进已满：候选原样留着（不丢、不标跳过），升级后照常提取
+            return {"ok": True, "run_model": False, "reason": "quota_full", "candidates": len(waiting), "settling": 0}
     slot = due_slot(config, state, now)
     from . import syncnow
     forced = syncnow.active(state, now)
@@ -254,6 +258,9 @@ def prepare(config, state, root, now, *, force=False):
         return open_batch
     chats.expire_old(state, now)
     waiting = chats.pending(state)
+    from . import membership
+    if not membership.intake_open(root, now):
+        raise MatrixError("本月自动收进已满，已读到的消息先留着，升级 Pro 后自动补上。")
     from . import syncnow
     forced = force or syncnow.active(state, now)
     settled, _ = partition_settling(config, waiting, now, force=forced)
@@ -644,7 +651,7 @@ def main(argv=None):
             try:
                 now = datetime.now(TZ)
                 if args.command == "check":
-                    result = check(config, state, now)
+                    result = check(config, state, now, root)
                     from . import activity
                     activity.beat(root, "聊天检查", f"候选 {result.get('candidates', 0)} 条")
                     print(js(result)); return 0 if result["run_model"] else 2

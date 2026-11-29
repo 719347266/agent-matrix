@@ -27,8 +27,14 @@ from urllib.parse import urlsplit
 from . import ed25519
 from .timeutil import TZ
 
-FREE = {"plan": "free", "name": "免费版", "wechat_conversations": 5, "monthly_meetings": 10}
-PLAN_NAMES = {"free": "免费版", "basic": "基础会员", "premium": "高级会员"}
+FREE = {"plan": "free", "name": "免费版", "wechat_conversations": None, "monthly_meetings": None,
+        "max_sources": 2, "wechat_allowed": False, "monthly_auto_items": 30}
+PLAN_NAMES = {"free": "免费版", "pro": "Pro", "basic": "Pro", "premium": "Pro"}   # 旧档位并入 Pro
+LEGACY_PLANS = {"basic": "pro", "premium": "pro"}
+
+
+def canonical_plan(name):
+    return LEGACY_PLANS.get(name, name)
 # 电脑上能用的登录方式；本机号码一键登录只在手机上
 DESKTOP_METHODS = {"cn": ("apple", "dingtalk", "feishu", "wecom"), "global": ("apple", "google")}
 METHOD_NAMES = {"dingtalk": "钉钉", "feishu": "飞书", "wecom": "企业微信", "google": "Google", "apple": "Apple", "email": "邮箱"}
@@ -514,8 +520,13 @@ def limits(root):
     if not claims:
         return {**FREE, "source": "expired" if acc else "free"}
     lim = claims["limits"]
-    return {"plan": claims.get("plan", "free"), "name": PLAN_NAMES.get(claims.get("plan"), claims.get("plan")),
+    plan = canonical_plan(claims.get("plan", "free"))
+    pro = plan != "free"
+    return {"plan": plan, "name": PLAN_NAMES.get(plan, plan),
             "wechat_conversations": lim.get("wechat_conversations"), "monthly_meetings": lim.get("monthly_meetings"),
+            "max_sources": lim.get("max_sources") if "max_sources" in lim else (None if pro else 2),
+            "wechat_allowed": lim.get("wechat_allowed") if "wechat_allowed" in lim else pro,
+            "monthly_auto_items": lim.get("monthly_auto_items") if "monthly_auto_items" in lim else (None if pro else 30),
             "source": "entitlement", "until": claims["exp"]}
 
 
@@ -553,6 +564,8 @@ def _mark_unsynced(root):
 def wechat_allow(root, chat_id, name=""):
     """May this conversation be read? Registers it against the quota the first time; held ones are not read."""
     chat_id = str(chat_id)
+    if limits(root).get("wechat_allowed") is False:
+        return False   # 微信仅 Pro 可用：免费版不读，已有数据和授权都不动
     with _guard(root):
         data = _chats(root)
         c = data["chats"].get(chat_id) or {"name": name, "allowed": False, "synced": False}

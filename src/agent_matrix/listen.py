@@ -130,7 +130,8 @@ def wechat_loop(root, path, wake=None):
         try:
             if not account_allowed(root):continue
             config = load(path)
-            if not config.wechat_enabled or config.intake_mode == "manual":
+            from . import membership
+            if not config.wechat_enabled or config.intake_mode == "manual" or not membership.source_on(root, config, "wechat"):
                 continue
             from . import worktime
             run = worktime.state(root)
@@ -207,10 +208,16 @@ def cloud_loop(root, stop=None):
         try:
             if cloudaccount.account(root):
                 cloudaccount.sync(root, full=n % 5 == 0)
+                if n % 5 == 0:
+                    from . import membership
+                    from .config import load as load_config
+                    membership.report(root, load_config(root / "config.yaml"))
             if not account_allowed(root):
                 (stop.wait if stop else time.sleep)(60)
                 continue
             told = cloudaccount.quota_notices(root)   # 80% of the plan: said once a month in 消息
+            from . import membership
+            told = told + membership.notices(root)
             if told:
                 log("cloud", "额度提醒", told)
             if n % 5 == 0 and (root / "state/state.db").exists():
@@ -249,9 +256,11 @@ def outside_loop(root, path, wake=None):
             log("outside failed", type(exc).__name__, str(exc)[:200])
             continue
         now_m = time.monotonic()
-        for module, on in ((wecom, config.wecom_enabled), (dingtalk, config.dingtalk_enabled),
-                           (mail, config.mail_enabled and bool(mail.accounts(config))),
-                           (telegram, config.telegram_enabled and bool(telegram.token(config)))):
+        from . import membership
+        for module, on in ((wecom, config.wecom_enabled and membership.source_on(root, config, "wecom")),
+                           (dingtalk, config.dingtalk_enabled and membership.source_on(root, config, "dingtalk")),
+                           (mail, config.mail_enabled and bool(mail.accounts(config)) and membership.source_on(root, config, "mail")),
+                           (telegram, config.telegram_enabled and bool(telegram.token(config)) and membership.source_on(root, config, "telegram"))):
             if not on:
                 continue
             every = _poll_sec(root, module.SOURCE, outside.EVERY_MINUTES * 60, lo=60, hi=3600)
@@ -606,7 +615,8 @@ class Listener:
         Feishu does not push meeting events) and starts the AI employee as soon as a transcript is ready.
         Returns the meetings that just became ready (empty when nothing happened, so the log stays quiet).
         A failure here is recorded and never stops the other minute jobs."""
-        if not config.meeting_watch_enabled or config.intake_mode == "manual":
+        from . import membership
+        if not config.meeting_watch_enabled or config.intake_mode == "manual" or not membership.source_on(self.root, config, "feishu"):
             return None
         from .meeting_watch import MeetingQueue, MeetingSource, check, fetch_ready
         from . import activity
@@ -728,9 +738,10 @@ class Listener:
         from .sources import chats, slack
         # per-channel poll interval (default chat_poll_minutes for Feishu / Slack)
         fs_sec = _poll_sec(self.root, "feishu", cfg.chat_poll_minutes * 60)
+        from . import membership
         if chats_on and auto and cfg.chat_watch_enabled and not no_source and self.every("chats", fs_sec):
             def chat_poll(config, client, state, _sec=fs_sec, _forced=forced):
-                if not config.chat_watch_enabled or config.intake_mode == "manual":
+                if not config.chat_watch_enabled or config.intake_mode == "manual" or not membership.source_on(self.root, config, "feishu"):
                     return "off"
                 hour = datetime.now(TZ).strftime("%H:%M")
                 if (hour < config.chat_extract_from or hour >= config.chat_extract_until) and not syncnow.active(state):
@@ -742,7 +753,7 @@ class Listener:
             jobs.append(("chats", chat_poll))
         if chats_on and auto and cfg.chat_watch_enabled and slack.token(cfg) and self.every("slack", _poll_sec(self.root, "slack", cfg.chat_poll_minutes * 60)):
             def slack_poll(config, client, state):
-                if not config.chat_watch_enabled or config.intake_mode == "manual":
+                if not config.chat_watch_enabled or config.intake_mode == "manual" or not membership.source_on(self.root, config, "slack"):
                     return "off"
                 out = slack.poll(config, self.root, state, datetime.now(TZ))
                 if isinstance(out, dict) and out.get("candidates"):
@@ -754,15 +765,18 @@ class Listener:
             if jira_source.connected(cfg):
                 def jira_sync(config, client, state):
                     from .sources import jira
-                    if config.intake_mode == "manual":
+                    if config.intake_mode == "manual" or not membership.source_on(self.root, config, "jira"):
                         return "off"
+                    if not membership.intake_open(self.root):
+                        return "quota_full"   # 本月自动收进已满：Jira 里的事先不动，升级后下一轮自然补上
                     from .engines import translate_jira
                     return jira.sync(config, client, state, datetime.now(TZ), translate=translate_jira)
                 jobs.append(("jira", jira_sync))
         if run["on"] and auto and cfg.feishu_tasks_enabled and not no_source and self.every("tasks", 3600 if lark else 900):   # Lark: hourly
             def tasks(config, client, state):
                 from .sources import feishu_tasks
-                on = config.feishu_tasks_enabled and config.intake_mode != "manual"
+                on = (config.feishu_tasks_enabled and config.intake_mode != "manual" and membership.source_on(self.root, config, "feishu")
+                      and membership.intake_open(self.root))
                 return feishu_tasks.sync(config, client, state, datetime.now(TZ)) if on else "off"
             jobs.append(("tasks", tasks))
         if chats_on and self.every("worker", 600):   # after hours the AI is not woken (「urgent」: only for chats)
