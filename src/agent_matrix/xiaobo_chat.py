@@ -760,6 +760,12 @@ def answer(root, config, said, submit=None, run=None, cid=""):
     if any(m.get("files") for m in said):
         words += "\n\n（附件在本机，直接读；图片用看图的工具看）"
     now = context(root, said, meta(root, cid), config=config)
+    from . import assist   # 产品使用问题 / 请小清帮忙设置：带上产品说明（对所有人开放）
+    asked = assist.topics(" ".join(str(m.get("text") or "") for m in said))
+    extra = [assist.pending_note(meta(root, cid).get("pending_setting"))]
+    if asked:
+        extra.append(assist.knowledge(root, config, asked))
+    now = "\n\n".join([now, *[x for x in extra if x]])
     if thread:
         prompt = (f"本人刚说：\n{words}\n\n（下面是现在的情况，比之前的新）\n\n{now}\n\n"
                   f"照之前的规矩回：要办的事写进 `{ACTIONS_FILE}`，最后直接对他说。")
@@ -827,7 +833,7 @@ def answer(root, config, said, submit=None, run=None, cid=""):
         return _append(root, {**msg, "text": f"这次没回上来：{diag['text']}。{hint}".replace("。。", "。"), "failed": True,
                               "reason": diag["kind"]}, cid)
     aistatus.clear(root, engine_name(Base))
-    acted = apply(root, _actions(folder), submit=submit, config=config, cid=cid)
+    acted = apply(root, _actions(folder), submit=submit, config=config, cid=cid, said=str((said[-1] if said else {}).get("text") or ""))
     if acted:
         msg["actions"] = acted
     return _append(root, {**msg, "text": say[:4000]}, cid)
@@ -849,7 +855,7 @@ def _rid_of(root, n):
     return next((r["record_id"] for r in _snapshot(root).get("rows") or [] if str(r.get("编号")) == str(n)), None)
 
 
-def apply(root, actions, submit=None, config=None, cid=""):
+def apply(root, actions, submit=None, config=None, cid="", said=""):
     """Do what 小清 says the owner asked for; each one reports what happened, plainly. Unknown kinds are skipped."""
     out = []
     for a in actions[:6] if isinstance(actions, list) else []:
@@ -907,6 +913,11 @@ def apply(root, actions, submit=None, config=None, cid=""):
                     leads = "、".join(map(str, e["remind"]))
                     out.append({"ok": True, "text": f"{person}的「{e['what']}」记为 {e['date']}" + ("（每年）" if e.get("yearly") else "")
                                 + (f"，提前 {leads} 天提醒你" if e.get("on", True) else "，不提醒"), "person": person})
+            elif kind == "setting":   # 产品助手代办的设置：白名单 + 要确认的先挂起（assist 里由代码判断）
+                from . import assist
+                result, keep = assist.setting(root, config, a, said, meta(root, cid).get("pending_setting"))
+                _set_meta(root, cid, pending_setting=keep or {})
+                out.append(result)
             elif kind == "dossier":
                 from . import xiaobo
                 xiaobo.write_dossier(root, a.get("name"), a.get("kind"), a.get("text"))
