@@ -75,7 +75,8 @@ class EnterpriseOAuth:
                 s.dingtalk_client_id, s.dingtalk_client_secret, s.dingtalk_corp_id
             )
         elif self.provider == "feishu":
-            configured(s.feishu_client_id, s.feishu_client_secret, s.feishu_tenant_key)
+            configured(s.feishu_client_id, s.feishu_client_secret,
+                       "any" if s.feishu_any_tenant else s.feishu_tenant_key)
         else:
             configured(s.wecom_corp_id, s.wecom_agent_id, s.wecom_secret)
 
@@ -178,7 +179,9 @@ class EnterpriseOAuth:
                         headers={"Authorization": "Bearer " + token["access_token"]},
                     )
                 )["data"]
-                if info.get("tenant_key") != s.feishu_tenant_key:
+                if not info.get("tenant_key") or not info.get("open_id"):
+                    fail(502, "PROVIDER_FAILED", "飞书没有返回账号身份，请重试")
+                if not s.feishu_any_tenant and info.get("tenant_key") != s.feishu_tenant_key:
                     fail(
                         403,
                         "TENANT_NOT_ALLOWED",

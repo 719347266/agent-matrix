@@ -413,6 +413,25 @@ def test_feishu_wrong_tenant_and_wecom_visitor_rejected():
         assert error.value.status_code == 403
 
 
+def test_feishu_store_app_lets_any_company_in_but_only_when_switched_on():
+    from fastapi import HTTPException
+
+    def handler(request):
+        if request.url.path.endswith("token"):
+            return httpx.Response(200, json={"access_token": "token"})
+        return httpx.Response(200, json={"code": 0, "data": {"tenant_key": "some-other-company", "open_id": "ou_example"}})
+
+    store = Settings(feishu_client_id="id", feishu_client_secret="secret", feishu_any_tenant=True)
+    oauth = EnterpriseOAuth(store, "feishu", transport=httpx.MockTransport(handler))
+    oauth.ready()                                   # no tenant key needed for a store app
+    identity = oauth.verify(code="code")
+    assert (identity.provider, identity.tenant, identity.subject) == ("feishu", "some-other-company", "ou_example")
+    # left off, an empty tenant key does not quietly open the door to everyone
+    closed = Settings(feishu_client_id="id", feishu_client_secret="secret")
+    with pytest.raises(HTTPException):
+        EnterpriseOAuth(closed, "feishu", transport=httpx.MockTransport(handler)).ready()
+
+
 def test_aliyun_carrier_signed_exchange():
     from urllib.parse import parse_qs
 

@@ -62,7 +62,7 @@ API 不直接生成位图，不要求云端依赖图形库；二维码图像由�
 | 平台 | 用户/企业管理员需要申请或开通 | 服务端环境变量 | 回调/客户端要求 |
 |---|---|---|---|
 | 钉钉 | 企业开发者账号、企业自建应用、登录授权能力、用户基础信息及按unionId查成员的权限、成员可见范围 | CLOUD_DINGTALK_CLIENT_ID、CLIENT_SECRET、CORP_ID | HTTPS_PUBLIC_URL/v1/auth/oauth/dingtalk/callback；平台控制台登记精确地址 |
-| 飞书 | 企业自建应用、登录能力/用户身份权限、应用发布/企业可见范围、企业tenant_key | CLOUD_FEISHU_CLIENT_ID、CLIENT_SECRET、TENANT_KEY | HTTPS_PUBLIC_URL/v1/auth/oauth/feishu/callback；按控制台要求登记域名 |
+| 飞书 | 企业自建应用（只认一家企业：填 TENANT_KEY）或商店应用（任何企业：CLOUD_FEISHU_ANY_TENANT=true，需 ISV 资质并通过应用商店审核）；登录能力/用户身份权限 | CLOUD_FEISHU_CLIENT_ID、CLIENT_SECRET、TENANT_KEY 或 ANY_TENANT | HTTPS_PUBLIC_URL/v1/auth/oauth/feishu/callback；按控制台要求登记域名 |
 | 企业微信 | 企业主体、自建应用、AgentId、Secret、网页授权/扫码登录配置、企业应用可见范围、可信域名/IP | CLOUD_WECOM_CORP_ID、AGENT_ID、SECRET | HTTPS_PUBLIC_URL/v1/auth/oauth/wecom/callback；域名校验文件按控制台要求部署 |
 | 阿里云号码认证 | 开通号码认证、一键登录 App、iOS bundle id/Android包名及签名、客户端 SDK 凭据；最小权限RAM身份允许GetMobile | CLOUD_CARRIER_PROVIDER=aliyun；CLOUD_ALIYUN_ACCESS_KEY_ID、ACCESS_KEY_SECRET | App集成号码认证 SDK；服务端不需要短信模板/短信签名，不发送验证码 |
 | 极光认证 | 开通一键登录、AppKey/MasterSecret、移动包名/签名；按控制台生成号码加密公钥并安全保留RSA私钥 | CLOUD_CARRIER_PROVIDER=jverification；CLOUD_JVERIFICATION_APP_KEY、MASTER_SECRET、PRIVATE_KEY | App SDK取得loginToken；服务端Basic认证调用换号，RSA私钥解密phone |

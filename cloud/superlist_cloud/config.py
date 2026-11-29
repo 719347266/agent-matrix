@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     feishu_client_id: str = ""
     feishu_client_secret: str = ""
     feishu_tenant_key: str = ""
+    feishu_any_tenant: bool = False   # 飞书商店应用：任何企业的飞书账号都能登录（企业自建应用只认 feishu_tenant_key 那一家）
     wecom_corp_id: str = ""
     wecom_agent_id: str = ""
     wecom_secret: str = ""
