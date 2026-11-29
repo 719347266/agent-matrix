@@ -1443,6 +1443,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .cmd .btn{height:24px;padding:0 9px;font-size:13px;flex:none}
 
 /* ========== Modals, Superlist Flagship Onboarding, AppDialog & Toasts ========== */
+.form-err{margin:8px 2px 0;color:var(--red);font-size:13px}.chip .rec{margin-left:6px;font-size:11px;opacity:.7}
 .ob-mask,.modal,.dlg-mask{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(14,15,20,.46);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);padding:24px;animation:fade-in .18s var(--ease)}
 .dlg-mask{z-index:60}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
@@ -1541,7 +1542,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .tr-at{font-size:12.5px;color:var(--ink3);margin-bottom:3px;font-family:var(--mono)}
 
 /* Unified Bottom-Right Frosted Notification Dock (#actions + Toast Stack) */
-.notify-dock{position:fixed;right:20px;bottom:20px;z-index:48;display:flex;flex-direction:column;align-items:flex-end;gap:8px;width:min(368px,calc(100vw - 32px));pointer-events:none}
+.notify-dock{position:fixed;right:20px;bottom:20px;z-index:90;display:flex;flex-direction:column;align-items:flex-end;gap:8px;width:min(368px,calc(100vw - 32px));pointer-events:none}
 #actions,.toast-stack{display:flex;flex-direction:column;gap:8px;width:100%;pointer-events:none}
 #actions:empty,.toast-stack:empty{display:none}
 .command-result,.toast-item{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:11px 12px 11px 13px;background:color-mix(in srgb,var(--sheet) 88%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--shadow);font-size:14px;line-height:1.5;color:var(--ink)}
@@ -2648,7 +2649,11 @@ function typeView(list,pick){
 }
 /* 待分配：按来源分组，可批量分配 */
 const ORIGIN_NONE={kind:"手动",group:"手动",person:null,client:false,at:""};
-const originOf = i => i.origin||{...ORIGIN_NONE,kind:i.source||"手动",group:i.source||"手动"};
+/* 企业微信外部联系人在微信库里是 ww_… / …@qy_u 这样的原始 ID：永远不当显示名，也不算微信 */
+const WECOM_ID=/(^|[\s·\[「])ww_\w+|@qy_u\b/;
+const isWecomId=n=>/^ww_\w+$|@qy_u$/.test(String(n||"").trim());
+const wecomShown=n=>isWecomId(n)?"企业微信联系人 "+String(n).replace(/@qy_u$/,"").replace(/[^0-9A-Za-z]/g,"").slice(-4):n;
+const originOf = i => { const o=i.origin||{...ORIGIN_NONE,kind:i.source||"手动",group:i.source||"手动"}; return isWecomId(o.person)?{...o,person:wecomShown(o.person)}:o; };
 function groupOf(i){
   const o=originOf(i), at=String(o.at||"");
   if(o.kind==="会议") return {key:"会议|"+o.group, label:o.group!=="会议"?o.group:"会议", tag:"会议", when:at.slice(5,10).replace("-","/")};
@@ -2713,22 +2718,28 @@ function runLine(){   // bottom-left, above the AI sessions: running or stopped,
   return `<button class="run-line ${cls}" onclick="S.setTab='run';go('sys')" title="${esc(tip||text||"")}"><i></i><span>${esc(text||"")}</span></button>`;
 }
 function runChooser(st,inGuide){
-  const r=st.run||{}, x=r.state||{}, work=r.chosen&&r.mode!=="always", urgent=r.mode==="urgent";
+  const r=st.run||{}, x=r.state||{}, picked=!!r.chosen, work=!picked||r.mode!=="always", urgent=picked&&r.mode==="urgent";
   const chip=(on,call,label)=>`<button class="chip ${on?"on":""}" onclick="${call}">${label}</button>`;
-  const way=`<div class="chips">${chip(work,`saveRun({run_mode:'${urgent?"urgent":"work"}'})`,"上班时间")}${chip(r.chosen&&r.mode==="always","saveRun({run_mode:'always'})","一直运行")}</div>`;
-  const wayText=work?"仅在工作时段同步消息并执行任务，上班前同步夜间消息。":r.mode==="always"&&r.chosen?"24 小时持续同步消息并执行任务，额度消耗最高。"
+  const way=`<div class="chips">${chip(work,`saveRun({run_mode:'${urgent?"urgent":"work"}'})`,"上班时间"+(picked?"":'<small class="rec">推荐</small>'))}${chip(r.chosen&&r.mode==="always","saveRun({run_mode:'always'})","一直运行")}</div>`;
+  const wayText=work&&picked?"仅在工作时段同步消息并执行任务，上班前同步夜间消息。":r.mode==="always"&&r.chosen?"24 小时持续同步消息并执行任务，额度消耗最高。"
     :"推荐「上班时间」：非工作时段不打扰，并节省额度。";
   const rows=(inGuide?"":setRow("当前状态","",`<span class="eng-state ${x.on?"ok":x.urgent?"warn":""}">${esc(x.detail||x.text||"")}</span>`))
     +setRow("运行方式",wayText,way)
-    +(work?setRow("工作日","",`<div class="chips">${"一二三四五六日".split("").map((c,i)=>chip((r.days||[]).includes(i),`toggleRunDay(${i})`,"周"+c)).join("")}</div>`)
+    +(work&&picked?setRow("工作日","",`<div class="chips">${"一二三四五六日".split("").map((c,i)=>chip((r.days||[]).includes(i),`toggleRunDay(${i})`,"周"+c)).join("")}</div>`)
       +setRow("工作时段","",`<div class="run-times"><input type="time" data-draft="run-start:${esc(r.start)}" value="${esc(r.start)}" onchange="saveRun({run_start:this.value})"><span>至</span><input type="time" data-draft="run-end:${esc(r.end)}" value="${esc(r.end)}" onchange="saveRun({run_end:this.value})"></div>`)
       +setRow("提前开始","工作开始前提前同步并整理夜间消息",`<div class="chips">${[0,15,30,60].map(m=>chip(r.lead===m,`saveRun({run_lead:${m}})`,m?m+" 分钟":"不提前")).join("")}</div>`)
       +setRow("下班后盯着要紧事","非工作时段仅处理 @你、私聊及催办消息，其余延至下次上班时处理",switchCtl(urgent,`saveRun({run_mode:'${urgent?"work":"urgent"}'})`)):"");
-  return setSec("run","","",rows)+`<p class="hint" style="margin:10px 2px 0">只要你主动发起对话或指派任务，非工作时段仍会即时响应。${inGuide?"后续可在「设置 → 运行时间」中随时调整。":""}</p>`;
+  const err=S.runErr?`<p class="form-err" role="alert">${esc(S.runErr)}</p>`:"";
+  return setSec("run","","",rows)+err+`<p class="hint" style="margin:10px 2px 0">只要你主动发起对话或指派任务，非工作时段仍会即时响应。${inGuide?"后续可在「设置 → 运行时间」中随时调整。":""}</p>`;
 }
 async function saveRun(body){
   if(!LIVE){ const r=D.settings.run||{}; D.settings.run={...r,chosen:true,mode:body.run_mode||r.mode,start:body.run_start||r.start,end:body.run_end||r.end,lead:body.run_lead??r.lead,days:body.run_days||r.days}; return render(); }
-  try{ await api("/api/settings",body); }catch(e){ return toast(e.message||"保存失败"); }
+  // 先选中再保存：点了立刻看到结果；保存失败就退回并把原因写在这个界面里（不只靠全局提示）
+  const before=D.settings.run, r=before||{};
+  D.settings.run={...r,chosen:true,mode:body.run_mode||r.mode||"work",start:body.run_start||r.start,end:body.run_end||r.end,lead:body.run_lead??r.lead,days:body.run_days||r.days};
+  S.runErr=""; render();
+  try{ await api("/api/settings",body); }
+  catch(e){ D.settings.run=before; S.runErr=e.status===401||/LOGIN|登录/.test(String(e.message))?"账号服务暂时没有连上，设置没有保存。请稍后重试。":"没有保存成功："+(e.message||"请稍后重试"); render(); toast(S.runErr); return; }
   await load();
 }
 function toggleRunDay(i){ const r=(D.settings||{}).run||{}, d=new Set(r.days||[]); d.has(i)?d.delete(i):d.add(i); saveRun({run_days:[...d].sort()}); }
@@ -2832,7 +2843,7 @@ function homeOf(i){
   return projOf(i.project)?{kind:"project",project_id:i.project,by:i.project_by}:{kind:"daily"};
 }
 const homeLabel=i=>{ const h=homeOf(i); return h.kind==="project"?(projOf(h.project_id)?.name||"日常工作"):h.kind==="client"?`客户 · ${h.client}`:h.kind==="personal"?"个人生活":"日常工作"; };
-const participantsOf=i=>({initiator:null,executor:i.owner_name||null,feedback:null,related:[],...(i.participants||{})});
+const participantsOf=i=>{ const p={initiator:null,executor:i.owner_name||null,feedback:null,related:[],...(i.participants||{})}; for(const k of ["initiator","executor","feedback"]) p[k]=wecomShown(p[k]); p.related=(p.related||[]).map(wecomShown); return p; };
 function personRoles(i,name){ const p=participantsOf(i),roles=PARTICIPANT_ROLES.filter(([k])=>k==="related"?(p.related||[]).includes(name):p[k]===name).map(([,l])=>l);if(originOf(i).person===name&&!roles.length)roles.push("来源关联");return roles; }
 function peopleFor(i,role=S.listRole||"all"){
   const p=participantsOf(i), keys=role==="all"?PARTICIPANT_ROLES.map(([k])=>k):[role];
@@ -3276,6 +3287,7 @@ const entTag = e => e.kind===e.name||e.kind==="自己"?"":`<span class="pill ${T
 const SRC_LABELS={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",mail:"邮箱",jira:"Jira"};
 function itemChannel(i){
   const q=String(i.quote||""), l=String(i.link||""), s=String(i.source||""), o=originOf(i), g=String(o.group||"");
+  if(WECOM_ID.test(q.slice(0,160))||WECOM_ID.test(g)||String(o.person||"").startsWith("企业微信联系人")) return "wecom";
   if(/^\[微信\s*·/.test(q)||g.startsWith("微信")||o.friend) return "wechat";
   if(/^\[企业微信\s*·/.test(q)||g.startsWith("企业微信")||String(o.meeting||"").startsWith("wecom-")) return "wecom";
   if(/^\[钉钉\s*·/.test(q)||g.startsWith("钉钉")||String(o.meeting||"").startsWith("dingtalk-")) return "dingtalk";
@@ -3321,7 +3333,7 @@ function entityFromKey(key){   // an entry with nothing in this tab (a meeting o
 }
 /* 通讯录 */
 function contactsOf(shown){
-  const by=new Map((D.people||[]).map(p=>[contactKey(p),{...p,items:[]}])) ,loose=[];
+  const by=new Map((D.people||[]).map(p=>isWecomId(p.name)?{...p,name:wecomShown(p.name),sources:["wecom"]}:p).map(p=>[contactKey(p),{...p,items:[]}])) ,loose=[];
   for(const i of shown){
     const names=peopleFor(i,"all"),o=originOf(i);let attached=false;
     for(const name of names){
@@ -7359,7 +7371,7 @@ function render(){
   if(!D){ $("#demo").className="demo"; $("#demo").innerHTML=failing?demoBar():"读取中…"; return; }
   $("#demo").className=(D.demo||failing||brokenText())?"demo":""; $("#demo").innerHTML=demoBar();
   if(!S.view) S.view="all";
-  if(S.ob===undefined&&D.settings){ const g=guideFor(D.settings,(D.memory||{}).profile); S.ob=LIVE&&g.ob?{step:0,again:!!D.settings.onboarded}:null; S.news=LIVE&&g.news; }   // decided once the settings are read
+  if(S.ob===undefined&&D.settings&&(!LIVE||D.gate?.allowed===true)){ const g=guideFor(D.settings,(D.memory||{}).profile); S.ob=LIVE&&g.ob?{step:0,again:!!D.settings.onboarded}:null; S.news=LIVE&&g.news; }   // decided once the settings are read
   if(S.item&&!byN(S.item)) S.item=null;
   if(S.item!==S._lastItem){ S._lastItem=S.item; if(S.item) S.aiOpen=false; }
   const item=S.item&&byN(S.item), split=!!item&&wide(), solo=!!item&&!split;

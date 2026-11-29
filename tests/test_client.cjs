@@ -74,8 +74,13 @@ function reset(item) {
   evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 没设上班时间",detail:"还没设上班时间，现在 24 小时都在运行。"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');
   assert.match(runPg.split('class="set-pane"')[0],/运行时间<\/span><span class="val">未配置/);
-  assert.match(runPg,/class="set-row"[\s\S]*运行方式[\s\S]*>上班时间<[\s\S]*>一直运行</); assert.doesNotMatch(runPg,/run-card|class="chip on"[^>]*>上班时间|class="chip on"[^>]*>一直运行/, "nothing chosen for the owner, no cards of its own");
+  assert.match(runPg,/class="chip on" onclick="saveRun\(\{run_mode:'work'\}\)">上班时间<small class="rec">推荐<\/small>[\s\S]*>一直运行</,"nothing chosen yet: 上班时间 is shown selected and marked 推荐");
+  assert.doesNotMatch(runPg,/run-card|class="chip on"[^>]*>一直运行/, "一直运行 is never preselected");
   assert.doesNotMatch(runPg,/工作日|下班后盯着要紧事/);
+  // 点了立刻选中并展开；保存失败（账号服务没连上 → 401）退回并把原因写在这个界面里；提示层高于引导和弹窗
+  assert.match(html,/\.notify-dock\{position:fixed;right:20px;bottom:20px;z-index:90;/);
+  assert.ok(Number(html.match(/\.ob-mask,\.modal,\.dlg-mask\{position:fixed;inset:0;z-index:(\d+)/)[1])<90,"toasts sit above the guide and every dialog");
+  evaluate('D.settings.run={...D.settings.run,chosen:false,mode:"always"}');
   evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,text:"已停 · 明天 08:30 开始",detail:"下班了，已停；明天 08:30 开始，先把夜里的消息补上。"}}`);
   runPg = evaluate('S.setTab="run"; sysPage()');
   assert.match(runPg,/class="chip on" onclick="saveRun\(\{run_mode:'work'\}\)">上班时间/);

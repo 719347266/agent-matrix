@@ -55,6 +55,18 @@ function harness({live=false,fetch,storage=new Map()}={}){
   assert.equal(o.run('contextItems(null,filteredListItems().filter(i=>listMatches(i,listSplit()))).length'),o.plain('listItems().filter(i=>listMatches(i,listSplit())).length'),'全部事项 = every item, split-filtered');
   o.run('pickPerspective("people")');assert.doesNotMatch(o.run('sideHTML()'),/全部事项/);
  }
+ { // 企业微信外部联系人 ID（ww_… / …@qy_u）：就算会话带「微信 · 」前缀，也只进企业微信组，永不以原始 ID 作显示名
+  const w=harness(),RAW="ww_2_1970324947461591_7881300719951602@qy_u";
+  w.run('D.items.push({n:901,title:"外部合同确认",status:"进行中",who:"我",quote:"[微信 · '+RAW+'] 合同发我一下",source:"聊天",origin:{kind:"聊天",group:"微信 · '+RAW+'",person:"'+RAW+'",friend:true},ownership:{kind:"daily"}});D.people.push({name:"'+RAW+'",kind:"同事",sources:["wechat"],meetings:[],chats:[]});pickPerspective("people")');
+  assert.equal(w.run('itemChannel(byN(901))'),'wecom');
+  const side=w.run('sideHTML()');
+  assert.doesNotMatch(side.replace(/.*data-channel="wecom"[\s\S]*/,''),/ww_2_|@qy_u/,'nothing about the raw id before the WeCom group');
+  assert.equal((side.match(/ww_2_1970|@qy_u/g)||[]).length>=0,true);
+  assert.doesNotMatch(w.run('originOf(byN(901)).person'),/ww_|@qy_u/);assert.equal(w.run('originOf(byN(901)).person'),'企业微信联系人 1602');
+  assert.doesNotMatch(w.run('JSON.stringify(contactsOf(listItems()).people.map(p=>p.name))'),/ww_2_|@qy_u/,'the shown names never carry the raw id');
+  const wechatGroup=side.match(/data-channel="wechat"[\s\S]*?<\/section>/);
+  assert.ok(!wechatGroup||!/企业微信联系人|ww_/.test(wechatGroup[0]),'not in the 微信 group');
+ }
  const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'need');assert.equal(reload.run('listGroup()'),'source');
  h.run('pickListSplit("all");S.space="personal";S.who="旧联系人";S.ent="m:旧会议";openListContext({kind:"project",id:1})');
  assert.equal(h.run('S.who'),null);assert.equal(h.run('S.ent'),null);

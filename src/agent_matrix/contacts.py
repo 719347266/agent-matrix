@@ -185,6 +185,17 @@ def wecom_label(raw):
     return "企业微信联系人 " + re.sub(r"[^0-9A-Za-z]", "", re.sub(r"@qy_u$", "", str(raw)))[-4:]
 
 
+def wecom_nicks(root, self_names=()):
+    """{原始 ID: 对方在会话里用的名字}：只取对方自己发话用的名字，取不到的 ID 不在表里（显示用 wecom_label）。"""
+    nick = {}
+    rows, _ = _chat_rows(root)
+    for cid, chat, mode, sender, at, _, status in sorted(rows, key=lambda r: str(r[4] or "")):
+        raw = str(cid) if wecom_id(cid) else re.sub(r"^(微信|企业微信) · ", "", _name(chat))
+        if wecom_id(raw) and _name(sender) and _name(sender) not in self_names and not wecom_id(sender):
+            nick[raw] = _name(sender)
+    return nick
+
+
 REAL = ("item:", "merged:", "merge:")   # a line that became an item, or was put into one
 
 
@@ -197,8 +208,19 @@ def directory(root, self_names, extra=()):
     tags, notes, meta, alias_map = people.tags(root), _get(root, NOTES), _get(root, META), people.aliases(root)
     found = {}
 
+    rows, external = _chat_rows(root)
+    # 企业微信外部联系人的显示名：来源里的昵称/备注（对方在这个会话里发话用的名字）优先，取不到才用「企业微信联系人 末4位」
+    nick = {}
+    for cid, chat, mode, sender, at, _, status in sorted(rows, key=lambda r: str(r[4] or "")):
+        raw = str(cid) if wecom_id(cid) else re.sub(r"^(微信|企业微信) · ", "", _name(chat))
+        if wecom_id(raw) and _name(sender) and _name(sender) not in self_names and not wecom_id(sender):
+            nick[raw] = _name(sender)
+
     def canon(name):
-        return people.canonical(_name(name), alias_map)
+        name = people.canonical(_name(name), alias_map)
+        if wecom_id(name):   # 备注/标签里存的是原始 ID 也一样：人物名永远不是整串 ID
+            return nick.get(name) or wecom_label(name)
+        return name
 
     def one(name):
         name = canon(name)
@@ -220,14 +242,6 @@ def directory(root, self_names, extra=()):
         if s.startswith(("电报 · ", "Telegram · ")): return "telegram"
         if s.startswith(("邮箱 · ", "邮件 · ")): return "mail"
         return "feishu"
-
-    rows, external = _chat_rows(root)
-    # 企业微信外部联系人的显示名：来源里的昵称/备注（对方在这个会话里发话用的名字）优先，取不到才用「企业微信联系人 末4位」
-    nick = {}
-    for cid, chat, mode, sender, at, _, status in sorted(rows, key=lambda r: str(r[4] or "")):
-        raw = str(cid) if wecom_id(cid) else re.sub(r"^(微信|企业微信) · ", "", _name(chat))
-        if wecom_id(raw) and _name(sender) and _name(sender) not in self_names and not wecom_id(sender):
-            nick[raw] = _name(sender)
 
     def who_of(chat, mode, sender, cid=""):   # the other person: in a private chat it is the chat (「微信 · 老张」 is 老张)
         raw_chat = str(cid) if wecom_id(cid) else re.sub(r"^(微信|企业微信) · ", "", _name(chat))

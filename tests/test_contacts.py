@@ -218,3 +218,21 @@ class InTheWork(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WecomIdWithAWechatPrefix(WecomExternalIds):
+    """同一个 wecom_id 同时有「微信 · 」前缀的会话、也有标签/备注/事项来源里以原始 ID 为名的记录：仍然只在企业微信组，不以原始 ID 作显示名。"""
+
+    def test_a_tag_or_note_named_after_the_raw_id_does_not_make_a_wechat_person(self):
+        self.add([(self.RAW, "微信 · " + self.RAW, "p2p", self.RAW, "2026-11-26 11:00", "合同发我一下", "item:rec9")])
+        people.set_kind(self.root, self.RAW, "同事")
+        found = {p["name"]: p for p in contacts.directory(self.root, SELF, extra=[self.RAW])}
+        self.assertFalse([n for n in found if "ww_" in n or "@qy_u" in n], "no person is shown under the raw id")
+        label = contacts.wecom_label(self.RAW)
+        self.assertEqual(found[label]["sources"], ["wecom"])
+        self.assertNotIn("wechat", found[label]["sources"])
+
+    def test_nicknames_are_found_by_raw_id_and_only_from_the_other_side(self):
+        self.add([(self.RAW, "微信 · " + self.RAW, "p2p", "我", "2026-11-26 11:00", "好的", "skip:x"),
+                  (self.RAW, "微信 · " + self.RAW, "p2p", "李总", "2026-11-26 11:05", "报价发我", "item:rec9")])
+        self.assertEqual(contacts.wecom_nicks(self.root, SELF), {self.RAW: "李总"})

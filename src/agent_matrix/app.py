@@ -705,6 +705,11 @@ def _origins(root, rows, items):
         parent = by_n.get(item.get("parent"))
         if parent and item["origin"]["kind"] == "手动":
             item["origin"] = parent["origin"]
+    nicks = contacts.wecom_nicks(root, self_names)
+    for item in items:   # 企业微信外部联系人不显示原始 ID（来源昵称优先，否则「企业微信联系人 末4位」）
+        o = item["origin"]
+        if contacts.wecom_id(o.get("person")):
+            o["person"] = nicks.get(o["person"]) or contacts.wecom_label(o["person"])
 
 
 def _done_hints(root, items):
