@@ -1728,6 +1728,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .list-nav{margin:4px 0 8px}.list-primary-row{display:flex;align-items:center;border-radius:9px;min-height:38px;margin:2px 0}.list-primary-row.on{background:var(--navsel)}.list-primary{display:flex;align-items:center;gap:9px;flex:1;min-width:0;min-height:38px;border:0;background:none;padding:7px 10px;color:var(--ink2);font:550 14px/1.5 var(--font);text-align:left;border-radius:9px}.list-primary:hover{background:var(--hover)}.list-primary-row.on .list-primary{color:var(--ink);font-weight:650}.list-primary svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.list-primary .lab{flex:1;min-width:0;white-space:nowrap}.list-primary .c{font-size:12px;color:var(--ink3);font-weight:450;font-variant-numeric:tabular-nums}.list-primary-row .list-nav-fold{flex:none;padding:8px 7px}.list-children{padding-left:25px;margin:0 0 5px}.list-children .list-nav-item{font-size:13px;font-weight:400;min-height:31px;height:31px;padding-left:9px;color:var(--ink2)}.list-children .pdot{width:6px;height:6px}.list-children .list-nav-item.on{font-weight:550}.list-children .c{font-size:11px;font-weight:450;background:none}.list-primary-row:focus-within{outline:2px solid var(--brand);outline-offset:1px}
 
 .usage-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.usage-controls input{max-width:180px;min-width:0}.usage-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin:20px 0}.usage-summary small{display:block;color:var(--ink3)}.usage-summary b{display:block;font-size:23px;font-weight:600;margin-top:4px}
+.contact-search{width:100%;min-width:0;margin:3px 0 8px;font-size:13px}.contact-entries>[hidden],.contact-nav>[hidden]{display:none}.contact-nav .list-nav-item{width:100%}@media(max-width:820px){.side-scroll>.contact-nav{display:block;flex-basis:100%;max-height:180px;overflow:auto}.contact-nav .contact-search{position:sticky;top:0;z-index:1}.contact-entries{min-width:0}}
 .side-perspectives{display:flex;gap:4px;margin:2px 0 10px;padding:3px;background:var(--subtle);border-radius:10px}.side-perspectives button{flex:1;min-width:0;padding:7px 4px;border:0;border-radius:8px;background:none;color:var(--ink2);font-size:13px;font-weight:550;white-space:nowrap}.side-perspectives button.on{background:var(--sheet);color:var(--ink);box-shadow:var(--shadow-xs)}
 </style>
 </head>
@@ -2896,12 +2897,23 @@ function listNav(){
     return `<div class="list-nav-group"><div class="list-primary-row ${on?"on":""}"><button type="button" class="list-primary" data-nav-key="${key}-open" onclick="${action}">${glyph(key)}<span class="lab">${label}</span><span class="c">${count}</span></button>${children?`<button type="button" class="list-nav-fold" aria-label="${prefs.folds[key]?"展开":"折叠"}${label}" aria-expanded="${!prefs.folds[key]}" onclick="foldListNav('${key}')">${prefs.folds[key]?"▸":"▾"}</button>`:""}</div>${children&&!prefs.folds[key]?`<div class="list-children">${children}</div>`:""}</div>`;
   };
   if(listPerspective()==="people"){
-    const people=contactsOf(items).people;
-    return `<div class="list-nav"><button class="nav" onclick="openListDirectory('people')">通讯录</button>${people.filter(p=>p.items.length||S.listContext?.name===p.name).map(p=>cell(p.name,{kind:"person",name:p.name})).join("")}</div>`;
+    // Directory membership is independent of the current status/search filter; only counts use it.
+    const people=contactsOf(listItems()).people, q=String(S.contactQ||"").trim().toLocaleLowerCase();
+    const matches=p=>!q||p.name.toLocaleLowerCase().includes(q);
+    return `<div class="list-nav contact-nav"><input id="contact-search" class="contact-search" aria-label="搜索联系人" placeholder="搜索联系人" value="${esc(S.contactQ||"")}" oninput="filterContactNav(this.value)"><div class="contact-entries">${people.map(p=>`<div data-contact-name="${esc(p.name)}" ${matches(p)?"":"hidden"}>${cell(p.name,{kind:"person",name:p.name})}</div>`).join("")}</div><p class="list-nav-empty" id="contact-search-empty" ${people.some(matches)?"hidden":""}>${people.length?"没有匹配的联系人":"暂无已收录联系人"}</p></div>`;
   }
   const clients=[...new Set([...(D.people||[]).filter(p=>p.kind==="客户"&&!p.guessed).map(p=>p.name),...listItems().filter(i=>homeOf(i).kind==="client").map(i=>homeOf(i).client)])].filter(Boolean);
   const ps=(D.projects||[]).map(p=>cell(p.name,{kind:"project",id:p.id},listDrop(p.id),projDot(p))).join("");
   return `<div class="list-nav">${primary("projects","项目",{kind:"category",id:"project"},ps)}${primary("daily","日常工作",{kind:"project",id:0})}${primary("clients","客户",{kind:"category",id:"client"},clients.map(name=>cell(name,{kind:"client",name})).join(""))}${primary("meetings","会议记录",null,"","meetings")}<div class="sep"></div>${primary("personal","个人生活",{kind:"category",id:"personal"})}</div>`;
+}
+function filterContactNav(value){
+  S.contactQ=value;
+  const q=String(value||"").trim().toLocaleLowerCase();let visible=0;
+  for(const row of document.querySelectorAll(".contact-entries [data-contact-name]")){
+    row.hidden=!!q&&!row.dataset.contactName.toLocaleLowerCase().includes(q);
+    if(!row.hidden)visible++;
+  }
+  const empty=document.querySelector("#contact-search-empty");if(empty)empty.hidden=visible>0;
 }
 function listDisplay(){
   const key=listSplit(), def=LIST_SPLITS.find(([k])=>k===key)[2], cur=listGroup();
@@ -7131,7 +7143,7 @@ function demoWork(on){ S.working=on; S.step=0; clearInterval(demoWork.h); if(on)
 function alignRows(){ /* flat borderless Superlist×Linear rows use natural flex alignment */ }
 function clearAccountView(){
   for(const key of ["item","inline","ob","news","adding","moving","peopleEdit","dlg","sourceDialog","aiDetail","providerEdit","cloudDlg","health","cloudDeletion"]) S[key]=null;
-  S.ob=undefined;S.q="";S.view=null;S.pick=new Set();S.listContext=null;S.listDirectory=null;S.aiOpen=false;
+  S.ob=undefined;S.q="";S.contactQ="";S.view=null;S.pick=new Set();S.listContext=null;S.listDirectory=null;S.aiOpen=false;
   drafts.clear();htmlCache.clear();localCommands.clear();
   try{sessionStorage.removeItem("xinxiang-commands");}catch{}
   XB_CHAT.messages=[];XB_CHAT.loaded=false;XB_CHAT.thinking=false;
@@ -7167,6 +7179,8 @@ function render(){
   const pk=$("#provider-key"), pkDraft=pk?.dataset?.profile?{value:pk.value,profile:pk.dataset.profile,focused:document.activeElement===pk}:null;
   const focused=document.activeElement, focusKey=focused?.dataset?.draft;
   const listFocus=focused?.closest?.(".list-tabs")?focused.getAttribute?.("data-list-split")||focused.id:null;
+  const contactScroll=document.querySelector(".contact-nav")?.scrollTop||0;
+  const contactSelection=focused?.id==="contact-search"?[focused.selectionStart,focused.selectionEnd]:null;
   const navigationKey=focused?.dataset?.navKey, sideTop=document.querySelector(".side-scroll")?.scrollTop||0;
   const vendorInput=S.providerEdit&&focused?.closest?.("#ai-dialog")&&focused.tagName==="INPUT"&&focused.type!=="password"?{id:focused.id,start:focused.selectionStart,end:focused.selectionEnd}:null;
   const selection=focusKey?[focused.selectionStart,focused.selectionEnd]:null;
@@ -7184,6 +7198,8 @@ function render(){
   appEl.classList.toggle("with-detail",split);
   if(appEl.dataset) { appEl.dataset.view=solo?"detail":S.q&&S.view!=="all"?"search":S.view; if(S.view==="all"&&S.listDirectory&&!S.q&&!solo) appEl.dataset.dir="1"; else delete appEl.dataset.dir; }
   putHTML("#side",sideHTML());
+  const contactNav=document.querySelector(".contact-nav");if(contactNav)contactNav.scrollTop=contactScroll;
+  if(contactSelection){const input=document.querySelector("#contact-search");input?.focus?.({preventScroll:true});input?.setSelectionRange?.(...contactSelection);}
   const sideScroll=document.querySelector(".side-scroll"); if(sideScroll) sideScroll.scrollTop=sideTop;
   if(navigationKey) [...document.querySelectorAll("[data-nav-key]")].find(e=>e.dataset.navKey===navigationKey)?.focus?.({preventScroll:true});
   const title=solo?`#${item.n}`:S.q?`搜索：${S.q}`:(S.view==="all"&&S.listDirectory)?({people:"联系人",projects:"项目",meetings:"会议"}[S.listDirectory]):(S.view==="all"&&S.listContext)?"事项":TITLES[S.view];

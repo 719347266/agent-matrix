@@ -60,6 +60,22 @@ function harness({live=false,fetch,storage=new Map()}={}){
  assert.match(h.run('sideHTML()'),/按项目/);assert.match(h.run('sideHTML()'),/按联系人/);
  assert.doesNotMatch(h.run('allPage()'),/事项主视角|事项状态|截止日期筛选|按通讯录/);
  assert.match(h.run('allPage()'),/data-list-split="need"/);
+ // The contact perspective directly lists every already-known person, including zero-count contacts.
+ const book=harness();
+ book.run('D.people.push({name:"零事项联系人",kind:"好友",note:"保留的资料",meetings:[],chats:[]});D.people.push(...Array.from({length:80},(_,i)=>({name:"列表联系人 "+i,kind:"同事",meetings:[],chats:[]})));pickPerspective("people")');
+ assert.doesNotMatch(book.run('sideHTML()'),/openListDirectory\('people'\)|>通讯录</);
+ assert.match(book.run('sideHTML()'),/零事项联系人<\/span><span class="c">0</);
+ assert.equal((book.run('sideHTML()').match(/data-contact-name=/g)||[]).length,85);
+ book.run('openPerson("示例玻璃公司")');assert.deepEqual(book.plain('contextItems().map(i=>i.n)'),[2]);assert.match(book.run('allPage()'),/合作方案需先确认报价/);
+ book.run('openPerson("零事项联系人")');assert.match(book.run('allPage()'),/保留的资料/);assert.equal(book.run('contextItems().length'),0);
+ book.run('S.contactQ="零事项";render()');assert.match(book.run('sideHTML()'),/data-contact-name="列表联系人 0" hidden/);assert.match(book.run('sideHTML()'),/data-contact-name="零事项联系人" >/);
+ book.run('render()');assert.equal(book.run('S.listContext.name'),"零事项联系人");assert.equal(book.run('S.contactQ'),"零事项");
+ book.run('pickPerspective("project")');assert.equal(book.run('S.listContext'),null);assert.doesNotMatch(book.run('sideHTML()'),/contact-search|data-contact-name/);assert.match(book.run('sideHTML()'),/会议记录/);
+ book.run('pickPerspective("people");filterContactNav("")');assert.equal(book.run('S.contactQ'),"");
+ let contactRemote=clone(base);contactRemote.people.push({name:"空联系人",kind:"好友",meetings:[],chats:[]});
+ const refreshed=harness({live:true,fetch:async()=>({ok:true,json:async()=>clone(contactRemote)})});
+ await refreshed.run('load()');refreshed.run('pickPerspective("people");openPerson("空联系人");S.contactQ="空";document.querySelector(".side-scroll").scrollTop=240');
+ await refreshed.run('load()');assert.equal(refreshed.run('S.listContext.name'),"空联系人");assert.equal(refreshed.run('S.contactQ'),"空");assert.equal(refreshed.elements.get('.side-scroll').scrollTop,240);
  // In-flight and rejected commands never masquerade as completion/cancellation.
  for(const status of ['failed','unknown','queued','done'])for(const action of ['done','cancel']){
   let remote=clone(base),calls=0;
