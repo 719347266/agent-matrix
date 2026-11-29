@@ -31,7 +31,7 @@ def write(root,request_id,data,event_key=None):
     if not who:return False
     # Explicit allowlist: never retain prompt, full provider responses, URLs, keys or email addresses.
     allowed={'owner','feature','task','conversation','project','provider','model','account','plan','source','status','complete','started','ended','duration','tokens','money','models','note','timestamp_basis'}
-    entry={k:v for k,v in data.items() if k in allowed};entry['owner']=who
+    entry={k:v for k,v in data.items() if k in allowed};entry['owner']=who;entry['recorded_at']=time.time()
     raw=json.dumps(entry,ensure_ascii=False,sort_keys=True,separators=(',',':'))
     fingerprint=event_key or hashlib.sha256(raw.encode()).hexdigest()
     db=database.open(root,'usage')
@@ -127,13 +127,15 @@ def report(root,start=None,end=None,group='feature'):
     for rid,d in selected:
         token=d.get('tokens') or {};full=bool(d.get('complete'));incomplete+=not full
         label=str(d.get(group) or '未标明') if group in ('feature','task','conversation','project','provider','model','account') else '全部'
-        g=groups.setdefault(label,{'label':label,'requests':0,'input':0,'output':0,'unknown':0});g['requests']+=1;g['unknown']+=not full
+        g=groups.setdefault(label,{'label':label,'requests':0,'input':None,'output':None,'unknown':0});g['requests']+=1;g['unknown']+=not full
         for k in FIELDS:
             if number(token.get(k)) is not None:fields[k]+=token[k];known[k]+=1
-        g['input']+=token.get('input') or 0;g['output']+=token.get('output') or 0
+
+        for key in ('input','output'):
+            if token.get(key) is not None:g[key]=(g[key] or 0)+token[key]
         for money in (d.get('money') or [])+estimate(root,d):
             key=(money['currency'],money['kind']);costs[key]=costs.get(key,Decimal(0))+Decimal(money['amount'])
-    return {'start':start,'end':end,'window_seconds':end-start,'started_at':min((d.get('started',d.get('ended',end)) for _,d in rows),default=None),'requests':len(selected),'complete_requests':len(selected)-incomplete,'incomplete_requests':incomplete,'totals':{k:fields[k] if known[k] else None for k in FIELDS},'exact_totals':{k:str(fields[k]) if known[k] else None for k in FIELDS},'field_coverage':known,'costs':[{'currency':c,'kind':k,'amount':str(v)} for (c,k),v in costs.items()],'groups':list(groups.values()),'rows':[{'request_id':rid,**d} for rid,d in selected[:200]],'history_note':'仅统计明确属于本产品的回执；历史与无回执请求可能不完整。订阅参考价不代表实际扣费；当前未接供应商账单。','time_basis':'滚动60分钟按用量事件到达时间归属，不折算成一小时预测'}
+    return {'start':start,'end':end,'window_seconds':end-start,'started_at':min((d.get('recorded_at',Path(root).joinpath('state/ai-usage.db').stat().st_ctime) for _,d in rows),default=None),'requests':len(selected),'complete_requests':len(selected)-incomplete,'incomplete_requests':incomplete,'totals':{k:fields[k] if known[k] else None for k in FIELDS},'exact_totals':{k:str(fields[k]) if known[k] else None for k in FIELDS},'field_coverage':known,'costs':[{'currency':c,'kind':k,'amount':str(v)} for (c,k),v in costs.items()],'groups':list(groups.values()),'rows':[{'request_id':rid,**d} for rid,d in selected[:200]],'history_note':'仅统计明确属于本产品的回执；历史与无回执请求可能不完整。订阅参考价不代表实际扣费；当前未接供应商账单。','time_basis':'滚动60分钟按用量事件到达时间归属，不折算成一小时预测'}
 
 def set_price(root,body):
     from .models import MatrixError
