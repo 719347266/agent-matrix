@@ -5,8 +5,10 @@ task list they came from, and 「事项 → 按人」 lists them by person, clie
                   person or None, "client": a guess, "friend": a guess, "at": when it was said}
     set_kind      the owner says a person (or a group) is a client, a colleague or a friend; that wins over the guess
 
-The guess, in code, no model: someone from WeChat is a friend; a Feishu chat marked external is a client; everyone
-else (企业微信, 钉钉 included) is a colleague. Only the owner makes a WeChat friend a colleague or a client. Nothing here is written by the AI.
+The guess, in code, no model: someone from WeChat is a friend; a Feishu chat marked external is a client; someone
+the owner mails is a client when they are outside the owner's company (the owner's mailbox is Gmail / QQ / 163… —
+then everyone they mail is outside — or the other address is on another domain); everyone else (企业微信, 钉钉
+included) is a colleague. Only the owner makes a WeChat friend a colleague or a client. Nothing here is written by the AI.
 """
 from pathlib import Path
 import json
@@ -19,6 +21,19 @@ QUOTE = re.compile(r"^\[(?P<chat>.*?)\s+(?P<at>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(
 KINDS = ("客户", "同事", "好友")
 SETTING = "people:kind"
 ALIASES = "people:aliases"
+
+
+def mail_external(chat_id):
+    """A mail conversation (chat id 「my address|their address」) with someone outside the owner's company."""
+    from .sources.mail import MICROSOFT, PRESETS
+    me, _, peer = str(chat_id or "").partition("|")
+    if "@" not in me:
+        return True
+    mine = me.rsplit("@", 1)[1].strip().lower()
+    public = {d for p in PRESETS.values() for d in p["domains"]} | set(MICROSOFT) | {"yahoo.com", "aol.com", "proton.me", "protonmail.com", "sina.com", "sohu.com", "aliyun.com", "139.com", "189.cn", "yandex.com", "mail.ru", "gmx.com"}
+    if mine in public:
+        return True
+    return "@" not in peer or peer.rsplit("@", 1)[1].strip().lower() != mine   # a name only (older mail): outside
 
 
 def _one(value):
@@ -43,6 +58,8 @@ def known(root):
             meetings[str(mid)] = {"topic": topic, "at": str(m.get("start_time") or "")[:16]}
         for cid, name, mode in db.execute("SELECT chat_id, chat_name, chat_mode FROM chat_candidates GROUP BY chat_id"):
             chats[cid] = {"name": name or "", "mode": mode or ""}
+            if str(name or "").startswith("邮箱 · ") and mail_external(cid):
+                chats[cid]["external"] = True
             if str(name or "").startswith(WORK_CHATS):   # no link to find them by: by their name
                 chats["name:" + name] = chats[cid]
         row = db.execute("SELECT value FROM kv WHERE key='chats:external'").fetchone()

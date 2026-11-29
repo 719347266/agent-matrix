@@ -90,6 +90,31 @@ class Directory(Base):
         self.assertEqual(contacts.speaker_at(self.root, "../x", "[00:03:00] x"), "")
 
 
+class MailPeople(Base):
+    """Someone the owner mails about a quote is outside the company: a client, not a colleague."""
+    def add(self, rows):
+        db = sqlite3.connect(self.root / "state/state.db")
+        for k, c in enumerate(rows):
+            db.execute("INSERT INTO chat_candidates (message_id, chat_id, chat_name, chat_mode, sender_name, sent_at, text, status) VALUES (?,?,?,?,?,?,?,?)", (f"mail{k}", *c))
+        db.commit(); db.close()
+
+    def test_a_public_mailbox_mails_clients(self):
+        self.add([("owner@gmail.com|buyer@example-glass.com", "邮箱 · 示例客户", "p2p", "示例客户", "2026-11-26 14:46", "请把合作流程和参考价发我", "item:rec9"),
+                  ("owner@gmail.com|buyer@example-glass.com", "邮箱 · 示例客户", "p2p", "我", "2026-11-26 14:49", "已附上目录和参考价", "skip:已办完")])
+        self.assertEqual(self.person("示例客户")["kind"], "客户")
+        from agent_matrix import people
+        _, chats = people.known(self.root)
+        self.assertTrue(chats["name:邮箱 · 示例客户"].get("external"), "an item from this mail shows the person as a client")
+
+    def test_a_company_mailbox_tells_colleagues_from_clients(self):
+        from agent_matrix import people
+        self.assertFalse(people.mail_external("me@example-co.com|li@example-co.com"))
+        self.assertTrue(people.mail_external("me@example-co.com|buyer@other.example"))
+        self.assertTrue(people.mail_external("me@qq.com|li@example-co.com"))
+        self.add([("me@example-co.com|li@example-co.com", "邮箱 · 李同事", "p2p", "李同事", "2026-11-26 11:00", "周报帮我看一下", "item:rec8")])
+        self.assertEqual(self.person("李同事")["kind"], "同事")
+
+
 class Understanding(Base):
     def test_who_is_due_enough_dealings_never_written_or_much_new_or_asked(self):
         ppl = contacts.directory(self.root, SELF)

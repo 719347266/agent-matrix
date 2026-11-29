@@ -230,9 +230,9 @@ def directory(root, self_names, extra=()):
         p["last"] = max(p["last"], str(at or "")[:16])
         if mode != "p2p" and chat and chat not in p["chats"]:
             p["chats"].append(chat)
-        if cid in external:
-            p["client"] = True
         src = chat_src(chat)
+        if cid in external or (src == "mail" and people.mail_external(cid)):
+            p["client"] = True
         add_src(p, src)
         if src == "wechat":
             p["wechat"] = True
