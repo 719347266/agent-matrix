@@ -528,6 +528,21 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .row.shut .t{color:var(--ink3);text-decoration:line-through;text-decoration-color:rgba(140,145,155,.45)}
 
 /* Clean 16px geometric status ring */
+.ck-hit{border:0;background:none;padding:0;margin:0;cursor:pointer;position:relative;display:grid;place-items:center;align-self:start;border-radius:99px;flex:none}
+.ck-hit .ck-tick{position:absolute;inset:0;display:none;place-items:center;margin-top:2px}
+.ck-hit .ck-tick svg{width:16px;height:16px}.ck-hit .ck-tick circle{fill:var(--green-dot)}.ck-hit .ck-tick path{fill:none;stroke:#fff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ck-hit:not(.shut):not(:disabled):hover .ck-tick{display:grid}.ck-hit:not(.shut):not(:disabled):hover .st-glyph{visibility:hidden}
+.ck-hit:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.d-done{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px 0 10px;border-radius:99px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer}
+.d-done svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.d-done:hover:not(:disabled){background:var(--green-dot);border-color:var(--green-dot);color:#fff}
+.d-done.shut{padding:0 12px}.d-done.shut:hover:not(:disabled){background:var(--subtle);border-color:var(--line);color:var(--ink)}
+.d-more-wrap{position:relative}
+.d-more-btn{width:28px;height:28px;border-radius:99px;border:1px solid var(--line);background:var(--sheet);color:var(--ink2);font-size:15px;line-height:1;cursor:pointer}
+.d-more-btn:hover,.d-more-btn[aria-expanded="true"]{background:var(--subtle);color:var(--ink)}
+.d-menu{position:absolute;right:0;top:34px;z-index:20;min-width:140px;padding:4px;border-radius:12px;background:var(--sheet);border:1px solid var(--line);box-shadow:var(--shadow-md,0 8px 24px rgba(0,0,0,.18));display:flex;flex-direction:column}
+.d-menu button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px;font-size:13px;color:var(--ink);cursor:pointer}
+.d-menu button:hover{background:var(--subtle)}.d-menu button.danger{color:var(--red)}
 .st-glyph{width:18px;height:18px;display:grid;place-items:center;flex:none;position:relative;align-self:start;margin-top:2px}
 .st-glyph svg{width:16px;height:16px;display:block}
 .ud{width:6px;height:6px;border-radius:50%;justify-self:center}
@@ -2065,9 +2080,9 @@ const TERM={
   status:{assign:"待分配",todo:"未开始",doing:"进行中",reply:"待答复",blocked:"已挂起",review:"待验收",done:"已完成",cancel:"已取消"},
   owner:{"我":"我负责","AI":"AI 负责","别人":"他人负责"},
   sec:{mine:"待我处理",assign:"待分配",maybe:"疑似已完成",me:"我负责",ai:"AI 负责",other:"他人负责",remind:"提醒",closed:"AI 已关闭"},
-  act:{me:"我负责",ai:"交给 AI",prep:"小清跟进",done:"标为完成",cancel:"取消",restore:"恢复",approve:"验收通过",drop:"取消事项",focus:"让 AI 修改",answer:"答复…",
-       cont:"按现有资料继续",block:"挂起等待…",unblock:"恢复执行",first:"优先处理",date:"修改截止日…",notdone:"未完成",evidence:"查看依据",
-       allMe:"全部我负责",allAi:"全部交给 AI",allCancel:"全部取消",outlineOk:"确认提纲",outlineEdit:"修改提纲…",planOk:"按计划执行",planEdit:"调整计划…",usable:"直接采用",elsewhere:"已自行处理"},
+  act:{me:"我来做",ai:"交给 AI",prep:"小清跟进",done:"完成",cancel:"取消",restore:"恢复",approve:"通过",drop:"取消事项",focus:"让 AI 再改",answer:"答复…",
+       cont:"不用等，继续",block:"等待某件事…",unblock:"继续执行",first:"优先处理",date:"修改截止日…",notdone:"未完成",evidence:"查看依据",
+       allMe:"全部我来做",allAi:"全部交给 AI",allCancel:"全部取消",outlineOk:"按提纲写",outlineEdit:"修改提纲…",planOk:"开始执行",planEdit:"修改计划…",usable:"通过",elsewhere:"我已自行完成"},
   mode:{fast:"快速",auto:"平衡",careful:"仔细"},
   health:{ok:"运行正常",errors:n=>`异常 ${n} 项`,you:n=>`待处理 ${n} 项`,down:{quota:"额度已耗尽",rate:"请求受限",login:"未登录",key:"Key 失效",balance:"余额不足"}},
 };
@@ -2115,50 +2130,43 @@ const CMD={usable:n=>`${n} 过`,elsewhere:n=>`${n} 完成`,restore:n=>`${n} 恢�
   done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,block:(n,t)=>`${n} 卡住 ${t}`,answer:(n,t)=>`${n} + ${t}`,
   rename:(n,t)=>`${n} 改名：${t}`,describe:(n,t)=>`${n} 说明：${String(t).replace(/\s*\n\s*/g," ")}`,undate:n=>`${n} 截止未定`,delegate:(n,t)=>`${n} 给 ${t}`};
 /* one row, at most two quiet actions; everything else is in the detail panel */
-function rowButtons(i){
-  const A=TERM.act;
-  if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"]];
-  if(planWaits(i)) return [[A.planOk,"plan_ok","pri"]];
-  if(blockedAI(i)) return [[A.answer,"answer","pri","请输入答复内容"]];
-  if(i.status==="待验收"&&!isWorking(i)) return i.plan&&i.plan.state!=="skipped"?[[A.usable,"usable","pri"]]:[[A.approve,"approve","pri"]];
-  if(i.status==="待确认"&&i.who!=="别人") return [[A.me,"me",""],[A.ai,"ai","pri"]];
-  return [];
-}
+function rowButtons(i){ return stepButtons(i).slice(0,i.status==="待确认"?2:1); }   // a list row: only what AI waits on you for
 /* a list row: its one or two next steps, then 「取消」 for anything still open (a small thing done on the side) */
-function listButtons(i){
-  const b=rowButtons(i);
-  return ["完成","取消"].includes(i.status)?b:[...b,[TERM.act.cancel,"cancel","ghost"]];
-}
-/* 事项详情的按钮规范：
-   ① 当前这一步（随状态变，AI 要你拍板的事）：确认计划/提纲、验收、恢复执行、分配……第一个是主按钮；
-   ② 基础操作（固定一排，任何没结束的事项都在，AI 做到哪一步都不会消失）：标为完成 · 挂起等待 · 取消事项；
-      已结束的只有「恢复」。截止日、负责人在标题下的小标签里改，这里不重复。
-   当前这一步里已有等价按钮（验收通过 = 完成）时，基础操作不重复出现。 */
+function listButtons(i){ return rowButtons(i); }
+/* 按钮只有一条规则（列表和详情一样）：
+   ① 左边的圆圈 = 完成。任何时候、AI 做到哪一步都能点；已结束的再点 = 恢复。
+   ② 只有 AI 在等你拍板时，才多出按钮（最多两个，第一个是主按钮），用大白话写：开始做 / 可以，完成 / 回答… / 交给 AI…
+   ③ 其它不常用的（等某件事、取消事项）在详情右上角「⋯」里。截止日、负责人在标题下的小标签里改。 */
 const DONE_LIKE=new Set(["done","approve","usable","elsewhere"]);
 function stepButtons(i){
   const A=TERM.act;
+  if(["完成","取消"].includes(i.status)) return [];
   if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"],[A.outlineEdit,"answer","","说明提纲修改意见"]];
   if(planWaits(i)) return [[A.planOk,"plan_ok","pri"],[A.planEdit,"add","","说明调整意见，小清将重新生成计划"]];
-  if(blockedAI(i)) return [[A.cont,"cont","pri"],[A.me,"me",""]];
+  if(blockedAI(i)) return [[A.answer,"answer","pri","请输入答复内容"],[A.cont,"cont",""]];
   if(isWorking(i)) return [];
-  if(i.status==="待验收"&&i.plan&&i.plan.state!=="skipped") return [[A.usable,"usable","pri"],[A.focus,"focus",""],[A.elsewhere,"elsewhere",""]];
-  if(i.status==="待验收") return [[A.approve,"approve","pri"],[A.focus,"focus",""]];
-  if(i.status==="待确认") return [[A.ai,"ai","pri"],[A.me,"me",""],[A.prep,"prep",""]];
-  if(i.status==="完成") return [[A.focus,"focus",""]];
-  if(i.status==="取消") return [];
+  if(i.status==="待验收") return [[i.plan&&i.plan.state!=="skipped"?A.usable:A.approve,i.plan&&i.plan.state!=="skipped"?"usable":"approve","pri"],[A.focus,"focus",""]];
+  if(i.status==="待确认") return [[A.ai,"ai","pri"],[A.me,"me",""]];
   if(i.status==="卡住") return [[A.unblock,"cont","pri"]];
-  if(i.who==="AI") return [[A.first,"first",""]];
-  if(i.who==="我") return [...(i.plan&&i.plan.owner?[]:[[A.prep,"prep",""]]),[A.ai,"ai",""]];
   return [];
 }
-function baseButtons(i,step=stepButtons(i)){
+function baseButtons(i){   // what the 「⋯」 holds; a closed item only comes back
   const A=TERM.act;
-  if(["完成","取消"].includes(i.status)) return [[A.restore,"restore","ghost"]];
-  const doneLike=step.some(b=>DONE_LIKE.has(b[1])), parked=i.status==="卡住";
-  return [...(doneLike?[]:[[A.done,"done",i.who==="我"&&!isWorking(i)&&!step.some(b=>b[2]==="pri")?"pri":""]]),
-    ...(parked?[]:[[A.block,"block","ghost","填写等待条件，例如：等客服在 Jira 回复"]]),[A.drop,"cancel","ghost"]];
+  if(["完成","取消"].includes(i.status)) return [[A.restore,"restore",""]];
+  return [...(i.status==="卡住"?[]:[[A.block,"block","","填写要等的事，例如：等客户回复报价"]]),[A.drop,"cancel",""]];
 }
-function detailButtons(i){ const step=stepButtons(i); return [...step,...baseButtons(i,step)]; }
+function detailButtons(i){ return [...stepButtons(i),...baseButtons(i)]; }
+/* 圆圈：点一下完成（可撤销）；已结束的点一下恢复 */
+async function quickDone(n){
+  const i=byN(n); if(!i) return;
+  if(["完成","取消"].includes(i.status)) return apply(n,"restore");
+  await apply(n,"done");
+  if(LIVE) toast(`#${n} 已完成`,"撤销",()=>submitCommand({kind:"cmd",text:CMD.restore(n)},[n]));
+}
+function doneCircle(i){
+  const shut=["完成","取消"].includes(i.status);
+  return `<button class="ck-hit${shut?" shut":""}" ${pendingFor(i.n)?"disabled":""} title="${shut?"恢复":"完成"}" aria-label="${shut?"恢复":"完成"} #${i.n}" onclick="event.stopPropagation();quickDone(${i.n})">${statusGlyph(i)}<span class="ck-tick" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg></span></button>`;
+}
 const waitsOutline = i => !!(i.work&&i.work.waiting_outline);
 /* ---------- 执行策略：三个维度组合（开工 / 撰写前 / 完成后）；快速、平衡、仔细为预设方案，其余为「自定义」 ---------- */
 const WS=[
@@ -2360,7 +2368,7 @@ function row(i, opts={}){
   const picked=opts.pick&&S.pick.has(i.n);
   const shut=["完成","取消"].includes(i.status);
   const acts=opts.noButtons||opts.pick?"":listButtons(i).map(b=>btn(i,b)).join("");
-  return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="startItemDrag(event,${i.n})"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:statusGlyph(i)}
+  return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="startItemDrag(event,${i.n})"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:doneCircle(i)}
     <div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span>${open}</div><div class="row-subline">${rowSrc(i)}${rowDate(i)}${sub(i)}</div></div>
     <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
     <div class="acts">${acts}</div></div>${inlineForm(i)}`;
@@ -5482,18 +5490,18 @@ function thread(i){
   if(isWorking(i)){ const c=jobOf(i); out.push(`<div class="m"><div class="who-line"><b>${esc(c.driver||"AI")}</b>处理中</div><div class="steps">${esc(c.step||"执行中")}…</div></div>`); }
   return out.length?`<div class="thread">${out.join("")}</div>`:`<div class="hint" style="margin:0">暂无对话记录。在下方输入要求即可让 AI 开始处理。</div>`;
 }
-function nowText(i){
-  if(planWaits(i)) return [`小清已生成执行计划，请先查看下方简报。确认无误点击「${TERM.act.planOk}」，如需调整点击「${TERM.act.planEdit}」。`,"violet"];
-  if(blockedAI(i)) return [`${TERM.status.reply}：<b>${esc(i.blocker)}</b>${i.tried?`<div class="hint" style="margin:4px 0 0">已尝试方案：${esc(i.tried)}</div>`:""}`,"red"];
-  if(isWorking(i)){ const c=jobOf(i); return [`${esc(c.driver||"AI")} 处理中：${esc(c.step||"")}。如需补充可在下方留言；点击「${TERM.act.cancel}」或「${TERM.act.done}」可立即终止执行。`,"blue"]; }
-  if(i.status==="待验收"){ const v=(D.deliverables[i.n]||[]).length||1; return [`${TERM.status.review}。满意请点击「${TERM.act.approve}」；如需修改，请在下方输入意见以生成 v${v+1}。`,"amber"]; }
-  if(i.status==="待确认") return [`${TERM.status.assign}：尚未确定负责人与截止日期。`,"violet"];
-  if(i.status==="完成") return [`${TERM.status.done}。如需调整，可在下方输入修改意见以生成新版本。`,""];
+function nowText(i){   // what is going on, in one line; the buttons say what can be done
+  if(planWaits(i)) return ["AI 已拟好计划，确认后开始执行。","violet"];
+  if(blockedAI(i)) return [`AI 需要你答复：<b>${esc(i.blocker)}</b>${i.tried?`<div class="hint" style="margin:4px 0 0">已尝试：${esc(i.tried)}</div>`:""}`,"red"];
+  if(isWorking(i)){ const c=jobOf(i); return [`${esc(c.driver||"AI")} 执行中：${esc(c.step||"")}`,"blue"]; }
+  if(i.status==="待验收") return ["AI 已完成，待你验收。","amber"];
+  if(i.status==="待确认") return ["尚未确定负责人。","violet"];
+  if(i.status==="完成") return [`${TERM.status.done}。`,""];
   if(i.status==="取消") return [`${TERM.status.cancel}。`,""];
-  if(i.status==="卡住") return [`${TERM.status.blocked}${i.blocker?`：${esc(i.blocker)}`:"。"}`,"red"];
-  if(i.who==="AI") return ["AI 负责，排队等待执行（最多并行 10 项）。",""];
-  if(i.who==="我") return [`${TERM.owner["我"]}${due(i)?"，"+due(i):""}。如需 AI 协助，可点击「${TERM.act.ai}」。`,""];
-  return [`${TERM.owner["别人"]}，到期前将自动提醒跟进。`,""];
+  if(i.status==="卡住") return [`等待中：${esc(i.blocker||"")}`,"red"];
+  if(i.who==="AI") return ["已交给 AI，排队执行。",""];
+  if(i.who==="我") return [`${TERM.owner["我"]}${due(i)?"，"+due(i):""}。`,""];
+  return [`${TERM.owner["别人"]}，到期前会提醒跟进。`,""];
 }
 function closedText(i){
   const c=i.closed; if(!["完成","取消"].includes(i.status)) return "";
@@ -5652,8 +5660,8 @@ function opPanel(i){
   const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
   const chats=(i.sessions||[]).filter(s=>s.can_open);
   const talk=chats.length===1?sessionControl(chats[0],"btn","继续原对话",true):chats.length?`<button class="btn" onclick="S.tab='sessions';render()">查看原对话（${chats.length}）</button>`:"";
-  const step=stepButtons(i), base=baseButtons(i,step);
-  const actsHtml=`<div class="op-acts task">${step.length?`<div class="op-pri-row">${step.map(b=>btn(i,b)).join("")}</div>`:""}<div class="op-base-row${step.length?"":" solo"}">${base.map(b=>btn(i,b)).join("")}</div></div>`;
+  const step=stepButtons(i);
+  const actsHtml=step.length?`<div class="op-acts task"><div class="op-pri-row">${step.map(b=>btn(i,b)).join("")}</div></div>`:"";
   const w=workDocInfo(i);
   const docBlock=w.hasCard?`<div class="op-doc-card">${w.doc?`<div class="op-doc"><span class="op-tag">${esc(w.doc.how)}</span><a class="t" href="${esc(w.doc.url)}" target="_blank" rel="noopener" title="${esc(w.doc.url)}">${esc(w.doc.title)} ↗</a>${w.doc.who?`<span class="src">${esc(w.doc.who)}</span>`:""}</div>`:""}${w.why}${w.tags}<div class="op-doc-acts">${w.doc?`<a class="btn" href="${esc(w.doc.url)}" target="_blank" rel="noopener">打开文档 ↗</a>`:""}<button class="btn ghost" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">${w.doc?"更换文档":"关联文档链接"}</button>${talk}</div>${w.rel}${w.vers}</div>`
     :`<div class="op-util">${talk}<button class="btn" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">＋ 关联文档</button>${w.tags?`<span class="op-tags-inline">${w.tags}</span>`:""}</div>`;
@@ -6224,13 +6232,23 @@ function itemView(i){
   const cur=tabs.some(([k])=>k===want)?want:"progress";
   const body=cur==="plan"?planTab(i):cur==="source"?sourceTab(i):cur==="work"?workTab(i):progressTab(i);
   return `<div class="d-head"><div class="d-top">${wide()?`<button class="d-close" onclick="closeItem()" aria-label="关闭详情" title="关闭 (Esc)">×</button>`:`<button class="btn ghost" onclick="closeItem()" aria-label="关闭详情">← 返回</button>`}<span class="d-no">#${i.n}</span>${pill(i)}<span style="flex:1"></span>
-      <button class="d-ask-btn" onclick="askXiaobo(${i.n})" title="带着这条事项去和小清聊">问小清</button></div>
+      ${headDone(i)}${headMore(i)}<button class="d-ask-btn" onclick="askXiaobo(${i.n})" title="带着这条事项去和小清聊">问小清</button></div>
     ${titleView(i)}${metaChips(i)}
-    <div class="d-quick acts">${quickDoc(i)}${detailButtons(i).map(b=>btn(i,b)).join("")}</div></div>
+    <div class="d-quick acts">${quickDoc(i)}${stepButtons(i).map(b=>btn(i,b)).join("")}</div></div>
     ${aiPickView(i)}${opPanel(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${aboutCard(i)}${replyView(i)}${noticeView(i)}
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
     <div class="d-body">${body}</div><div class="spacer"></div>
     ${cur==="progress"?itemComposer(i):""}`;
+}
+/* 右上角：「完成」一直在（已结束的是「恢复」）；「⋯」里是等某件事、取消事项 */
+function headDone(i){
+  const shut=["完成","取消"].includes(i.status);
+  return `<button class="d-done${shut?" shut":""}" ${pendingFor(i.n)?"disabled":""} onclick="quickDone(${i.n})">${shut?TERM.act.restore:`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.8 8.4l2.7 2.7 5.7-6"/></svg>${TERM.act.done}`}</button>`;
+}
+function headMore(i){
+  const list=baseButtons(i).filter(b=>b[1]!=="restore"); if(!list.length) return "";
+  const open=S.dmenu===i.n;
+  return `<span class="d-more-wrap"><button class="d-more-btn" aria-label="更多操作" aria-expanded="${open}" onclick="event.stopPropagation();S.dmenu=${open?"null":i.n};render()">⋯</button>${open?`<div class="d-menu" role="menu">${list.map(([l,k,,ph])=>`<button role="menuitem" class="${k==="cancel"?"danger":""}" onclick="S.dmenu=null;act(${i.n},'${k}',${ph?`'${ph}'`:"null"},this)">${l}</button>`).join("")}</div>`:""}</span>`;
 }
 /* 标题：点一下就能改，回车保存，Esc 放弃 */
 function titleView(i){
@@ -6281,7 +6299,7 @@ function aboutCard(i){
   const quote=q?`<blockquote class="about-quote${long?" clamp":""}">${esc(long?q.slice(0,240):q)}</blockquote>${long?`<button class="lnk about-more-q" onclick="S.tab='source';render()">看全文</button>`:""}`:"";
   const done=i.criterion?`<div class="about-row"><span class="k">做到</span><span>${esc(i.criterion)}</span></div>`:"";
   const bg=String(i.extra||"").trim()?`<details class="about-more"${S.bgOpen===n?" open":""} ontoggle="S.bgOpen=this.open?${n}:null"><summary>背景与要求</summary>${itemBackground(i)}</details>`:"";
-  const plan=planWaits(i)?`<div class="about-plan">AI 已拟好计划，等你确认<button class="lnk" onclick="S.tab='plan';render()">查看计划 ›</button></div>`:"";
+  const plan="";   // a plan waiting is said once, in the card above with its buttons
   const addDv=i.status!=="取消"&&!(D.deliverables[n]||[]).length?`<a href="#" class="quiet-link" style="margin:0" onclick="dvOpen(${n},0);return false">${i.url?"更换交付链接":"添加交付链接"}</a>`:"";
   const waitLink=aboutWaitLink(i), links=[addDv,waitLink].filter(Boolean).join("");
   return `<section class="about"><div class="about-h">这件事</div>${desc}${quote}${done}${aboutWait(i)}${plan}${bg}<div class="about-chain">${chainView(i)}${links?`<div class="about-dv">${links}</div>`:""}</div></section>`;
@@ -6832,6 +6850,10 @@ function syncQuick(){
   }catch(e){}
 }
 if(typeof document!=="undefined"&&document.addEventListener) document.addEventListener("scroll",syncQuick,true);
+if(typeof document!=="undefined"&&document.addEventListener){   // 「⋯」 closes on a click elsewhere or Esc
+  document.addEventListener("click",e=>{ if(S.dmenu!=null&&!(e.target&&e.target.closest&&e.target.closest(".d-more-wrap"))){ S.dmenu=null; render(); } });
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&S.dmenu!=null){ S.dmenu=null; render(); } });
+}
 // "#item-61" (a notification, the menu or a link) opens that item; "#inbox" opens the inbox; "#xiaobo" the chat with 小清.
 function openFromHash(){
   const h=location.hash;

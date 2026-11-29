@@ -35,15 +35,15 @@ function reset(item) {
   evaluate('delete byN(45).dates; D.appointments=[]; S.calUndated=true');
   assert.match(evaluate("calendarPage()"),/截止未定/);
   evaluate('S.calUndated=false;S.calDay=null');
-  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["ai","me","prep","done","block","cancel"]);
-  assert.match(evaluate("itemView(byN(45))"), /标为完成/);
+  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["ai","me","block","cancel"]);
+  assert.match(evaluate("itemView(byN(45))"), /class="d-done"[^>]*>[\s\S]*?完成<\/button>/);
   const background=evaluate('itemBackground({extra:"11-27 并入（会议）：评审\\n• 私聊截图打码\\n原话 [00:32] <匿名>"})');
   assert.match(background,/私聊截图打码/);
   assert.match(background,/<details><summary>查看会议原话（1）/);
   assert.match(background,/&lt;匿名&gt;/);
   assert.equal(evaluate('hasBody({kind:"updated",refs:[45,46]})'),true);
   evaluate('byN(45).status="进行中"; S.working=true');
-  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["done","block","cancel"]);
+  assert.deepEqual(plain("detailButtons(byN(45)).map(b=>b[1])"), ["block","cancel"]);
   await evaluate('apply(45,"cancel",null)');
   assert.equal(evaluate("byN(45).status"), "取消");
   assert.equal(evaluate("isWorking(byN(45))"), false);
@@ -374,7 +374,7 @@ function reset(item) {
   evaluate('byN(9).status="待验收"; delete byN(9).work');
   evaluate("D.judgments={}");
   let dv = evaluate("nextCard(byN(9))");
-  for (const label of ["v1","AI 写的","打开文档 ↗","全部版本（1）","dvOpen(9,1)","编辑","删除","＋ 手动添加版本","验收通过"]) assert.ok(dv.includes(label), label);
+  for (const label of ["v1","AI 写的","打开文档 ↗","全部版本（1）","dvOpen(9,1)","编辑","删除","＋ 手动添加版本","通过"]) assert.ok(dv.includes(label), label);
   assert.doesNotMatch(dv, /<details class="nc-vers" open/, "the versions are folded away");
   evaluate('S.dvEdit={n:9,v:1}'); assert.match(evaluate("nextCard(byN(9))"),/<details class="nc-vers" open[\s\S]*id="dv-url"[^>]*value="https:\/\/x\/docx\/AI"/);
   await evaluate('dvSend(9,{op:"edit",v:1,url:"https://x/docx/MINE",summary:"我自己建的"},"改好了")');
@@ -645,7 +645,7 @@ function reset(item) {
   const groups = plain("freshGroupsOf(D.items.filter(i=>i.status==='待确认')).map(g=>[g.label,g.tag,g.items.map(i=>i.n)])");
   assert.deepEqual(groups,[["王客户","客户",[14]],["陈娈娇","聊天",[13]],["观己日常运营沟通","会议",[11,12]]]);
   const t2 = evaluate("allPage()");
-  for (const label of ["待分配","全部我负责","全部交给 AI","全部取消","观己日常运营沟通","2 项"]) assert.ok(t2.includes(label), label);
+  for (const label of ["待分配","全部我来做","全部交给 AI","全部取消","观己日常运营沟通","2 项"]) assert.ok(t2.includes(label), label);
   const heads = [...t2.matchAll(/class="sec-h"[^>]*>([^<]+)</g)].map(m=>m[1]);
   assert.deepEqual(heads,["待我处理","待分配","疑似已完成"], "the sections in order; an item sits in the first one it fits");
   assert.ok(t2.includes("告诉实习生安排") && t2.includes("AI 已备好材料，待验收"), "the 备材料 shows inside its item");
@@ -980,23 +980,23 @@ function reset(item) {
   await evaluate("setGlobalMode('careful')"); assert.deepEqual(plain("[wsNow().preset,wsNow().start,wsNow().outline,wsNow().review]"), ["careful","ask","always","always"]);
   await evaluate("setGlobalMode('auto')");
   const outline = evaluate("S.tab='progress'; itemView(byN(71))");   // waiting for the owner: above the tabs, not tucked away
-  for (const label of ["提纲（待确认）","确认提纲","修改提纲…","要解决什么问题"]) assert.ok(outline.includes(label), label);
+  for (const label of ["提纲（待确认）","按提纲写","修改提纲…","要解决什么问题"]) assert.ok(outline.includes(label), label);
   assert.match(evaluate("S.tab='plan'; itemView(byN(71))"), /类型：需求文档 · 规格：试用中/); evaluate("S.tab='progress'");
-  assert.doesNotMatch(outline, /按现有资料继续/, "an outline waits for 按提纲写, not a generic continue");
-  assert.deepEqual(plain("rowButtons(byN(71)).map(b=>b[0])"), ["确认提纲"]);
+  assert.doesNotMatch(outline, /不用等，继续/, "an outline waits for 按提纲写, not a generic continue");
+  assert.deepEqual(plain("rowButtons(byN(71)).map(b=>b[0])"), ["按提纲写"]);
   const donePlan = evaluate("S.tab='plan'; itemView(byN(72))"), done = evaluate("S.tab='progress'; itemView(byN(72))");
-  for (const label of ["周报","规格：草稿","策略：仔细","v1","本周周报","待你确认","下周计划要不要加评审","自审 2 项，已修正 1 处","打开文档 ↗","验收通过","让 AI 修改"]) assert.ok((done+donePlan).includes(label), label);
-  const cardAt = done.indexOf(">验收通过<", done.indexOf("打开文档 ↗"));
+  for (const label of ["周报","规格：草稿","策略：仔细","v1","本周周报","待你确认","下周计划要不要加评审","自审 2 项，已修正 1 处","打开文档 ↗","通过","让 AI 再改"]) assert.ok((done+donePlan).includes(label), label);
+  const cardAt = done.indexOf(">通过<", done.indexOf("打开文档 ↗"));
   assert.ok(done.indexOf("打开文档 ↗") > 0 && cardAt > 0 && cardAt < done.indexOf('class="tabs"'), "the delivery and what to do with it are one card, above the conversation");
-  assert.match(done, /class="d-quick acts"><a class="btn" href="[^"]+"[^>]*>打开 v1 ↗<\/a>[^]*>验收通过</, "the latest document and the same buttons wait in the sticky head for when the card scrolls away");
+  assert.match(done, /class="d-quick acts"><a class="btn" href="[^"]+"[^>]*>打开 v1 ↗<\/a>[^]*>通过</, "the latest document and the same buttons wait in the sticky head for when the card scrolls away");
   assert.doesNotMatch(done, /执行策略<\/span>|跟随全局|执行引擎/, "how the AI works is under 「AI 计划」, not in the way");
   assert.match(donePlan, /执行策略/); assert.doesNotMatch(done, />更多</, "no 更多 drawer any more");
   const shown = h => h.replace(/<div class="d-quick acts">[^]*?<\/div>/, "");   // the head copy shows only once the card has scrolled away
-  assert.equal((shown(done).match(/>验收通过</g)||[]).length, 1, "deciding on it is in one place");
+  assert.equal((shown(done).match(/>通过</g)||[]).length, 1, "deciding on it is in one place");
   assert.match(donePlan, /aria-checked="true" onclick="event.stopPropagation\(\);setWorkMode\('careful'/, "this item's own mode is shown as chosen");
   assert.match(donePlan, /确认后开工 · 每项均先出提纲 · 每项加审一轮/, "and what it means");
   assert.match(evaluate("S.tab='plan'; itemView(byN(71))"), /跟随全局/); evaluate("S.tab='progress'");
-  assert.equal((shown(outline).match(/确认提纲/g)||[]).length, 1, "one place for each button");
+  assert.equal((shown(outline).match(/按提纲写/g)||[]).length, 1, "one place for each button");
   assert.match(evaluate('row({n:99,title:"交付",status:"待验收",who:"AI",url:"https://x.test/d"})'), /class="doc-link" href="https:\/\/x.test\/d"[^>]*>文档 ↗</, "the deliverable opens straight from the row");
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
   // 事项详情：标题、说明、截止、负责都能就地改；「这件事」在 AI 内容之上；分页是 进展 / AI 计划 / 来源 / AI 工作记录
@@ -1024,13 +1024,13 @@ function reset(item) {
     +'steps:["读项目 README","写玩法说明"],skills:["frontend-design"],folders:["/x/人生模拟器"],question:""}';
   evaluate(`D.items.push({n:118,rid:"rec118",title:"人生模拟器开脑洞",status:"未开始",who:"AI",plan:${PLAN}})`);
   assert.ok(evaluate("needsYou(byN(118))"), "a plan waiting for the owner is something to do");
-  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["按计划执行","取消"]);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["开始执行"]);
   assert.match(evaluate("row(byN(118))"), /计划已生成，待确认/);
   let pv = evaluate("S.tab=null; itemView(byN(118))");   // a plan waiting for the owner: the detail opens on it
-  for (const label of ["plan-card wait","小清","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","按计划执行","调整计划…","frontend-design"])
+  for (const label of ["plan-card wait","小清","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","开始执行","修改计划…","frontend-design"])
     assert.ok(pv.includes(label), label);
   assert.ok(pv.indexOf('class="op"') < pv.indexOf("plan-card"), "where it stands and what to do come first, then the plan");
-  assert.equal(pv.split(">按计划执行<").length - 1, 2, "照计划做 once in the panel (and once in the sticky head), not again in the plan");
+  assert.equal(pv.split(">开始执行<").length - 1, 2, "照计划做 once in the panel (and once in the sticky head), not again in the plan");
   await evaluate("approvePlan(118)"); pv = evaluate("S.tab=null; itemView(byN(118))");
   assert.ok(!evaluate("needsYou(byN(118))")); assert.doesNotMatch(pv, /验收标准/, "an agreed plan is out of the way, under its tab");
   assert.match(pv, /onclick="S.tab='plan';render\(\)">AI 计划/); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /验收标准/); evaluate("S.tab=null");
@@ -1133,18 +1133,18 @@ function reset(item) {
     byN(118).plan.check={state:"passed",round:1,summary:"三屏都能点，写清了为什么做",problems:[]};
     byN(118).plan.evidence=[{item:"写清第三阶段为什么做",status:"做到",where:"## 为什么做"},{item:"出 3 屏原型",status:"没法验证",why:"设计稿没权限"}]`);
   pv = evaluate("itemView(byN(118))");
-  for (const label of ["核对通过：三屏都能点","✓</b>写清第三阶段为什么做","## 为什么做","?</b>出 3 屏原型","设计稿没权限","本次已遵循以下历史要求","给老板看的先讲用途","直接采用","让 AI 修改","已自行处理"])
+  for (const label of ["核对通过：三屏都能点","✓</b>写清第三阶段为什么做","## 为什么做","?</b>出 3 屏原型","设计稿没权限","本次已遵循以下历史要求","给老板看的先讲用途","通过","让 AI 再改"])
     assert.ok(pv.includes(label), label);
-  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["直接采用","取消"]);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["通过"]);
   evaluate('byN(118).plan.check={state:"failed",round:2,summary:"还差",problems:["读者：开头先讲用途"]}');
   assert.match(evaluate("itemView(byN(118))"), /经两轮核对仍有以下问题，请重点检查[\s\S]*开头先讲用途/);
   await evaluate("apply(118,'usable',null)"); assert.equal(evaluate("byN(118).status"), "完成");
   evaluate("D.items=D.items.filter(i=>i.n!==118); S.setTab=null");
-  // 不做 from the list itself: a small thing done on the side is dropped without opening it
-  assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), ["取消"]);
-  assert.deepEqual(plain("listButtons(byN(71)).map(b=>b[0])"), ["确认提纲","取消"]);
+  // from the list itself: the circle finishes a small thing without opening it; nothing else crowds the row
+  assert.deepEqual(plain('listButtons({n:98,title:"无",status:"未开始",who:"我"}).map(b=>b[0])'), []);
+  assert.deepEqual(plain("listButtons(byN(71)).map(b=>b[0])"), ["按提纲写"]);
   assert.deepEqual(plain('listButtons({n:97,title:"完",status:"完成",who:"我"})'), []);
-  assert.match(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /has-acts[\s\S]*act\(98,'cancel'[^>]*>取消</);
+  assert.match(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /class="ck-hit"[^>]*title="完成"[^>]*onclick="event.stopPropagation\(\);quickDone\(98\)"/);
   assert.doesNotMatch(outline, /## 提纲/, "the outline reads as headings, not as # marks");
   // no built-in workflows any more: no 「建议按…来做」 card on an item, no 工作流 tab in the memory
   assert.doesNotMatch(evaluate("itemView(byN(71))"), /flow-card|建议按|这类事以前没做过/);
@@ -1171,20 +1171,23 @@ function reset(item) {
   for (let n = 1; n <= 10; n++) { const view = evaluate(`itemView(byN(${n}))`); const hit = view.match(BANNED); assert.ok(!hit, `#${n} 的详情里出现了「${hit&&hit[0]}」`); }
   assert.deepEqual(plain("D.items.map(i=>statusOf(i)[0])"), ["待分配","未开始","进行中","待答复","已挂起","待验收","已完成","已取消","进行中","未开始"]);
   evaluate('D.items.push({n:49,title:"挂起",status:"卡住",who:"AI",progress:"本人挂起",blocker:"等客服回复"})');
-  assert.deepEqual(plain("detailButtons(byN(49)).map(b=>b[1])"), ["cont","done","cancel"], "parked by hand: 不等了，接着做, not the AI-question buttons");
+  assert.deepEqual(plain("detailButtons(byN(49)).map(b=>b[1])"), ["cont","cancel"], "parked by hand: 不等了，接着做, not the AI-question buttons");
   assert.match(evaluate("sub(byN(49))"), /已挂起：.*等客服回复/);
   evaluate("D.items.pop()");
-  // 按钮规范：没结束的事项，不管 AI 做到哪一步，「完成」（或等价的验收通过 / 直接采用）和「取消事项」都在；结束的只有「恢复」
+  // 按钮规则：圆圈和右上角「完成」任何没结束的事项都在；「⋯」里有取消事项；AI 等你拍板时才有决定按钮，最多两个；结束的只有「恢复」
   evaluate(`D.items.push({n:131,title:"示例：整理报价单",status:"进行中",who:"AI",plan:{state:"waiting"}},{n:132,title:"示例：整理报价单",status:"待验收",who:"AI",plan:{state:"done"}},
     {n:133,title:"示例：整理报价单",status:"卡住",who:"AI",work:{waiting_outline:true}},{n:134,title:"示例：整理报价单",status:"未开始",who:"别人"})`);
   for (const n of [1,2,3,4,5,6,9,10,131,132,133,134]) {
-    const keys = plain(`detailButtons(byN(${n})).map(b=>b[1])`), st = evaluate(`byN(${n}).status`);
-    assert.ok(keys.some(k=>["done","approve","usable","elsewhere"].includes(k)), `#${n}（${st}）缺「完成」：${keys}`);
-    assert.ok(keys.includes("cancel"), `#${n}（${st}）缺「取消事项」：${keys}`);
-    assert.equal(new Set(keys).size, keys.length, `#${n} 按钮重复：${keys}`);
-    assert.match(evaluate(`opPanel(byN(${n}))`), /op-base-row/);
+    const st = evaluate(`byN(${n}).status`), view = evaluate(`itemView(byN(${n}))`), steps = plain(`stepButtons(byN(${n})).map(b=>b[1])`);
+    assert.match(view, /class="d-done"[^>]*onclick="quickDone/, `#${n}（${st}）右上角没有「完成」`);
+    assert.match(evaluate(`row(byN(${n}))`), /class="ck-hit[^"]*"[^>]*title="完成"/, `#${n}（${st}）列表圆圈不能点完成`);
+    assert.ok(plain(`baseButtons(byN(${n})).map(b=>b[1])`).includes("cancel"), `#${n}（${st}）「⋯」里没有取消事项`);
+    assert.ok(steps.length <= 2 && !steps.includes("done") && !steps.includes("cancel"), `#${n} 决定按钮：${steps}`);
+    assert.ok(plain(`rowButtons(byN(${n})).length`) <= 2);
   }
-  for (const n of [7,8]) assert.deepEqual(plain(`baseButtons(byN(${n})).map(b=>b[1])`), ["restore"]);
+  assert.deepEqual(plain("stepButtons(byN(131)).map(b=>b[0])"), ["开始执行","修改计划…"]);
+  assert.deepEqual(plain("rowButtons(byN(131)).map(b=>b[0])"), ["开始执行"]);
+  for (const n of [7,8]) { assert.deepEqual(plain(`detailButtons(byN(${n})).map(b=>b[1])`), ["restore"]); assert.match(evaluate(`itemView(byN(${n}))`), /class="d-done shut"[^>]*>恢复/); }
   evaluate("D.items.splice(-4)");
   const labels = plain("D.items.flatMap(i=>[...rowButtons(i),...detailButtons(i)].map(b=>b[0]))"), acts = plain("Object.values(TERM.act)");
   for (const l of labels) assert.ok(acts.includes(l), `按钮「${l}」不在 TERM.act 里：新按钮先在术语表里起名`);
