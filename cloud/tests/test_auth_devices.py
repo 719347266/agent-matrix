@@ -7,7 +7,7 @@ from superlist_cloud.models import OTP, Subscription, now
 def test_email_login_trial(account):
     user = account()
     info = user.get("/v1/membership").json()
-    assert info["plan"] == "premium"
+    assert info["plan"] == "pro"
     assert info["subscription"]["trial"] is True
 
 

@@ -31,15 +31,16 @@ def grant(app, user, credits, rid="package-1", **kwargs):
 
 def test_latest_default_plans_all_features_open(app, account):
     for name, expected in [
-        ("free", (5, 10)),
-        ("basic", (50, 60)),
-        ("premium", (None, None)),
+        ("free", (2, False, 30)),
+        ("pro", (None, True, None)),
     ]:
         plan = app.state.plans[name]
         assert (
-            plan["wechat_conversations"],
-            plan["monthly_meetings"],
+            plan["max_sources"],
+            plan["wechat_allowed"],
+            plan["monthly_auto_items"],
         ) == expected
+        assert plan["wechat_conversations"] is None and plan["monthly_meetings"] is None, "旧按渠道额度不再对外"
         assert plan["desktop_devices"] is plan["mobile_devices"] is None
         assert plan["monthly_credits"] == 0 and plan["mobile_operations"] == ["*"]
         assert all(plan["features"].values())
@@ -52,11 +53,12 @@ def test_latest_default_plans_all_features_open(app, account):
         ).status_code
         == 200
     )
-    assert app.state.plans["basic"]["price_cny_yearly"] == 99
-    assert app.state.plans["premium"]["price_cny_yearly"] == 299
+    assert app.state.plans["pro"]["price_cny_monthly"] == 29 and app.state.plans["pro"]["price_cny_yearly"] == 199
+    assert app.state.plans["basic"] is app.state.plans["pro"] is app.state.plans["premium"], "旧档位并入 Pro"
 
 
-def test_wechat_limit_idempotency_and_tenant_isolation(account):
+def test_wechat_limit_idempotency_and_tenant_isolation(app, account):
+    app.state.plans["free"]["wechat_conversations"] = 5   # 旧按会话额度机制仍保留（默认不限），这里显式打开来验证
     a, b = account(plan="free"), account(plan="free")
     for n in range(5):
         response = a.post(
@@ -106,6 +108,7 @@ def test_wechat_limit_idempotency_and_tenant_isolation(account):
 
 
 def test_wechat_downgrade_requires_user_selection_not_auto_removal(app, account):
+    app.state.plans["free"]["wechat_conversations"] = 5
     user = account()
     for n in range(6):
         user.post(
@@ -135,6 +138,7 @@ def test_wechat_downgrade_requires_user_selection_not_auto_removal(app, account)
 
 
 def test_meetings_monthly_limit_retry_and_reset(app, account):
+    app.state.plans["free"]["monthly_meetings"] = 10
     user, other = account(plan="free"), account(plan="free")
     for n in range(10):
         response = user.post(

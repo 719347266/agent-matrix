@@ -13,7 +13,7 @@ from superlist_cloud.billing import change_subscription, month_key, shift_period
 @pytest.fixture(autouse=True)
 def legacy_monthly_credits_mode(app):
     # 验证可配置的按月点数方案；默认独立点数包在 test_allowances.py 验证。
-    for name, credits in (("free", 600), ("basic", 6000), ("premium", 30000)):
+    for name, credits in (("free", 600), ("pro", 30000)):
         app.state.plans[name]["monthly_credits"] = credits
 
 
@@ -125,9 +125,9 @@ def test_concurrent_debits_cannot_overspend(app, client, account):
 
 def test_config_supports_credit_only_mode_and_unlimited(app, client, account):
     app.state.plans["_billing"]["mode"] = "credits"
-    for name in ("free", "basic", "premium"):
+    for name in ("free", "pro"):
         app.state.plans[name]["features"] = deepcopy(
-            app.state.plans["premium"]["features"]
+            app.state.plans["pro"]["features"]
         )
         app.state.plans[name]["mobile_operations"] = ["*"]
         app.state.plans[name]["desktop_devices"] = None
@@ -147,26 +147,26 @@ def test_upgrade_immediate_downgrade_at_period_end(app, account):
     user = account(plan="free")
     with app.state.sessions.begin() as db:
         subscription = db.get(Subscription, user.user_id)
-        change_subscription(subscription, app.state.plans, "premium", "apple", "yearly")
+        change_subscription(subscription, app.state.plans, "pro", "apple", "yearly")
     current = user.get("/v1/membership").json()
     assert (
-        current["plan"] == "premium"
+        current["plan"] == "pro"
         and current["subscription"]["billing_interval"] == "yearly"
     )
     with app.state.sessions.begin() as db:
         subscription = db.get(Subscription, user.user_id)
         end = subscription.period_ends_at
-        change_subscription(subscription, app.state.plans, "basic", "apple", "monthly")
+        change_subscription(subscription, app.state.plans, "free", "apple", "monthly")
         assert subscription.scheduled_at == end
     current = user.get("/v1/membership").json()
     assert (
-        current["plan"] == "premium"
-        and current["subscription"]["scheduled_plan"] == "basic"
+        current["plan"] == "pro"
+        and current["subscription"]["scheduled_plan"] == "free"
     )
     with app.state.sessions.begin() as db:
         subscription = db.get(Subscription, user.user_id)
         subscription.scheduled_at = now() - timedelta(seconds=1)
-    assert user.get("/v1/membership").json()["plan"] == "basic"
+    assert user.get("/v1/membership").json()["plan"] == "free"
 
 
 def test_cancel_at_end_and_upgrade_clears_schedule(app, account):
@@ -180,7 +180,7 @@ def test_cancel_at_end_and_upgrade_clears_schedule(app, account):
         user.get("/v1/membership").json()["subscription"]["cancel_at_period_end"]
         is True
     )
-    assert user.get("/v1/membership").json()["plan"] == "premium"
+    assert user.get("/v1/membership").json()["plan"] == "pro"
     with app.state.sessions.begin() as db:
         subscription = db.get(Subscription, user.user_id)
         subscription.scheduled_at = now() - timedelta(seconds=1)
@@ -188,10 +188,10 @@ def test_cancel_at_end_and_upgrade_clears_schedule(app, account):
     with app.state.sessions.begin() as db:
         subscription = db.get(Subscription, user.user_id)
         change_subscription(
-            subscription, app.state.plans, "premium", "website", "monthly"
+            subscription, app.state.plans, "pro", "website", "monthly"
         )
         assert subscription.scheduled_at is None
-    assert user.get("/v1/membership").json()["plan"] == "premium"
+    assert user.get("/v1/membership").json()["plan"] == "pro"
 
 
 def test_calendar_month_and_annual_discount(app):

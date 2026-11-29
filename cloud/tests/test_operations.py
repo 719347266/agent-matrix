@@ -42,7 +42,7 @@ def test_admin_grant_and_credit_debit(app, account, monkeypatch):
             "--user-id",
             user.user_id,
             "--plan",
-            "basic",
+            "pro",
             "--days",
             "30",
             "--channel",
@@ -51,7 +51,7 @@ def test_admin_grant_and_credit_debit(app, account, monkeypatch):
         ]
     )
     result = user.get("/v1/membership").json()
-    assert result["plan"] == "basic" and result["subscription"]["channel"] == "website"
+    assert result["plan"] == "pro" and result["subscription"]["channel"] == "website"
     main(
         [
             "credits-grant",

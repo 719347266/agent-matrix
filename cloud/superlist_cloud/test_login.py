@@ -60,9 +60,9 @@ def login(request: Request, body: dict = Body(...), db=Depends(get_db)):
     settings, plans = request.app.state.settings, request.app.state.plans
     user, _ = resolve_identity(db, VerifiedIdentity("email", TENANT, NAME, None), settings)
     subscription = db.get(Subscription, user.id)
-    if subscription and (subscription.plan != "premium" or subscription.trial or subscription.expires_at is not None):
+    if subscription and (subscription.plan != "pro" or subscription.trial or subscription.expires_at is not None):
         from .billing import change_subscription
-        change_subscription(subscription, plans, "premium", "admin", "monthly", permanent=True, immediate=True)
+        change_subscription(subscription, plans, "pro", "admin", "monthly", permanent=True, immediate=True)
     from .billing import grant_credits
     grant_credits(db, user, settings, plans, request_id="dev-test-login", credits=TEST_CREDITS, channel="admin", permanent=True)
     return new_login(db, user, settings)

@@ -20,12 +20,15 @@ def load_plans(path):
         "monthly_credits",
         "wechat_conversations",
         "monthly_meetings",
+        "max_sources",
+        "wechat_allowed",
+        "monthly_auto_items",
         "features",
         "rank",
         "cloud_execution",
         "mobile_operations",
     }
-    for name in ("free", "basic", "premium"):
+    for name in ("free", "pro"):
         if not required <= plans[name].keys():
             raise ValueError(f"{name} 档位配置缺少字段")
         for field in (
@@ -34,6 +37,8 @@ def load_plans(path):
             "monthly_credits",
             "wechat_conversations",
             "monthly_meetings",
+            "max_sources",
+            "monthly_auto_items",
         ):
             if plans[name][field] is not None and (
                 type(plans[name][field]) is not int or plans[name][field] < 0
@@ -48,7 +53,19 @@ def load_plans(path):
         for cost in plans["_billing"]["operation_costs"].values()
     ):
         raise ValueError("点数单价必须是非负整数")
+    if type(plans["free"]["wechat_allowed"]) is not bool or type(plans["pro"]["wechat_allowed"]) is not bool:
+        raise ValueError("wechat_allowed 必须是布尔值")
+    # 旧档位并入 Pro：已有 basic / premium 订阅按 Pro 处理，到期为止；对外只有 free / pro
+    for old in LEGACY_PLANS:
+        plans[old] = plans["pro"]
     return plans
+
+
+LEGACY_PLANS = {"basic": "pro", "premium": "pro"}
+
+
+def canonical_plan(name):
+    return LEGACY_PLANS.get(name, name)
 
 
 def membership(db, user, plans):
@@ -61,6 +78,7 @@ def membership(db, user, plans):
         and (subscription.expires_at is None or subscription.expires_at > now())
         else "free"
     )
+    key = canonical_plan(key)
     return key, plans[key]
 
 

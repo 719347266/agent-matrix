@@ -84,7 +84,7 @@ def resolve_identity(db, verified, settings, binding_user_id=None):
         db.add(
             Subscription(
                 user_id=user.id,
-                plan="premium" if settings.trial_days else "free",
+                plan="pro" if settings.trial_days else "free",
                 trial=bool(settings.trial_days),
                 channel="trial" if settings.trial_days else "default",
                 period_ends_at=expiry,

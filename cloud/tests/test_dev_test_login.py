@@ -39,7 +39,7 @@ def test_without_the_switch_miles_is_like_any_wrong_input(database_url):
         assert real.status_code == 400 and real.json()["error"]["code"] == "CODE_EXPIRED"
 
 
-def test_switched_on_miles_signs_in_as_a_premium_test_account(database_url):
+def test_switched_on_miles_signs_in_as_a_pro_test_account(database_url):
     app = app_with(database_url, dev_test_login=True)
     with TestClient(app) as client:
         assert email_entry(client)["test_login"] is True
@@ -50,7 +50,7 @@ def test_switched_on_miles_signs_in_as_a_premium_test_account(database_url):
         assert first.status_code == 200, first.text
         bearer = {"Authorization": "Bearer " + first.json()["access_token"]}
         member = client.get("/v1/membership", headers=bearer).json()
-        assert member["plan"] == "premium" and member["subscription"]["trial"] is False and member["subscription"]["expires_at"] is None
+        assert member["plan"] == "pro" and member["subscription"]["trial"] is False and member["subscription"]["expires_at"] is None
         assert member["credits"]["remaining"] >= 100_000
         assert member["limits"]["wechat_conversations"] is None and member["limits"]["monthly_meetings"] is None
         ident = client.get("/v1/account/identities", headers=bearer).json()["identities"][0]

@@ -5,7 +5,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Request
 from .db import get_db
-from .models import Subscription, now
+from pydantic import BaseModel, ConfigDict, Field
+from .models import Subscription, UsageReport, now
 from .security import authenticate, bound
 from .quota import usage, device_writable
 from .common import iso, fail
@@ -94,3 +95,23 @@ def entitlement(request: Request, auth=Depends(bound), db=Depends(get_db)):
         ),
         "expires_at": iso(expires),
     }
+
+
+class UsageBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    sources: int = Field(ge=0, le=100)
+    auto_items: int = Field(ge=0, le=10_000_000)
+
+
+@router.post("/v1/membership/usage")
+def report_usage(body: UsageBody, auth=Depends(bound), db=Depends(get_db)):
+    """桌面端补报本月计数：只有数字，没有内容；自动收进数只增不减，防止离线重放把它改小。"""
+    row = db.get(UsageReport, (auth.user.id, body.month))
+    if row is None:
+        row = UsageReport(user_id=auth.user.id, month=body.month, sources=body.sources, auto_items=body.auto_items)
+        db.add(row)
+    else:
+        row.sources, row.auto_items = body.sources, max(row.auto_items, body.auto_items)
+        row.reported_at = now()
+    return {"month": body.month, "sources": row.sources, "auto_items": row.auto_items}

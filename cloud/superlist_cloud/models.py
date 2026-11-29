@@ -61,7 +61,7 @@ class Subscription(Base):
     user_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
-    plan: Mapped[str] = mapped_column(String(16), default="premium")
+    plan: Mapped[str] = mapped_column(String(16), default="pro")
     channel: Mapped[str] = mapped_column(String(64), default="trial")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     trial: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -315,3 +315,38 @@ class AppleGrant(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     client_id: Mapped[str] = mapped_column(String(254))
     token: Mapped[str] = mapped_column(Text)  # Encrypted refresh token, never a plaintext secret.
+
+
+class MembershipLedger(Base):
+    """人工开通 / 撤销 / 档位迁移记录：只追加，不可改、不可删（ORM 事件与数据库触发器双重拦截）。"""
+
+    __tablename__ = "membership_ledger"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    action: Mapped[str] = mapped_column(String(16))
+    plan: Mapped[str] = mapped_column(String(16))
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    note: Mapped[str] = mapped_column(Text, default="")
+    actor: Mapped[str] = mapped_column(String(64), default="")
+
+
+class UsageReport(Base):
+    """桌面端联网补报的本月计数（只有数字，没有任何内容）；auto_items 只增不减。"""
+
+    __tablename__ = "usage_reports"
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    sources: Mapped[int] = mapped_column(Integer, default=0)
+    auto_items: Mapped[int] = mapped_column(Integer, default=0)
+    reported_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+from sqlalchemy import event as _event
+
+
+@_event.listens_for(MembershipLedger, "before_update")
+@_event.listens_for(MembershipLedger, "before_delete")
+def _ledger_is_append_only(*_):
+    raise ValueError("开通记录只追加，不能修改或删除")
