@@ -35,7 +35,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
   assert.match(o.run('allPage()'),new RegExp('data-list-split="need"[^>]*>等我处理<span class="n">'+need+'<'));
   const blocks=o.plain('D.projects.map(p=>contextItems({kind:"project",id:p.id},contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,"need"))).length)');
   assert.equal(blocks.reduce((a,b)=>a+b,0),need,'blocks add up to the tab total');
-  assert.equal(count(/class="proj-block"/g).length,blocks.filter(Boolean).length);
+  assert.equal(count(/class="list-section proj-block"/g).length,blocks.filter(Boolean).length,'blocks reuse the list-section row layout (actions stay on the row)');
   assert.match(o.run('allPage()'),/proj-late">逾期 1</,'overdue shown in red on the project');
   const empties=o.plain('D.projects.filter(p=>!contextItems({kind:"project",id:p.id},contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,"need"))).length).map(p=>p.name)');
   for(const name of empties)assert.match(o.run('allPage()'),new RegExp('class="proj-empty"[^>]*>[\\s\\S]*?'+name+'</button><span>· 没有等你处理的事</span>'));
