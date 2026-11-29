@@ -791,6 +791,7 @@ def answer(root, config, said, submit=None, run=None, cid=""):
     from . import mailtool   # 「xinxiang mail …」 from inside the AI's sandbox: asked through this folder, looked up here
     relay = mailtool.relay_dir(folder)
     turn_run = Turn(config, folder, thread=thread, effort=meta(root, cid).get("effort") or "medium", timeout_minutes=TURN_MINUTES, stream=True)
+    turn_run.usage_context={"root":str(root),"feature":"小清聊天","conversation":str(cid)}
     turn_run.extra_env = {mailtool.RELAY_ENV: str(relay)}
     done = turn_run.run(prompt, on_event=on_event, on_tick=lambda: mailtool.serve(root, config, relay),
                         should_stop=lambda: bool(_STOP.get(key)))   # a conversation: quick answers

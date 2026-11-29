@@ -219,6 +219,8 @@ def work_base(root):
 def scratch(root, *parts):
     path = work_base(root).joinpath(*parts)
     path.mkdir(parents=True, exist_ok=True)
+    import json
+    (path/".usage-context.json").write_text(json.dumps({"root":str(Path(root).resolve()),"feature":str(parts[0]) if parts else "模型调用"},ensure_ascii=False))
     return path
 
 

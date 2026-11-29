@@ -191,6 +191,7 @@ def run_item_job(root, config, job):
     relay = mailtool.relay_dir(item.workdir)
 
     def relayed(r):   # the AI's 「xinxiang mail …」 goes through its own folder: it cannot reach the mailbox from its sandbox
+        r.usage_context={"root":str(root),"feature":job.get("kind","事项执行"),"task":job.get("n") or job.get("id")}
         r.extra_env = {mailtool.RELAY_ENV: str(relay)}
         return r
 
@@ -268,7 +269,8 @@ def run_job(root, config, job):
                  stage_at=now().isoformat(timespec="seconds"))
     folder = Path(job["folder"])
     Run = engine(root, "sort")
-    run = Run(config, folder, effort=config.extract_effort, timeout_minutes=15).run(job["instructions"])
+    from .usage import attach
+    run = attach(Run(config, folder, effort=config.extract_effort, timeout_minutes=15),root,job["kind"],task=job["id"]).run(job["instructions"])
     if run.thread:
         from .sessions import bind
         bind(root, job["id"], run.thread)
@@ -284,7 +286,7 @@ def run_job(root, config, job):
             if not run.thread:
                 prompt = job["instructions"] + "\n" + prompt
             prompt += "\n也可以直接在最终回复中返回完整 JSON。"
-        Run(config, folder, thread=run.thread, effort=config.extract_effort, timeout_minutes=10).run(prompt)
+        attach(Run(config, folder, thread=run.thread, effort=config.extract_effort, timeout_minutes=10),root,job["kind"],task=job["id"]).run(prompt)
         result = drive.submit(root, config, job["id"])
     if result.get("status") == "fix":
         return drive.fail(root, drive.get(root, job["id"]), result.get("problem") or "改了一轮还是没通过检查")

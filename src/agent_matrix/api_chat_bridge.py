@@ -81,7 +81,7 @@ def to_anthropic(data, model):
     usage = data.get('usage') or {}
     return {'id': data.get('id', 'msg_bridge'), 'type': 'message', 'role': 'assistant', 'model': model, 'content': blocks,
             'stop_reason': {'tool_calls': 'tool_use', 'length': 'max_tokens'}.get(c.get('finish_reason'), 'end_turn'),
-            'stop_sequence': None, 'usage': {'input_tokens': usage.get('prompt_tokens', 0), 'output_tokens': usage.get('completion_tokens', 0)}}
+            'stop_sequence': None, 'usage': {**({'input_tokens':usage['prompt_tokens']} if 'prompt_tokens' in usage else {}),**({'output_tokens':usage['completion_tokens']} if 'completion_tokens' in usage else {}),**({'cache_read_input_tokens':usage['prompt_tokens_details']['cached_tokens']} if isinstance(usage.get('prompt_tokens_details'),dict) and 'cached_tokens' in usage['prompt_tokens_details'] else {}),**({'reasoning_tokens':usage['completion_tokens_details']['reasoning_tokens']} if isinstance(usage.get('completion_tokens_details'),dict) and 'reasoning_tokens' in usage['completion_tokens_details'] else {})}}
 
 
 def events(message):

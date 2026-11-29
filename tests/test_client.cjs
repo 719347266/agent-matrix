@@ -69,7 +69,7 @@ function reset(item) {
   evaluate('D.settings={engine:"cindy",engine_sort:"codex",intake_mode:"manual"}; D.system={record:{feishu_ready:false,mode:"device"},store:{local:true}}');
   const menu = evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0];
   for (const label of ["账号","我的会员","设备","未登录","免费版","AI 引擎","数据接入","运行时间","AI 执行","数据与通知","运行日志","问题反馈","版本与更新","更多","未接入","Cindy","仅本地存储","平衡"]) assert.ok(menu.includes(label), label);
-  assert.equal((menu.match(/class="cell /g)||[]).length, 12, "twelve places in the settings (账号、会员、设备 first), no more");
+  assert.equal((menu.match(/class="cell /g)||[]).length, 13, "thirteen places in the settings (账号、会员、设备 first), no more");
   // 运行时间: the same grouped rows as every settings page. Two ways; the days, hours and the after-hours switch only for 上班时间
   evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 没设上班时间",detail:"还没设上班时间，现在 24 小时都在运行。"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');

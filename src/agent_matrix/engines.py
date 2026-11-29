@@ -96,6 +96,20 @@ class CodexRun:
         return _env(self.config)
 
     def run(self, prompt, on_event=None, on_tick=None, should_stop=None):
+        from .usage import RunMeter
+        from . import accounts
+        name=engine_name(type(self))
+        self.usage_account=accounts.chosen(name) if name in accounts.NAMES else None
+        try:self._meter=RunMeter(self)
+        except Exception:self._meter=None
+        try:
+            return self._run_metered(prompt,on_event,on_tick,should_stop)
+        finally:
+            try:
+                if self._meter:self._meter.finish()
+            except Exception:pass
+
+    def _run_metered(self, prompt, on_event=None, on_tick=None, should_stop=None):
         if should_stop and should_stop():
             self.stopped = True
             return self
@@ -173,6 +187,10 @@ class CodexRun:
                     line = redact(line, self.config)
                 if line.strip():
                     self.tail = [*self.tail[-39:], line.strip()[:2000]]
+                try:
+                    event=json.loads(line)
+                    if getattr(self,"_meter",None):self._meter.event(event)
+                except (ValueError,TypeError,OSError):pass
                 self._event(line, on_event)
             self._poll()
             if on_tick:
@@ -476,7 +494,7 @@ class ClaudeRun(CodexRun):
         elif kind == "result":
             if event.get("is_error"):
                 self.error = str(event.get("result") or event.get("subtype") or "出错了")[:500]
-            for k in ("input_tokens", "output_tokens", "cache_read_input_tokens"):
+            for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
                 self.usage[k] = self.usage.get(k, 0) + ((event.get("usage") or {}).get(k) or 0)
             if event.get("result") and not event.get("is_error"):  # codex writes its last message with -o; claude reports it here
                 (self.workdir / ".last.txt").write_text(event["result"], encoding="utf-8")
@@ -1049,7 +1067,7 @@ def test_engine(root, config, name):
     from . import thread as conversation
     if name == "api":
         from .api_profiles import probe
-        result = probe(config)
+        result = probe(config,usage_root=root)
         result.update(at=now().strftime("%m-%d %H:%M"), name="API Key")
         conversation.set_setting(Path(root), "engine_test:api", result)
         return {k: v for k, v in result.items() if k != "sig"}

@@ -145,6 +145,8 @@ def flush(root, config, limit=8):
             kw = {"user_id": USER}
             if workspace:
                 kw["metadata"] = {"project": workspace, "kind": kind}
+            from .usage import unknown
+            unknown(root,"记忆索引/向量",provider="memory-api",model=config.memory_llm_model+" / "+config.memory_embed_model,task=str(qid))
             client(root, config).add(text, **kw)
             _done(root, qid, None)
             written += 1
@@ -184,6 +186,8 @@ def search(root, config, query, limit=8):
     """What Hy Memory recalls for a question, as plain lines (profile first, then the rest)."""
     if not ready(config) or not str(query or "").strip():
         return []
+    from .usage import unknown
+    unknown(root,"记忆检索/向量",provider="memory-api",model=config.memory_embed_model)
     found = client(root, config).search(str(query)[:500], user_ids=[USER], limit=limit)
     mem = (found or {}).get("memories") or {}
     lines = []
@@ -218,6 +222,8 @@ def test(root, config):
     if not ready(config):
         return {"ok": False, "error": "还没填全：接口地址、API Key、大模型和向量模型都要有"}
     try:
+        from .usage import unknown
+        unknown(root,"记忆增强连接测试",provider="memory-api",model=config.memory_llm_model+" / "+config.memory_embed_model)
         c = client(root, config)
         c.add("测试：小清检索增强已接通。", user_id="xinxiang-test")
         found = c.search("小清检索增强", user_ids=["xinxiang-test"], limit=3)

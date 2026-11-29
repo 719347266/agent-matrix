@@ -22,6 +22,7 @@ FILES = {
     "activity": "state/activity.db",
     "commands": "state/app-commands.db",
     "pickup": "state/cindy-pickup.sqlite",
+    "usage": "state/ai-usage.db",
 }
 
 
@@ -180,6 +181,12 @@ SCHEMAS = {
             id TEXT PRIMARY KEY, payload TEXT NOT NULL, numbers TEXT NOT NULL,
             status TEXT NOT NULL, message TEXT NOT NULL, created REAL NOT NULL,
             updated REAL NOT NULL, dismissed INTEGER NOT NULL DEFAULT 0)""",
+    ]],
+    "usage": [[
+        "CREATE TABLE IF NOT EXISTS usage_events (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, request_id TEXT NOT NULL, event_key TEXT NOT NULL, at REAL NOT NULL, data TEXT NOT NULL, UNIQUE(owner,request_id,event_key))",
+        "CREATE INDEX IF NOT EXISTS usage_owner_time ON usage_events(owner,at)",
+        "CREATE TABLE IF NOT EXISTS usage_prices (owner TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, currency TEXT NOT NULL, effective TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner,provider,model,currency,effective))",
+        "CREATE TABLE IF NOT EXISTS usage_imports (owner TEXT NOT NULL, source TEXT NOT NULL, fingerprint TEXT NOT NULL, PRIMARY KEY(owner,source))",
     ]],
     "pickup": [[
         """CREATE TABLE IF NOT EXISTS pickup (

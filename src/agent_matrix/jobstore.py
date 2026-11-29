@@ -30,7 +30,13 @@ def _save(root, job):
                         job.get("folder"), job.get("driver"), job["status"], job.get("step"), job.get("rounds", 0),
                         job.get("lease_until"), job.get("created") or now().isoformat(timespec="seconds"),
                         now().isoformat(timespec="seconds"), job.get("progress_at")))
-        return cursor.rowcount > 0
+        saved=cursor.rowcount > 0
+        if saved:
+            try:
+                from .usage import write
+                write(root,"external-job:"+job["id"],{"feature":job["kind"],"task":job.get("n") or job["id"],"provider":job.get("driver") or "外部AI","model":"未返回","source":"external_driver","status":job["status"],"complete":False,"ended":now().timestamp(),"tokens":{},"money":[],"note":"任务已交给驱动；未收到可核验用量时显示未知，不统计整机其它会话"})
+            except Exception:pass
+        return saved
     finally:
         db.close()
 

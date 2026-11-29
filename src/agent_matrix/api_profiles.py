@@ -129,7 +129,7 @@ def save_profile(root, body, *, verify=False):
     tested = None
     if verify:
         cfg.worker_api_profiles[pid] = profile
-        tested = probe(profile_config(cfg, pid))
+        tested = probe(profile_config(cfg, pid),usage_root=root)
         if not tested['ok']:
             raise ValueError(tested['error'])
         tested['at'] = now().strftime('%m-%d %H:%M')
@@ -245,7 +245,7 @@ def request_json(url, key, payload, *, timeout=30, anthropic=False):
         return json.loads(resp.read(16 * 1024 * 1024))
 
 
-def probe(config):
+def probe(config, usage_root=None):
     from .api_providers import api_format, api_target
     _, base, model = api_target(config)
     fmt = api_format(config)
@@ -264,6 +264,10 @@ def probe(config):
         else:
             url, payload = base + '/responses', {'model': model, 'input': message, 'max_output_tokens': 64}
         data = request_json(url, config.worker_api_key, payload, anthropic=fmt == 'anthropic')
+        if usage_root:
+            from .usage import write,normalize
+            import uuid
+            write(usage_root,str(uuid.uuid4()),{"feature":"连接测试","provider":config.worker_api_provider,"model":config.worker_api_model,"account":config.worker_api_profile or "默认账号","plan":"API","source":"provider_http","status":"done","complete":bool(data.get("usage")),"started":time.time(),"ended":time.time(),"tokens":normalize(data.get("usage")),"money":[]})
         code = data.get('code') if isinstance(data.get('code'), int) else 0
         if data.get('error'):
             result['kind'], result['error'] = error_message(400, json.dumps(data['error']))
@@ -285,6 +289,9 @@ def probe(config):
         result.update(kind='network', error='无法连接供应商，请检查网络、代理或接入地址。')
     except (ValueError, TypeError, KeyError, AttributeError):
         result.update(kind='request', error='配置不完整或接口返回格式不正确，请核对地址、Key 和模型。')
+    if usage_root and not result.get('ok'):
+        from .usage import unknown
+        unknown(usage_root,'连接测试失败（用量未知）',provider=config.worker_api_provider,model=config.worker_api_model)
     result.update(seconds=round(time.monotonic() - started, 1), sig=signature(config))
     return result
 
@@ -294,7 +301,7 @@ def test_profile(root, pid):
     from .thread import set_setting
     from .workenv import now
     cfg = profile_config(load(Path(root) / 'config.yaml'), pid)
-    result = probe(cfg)
+    result = probe(cfg,usage_root=root)
     result['at'] = now().strftime('%m-%d %H:%M')
     set_setting(Path(root), 'provider_test:' + pid, result)
     if result['ok']:

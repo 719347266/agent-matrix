@@ -1865,6 +1865,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "text": "", "at": ""})
                 at = datetime.fromtimestamp(target.stat().st_mtime, TZ).strftime("%m-%d %H:%M")
                 return self._send(200, {"ok": True, "text": target.read_text(encoding="utf-8"), "at": at})
+            if path == "/api/usage":
+                from .models import MatrixError
+                from . import usage
+                try:
+                    if body.get("price"):usage.set_price(root,body["price"])
+                    if body.get("backfill"):usage.backfill(root)
+                    return self._send(200,usage.report(root,body.get("start"),body.get("end"),body.get("group","feature")))
+                except (ValueError,MatrixError) as exc:
+                    return self._send(400,{"error":str(exc)})
             if path == "/api/listener/recover":
                 import subprocess,plistlib
                 plist=Path.home()/"Library/LaunchAgents/com.agent-matrix.listen.plist"
