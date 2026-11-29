@@ -28,6 +28,33 @@ function harness({live=false,fetch,storage=new Map()}={}){
   }
  }
  h.run('pickListSplit("need");setListGroup("source");pickListSplit("all");setListGroup("project");pickListSplit("need")');assert.equal(h.run('listGroup()'),'source');
+ { // 项目总览：每个项目一个区块，随顶部分栏过滤；总数与顶部分栏同一口径
+  const storage=new Map(),o=harness({storage}),count=(sel)=>(o.run('allPage()').match(sel)||[]);
+  o.run('openListContext({kind:"category",id:"project"})');assert.equal(o.run('S.listDirectory'),'projects');
+  const need=o.plain('contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,"need")).length');
+  assert.match(o.run('allPage()'),new RegExp('data-list-split="need"[^>]*>等我处理<span class="n">'+need+'<'));
+  const blocks=o.plain('D.projects.map(p=>contextItems({kind:"project",id:p.id},contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,"need"))).length)');
+  assert.equal(blocks.reduce((a,b)=>a+b,0),need,'blocks add up to the tab total');
+  assert.equal(count(/class="proj-block"/g).length,blocks.filter(Boolean).length);
+  assert.match(o.run('allPage()'),/proj-late">逾期 1</,'overdue shown in red on the project');
+  const empties=o.plain('D.projects.filter(p=>!contextItems({kind:"project",id:p.id},contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,"need"))).length).map(p=>p.name)');
+  for(const name of empties)assert.match(o.run('allPage()'),new RegExp('class="proj-empty"[^>]*>[\\s\\S]*?'+name+'</button><span>· 没有等你处理的事</span>'));
+  assert.doesNotMatch(o.run('allPage()'),/class="directory-entry"/,'no bare list of project names any more');
+  o.run('pickListSplit("done")');assert.match(o.run('allPage()'),/没有已结束的事项|proj-block/);
+  // fold is remembered across reloads
+  o.run('pickListSplit("need");foldProjectBlock(1)');assert.match(o.run('allPage()'),/aria-label="展开示例 App"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(o.run('allPage()'),/data-project="1"[\s\S]*?class="list"[\s\S]*?<\/section>[\s\S]*proj-late/,'folded block lists no rows');
+  const again=harness({storage});again.run('openListContext({kind:"category",id:"project"})');assert.match(again.run('allPage()'),/aria-label="展开示例 App"/);
+  // more than five → a link to the whole project; the project name opens it
+  o.run('foldProjectBlock(1);D.items=[...D.items,...Array.from({length:6},(_,k)=>({n:900+k,title:"批量事项"+k,status:"进行中",who:"我",project:1,ownership:{kind:"project",project_id:1}}))];pickListSplit("all")');
+  assert.match(o.run('allPage()'),/查看全部 \d+ 件/);assert.equal(o.plain('contextItems({kind:"project",id:1}).filter(i=>listMatches(i,"all")).length')>5,true);
+  assert.equal((o.run('allPage()').match(/ondragstart="startItemDrag\(event,/g)||[]).length<=o.plain('D.projects.length')*5,true,'at most five rows per project');
+  // 全部事项 sits above 项目; project perspective only; people perspective keeps channels
+  const side=o.run('sideHTML()');assert.ok(side.indexOf('全部事项')>-1&&side.indexOf('全部事项')<side.indexOf('<span class="lab">项目</span>'));
+  o.run('openListAll()');assert.equal(o.run('S.listContext'),null);assert.match(o.run('sideHTML()'),/list-primary-row on[^>]*><button[^>]*openListAll\(\)[^>]*>[\s\S]*?全部事项/);
+  assert.equal(o.run('contextItems(null,filteredListItems().filter(i=>listMatches(i,listSplit()))).length'),o.plain('listItems().filter(i=>listMatches(i,listSplit())).length'),'全部事项 = every item, split-filtered');
+  o.run('pickPerspective("people")');assert.doesNotMatch(o.run('sideHTML()'),/全部事项/);
+ }
  const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'need');assert.equal(reload.run('listGroup()'),'source');
  h.run('pickListSplit("all");S.space="personal";S.who="旧联系人";S.ent="m:旧会议";openListContext({kind:"project",id:1})');
  assert.equal(h.run('S.who'),null);assert.equal(h.run('S.ent'),null);

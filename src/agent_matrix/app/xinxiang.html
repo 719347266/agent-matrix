@@ -244,6 +244,9 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .nav .c.need{color:var(--brand);background:var(--brand-soft)}
 .sep{height:1px;background:var(--line);margin:10px 8px;opacity:.7}
 
+.fb-link{display:inline-flex;align-items:center;gap:5px;height:var(--h-md);padding:0 9px;border-radius:var(--r-pill);font-size:13px;color:color-mix(in srgb,var(--ink2) 78%,transparent);text-decoration:none;flex:none}
+.fb-link:hover{color:var(--ink);background:var(--hover)}.fb-link svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.app.with-detail .fb-link span,.app[data-view="detail"] .fb-link{display:none}.app[data-view="detail"] .fb-link{display:none}
 .bug-link{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;text-align:left;font-size:13.5px;color:color-mix(in srgb,var(--ink2) 78%,transparent);padding:7px 10px;margin:auto 0 8px;border-radius:var(--r-sm);transition:color .14s var(--ease),background .14s var(--ease)}
 .bug-link:hover{color:var(--ink);background:var(--hover)}
 
@@ -481,6 +484,13 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .proj-grid > div:last-child{padding:2px 0 24px;min-width:0}
 .who-q{width:100%;margin:0 0 10px;height:32px;padding:0 10px;font-size:13.5px;background:var(--sheet);border:1px solid var(--line);border-radius:8px;transition:border-color .15s var(--ease)}
 .who-q:focus{background:var(--sheet);border-color:var(--line-strong)}
+.proj-overview{display:flex;flex-direction:column;gap:18px;margin-top:6px}
+.proj-block-h{display:flex;align-items:center;gap:8px;padding:0 0 6px;border-bottom:1px solid var(--line2)}
+.proj-title{display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:2px 4px;border-radius:var(--r-sm);font-size:14px;color:var(--ink);min-width:0;max-width:60%;text-align:left}
+.proj-title b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.proj-title:hover{background:var(--hover)}
+.proj-block-h .n{font:450 13px var(--mono);color:var(--ink3)}.proj-late{font-size:13px}
+.proj-more{border:0;background:none;color:var(--ink3);font-size:13px;padding:8px 4px 0}.proj-more:hover{color:var(--ink)}
+.proj-empty{display:flex;align-items:center;gap:7px;font-size:13.5px;color:var(--ink3);padding:2px 4px}.proj-empty .proj-title{color:var(--ink2);font-weight:500;max-width:50%}
 .pdot{width:7px;height:7px;border-radius:2px;flex:none;display:inline-block}
 .need-dot{width:6px;height:6px;border-radius:50%;background:var(--amber-dot);flex:none;margin-right:2px}
 .item-overview{margin:14px 24px 0;padding:14px 16px;border-radius:14px;background:var(--sheet);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
@@ -1748,6 +1758,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
       <button class="btn" id="sync-btn" onclick="syncNow()" title="马上从各个来源拉取最新消息，并提取待办"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg><span>立即同步</span></button>
       <button class="btn pri" id="add-btn" onclick="addOpen()">＋ 新建事项</button>
       <span id="context-tools"></span>
+      <a class="fb-link" id="feedback-link" href="mailto:ppt1748@gmail.com" target="_blank" rel="noopener" onclick="this.href=feedbackMailto()" title="用系统邮件反馈问题"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11v7h-11z"/><path d="m2.8 5 5.2 3.8L13.2 5"/></svg><span>反馈问题</span></a>
       <label class="search" id="search-box"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
         <input id="q" placeholder="搜索事项" oninput="S.q=this.value.trim();this.parentElement?.classList?.toggle('has-q',!!S.q);render()" onkeydown="searchKey(event)" aria-label="搜索事项"><kbd class="kbd" aria-hidden="true">/</kbd></label>
     </div>
@@ -2848,7 +2859,7 @@ function listPrefs(){
     let saved={}; try{ saved=JSON.parse(localStorage.getItem(LIST_PREF_KEY)||"{}"); }catch{}
     const groups={};
     for(const [key] of LIST_SPLITS) if(LIST_GROUPS.some(([g])=>g===saved?.groups?.[key])) groups[key]=saved.groups[key];
-    S.listPrefs={groups,hideEmpty:saved?.hideEmpty!==false,folds:{clients:!!saved?.folds?.clients,projects:!!saved?.folds?.projects}};
+    S.listPrefs={groups,hideEmpty:saved?.hideEmpty!==false,folds:{clients:!!saved?.folds?.clients,projects:!!saved?.folds?.projects,blocks:Object.fromEntries(Object.entries(saved?.folds?.blocks||{}).filter(([,v])=>v===true))}};
   }
   return S.listPrefs;
 }
@@ -2884,6 +2895,7 @@ function openListContext(ctx){
   if(ctx?.kind==="meeting"){ S.ent="m:"+ctx.id; S.dim="recent"; }
   S.view="all";render();
 }
+function openListAll(){ clearListSelection(); S.listContext=null; S.listDate="all"; go("all"); }
 function openListHome(){ clearListSelection(); S.listContext=null; S.listSplit="all"; S.listDate="all"; go("all"); }
 function pickListSplit(key){
   if(!LIST_SPLITS.some(([k])=>k===key)) return;
@@ -2909,11 +2921,11 @@ function listDrop(id){ return `ondragover="event.preventDefault();this.classList
 function listNav(){
   const items=filteredListItems().filter(i=>listMatches(i,listSplit())),prefs=listPrefs();
   const selected=ctx=>S.view==="all"&&S.listContext?.kind===ctx.kind&&(ctx.name?S.listContext.name===ctx.name&&(!ctx.id||S.listContext.id===ctx.id):S.listContext.id===ctx.id);
-  const glyph=k=>`<svg viewBox="0 0 20 20" aria-hidden="true">${({projects:'<path d="M2.5 6V4.5h5l2 2h8v10h-15Z"/>',daily:'<rect x="4" y="3" width="12" height="14" rx="2"/><path d="M7 7h6M7 10h6M7 13h4"/>',clients:'<circle cx="10" cy="6" r="3"/><path d="M4 17v-2a6 6 0 0 1 12 0v2"/>',meetings:'<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M6 2v4M14 2v4M3 8h14"/>',personal:'<path d="m3 10 7-7 7 7v7h-5v-5H8v5H3Z"/>'})[k]}</svg>`;
+  const glyph=k=>`<svg viewBox="0 0 20 20" aria-hidden="true">${({projects:'<path d="M2.5 6V4.5h5l2 2h8v10h-15Z"/>',daily:'<rect x="4" y="3" width="12" height="14" rx="2"/><path d="M7 7h6M7 10h6M7 13h4"/>',clients:'<circle cx="10" cy="6" r="3"/><path d="M4 17v-2a6 6 0 0 1 12 0v2"/>',meetings:'<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M6 2v4M14 2v4M3 8h14"/>',all:'<path d="M4 5.5h12M4 10h12M4 14.5h12"/>',personal:'<path d="m3 10 7-7 7 7v7h-5v-5H8v5H3Z"/>'})[k]}</svg>`;
   const cell=(name,ctx,extra="",dot="")=>`<button type="button" class="nav list-nav-item ${selected(ctx)?"on":""}" title="${esc(name)}" data-nav-key="${esc(ctx.kind+":"+(ctx.name??ctx.id))}" onclick="openListContext(${esc(JSON.stringify(ctx))})" ${extra}>${dot}<span class="lab">${esc(name)}</span><span class="c">${contextItems(ctx,items).length}</span></button>`;
   const primary=(key,label,ctx,children="",directory="")=>{
-    const on=directory?S.listDirectory===directory:selected(ctx),count=directory==="meetings"?(D.meetings||[]).length:contextItems(ctx,items).length;
-    const action=directory?`openListDirectory('${directory}')`:`openListContext(${esc(JSON.stringify(ctx))})`;
+    const home=key==="all", on=home?S.view==="all"&&!S.listContext&&!S.listDirectory:directory?S.listDirectory===directory:selected(ctx),count=directory==="meetings"?(D.meetings||[]).length:contextItems(home?null:ctx,items).length;
+    const action=home?"openListAll()":directory?`openListDirectory('${directory}')`:`openListContext(${esc(JSON.stringify(ctx))})`;
     return `<div class="list-nav-group"><div class="list-primary-row ${on?"on":""}"><button type="button" class="list-primary" data-nav-key="${key}-open" onclick="${action}">${glyph(key)}<span class="lab">${label}</span><span class="c">${count}</span></button>${children?`<button type="button" class="list-nav-fold" aria-label="${prefs.folds[key]?"展开":"折叠"}${label}" aria-expanded="${!prefs.folds[key]}" onclick="foldListNav('${key}')">${prefs.folds[key]?"▸":"▾"}</button>`:""}</div>${children&&!prefs.folds[key]?`<div class="list-children">${children}</div>`:""}</div>`;
   };
   if(listPerspective()==="people"){
@@ -2926,7 +2938,7 @@ function listNav(){
   }
   const clients=[...new Set([...(D.people||[]).filter(p=>p.kind==="客户"&&!p.guessed).map(p=>p.name),...listItems().filter(i=>homeOf(i).kind==="client").map(i=>homeOf(i).client)])].filter(Boolean);
   const ps=(D.projects||[]).map(p=>cell(p.name,{kind:"project",id:p.id},listDrop(p.id),projDot(p))).join("");
-  return `<div class="list-nav">${primary("projects","项目",{kind:"category",id:"project"},ps)}${primary("daily","日常工作",{kind:"project",id:0})}${primary("clients","客户",{kind:"category",id:"client"},clients.map(name=>cell(name,{kind:"client",name})).join(""))}${primary("meetings","会议记录",null,"","meetings")}<div class="sep"></div>${primary("personal","个人生活",{kind:"category",id:"personal"})}</div>`;
+  return `<div class="list-nav">${primary("all","全部事项",null)}${primary("projects","项目",{kind:"category",id:"project"},ps)}${primary("daily","日常工作",{kind:"project",id:0})}${primary("clients","客户",{kind:"category",id:"client"},clients.map(name=>cell(name,{kind:"client",name})).join(""))}${primary("meetings","会议记录",null,"","meetings")}<div class="sep"></div>${primary("personal","个人生活",{kind:"category",id:"personal"})}</div>`;
 }
 function filterContactNav(value){
   S.contactQ=value;
@@ -3005,10 +3017,22 @@ function listProjectTools(){
   if(S.newProj)return `<div class="project-edit"><input id="proj-name" data-draft="proj-name" maxlength="20" placeholder="输入项目名称" aria-label="新项目名称" onkeydown="if(event.key==='Enter'&&!event.isComposing)newProject(null,'proj-name');if(event.key==='Escape'){S.newProj=false;render()}"><button class="btn pri" onclick="newProject(null,'proj-name')">创建项目</button><button class="btn ghost" onclick="S.newProj=false;render()">取消</button></div>`;
   return "";
 }
+const sortListRows=xs=>xs.slice().sort(listSplit()==="done"?(a,b)=>String(b.finished||b.updated||"").localeCompare(String(a.finished||a.updated||""))||b.n-a.n:byDue);
+const PROJECT_BLOCK_ROWS=5;
+const projectEmptyText=()=>({need:"没有等你处理的事",due:"没有有截止的事项",ai:"AI 没有在做的事",all:"没有事项",done:"没有已结束的事项"})[listSplit()]||"没有事项";
+function foldProjectBlock(id){ const b=listPrefs().folds.blocks; if(b[id])delete b[id]; else b[id]=true; saveListPrefs(); render(); }
+/* 点一级「项目」：每个项目一个区块，直接列出当前分栏下它的事项；总数与顶部分栏同一口径 */
 function projectsDirectory(){
-  const items=filteredListItems().filter(i=>listMatches(i,listSplit())), P=D.projects||[];
-  const entry=(name,n,ctx,dot="")=>`<button class="directory-entry" onclick="openListContext(${esc(JSON.stringify(ctx))})"><span>${dot}<b>${esc(name)}</b></span><span class="n">${n} 项</span></button>`;
-  return `<div class="directory-list">${P.map(p=>entry(p.name,contextItems({kind:"project",id:p.id},items).length,{kind:"project",id:p.id},projDot(p))).join("")}</div>`;
+  const P=D.projects||[], blocks=listPrefs().folds.blocks, split=listSplit();
+  const items=contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,split));
+  if(!P.length) return emptyList("还没有项目。进入任意项目后，可在右上角「⋯」里新建。");
+  return `<div class="proj-overview">${P.map(p=>{
+    const ctx=esc(JSON.stringify({kind:"project",id:p.id})), xs=sortListRows(contextItems({kind:"project",id:p.id},items));
+    const late=xs.filter(i=>isOpen(i)&&hasDeadline(i)&&String(i.due).slice(0,10)<TODAY).length;
+    if(!xs.length) return `<div class="proj-empty" data-project="${p.id}">${projDot(p)}<button type="button" class="proj-title" onclick="openListContext(${ctx})">${esc(p.name)}</button><span>· ${projectEmptyText()}</span></div>`;
+    const folded=blocks[p.id]===true;
+    return `<section class="proj-block" data-project="${p.id}" ${listDrop(p.id)}><div class="proj-block-h"><button type="button" class="list-nav-fold" aria-label="${folded?"展开":"折叠"}${esc(p.name)}" aria-expanded="${!folded}" onclick="foldProjectBlock(${p.id})">${folded?"▸":"▾"}</button><button type="button" class="proj-title" onclick="openListContext(${ctx})">${projDot(p)}<b>${esc(p.name)}</b></button><span class="n">${xs.length}</span>${late?`<span class="late proj-late">逾期 ${late}</span>`:""}</div>${folded?"":`<div class="list">${xs.slice(0,PROJECT_BLOCK_ROWS).map(i=>row(i,{drag:true})).join("")}</div>${xs.length>PROJECT_BLOCK_ROWS?`<button type="button" class="proj-more" onclick="openListContext(${ctx})">查看全部 ${xs.length} 件</button>`:""}`}</section>`;
+  }).join("")}</div>`;
 }
 function openListDirectory(kind){ S.listBack={directory:null,perspective:listPerspective(),split:listSplit()};S.projectMenu=false;clearListSelection(); S.listContext=null; S.listDirectory=kind; S.directoryQ=""; drafts.delete("directory-q"); go("all"); }
 function listDirectoryPage(){
@@ -3027,7 +3051,7 @@ function listDirectoryPage(){
 }
 function allPage(){
   listPrefs();
-  if(S.listDirectory) return listBar(contextItems())+listDirectoryPage();
+  if(S.listDirectory) return listBar(S.listDirectory==="projects"?contextItems({kind:"category",id:"project"}):contextItems())+listDirectoryPage();
   const ctx=S.listContext, all=contextItems(), shown=all.filter(i=>listMatches(i,listSplit()));
   S.pick=new Set([...S.pick].filter(n=>shown.some(i=>i.n===n)));
   const top=todayTop(), reminders=!ctx&&listSplit()!=="done"?remind("今天"):"";
@@ -4363,6 +4387,12 @@ async function openFda(){
 }
 async function recheck(){ if(!LIVE) return toast("演示模式下暂不支持检查"); await load(); const n=setupProblems().length; toast(n?`还需完成 ${n} 项配置`:"所有配置均已完成"); }
 /* ---------- 问题反馈：随手记一条，攒起来一起交 ---------- */
+const FEEDBACK_TO="ppt1748@gmail.com";
+function feedbackMailto(){
+  const b=D&&D.build||{}, v=b.version?`v${b.version}`:"版本未知", page=(document.querySelector("#ttl .context-title")||document.querySelector("#ttl"))?.textContent?.trim()||"事项";
+  const body=["","","","---","版本："+v,"构建："+(b.commit||"未知"),"系统："+(b.system||"未知"),"当前页面："+page].join("\n");
+  return `mailto:${FEEDBACK_TO}?subject=${encodeURIComponent("超级清单反馈 · "+v)}&body=${encodeURIComponent(body)}`;
+}
 function bugOpen(){ S.bugging={}; render(); setTimeout(()=>$("#bug-text")?.focus(),30); }
 function bugClose(){ drafts.delete("bug-text"); S.bugging=null; render(); }
 function bugView(){
@@ -4407,7 +4437,7 @@ function bugsPage(){
   const list=D.bugs||[], open=list.filter(b=>b.status==="open");
   const row=b=>`<div class="row flat mem"><span class="ud"></span><span class="pill ${b.status==="open"?"amber":"green"}" style="justify-self:start">${b.status==="open"?"待提交":"已提交"}</span><div style="min-width:0"><div class="t wrap">${esc(b.text)}</div><div class="s">${esc(b.at)}</div></div>
     <div class="acts"><button class="btn ghost" onclick="bugOp({remove:${b.id}})">删除</button></div></div>`;
-  return `<div class="list">${setRow(open.length?`${open.length} 条待提交`:"暂无待提交记录",open.length?"提交至 GitHub 将打开预填好的 Issue 页面（需 GitHub 账号）；无账号可点击复制并发送给开发者。":"遇到异常时，可点击左下角「反馈问题」随时记录。",
+  return `<div class="list">${setRow(open.length?`${open.length} 条待提交`:"暂无待提交记录",open.length?"提交至 GitHub 将打开预填好的 Issue 页面（需 GitHub 账号）；无账号可点击复制并发送给开发者。":"遇到异常时，可点击右上角「反馈问题」发邮件给我们。",
       `<button class="btn pri" onclick="bugOpen()">记录问题</button>${open.length?`<button class="btn" onclick="bugHandIn('copy')">复制全部</button><button class="btn" onclick="bugHandIn('github')">提交到 GitHub</button>`:""}`)}</div>
     ${list.length?`<div class="sec-h" style="margin-top:18px">历史记录<span class="n">${list.length}</span></div><div class="list">${list.map(row).join("")}</div>`:""}`;
 }
@@ -7082,7 +7112,7 @@ function sideHTML(){
   const xbOn=S.view==="xiaobo"&&!S.q;
   const appBrand=`<button type="button" class="app-brand" onclick="openListHome()" title="超级清单 · Hyper List"><svg class="app-brand-ic" viewBox="0 0 120 120" fill="none" aria-hidden="true"><defs><clipPath id="hl-sb-c"><rect x="4" y="4" width="112" height="112" rx="26"/></clipPath><linearGradient id="hl-sb-bg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f1f5fc"/></linearGradient><linearGradient id="hl-sb-b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient><linearGradient id="hl-sb-f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient></defs><g clip-path="url(#hl-sb-c)"><rect x="4" y="4" width="112" height="112" rx="26" fill="url(#hl-sb-bg)"/><g transform="rotate(10 60 76)"><path d="M24 44C24 33 32 25 43 25H76L102 51V126H24V44Z" fill="url(#hl-sb-b)"/><path d="M76 44C76 48 79 51 83 51H102V55H81C75.5 55 72 51.5 72 46V25H76V44Z" fill="#083EA8" opacity="0.16"/><path d="M76 25V44C76 48 79 51 83 51H102L76 25Z" fill="url(#hl-sb-f)"/><rect x="44" y="59" width="8.5" height="23" rx="4.25" fill="#ffffff"/><rect x="64" y="62.5" width="8.5" height="18.5" rx="4.25" fill="#ffffff"/></g></g><rect x="4.75" y="4.75" width="110.5" height="110.5" rx="25.25" stroke="currentColor" stroke-opacity="0.10" stroke-width="1.5"/></svg><span class="app-brand-tx"><span class="app-brand-cn">超级清单</span><span class="app-brand-en">Hyper List</span></span></button>`;
   return appBrand+`<div class="side-scroll">`+nav.map(x=>x?(x[0]==="all"?perspectiveNav()+listNav():`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q&&(x[0]!=="all"||(!S.listContext&&!S.listDirectory))?"on":""}" onclick="${x[0]==="all"?"openListHome()":`go('${x[0]}')`}">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">思考中</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>`):`<div class="sep"></div>`).join("")+
-    `<button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button></div>`+
+    `</div>`+
     `<div class="aicard ${replying?"busy":""} ${aiOpen?"open":""}"><div class="xb-dock ${xbOn?"on":""}"><button class="brand-hit ${xbOn?"on":""}" onmouseenter="if(!XB_LIFE.act)xbReact('curious')" onclick="xbReact('excited');go('xiaobo')" title="和小清聊天 · ${esc(rs.detail||stText)}">${brandFace()}<span class="xb-dock-tx"><span class="xb-dock-top"><span class="brand-name">小清</span>${XB_CHAT.thinking?`<span class="brand-st">思考中</span>`:""}</span><span class="xb-dock-sub">${stIcon}<span class="ai-lbl">${esc(stText)}</span></span></span></button>${updBtn}<button class="xb-dock-pop" onclick="event.stopPropagation();S.aiOpen=!S.aiOpen;render()" aria-expanded="${aiOpen}" title="查看运行状态与正在回复的 AI">${aiOpen?"▾":"▴"}</button></div><div class="ai-pop" role="dialog" aria-label="AI 运行状态"><div class="ai-pop-h"><b>${replying?`AI 正在回复（${replying}）`:"小清运行状态"}</b><button class="btn ghost" style="height:22px;padding:0 6px;font-size:12.5px" onclick="S.aiOpen=false;S.bindKey=null;render()">收起</button></div><div class="ai-pop-b"><p class="runtime-detail">${esc(rs.detail||rs.text||stText)}${rs.when?` · ${esc(rs.when)}恢复`:""}</p><button class="btn ghost" onclick="S.aiOpen=false;S.setTab='run';go('sys')">调整运行时段</button>${replying?now.map(sessCard).join(""):idle}${runLine()?`<div class="ai-pop-foot">${runLine()}<button class="btn ghost" onclick="S.aiOpen=false;S.setTab='usage';go('sys')">AI 用量与费用</button></div>`:""}</div></div></div>`;
 }
 function localBindControl(s){
@@ -7279,6 +7309,7 @@ function render(){
   const dateTag=!S.q&&!solo&&S.view==="all"&&!context&&/^\d{4}-\d{2}-\d{2}$/.test(TODAY)?`<span class="today-date">${Number(TODAY.slice(5,7))}月${Number(TODAY.slice(8,10))}日</span>`:"";
   putHTML("#ttl",(context?`<button class="title-back" aria-label="返回列表" onclick="backToList()">←</button><span class="context-title" title="${esc(title)}">${esc(title)}</span>`:esc(title))+dateTag);
   const projectChanged=putHTML("#context-tools",solo?"":projectTopMenu());
+  const fb=$("#feedback-link"); if(fb) fb.href=feedbackMailto();
   if(projectFocus&&projectChanged)document.querySelector("#"+projectFocus)?.focus?.({preventScroll:true});
   if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
   const page=S.q&&S.view!=="all"?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];

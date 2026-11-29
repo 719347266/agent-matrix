@@ -422,10 +422,16 @@ function reset(item) {
   evaluate(`[D.items,D.deliverables,D.threads]=${keepD}; D.settings={}; S.pickApp=null`);
   // a problem can be written down from anywhere, and they are handed in together
   evaluate('D.bugs=[]; S.bugging=null');
-  assert.match(evaluate("sideHTML()"),/onclick="bugOpen\(\)">反馈问题</);
+  assert.doesNotMatch(evaluate("sideHTML()"),/反馈问题|bug-link/, "feedback left the sidebar");
+  evaluate('D.build={version:"0.9.1",commit:"abc1234",system:"macOS 15.1"}');
+  const mail=evaluate("feedbackMailto()"), q=new URL(mail);
+  assert.equal(q.protocol,"mailto:"); assert.equal(q.pathname,"ppt1748@gmail.com");
+  assert.equal(q.searchParams.get("subject"),"超级清单反馈 · v0.9.1");
+  assert.match(q.searchParams.get("body"),/^\n\n\n---\n版本：v0.9.1\n构建：abc1234\n系统：macOS 15.1\n当前页面：/);
+  assert.doesNotMatch(mail,/[ \n]/, "fully percent-encoded");
   evaluate('S.bugging={}'); assert.match(evaluate("bugView()"),/id="bug-text"/);
   evaluate('S.bugging=null; D.bugs=[{id:2,at:"11-20 15:20",text:"更新一直转圈",status:"open"},{id:1,at:"11-20 15:14",text:"窗口太窄",status:"sent"}]');
-  assert.match(evaluate("sideHTML()"),/反馈问题　已记 1 条/);
+  assert.doesNotMatch(evaluate("sideHTML()"),/已记 1 条/, "no recorded-count form link in the sidebar any more; old records stay in 设置");
   let bugs = pane("bugs");
   for (const label of ["1 条待提交","更新一直转圈","窗口太窄","已提交","bugHandIn('copy')","bugHandIn('github')","bugOp({remove:2})"]) assert.ok(bugs.includes(label), label);
   assert.match(evaluate('S.setTab="bugs"; sysPage()').split('class="set-pane"')[0],/问题反馈<\/span><span class="val">1 条待提交/);

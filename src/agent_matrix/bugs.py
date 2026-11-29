@@ -7,6 +7,7 @@ by itself. Item titles, messages and file contents are not part of it; home fold
 like a key are blanked.
 """
 from datetime import datetime
+import functools
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,22 @@ def _version():
         return max(found, key=lambda v: tuple(int(x) for x in re.findall(r"\d+", v)[:3])) if found else ""
     except Exception:
         return ""
+
+
+@functools.lru_cache(maxsize=1)
+def build_info():
+    """Version, build commit and macOS version for the feedback mail. Nothing about the owner or their data."""
+    commit = re.sub(r"[^0-9a-fA-F]", "", os.environ.get("XINXIANG_BUILD_COMMIT", ""))[:12]
+    top = Path(__file__).resolve().parents[2]
+    if not commit and (top / ".git").exists():
+        try:
+            import subprocess
+            commit = subprocess.run(["git", "-C", str(top), "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                                    timeout=3).stdout.strip()
+        except Exception:
+            commit = ""
+    mac = platform.mac_ver()[0]
+    return {"version": _version(), "commit": commit, "system": f"macOS {mac}" if mac else f"{platform.system()} {platform.release()}"}
 
 
 def diagnostics(root, *, events=12, lines=25):

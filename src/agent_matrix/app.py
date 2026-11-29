@@ -610,7 +610,7 @@ def build_state(root):
             "reminders": part("在等的事", lambda: _reminders_view(root, snap.get("rows") or []), []),
             "conversations": part("对话中心", lambda: _conversations(root, items, running_sessions, external), []),
             "system": {**part("系统状态", lambda: system_info(root), {}), "store": part("存储", lambda: store_info(root), {}),
-                       "update": part("版本更新", lambda: _update_status(root), {})}, "bugs": _bugs(root), "broken": broken}
+                       "update": part("版本更新", lambda: _update_status(root), {})}, "bugs": _bugs(root), "build": _build_info(), "broken": broken}
 
 
 def _work_views(root, items):
@@ -730,6 +730,14 @@ def _draft_reply(root, row):
     if not entry or entry.get("status") == "dropped":
         return None
     return {**entry, "where": replies.where(replies.target(row))}
+
+
+def _build_info():
+    try:
+        from . import bugs
+        return bugs.build_info()
+    except Exception:
+        return {}
 
 
 def _bugs(root):
