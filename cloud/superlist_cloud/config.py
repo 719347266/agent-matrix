@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     login_profile: str = "cn"
     enabled_login_methods: list[str] | None = None
     email_login_enabled: bool = False
+    # 邮箱验证码的发信服务（例如阿里云邮件推送 smtpdm.aliyun.com:465）；465 用 SSL，其它端口用 STARTTLS，不支持明文 25
+    smtp_host: str = ""
+    smtp_port: int = Field(default=465, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_from_name: str = "超级清单"
+    smtp_timeout: int = Field(default=15, ge=3, le=60)
     trusted_proxies: list[str] = []
     failure_limit: int = Field(default=30, ge=1)
     ban_minutes: int = Field(default=5, ge=1)

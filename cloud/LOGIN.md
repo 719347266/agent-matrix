@@ -43,7 +43,7 @@ Google 以 google + global + sub 识别。Apple 以 apple + global + sub 识别�
 
 `GET /v1/account/identities` 仅列本人已绑定身份。首次邮箱/平台新登录创建账号，而**先登录主账号再绑定另一方式**会保持一个账号。身份已经属于另一个独立账号时返回409，不能用相同邮箱或相同昵称自动合并已有数据；本版不提供跨账号数据合并或身份解绑，避免误合并和把用户锁在账号外。
 
-可选邮箱绑定：启用邮箱后先 `POST /v1/auth/email/code`，再在原账号 Bearer 下 `POST /v1/auth/email/bind`，提交 destination/code。邮箱登录用 `POST /v1/auth/email/login`。只有 email 通道，手机号会被 schema 拒绝；生产邮箱发送服务需注入 CodeSender，未配置返回503。
+可选邮箱绑定：启用邮箱后先 `POST /v1/auth/email/code`，再在原账号 Bearer 下 `POST /v1/auth/email/bind`，提交 destination/code。邮箱登录用 `POST /v1/auth/email/login`。只有 email 通道，手机号会被 schema 拒绝；发信走部署方配置的 SMTP（见 README），没配齐时返回 503「邮箱登录暂未开通」。
 
 迁移0002会保留旧清单、账号和订阅，把旧邮箱注册记录映射为 email 身份；历史号码注册记录映射为 carrier 身份，今后必须取得运营商证明才可使用该号码登录。清空旧未使用验证码；不会保留任何号码发码能力。
 
@@ -68,7 +68,7 @@ API 不直接生成位图，不要求云端依赖图形库；二维码图像由�
 | 极光认证 | 开通一键登录、AppKey/MasterSecret、移动包名/签名；按控制台生成号码加密公钥并安全保留RSA私钥 | CLOUD_CARRIER_PROVIDER=jverification；CLOUD_JVERIFICATION_APP_KEY、MASTER_SECRET、PRIVATE_KEY | App SDK取得loginToken；服务端Basic认证调用换号，RSA私钥解密phone |
 | Google | Google Cloud项目、OAuth同意屏幕、所需平台OAuth client id（Android/iOS/Web）、包名/SHA或bundle id、按需审核 | CLOUD_GOOGLE_CLIENT_IDS='["客户端ID"]' | 原生SDK取带nonce的ID Token；没有服务端授权码换token，因此此路径不需要client secret |
 | Apple | Apple Developer成员资格、开启Sign in with Apple的App ID，按需Services ID和关联主App ID | CLOUD_APPLE_CLIENT_IDS='["bundle或Services ID"]' | 原生SDK请求nonce、email scope；服务端只验ID Token，不用p8私钥；若以后服务端换授权码再申请Team/Key ID及p8 |
-| 邮箱（可选） | 邮件服务或企业邮件发送能力，发件域名验证 | CLOUD_EMAIL_LOGIN_ENABLED=true；通过自定义工厂注入CodeSender | 默认关闭，不配置时不能发码 |
+| 邮箱（可选） | 邮件服务（如阿里云邮件推送）、发信域名验证、SMTP 账号密码 | CLOUD_EMAIL_LOGIN_ENABLED=true；CLOUD_SMTP_HOST、PORT（465 SSL / 587 STARTTLS）、USER、PASSWORD、FROM、FROM_NAME | 默认关闭；开了没配 SMTP 时显示暂未开通、不发码 |
 
 上表缩写的 CLIENT_ID/SECRET 等均带该行完整平台前缀。CLOUD_PUBLIC_URL 是最终 HTTPS 公网地址，必须与平台登记回调完全一致，不能用客户端提供的任意 redirect_uri。所有应用密钥由服务器秘密管理/0600环境文件注入；不提交仓库，不打进App。平台费用、主体资质和审核由用户选择，这次没有注册账号、购买服务或真实授权。
 

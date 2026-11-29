@@ -317,7 +317,20 @@ function reset(item) {
   assert.match(obAcct,/登录账号（可跳过）[\s\S]*钉钉账号[\s\S]*已登录/);
   evaluate(`D.settings.cloud=${JSON.stringify({...cloudFree,servers:{cn:true}})}`); obAcct = evaluate("obView()");
   assert.match(obAcct,/cloudLogin\('cn','feishu'\)[\s\S]*>跳过<\/button>/, "signed out: the step says 跳过");
-  evaluate('S.ob=null; delete D.settings.cloud');
+  // 邮箱验证码登录: only when the server can send the code; email → code (60 s before another) → sign in
+  evaluate(`D.settings.cloud=${JSON.stringify({...cloudFree,servers:{cn:true}})}; S.ob=null; S.cloudMethods={cn:[]}; S.emailLogin=null`);
+  assert.doesNotMatch(pane("account"),/用验证码登录/, "the server has no email sign-in: nothing shown");
+  evaluate('S.cloudMethods={cn:[{provider:"feishu"},{provider:"email",name:"邮箱"}]}');
+  acct = pane("account");
+  assert.match(acct,/<b>邮箱<\/b><small>用验证码登录<\/small>[\s\S]*S.emailLogin=\{region:'cn'\}/);
+  evaluate('S.emailLogin={region:"cn"}'); acct = pane("account");
+  assert.match(acct,/id="em-addr" type="email"[\s\S]*id="em-send"[^>]*>发送验证码</); assert.doesNotMatch(acct,/id="em-code"/, "the code box comes once a code was sent");
+  evaluate('S.emailLogin={region:"cn",addr:"wang@example.com",sent:true,until:Date.now()+60000,msg:"验证码已发到 wang@example.com，5 分钟内有效"}'); acct = pane("account");
+  assert.match(acct,/id="em-send"[^>]* disabled [^>]*>60 秒后重发</); assert.match(acct,/id="em-code"[^>]*maxlength="6"[\s\S]*cloudEmailLogin\(\)">登录/);
+  assert.match(acct,/验证码已发到 wang@example.com/);
+  evaluate('S.emailLogin.until=0'); assert.match(pane("account"),/id="em-send" class="btn"  onclick="cloudEmailCode\(\)">重新发送</);
+  evaluate('S.emailLogin={region:"cn"}; S.ob={step:1,started:true}'); assert.match(evaluate("obView()"),/登录账号（可跳过）[\s\S]*id="em-addr"/, "the guide signs in by email too");
+  evaluate('S.ob=null; S.emailLogin=null; S.cloudMethods=null; delete D.settings.cloud');
   // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小清 says so
   evaluate(`D.settings.positioning={text:"产品",by:"AI"}; S.ob={step:OB.findIndex(x=>x.key==="role")}`);
   let rolePg = evaluate("obView()");

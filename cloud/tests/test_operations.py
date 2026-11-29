@@ -116,7 +116,7 @@ def test_unconfigured_production_senders_fail_closed(app, client, account):
         json={"channel": "email", "destination": "fictional-disabled@example.com"},
     )
     assert response.status_code == 503
-    assert "验证码" in response.json()["error"]["message"]
+    assert "邮箱登录暂未开通" in response.json()["error"]["message"], "no code is made when nothing can send it"
 
 
 def test_health_and_openapi(client):

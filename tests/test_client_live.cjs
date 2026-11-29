@@ -291,5 +291,32 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   rem.run(`document.querySelector('#rem-w-p').value='回复了报价';document.querySelector('#rem-t-p').value='跟进'`);
   await rem.run(`remSave({person:"王总",watch:true})`);
   assert.deepEqual(remPosts.at(-1)[1],{op:"add",wait_for:"王总回复了报价",then_do:"跟进",due:null,person:"王总",n:null,rid:"",watch:true});
+  // 邮箱验证码登录 against a stand-in local service: send the code, sign in, signed in shows
+  const emState=clone(base), emPosts=[];
+  emState.settings={cloud:{servers:{cn:true},regions:{cn:"国内"},methods:{cn:[]},logged_in:false,limits:{},usage:{wechat:{},meetings:{}}}};
+  const em=harness(async(url,opts)=>{
+    if(url==="/api/state")return response(emState);
+    const b=JSON.parse(opts.body); emPosts.push(b);
+    if(b.op==="methods")return response({ok:true,methods:[{provider:"email",name:"邮箱",configured:true}]});
+    if(b.op==="email_code")return b.email==="busy@example.com"?{ok:false,status:400,json:async()=>({ok:false,reply:"发送太频繁，请稍后再试"})}:response({ok:true,expires_in:300});
+    if(b.op==="email_login"){ if(b.code!=="123456")return {ok:false,status:400,json:async()=>({ok:false,reply:"验证码不对，还可以再试 4 次"})};
+      emState.settings.cloud={...emState.settings.cloud,logged_in:true,provider:"email",label:"wang@example.com"}; return response({ok:true,state:"done",cloud:emState.settings.cloud}); }
+    return response({ok:true});
+  });
+  await em.run("load()"); em.run("accountPage()"); await new Promise(r=>setImmediate(r));
+  assert.match(em.run("accountPage()"),/用验证码登录/, "asked the server, which can send codes");
+  em.run('S.emailLogin={region:"cn"}; document.querySelector("#em-addr").value="not-an-email"');
+  await em.run("cloudEmailCode()"); assert.equal(em.run("S.emailLogin.msg"),"邮箱格式不对"); assert.ok(!emPosts.some(b=>b.op==="email_code"));
+  em.run('document.querySelector("#em-addr").value="busy@example.com"'); await em.run("cloudEmailCode()");
+  assert.equal(em.run("S.emailLogin.msg"),"发送太频繁，请稍后再试"); assert.equal(em.run("!!S.emailLogin.sent"),false);
+  em.run('document.querySelector("#em-addr").value="wang@example.com"'); await em.run("cloudEmailCode()");
+  assert.deepEqual(emPosts.at(-1),{op:"email_code",region:"cn",email:"wang@example.com"});
+  assert.equal(em.run("S.emailLogin.sent"),true); assert.ok(em.run("emailLeft(S.emailLogin)")>55, "60 s before another code");
+  await em.run("cloudEmailCode()"); assert.equal(emPosts.filter(b=>b.op==="email_code").length,2, "no second send while counting down");
+  em.run('document.querySelector("#em-code").value="12345"'); await em.run("cloudEmailLogin()"); assert.equal(em.run("S.emailLogin.msg"),"验证码是 6 位数字");
+  em.run('document.querySelector("#em-code").value="000000"'); await em.run("cloudEmailLogin()"); assert.equal(em.run("S.emailLogin.msg"),"验证码不对，还可以再试 4 次");
+  em.run('document.querySelector("#em-code").value="123456"'); await em.run("cloudEmailLogin()");
+  assert.deepEqual(emPosts.at(-1),{op:"email_login",region:"cn",email:"wang@example.com",code:"123456"});
+  assert.equal(em.run("S.emailLogin"),null); assert.match(em.run("accountPage()"),/wang@example.com[\s\S]*退出登录/);
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

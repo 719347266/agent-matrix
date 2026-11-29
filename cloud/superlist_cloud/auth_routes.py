@@ -11,14 +11,24 @@ from .security import authenticate, code_hash, rate_limit, lock_bucket, issue_to
 from .common import fail, digest
 from .login_service import enabled, resolve_identity, new_login
 from .identity_providers import VerifiedIdentity
+from .adapters import mask
+import logging
 
 router = APIRouter(prefix="/v1/auth", tags=["账号登录"])
+log = logging.getLogger("superlist.auth")
+
+
+def email_open(request):
+    """邮箱登录开着、而且配了发信服务；只开开关没配发信时如实说暂未开通。"""
+    enabled(request.app.state.settings, "email")
+    if not getattr(request.app.state.code_sender, "ready", True):
+        fail(503, "LOGIN_NOT_CONFIGURED", "邮箱登录暂未开通，请选择其它登录方式")
 
 
 @router.post("/email/code")
 def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
     settings = request.app.state.settings
-    enabled(settings, "email")
+    email_open(request)
     rate_limit(
         db,
         "identity:" + digest(body.destination),
@@ -40,12 +50,9 @@ def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
     db.commit()
     try:
         request.app.state.code_sender.send(body.destination, code)
-    except Exception:
-        fail(
-            503,
-            "DELIVERY_UNAVAILABLE",
-            "验证码暂时无法发送，请稍后重试或联系管理员配置发送服务",
-        )
+    except Exception as exc:   # 日志里没有验证码，邮箱打码
+        log.warning("验证码发送失败 to=%s error=%s", mask(body.destination), type(exc).__name__)
+        fail(503, "DELIVERY_UNAVAILABLE", "验证码发送失败，请稍后再试")
     return {
         "message": "验证码已发送，请在有效期内输入",
         "expires_in": settings.otp_seconds,
@@ -54,7 +61,7 @@ def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
 
 def consume_email_code(body: Login, request: Request, db):
     settings = request.app.state.settings
-    enabled(settings, "email")
+    email_open(request)
     lock_bucket(db, "identity:" + digest(body.destination))
     otp = db.scalar(
         select(OTP)

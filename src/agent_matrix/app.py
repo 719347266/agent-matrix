@@ -280,6 +280,11 @@ def cloud_action(root, body):
             return 200, {"ok": True, **out}
         if op == "poll":
             return 200, {"ok": True, **ca.poll_login(root)}
+        if op == "email_code":
+            return 200, {"ok": True, **ca.email_code(root, config, str(body.get("region") or ""), body.get("email"))}
+        if op == "email_login":
+            return 200, {"ok": True, **ca.email_login(root, config, str(body.get("region") or ""), body.get("email"), body.get("code")),
+                         "cloud": ca.view(root, config)}
         if op == "cancel":
             ca.cancel_login(root)
         elif op == "logout":

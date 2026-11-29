@@ -15,6 +15,8 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from .adapters import (
     DevelopmentCodeSender,
     DisabledCodeSender,
+    SmtpCodeSender,
+    smtp_ready,
     DevelopmentPushSender,
     DisabledPushSender,
 )
@@ -80,8 +82,13 @@ def create_app(
     app.state.plans = load_plans(settings.plans_file)
     app.state.signing_key = signing_key(settings)
     development = settings.environment in {"development", "test"}
+    # 配了 SMTP 就真发；开发 / 测试没配时只写日志；正式环境没配就是「暂未开通」，绝不落到开发发信器
     app.state.code_sender = code_sender or (
-        DevelopmentCodeSender() if development else DisabledCodeSender()
+        SmtpCodeSender(settings)
+        if smtp_ready(settings)
+        else DevelopmentCodeSender()
+        if development
+        else DisabledCodeSender()
     )
     app.state.push_sender = push_sender or (
         DevelopmentPushSender() if development else DisabledPushSender()

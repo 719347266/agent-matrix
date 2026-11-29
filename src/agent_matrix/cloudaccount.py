@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import socket
@@ -30,7 +31,8 @@ FREE = {"plan": "free", "name": "免费版", "wechat_conversations": 5, "monthly
 PLAN_NAMES = {"free": "免费版", "basic": "基础会员", "premium": "高级会员"}
 # 电脑上能用的登录方式；本机号码一键登录只在手机上
 DESKTOP_METHODS = {"cn": ("dingtalk", "feishu", "wecom"), "global": ("google", "apple")}
-METHOD_NAMES = {"dingtalk": "钉钉", "feishu": "飞书", "wecom": "企业微信", "google": "Google", "apple": "Apple"}
+METHOD_NAMES = {"dingtalk": "钉钉", "feishu": "飞书", "wecom": "企业微信", "google": "Google", "apple": "Apple", "email": "邮箱"}
+EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 REGIONS = {"cn": "国内", "global": "海外"}
 WECHAT_DOMAIN, MEETING_DOMAIN = b"wechat\x00", b"meeting\x00"
 OFFLINE_TEXT = "账号服务暂时连不上"
@@ -221,7 +223,66 @@ def methods(root, config, region):
         raise CloudError(503, "SERVER_NOT_SET", "账号服务尚未配置")
     data = _http(server, "GET", "/v1/auth/methods")
     ready = {m.get("provider"): bool(m.get("configured")) for m in data.get("methods") or [] if isinstance(m, dict)}
-    return [{"provider": p, "name": METHOD_NAMES[p], "configured": ready[p]} for p in DESKTOP_METHODS[region] if p in ready]
+    out = [{"provider": p, "name": METHOD_NAMES[p], "configured": ready[p]} for p in DESKTOP_METHODS[region] if p in ready]
+    if ready.get("email"):   # only when the server can really send the code
+        out.append({"provider": "email", "name": METHOD_NAMES["email"], "configured": True})
+    return out
+
+
+EMAIL_SAYS = {"LOGIN_DISABLED": "服务器暂未开通邮箱登录", "LOGIN_NOT_CONFIGURED": "服务器暂未开通邮箱登录",
+              "DELIVERY_UNAVAILABLE": "验证码发送失败，请稍后再试", "CODE_EXPIRED": "验证码已过期，请重新获取"}
+
+
+def _email_error(exc, sending):
+    """One sentence for whatever the server said about an email sign-in."""
+    if isinstance(exc, Unreachable):
+        return CloudError(0, "UNREACHABLE", OFFLINE_TEXT)
+    if exc.code == "CODE_INCORRECT":
+        left = (exc.data or {}).get("remaining_attempts")
+        return CloudError(exc.status, exc.code, f"验证码不对，还可以再试 {left} 次" if left else "验证码不对，请重新获取")
+    if exc.code in EMAIL_SAYS:
+        return CloudError(exc.status, exc.code, EMAIL_SAYS[exc.code])
+    if exc.status == 429:
+        return CloudError(exc.status, exc.code, "发送太频繁，请稍后再试" if sending else "操作太频繁，请稍后再试")
+    if exc.status == 422:
+        return CloudError(exc.status, exc.code, "邮箱格式不对" if sending else "邮箱或验证码格式不对")
+    return CloudError(exc.status, exc.code, "邮箱登录没有成功，请稍后再试")
+
+
+def _email_server(config, region):
+    server = servers(config).get(region)
+    if not server:
+        raise CloudError(503, "SERVER_NOT_SET", "账号服务尚未配置")
+    return server
+
+
+def email_code(root, config, region, address):
+    """Ask the server to mail a 6-digit code. The code never comes back here."""
+    address = str(address or "").strip().lower()
+    if not EMAIL.match(address):
+        raise CloudError(400, "EMAIL_INVALID", "邮箱格式不对")
+    try:
+        data = _http(_email_server(config, region), "POST", "/v1/auth/email/code", {"destination": address})
+    except CloudError as exc:
+        raise _email_error(exc, True) from None
+    return {"expires_in": int(data.get("expires_in") or 300)}
+
+
+def email_login(root, config, region, address, code, device_name=None):
+    """Sign in with the mailed code: the same way on from here as a browser sign-in (tokens, device, membership)."""
+    address, code = str(address or "").strip().lower(), str(code or "").strip()
+    if not EMAIL.match(address):
+        raise CloudError(400, "EMAIL_INVALID", "邮箱格式不对")
+    if not re.fullmatch(r"\d{6}", code):
+        raise CloudError(400, "CODE_INVALID", "验证码是 6 位数字")
+    server = _email_server(config, region)
+    try:
+        data = _http(server, "POST", "/v1/auth/email/login", {"destination": address, "code": code})
+    except CloudError as exc:
+        raise _email_error(exc, False) from None
+    _drop(root, "pending.json")
+    _finish_login(root, {"server": server, "region": region, "provider": "email"}, data, device_name)
+    return {"state": "done"}
 
 
 def start_login(root, config, region, provider):

@@ -131,6 +131,8 @@ def login_methods(request: Request):
         try:
             if name in PROVIDERS:
                 request.app.state.identity_providers[name].ready()
+            elif name == "email":
+                ready = getattr(request.app.state.code_sender, "ready", True)
         except Exception:
             ready = False
         entries.append({"provider": name, "configured": ready})

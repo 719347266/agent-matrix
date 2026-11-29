@@ -61,6 +61,7 @@ class FakeCloud:
         self.wechat, self.claims, self.calls, self.devices = set(), set(), [], {}
         self.wechat_limit, self.meeting_limit, self.flows, self.access = wechat_limit, meeting_limit, {}, 0
         self.selection_required, self.seed = False, SEED
+        self.email, self.mailed = None, {}
         cloud = self
 
         class H(BaseHTTPRequestHandler):
@@ -113,7 +114,21 @@ class FakeCloud:
 
     def handle(self, method, path, body, auth):
         if path == "/v1/auth/methods":
-            return 200, {"methods": [{"provider": p, "configured": True} for p in ("dingtalk", "feishu", "wecom", "carrier", "qr")]}
+            return 200, {"methods": [{"provider": p, "configured": True} for p in ("dingtalk", "feishu", "wecom", "carrier", "qr")]
+                         + ([{"provider": "email", "configured": self.email}] if self.email is not None else [])}
+        if path == "/v1/auth/email/code":
+            if not self.email:
+                return self.err(503, "LOGIN_NOT_CONFIGURED", "邮箱登录暂未开通，请选择其它登录方式")
+            if body["destination"] in self.mailed:
+                return self.err(429, "RATE_LIMIT", "操作太频繁，请稍后再试；每小时请求次数有限")
+            if body["destination"].startswith("broken"):
+                return self.err(503, "DELIVERY_UNAVAILABLE", "验证码发送失败，请稍后再试")
+            self.mailed[body["destination"]] = "123456"
+            return 200, {"message": "验证码已发送", "expires_in": 300}
+        if path == "/v1/auth/email/login":
+            if self.mailed.get(body["destination"]) != body["code"]:
+                return self.err(400, "CODE_INCORRECT", "验证码不正确，请检查后重试", remaining_attempts=4)
+            return 200, {**self.tokens(), "user_id": "user-0001", "device_id": None}
         m = re.fullmatch(r"/v1/auth/(\w+)/start", path)
         if m:
             state = "s" * 40 + str(len(self.flows))
@@ -378,6 +393,40 @@ class CloudAccountTests(unittest.TestCase):
         self.assertTrue(qr["svg"].startswith("<svg") and "qr_token" not in qr["svg"])
         ca.remove_device(self.root, "dev-1")
         self.assertFalse(ca.view(self.root, self.config)["logged_in"], "this computer kicked out: signed out here")
+
+    def test_email_code_sign_in_goes_the_same_way_as_the_browser(self):
+        self.assertNotIn("email", [m["provider"] for m in ca.methods(self.root, self.config, "cn")], "the server has none")
+        self.cloud.email = False
+        self.assertNotIn("email", [m["provider"] for m in ca.methods(self.root, self.config, "cn")], "switched on but cannot send")
+        with self.assertRaises(ca.CloudError) as said:
+            ca.email_code(self.root, self.config, "cn", "wang@example.com")
+        self.assertEqual(said.exception.message, "服务器暂未开通邮箱登录")
+        self.cloud.email = True
+        self.assertIn("email", [m["provider"] for m in ca.methods(self.root, self.config, "cn")])
+        for bad, words in (("not-an-email", "邮箱格式不对"), ("broken@example.com", "验证码发送失败，请稍后再试")):
+            with self.assertRaises(ca.CloudError) as said:
+                ca.email_code(self.root, self.config, "cn", bad)
+            self.assertEqual(said.exception.message, words)
+        self.assertEqual(ca.email_code(self.root, self.config, "cn", " Wang@Example.com "), {"expires_in": 300})
+        with self.assertRaises(ca.CloudError) as said:
+            ca.email_code(self.root, self.config, "cn", "wang@example.com")
+        self.assertEqual(said.exception.message, "发送太频繁，请稍后再试")
+        for code, words in (("12345", "验证码是 6 位数字"), ("000000", "验证码不对，还可以再试 4 次")):
+            with self.assertRaises(ca.CloudError) as said:
+                ca.email_login(self.root, self.config, "cn", "wang@example.com", code)
+            self.assertEqual(said.exception.message, words)
+        self.assertFalse(ca.view(self.root, self.config)["logged_in"])
+        from agent_matrix import app
+        (self.root / "config.yaml").write_text(f"cloud_cn_url: {self.cloud.url}\n")
+        status, out = app.cloud_action(self.root, {"op": "email_login", "region": "cn", "email": "wang@example.com", "code": "123456"})
+        self.assertEqual(status, 200)
+        v = out["cloud"]
+        self.assertTrue(v["logged_in"])
+        self.assertEqual((v["provider"], v["device_id"], v["plan"]), ("email", "dev-1", "basic"), "device registered, membership read")
+        sent = [b for m, p, b, _ in self.cloud.calls if m == "POST" and p == "/v1/devices"]
+        self.assertEqual(sent, [{"kind": "desktop", "name": "我的电脑"}])
+        self.assertNotIn("123456", json.dumps(v, ensure_ascii=False))
+        self.assertEqual(ca.limits(self.root)["source"], "entitlement")
 
     def test_only_https_or_this_computer_is_trusted_as_the_account_service(self):
         self.assertEqual(ca.servers(Config(cloud_cn_url="http://example.invalid", cloud_global_url="https://list.example.invalid/")),
