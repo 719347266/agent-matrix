@@ -8,7 +8,7 @@
   "free": {
     "name": "免费", "rank": 0, "price_cny_monthly": 0, "price_cny_yearly": 0,
     "desktop_devices": null, "mobile_devices": null,
-    "wechat_conversations": 15, "monthly_meetings": 10,
+    "wechat_conversations": 5, "monthly_meetings": 10,
     "monthly_credits": 0,
     "features": {"hosted_ai": true, "relay": true, "push": true},
     "cloud_execution": false, "mobile_operations": ["*"]

@@ -275,16 +275,16 @@ class CloudAccountTests(unittest.TestCase):
         from datetime import datetime
         from agent_matrix import inbox
         from agent_matrix.timeutil import TZ
-        for i in range(11):
+        for i in range(3):
             ca.wechat_allow(self.root, f"wxid_{i}", "虚构")
-        self.assertEqual(ca.quota_notices(self.root), [], "11 of 15 is not yet 80%")
-        ca.wechat_allow(self.root, "wxid_11", "虚构")
+        self.assertEqual(ca.quota_notices(self.root), [], "3 of 5 is not yet 80%")
+        ca.wechat_allow(self.root, "wxid_3", "虚构")
         for i in range(8):
             ca.meeting_allow(self.root, f"70000000{i:02d}")
         self.assertEqual(ca.quota_notices(self.root), ["wechat", "meetings"])
         self.assertEqual(ca.quota_notices(self.root), [], "once")
         titles = [m["title"] for m in inbox.messages(self.root)]
-        self.assertIn("微信会话已用 12 / 15 个（免费版），快到上限了", titles)
+        self.assertIn("微信会话已用 4 / 5 个（免费版），快到上限了", titles)
         self.assertIn("本月整理会议已用 8 / 10 场（免费版），快到上限了", titles)
         self.assertEqual(ca.quota_notices(self.root, now=datetime(2027, 1, 3, tzinfo=TZ)), ["wechat", "meetings"],
                          "a new month: said again (the meetings of the new month are counted afresh by the plan)")
@@ -350,15 +350,15 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(ca.meetings_waiting(self.root), [])
 
     def test_signed_out_runs_as_the_free_plan_on_this_computer(self):
-        for i in range(15):
+        for i in range(5):
             self.assertTrue(ca.wechat_allow(self.root, f"wxid_{i}", f"虚构会话{i}"))
-        self.assertFalse(ca.wechat_allow(self.root, "wxid_15"))
+        self.assertFalse(ca.wechat_allow(self.root, "wxid_5"))
         for i in range(10):
             self.assertTrue(ca.meeting_allow(self.root, f"80000000{i:02d}"))
         self.assertFalse(ca.meeting_allow(self.root, "8000000099"))
         self.assertEqual(self.cloud.calls, [], "nothing is sent while signed out")
         v = ca.view(Path(self.root), Config())
-        self.assertEqual((v["usage"]["wechat"], v["usage"]["meetings"]), ({"used": 15, "limit": 15}, {"used": 10, "limit": 10}))
+        self.assertEqual((v["usage"]["wechat"], v["usage"]["meetings"]), ({"used": 5, "limit": 5}, {"used": 10, "limit": 10}))
         self.assertEqual(v["servers"], {}, "no account service set: the page says so")
 
     def test_the_cloud_out_of_reach_does_not_stop_local_work(self):

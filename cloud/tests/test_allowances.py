@@ -31,7 +31,7 @@ def grant(app, user, credits, rid="package-1", **kwargs):
 
 def test_latest_default_plans_all_features_open(app, account):
     for name, expected in [
-        ("free", (15, 10)),
+        ("free", (5, 10)),
         ("basic", (50, 60)),
         ("premium", (None, None)),
     ]:
@@ -58,13 +58,13 @@ def test_latest_default_plans_all_features_open(app, account):
 
 def test_wechat_limit_idempotency_and_tenant_isolation(account):
     a, b = account(plan="free"), account(plan="free")
-    for n in range(15):
+    for n in range(5):
         response = a.post(
             "/v1/quotas/wechat",
             json={"conversation_hmac": identifier(f"fictional-room-{n}@chatroom")},
         )
         assert response.status_code == 200
-        if n == 11:
+        if n == 3:
             assert any(
                 w["resource"] == "wechat_conversations"
                 for w in response.json()["warnings"]
@@ -74,7 +74,7 @@ def test_wechat_limit_idempotency_and_tenant_isolation(account):
             "/v1/quotas/wechat",
             json={"conversation_hmac": identifier("fictional-room-0@chatroom")},
         ).json()["used"]
-        == 15
+        == 5
     )
     assert (
         a.post(
@@ -107,7 +107,7 @@ def test_wechat_limit_idempotency_and_tenant_isolation(account):
 
 def test_wechat_downgrade_requires_user_selection_not_auto_removal(app, account):
     user = account()
-    for n in range(16):
+    for n in range(6):
         user.post(
             "/v1/quotas/wechat",
             json={"conversation_hmac": identifier(f"fictional-room-{n}")},
@@ -115,7 +115,7 @@ def test_wechat_downgrade_requires_user_selection_not_auto_removal(app, account)
     with app.state.sessions.begin() as db:
         db.get(Subscription, user.user_id).plan = "free"
     state = user.get("/v1/quotas/wechat").json()
-    assert len(state["conversations"]) == 16 and state["selection_required"] is True
+    assert len(state["conversations"]) == 6 and state["selection_required"] is True
     assert not any(c["allowed_to_read"] for c in state["conversations"])
     assert (
         user.post(
@@ -126,12 +126,12 @@ def test_wechat_downgrade_requires_user_selection_not_auto_removal(app, account)
     )
     mobile = account(kind="mobile", destination=user.destination)
     assert (
-        mobile.delete("/v1/quotas/wechat/" + identifier("fictional-room-15")).json()[
+        mobile.delete("/v1/quotas/wechat/" + identifier("fictional-room-5")).json()[
             "selection_required"
         ]
         is False
     )
-    assert user.get("/v1/quotas/wechat").json()["used"] == 15
+    assert user.get("/v1/quotas/wechat").json()["used"] == 5
 
 
 def test_meetings_monthly_limit_retry_and_reset(app, account):
