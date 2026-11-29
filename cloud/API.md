@@ -61,7 +61,7 @@ ID Token只信任官方固定JWKS，校验RS256、issuer、audience、iat、exp�
 
 订阅对象：`plan, channel, trial, expires_at, billing_interval, period_started_at, period_ends_at, scheduled_plan, scheduled_at, pending_channel, pending_interval, cancel_at_period_end`。`billing_interval=monthly/yearly`。只有管理员 CLI 改订阅，没有公开付费或改档接口。等级由配置 rank 决定；升级立即生效，降级/取消周期末生效；没有自动续费。
 
-默认微信会话数和月会议场数为 free 5/10、basic 50/60、premium 不限。默认设备不限，手机功能全开。首次登录赠 14 天 premium；点数包独立发放。参考价见 plans.json。
+默认微信会话数和月会议场数为 free 15/10、basic 50/60、premium 不限。默认设备不限，手机功能全开。首次登录赠 14 天 premium；点数包独立发放。参考价见 plans.json。
 
 ## 微信与会议额度
 

@@ -52,7 +52,7 @@ CLOUD_TEST_DATABASE_URL='postgresql+psycopg://tester@127.0.0.1:55439/postgres' .
 
 | 档位 | 微信会话 | 会议 / 自然月 | 参考月价 / 年价 |
 |---|---:|---:|---|
-| free | 5 | 10 | 免费 |
+| free | 15 | 10 | 免费 |
 | basic | 50 | 60 | ¥9.9 / ¥99 |
 | premium | 不限 | 不限 | ¥29 / ¥299 |
 

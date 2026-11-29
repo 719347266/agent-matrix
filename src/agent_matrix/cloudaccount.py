@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 from . import ed25519
 from .timeutil import TZ
 
-FREE = {"plan": "free", "name": "免费版", "wechat_conversations": 5, "monthly_meetings": 10}
+FREE = {"plan": "free", "name": "免费版", "wechat_conversations": 15, "monthly_meetings": 10}
 PLAN_NAMES = {"free": "免费版", "basic": "基础会员", "premium": "高级会员"}
 # 电脑上能用的登录方式；本机号码一键登录只在手机上
 DESKTOP_METHODS = {"cn": ("apple", "dingtalk", "feishu", "wecom"), "global": ("apple", "google")}

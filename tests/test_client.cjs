@@ -272,7 +272,7 @@ function reset(item) {
   assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","run","ai"], "who you are, the account (may be skipped), where work comes from, what the AI may look at, your role, when 小清 runs, then the AI");
   // 超级清单账号: sign-in by region in the browser; signed out it runs as the free plan on this computer
   const cloudFree={servers:{},regions:{cn:"国内",global:"海外"},methods:{cn:[{provider:"dingtalk",name:"钉钉"},{provider:"feishu",name:"飞书"},{provider:"wecom",name:"企业微信"}],global:[{provider:"google",name:"Google"},{provider:"apple",name:"Apple"}]},
-    logged_in:false,limits:{name:"免费版",wechat_conversations:5,monthly_meetings:10},usage:{wechat:{used:4,limit:5},meetings:{used:2,limit:10}},wechat_held:0,meetings_waiting:0};
+    logged_in:false,limits:{name:"免费版",wechat_conversations:15,monthly_meetings:10},usage:{wechat:{used:12,limit:15},meetings:{used:2,limit:10}},wechat_held:0,meetings_waiting:0};
   evaluate(`D.settings.cloud=${JSON.stringify(cloudFree)}`);
   assert.match(pane("account"),/账号服务尚未开通/); assert.doesNotMatch(pane("account"),/登录即表示/, "no sign-in, no line");
   evaluate('D.settings.cloud.servers={cn:true,global:true}; S.cloudMethods=Object.fromEntries(Object.entries(D.settings.cloud.methods).map(([r,ms])=>[r,ms.map(m=>({...m,configured:true,...(m.provider==="apple"?{browser:true,native:false}:{})}))])); S.cloudRegion="cn"');
@@ -288,7 +288,7 @@ function reset(item) {
   assert.match(evaluate("loginGatePage()"),/登录即表示你同意[\s\S]*《隐私政策》/,"dedicated login page shows agreements before onboarding");
   evaluate('S.cloudLogin={provider:"apple"}'); assert.match(pane("account"),/等待浏览器授权[\s\S]*cloudCancel\(\)/); evaluate('S.cloudLogin=null');
   let member = pane("member");
-  for (const label of ["免费版","未登录","微信会话","4 / 5","已用 80%","会议（本月）","2 / 10","升级"]) assert.ok(member.includes(label), label);
+  for (const label of ["免费版","未登录","微信会话","12 / 15","已用 80%","会议（本月）","2 / 10","升级"]) assert.ok(member.includes(label), label);
   assert.doesNotMatch(member,/AI 点数/, "points come with an account");
   evaluate('S.cloudDlg={kind:"plans"}'); const plans=evaluate("cloudDialog()");
   for (const label of ["基础会员","50 个","高级会员","不限","在线购买尚未开通"]) assert.ok(plans.includes(label), label);
