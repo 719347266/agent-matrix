@@ -481,6 +481,12 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .who-q{width:100%;margin:0 0 10px;height:32px;padding:0 10px;font-size:13.5px;background:var(--sheet);border:1px solid var(--line);border-radius:8px;transition:border-color .15s var(--ease)}
 .who-q:focus{background:var(--sheet);border-color:var(--line-strong)}
 .pdot{width:7px;height:7px;border-radius:2px;flex:none;display:inline-block}
+.need-dot{width:6px;height:6px;border-radius:50%;background:var(--amber-dot);flex:none;margin-right:2px}
+.item-overview{margin:14px 24px 0;padding:14px 16px;border-radius:14px;background:var(--sheet);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.item-overview h3{margin:0;font-size:13px;font-weight:600;color:var(--ink3)}
+.item-overview .ov-quote{margin:0;padding:8px 12px;border-left:2.5px solid var(--line-strong);background:var(--subtle);border-radius:0 8px 8px 0;font-size:13.5px;line-height:1.6;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.item-overview .ov-crit{font-size:13px;color:var(--ink2);line-height:1.5}
+.item-overview .ov-crit b{color:var(--ink3);font-weight:500;margin-right:6px}
 
 .proj-list .list{background:transparent;border:0;box-shadow:none;border-radius:0;overflow:visible;display:flex;flex-direction:column;gap:2px}
 .proj-list .sec-h{margin:12px 6px 4px;padding:0;border:0;font-size:12.5px;color:var(--ink3)}
@@ -2022,10 +2028,14 @@ function rowButtons(i){
   if(i.status==="待确认"&&i.who!=="别人") return [[A.me,"me",""],[A.ai,"ai","pri"]];
   return [];
 }
-/* a list row: its one or two next steps, then 「取消」 for anything still open (a small thing done on the side) */
+/* a list row: crisp, predictable hover actions matching the detail panel */
 function listButtons(i){
+  const A=TERM.act;
+  if(["完成","取消"].includes(i.status)) return [[A.restore,"restore","ghost"]];
   const b=rowButtons(i);
-  return ["完成","取消"].includes(i.status)?b:[...b,[TERM.act.cancel,"cancel","ghost"]];
+  if(b.length) return [...b,[A.cancel,"cancel","ghost"]];
+  const assign=i.who==="AI"?[A.me,"me",""]:[A.ai,"ai",""];
+  return [[A.done,"done","pri"],assign,[A.cancel,"cancel","ghost"]];
 }
 function detailButtons(i){
   const A=TERM.act, date=[A.date,"date","","例如：周五 / 11-20"], block=[A.block,"block","ghost","填写等待条件，例如：等客服在 Jira 回复"];
@@ -2655,7 +2665,7 @@ function allPage(){
   if(by==="type") return top+dim+`<div class="read-col type-workspace">${typeJump(shown)}${remind(S.all)}${typeView(shown,false)||emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项")}</div>`+bottom;
   const count=k=>shown.filter(i=>inP(i,k)).length, need=k=>shown.filter(i=>inP(i,k)&&needsYou(i)).length;
   const drop=k=>`ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const n=+event.dataTransfer.getData('text/plain');if(n)moveItems([n],${k})"`;
-  const cell=(k,name,p)=>`<button class="cell ${cur===k?"on":""}" onclick="setProjSel(${k==="all"?"'all'":k})" ${k==="all"?"":drop(k)}>${k==="all"?"":projDot(p)}<span class="lab">${esc(name)}</span><span class="val ${need(k)?"need":""}">${need(k)?`${need(k)} 项待处理`:count(k)}</span></button>`;
+  const cell=(k,name,p)=>`<button class="cell ${cur===k?"on":""}" onclick="setProjSel(${k==="all"?"'all'":k})" ${k==="all"?"":drop(k)}>${k==="all"?"":projDot(p)}<span class="lab">${esc(name)}</span>${need(k)?`<span class="need-dot" title="含 ${need(k)} 项待处理"></span>`:""}<span class="val">${count(k)}</span></button>`;
   const rows=list=>list.sort(byDue).map(i=>row(i,{drag:true,pick})).join("");
   const group=(p,list)=>list.length?`<div class="proj-drop-sec" ${drop(p.id||0)}><div class="sec-h">${projDot(p)}${esc(p.name)}<span class="n">${list.length}</span></div><div class="list">${rows(list)}</div></div>`:"";
   const list=shown.filter(i=>inP(i,cur)), here=projOf(cur);
@@ -2820,7 +2830,7 @@ let PEOPLE_SHOWN=[];   // the people as last drawn: a click names one by its pla
 function peopleView(shown,pick){
   const {people}=contactsOf(shown); PEOPLE_SHOWN=people;
   const cur=people.find(x=>x.name===S.who)||null;
-  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span>${channelIcons(x,2)}<span class="val ${n?"need":""}">${n?`${n} 项待处理`:x.items.length?`${x.items.length} 项`:(x.last?shortAt(x.last):"")}</span></button>`; };
+  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span>${channelIcons(x,2)}${n?`<span class="need-dot" title="含 ${n} 项待处理"></span>`:""}<span class="val">${x.items.length?x.items.length:(x.last?shortAt(x.last):"")}</span></button>`; };
   const folded=peopleFolded();
   const groups=PEOPLE_KINDS.map(kind=>{ const xs=people.map((x,k)=>[x,k]).filter(([x])=>x.kind===kind), open=!folded.has(kind);
     return xs.length?`<button class="sec-h" aria-expanded="${open}" onclick="foldKind('${kind}')">${kind}<span class="n">${xs.length}</span><span class="chev">›</span></button><div class="list"${open?"":" data-fold"}>${xs.map(([x,k])=>cell(x,k)).join("")}</div>`:""; }).join("");
@@ -5863,6 +5873,11 @@ function composer(i){
     <textarea id="saybox" data-draft="say-${n}" aria-label="和 AI 说这件事" placeholder="说明具体要求交由 AI 处理，也可直接输入「完成」「周五」「取消」" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();sendSay()}"></textarea>
     <div class="bot"><span>${what}，⌘↩ 发送</span><span class="btns"><button class="btn ghost" onclick="sendNote(false)" title="仅保存为本地备注，不发送给 AI">仅记备注</button><button class="btn pri" ${busy||cancelled?"disabled":""} onclick="sendSay()">发给 AI</button></span></div></div>`;
 }
+function itemOverview(i){
+  const q=String(i.quote||"").trim(), crit=String(i.criterion||"").trim(), bg=itemBackground(i);
+  if(!q&&!crit&&!bg) return "";
+  return `<section class="item-overview"><h3>这件事</h3>${q?`<blockquote class="ov-quote">${linkify(q)}</blockquote>`:""}${crit?`<div class="ov-crit"><b>完成标准</b>${esc(crit)}</div>`:""}${bg}</section>`;
+}
 function itemView(i){
   const tab=S.tab||"talk", talk=(D.threads[i.n]||[]).filter(m=>m.from!=="system"&&m.kind!=="step").length, sess=(i.sessions||[]).length;
   const logs=(D.threads[i.n]||[]).filter(m=>m.from==="system"||m.kind==="step").length;
@@ -5873,7 +5888,7 @@ function itemView(i){
       <button class="btn ghost" onclick="S.more=S.more===${i.n}?null:${i.n};render()" aria-expanded="${S.more===i.n}">${S.more===i.n?"收起":"更多"}</button></div>
     <div class="d-title">${esc(i.title)}</div><div class="d-meta">${metaLine(i)}</div>
     <div class="d-quick acts">${quickDoc(i)}${detailButtons(i).map(b=>btn(i,b)).join("")}</div></div>
-    ${moreView(i)}${aiPickView(i)}${opPanel(i)}${planCard(i)}${outlineCard(i)}${itemBackground(i)}${replyView(i)}${noticeView(i)}
+    ${moreView(i)}${aiPickView(i)}${itemOverview(i)}${opPanel(i)}${planCard(i)}${outlineCard(i)}${replyView(i)}${noticeView(i)}
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
     <div class="d-body">${cur==="sessions"?sessionsTab(i):cur==="source"?sourceTab(i):cur==="prompt"?promptTab(i):cur==="log"?logTab(i):thread(i)+replyState(i)}</div><div class="spacer"></div>
     ${cur==="talk"?composer(i):""}`;
