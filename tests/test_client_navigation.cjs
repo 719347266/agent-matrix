@@ -17,8 +17,8 @@ function harness({live=false,fetch,storage=new Map()}={}){
 (async()=>{
  const legacy=new Map([['xinxiang.space','personal'],['xinxiang.dim','people'],['xinxiang.all','已结束'],['xinxiang.proj','2']]);
  const h=harness({storage:legacy});
- assert.equal(h.run('listSplit()'),'all');assert.equal(h.run('listGroup()'),'project');assert.equal(h.run('listPerspective()'),'project');assert.equal(h.run('S.listContext'),undefined);
- assert.deepEqual(h.plain('LIST_SPLITS.map(([k])=>[k,listItems().filter(i=>listMatches(i,k)).length])'),[['all',13],['need',6],['progress',2],['done',2]]);
+ assert.equal(h.run('listSplit()'),'need');assert.equal(h.run('listGroup()'),'action');assert.equal(h.run('listPerspective()'),'project');assert.equal(h.run('S.listContext'),undefined);
+ assert.deepEqual(h.plain('LIST_SPLITS.map(([k])=>[k,listItems().filter(i=>listMatches(i,k)).length])'),[['need',6],['due',7],['ai',3],['all',13],['done',2]]);
  assert.deepEqual(h.plain('listItems().map(i=>i.n)'),[1,2,3,4,5,6,7,8,9,10,13,14,15,16,17]);
  for(const [key] of h.plain('LIST_SPLITS')){
   h.run('pickListSplit('+JSON.stringify(key)+')');
@@ -28,7 +28,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
   }
  }
  h.run('pickListSplit("need");setListGroup("source");pickListSplit("all");setListGroup("project");pickListSplit("need")');assert.equal(h.run('listGroup()'),'source');
- const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'all');assert.equal(reload.run('listGroup()'),'project');
+ const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'need');assert.equal(reload.run('listGroup()'),'source');
  h.run('pickListSplit("all");S.space="personal";S.who="旧联系人";S.ent="m:旧会议";openListContext({kind:"project",id:1})');
  assert.equal(h.run('S.who'),null);assert.equal(h.run('S.ent'),null);
  assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[3,7,8,17]);
@@ -48,8 +48,8 @@ function harness({live=false,fetch,storage=new Map()}={}){
  assert.equal(new Set(allIDs).size,13);assert.equal(allIDs.length,13);
  h.run('openPerson("示例玻璃公司")');assert.deepEqual(h.plain('contextItems().map(i=>i.n)'),[2]);assert.deepEqual(h.plain('personRoles(byN(2),"示例玻璃公司")'),['发起人','反馈对象']);
  h.run('openListHome();pickPerspective("people");S.listRole="related"');assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[2,9]);
- h.run('S.listRole="all";pickPerspective("project");S.listDate="overdue"');assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[5,7]);
- h.run('S.q="角色头像"');assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[7]);h.run('S.q="";S.listDate="all"');
+ h.run('S.listRole="all";pickPerspective("project");pickListSplit("due")');assert.deepEqual(h.plain('contextItems().filter(i=>listMatches(i,listSplit())).map(i=>i.n)'),[1,2,3,5,7,8,9]);
+ h.run('S.q="角色头像"');assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[7]);h.run('S.q="";pickListSplit("all")');
  h.run('globalThis.dragged={};startItemDrag({dataTransfer:{setData(k,v){dragged[k]=v}}},1)');assert.deepEqual(h.plain('dragged'),{'text/plain':'1'});
  await h.run('saveOwnership([1],{kind:"client",client:"示例玻璃公司"})');assert.equal(h.run('homeOf(byN(1)).kind'),'client');assert.equal(h.run('byN(1).project'),null);
  h.run('openClient("示例玻璃公司")');assert.equal(h.run('contextItems().filter(isOpen).length'),2);
@@ -57,6 +57,9 @@ function harness({live=false,fetch,storage=new Map()}={}){
  h.run('openListHome();S.moving=[1]');assert.match(h.run('moveView()'),/日常工作|个人生活|客户名称/);
  h.run('D.items=[];pickListSplit("need")');assert.match(h.run('allPage()'),/暂无需要你处理/);assert.equal(h.run('listSplit()'),'need');
  h.run('S.listMenu=true');for(const handler of h.events.get('keydown'))handler({key:'Escape'});assert.equal(h.run('S.listMenu'),false);
+ assert.match(h.run('sideHTML()'),/按项目/);assert.match(h.run('sideHTML()'),/按联系人/);
+ assert.doesNotMatch(h.run('allPage()'),/事项主视角|事项状态|截止日期筛选|按通讯录/);
+ assert.match(h.run('allPage()'),/data-list-split="need"/);
  // In-flight and rejected commands never masquerade as completion/cancellation.
  for(const status of ['failed','unknown','queued','done'])for(const action of ['done','cancel']){
   let remote=clone(base),calls=0;

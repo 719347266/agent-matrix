@@ -1728,6 +1728,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .list-nav{margin:4px 0 8px}.list-primary-row{display:flex;align-items:center;border-radius:9px;min-height:38px;margin:2px 0}.list-primary-row.on{background:var(--navsel)}.list-primary{display:flex;align-items:center;gap:9px;flex:1;min-width:0;min-height:38px;border:0;background:none;padding:7px 10px;color:var(--ink2);font:550 14px/1.5 var(--font);text-align:left;border-radius:9px}.list-primary:hover{background:var(--hover)}.list-primary-row.on .list-primary{color:var(--ink);font-weight:650}.list-primary svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.list-primary .lab{flex:1;min-width:0;white-space:nowrap}.list-primary .c{font-size:12px;color:var(--ink3);font-weight:450;font-variant-numeric:tabular-nums}.list-primary-row .list-nav-fold{flex:none;padding:8px 7px}.list-children{padding-left:25px;margin:0 0 5px}.list-children .list-nav-item{font-size:13px;font-weight:400;min-height:31px;height:31px;padding-left:9px;color:var(--ink2)}.list-children .pdot{width:6px;height:6px}.list-children .list-nav-item.on{font-weight:550}.list-children .c{font-size:11px;font-weight:450;background:none}.list-primary-row:focus-within{outline:2px solid var(--brand);outline-offset:1px}
 
 .usage-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.usage-controls input{max-width:180px;min-width:0}.usage-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin:20px 0}.usage-summary small{display:block;color:var(--ink3)}.usage-summary b{display:block;font-size:23px;font-weight:600;margin-top:4px}
+.side-perspectives{display:flex;gap:4px;margin:2px 0 10px;padding:3px;background:var(--subtle);border-radius:10px}.side-perspectives button{flex:1;min-width:0;padding:7px 4px;border:0;border-radius:8px;background:none;color:var(--ink2);font-size:13px;font-weight:550;white-space:nowrap}.side-perspectives button.on{background:var(--sheet);color:var(--ink);box-shadow:var(--shadow-xs)}
 </style>
 </head>
 <body>
@@ -2809,8 +2810,8 @@ function listDateMatches(i){
   return key==="all"?true:key==="none"?!hasDeadline(i):key==="overdue"?hasDeadline(i)&&due<TODAY:key==="today"?due===TODAY:key==="week"?hasDeadline(i)&&due>=TODAY&&due<=addDays(TODAY,7):hasDeadline(i);
 }
 function listQueryMatches(i){ const q=String(S.q||"").trim().replace(/^#/,"").toLowerCase(); return !q||[i.n,i.title,i.quote,i.next,i.summary,homeLabel(i),...peopleFor(i,"all")].some(v=>String(v||"").toLowerCase().includes(q)); }
-const filteredListItems=()=>listItems().filter(i=>listDateMatches(i)&&listQueryMatches(i));
-function pickPerspective(key){ S.listPerspective=key; S.listContext=null; S.listDirectory=null; S.picking=false;S.pick=new Set();render(); }
+const filteredListItems=()=>listItems().filter(listQueryMatches);
+function pickPerspective(key){ S.listPerspective=key; S.listContext=null; S.listDirectory=null; S.listRole="all"; S.listDate="all"; S.picking=false;S.pick=new Set();S.view="all";render(); }
 function spaceNow(){
   if(!S.space){ try{ const sv=localStorage.getItem("xinxiang.space"); if(sv&&SPACES.some(([k])=>k===sv)) S.space=sv; }catch(e){} }
   return SPACES.some(([k])=>k===S.space)?S.space:"all";
@@ -2819,7 +2820,7 @@ function setSpace(k){ S.space=k; S.who=null; S.ent=null; try{ localStorage.setIt
 function setAllScope(k){ S.all=k; try{ localStorage.setItem("xinxiang.all",k); }catch(e){} render(); }
 function setProjSel(k){ k==="all"?openListHome():openListContext({kind:"project",id:k}); }
 /* The tabs, groups and sidebar share one collection. Legacy space/dim/all storage is ignored. */
-const LIST_SPLITS=[["all","未结束","project"],["need","待我处理","action"],["progress","进行中","progress"],["done","已结束","finished"]];
+const LIST_SPLITS=[["need","等我处理","action"],["due","有截止","date"],["ai","AI 在做","progress"],["all","全部","project"],["done","已结束","finished"]];
 const LIST_GROUPS=[["action","按所需动作"],["date","按截止时间"],["progress","按进度"],["project","按项目"],["source","按来源"],["contact","按联系人"],["person","按分工"],["finished","按结束时间"]];
 const LIST_PREF_KEY="xinxiang.list.v3";
 function listPrefs(){
@@ -2832,15 +2833,15 @@ function listPrefs(){
   return S.listPrefs;
 }
 function saveListPrefs(){ try{ localStorage.setItem(LIST_PREF_KEY,JSON.stringify(listPrefs())); }catch{} }
-const listSplit=()=>LIST_SPLITS.some(([k])=>k===S.listSplit)?S.listSplit:"all";
-const listGroup=()=>listPrefs().groups[listSplit()]||"project";
+const listSplit=()=>LIST_SPLITS.some(([k])=>k===S.listSplit)?S.listSplit:"need";
+const listGroup=()=>listPrefs().groups[listSplit()]||LIST_SPLITS.find(([k])=>k===listSplit())[2];
 const listItems=()=>D.items.filter(i=>!i.hidden&&!i.archived&&topLevel(i));
 const listNeeds=i=>isOpen(i)&&(needsYou(i)||kidNeeds(i)||hinted(i));
 const hasDeadline=i=>/^\d{4}-\d{2}-\d{2}$/.test(String(i.due||"").slice(0,10));
 function listMatches(i,key){
   if(key==="done") return !isOpen(i);
   if(!isOpen(i)) return false;
-  return key==="need"?listNeeds(i):key==="progress"?i.status==="进行中"||isWorking(i):true;
+  return key==="need"?listNeeds(i):key==="due"?hasDeadline(i):key==="ai"?i.who==="AI"&&!listNeeds(i):true;
 }
 function contextItems(ctx=S.listContext,items=filteredListItems()){
   if(!ctx) return listPerspective()==="people"&&S.listRole&&S.listRole!=="all"?items.filter(i=>peopleFor(i).length):items;
@@ -2854,7 +2855,7 @@ function contextItems(ctx=S.listContext,items=filteredListItems()){
 }
 function clearListSelection(){ Object.assign(S,{space:"all",dim:null,all:"全部",proj:"all",who:null,ent:null,whoQ:"",inline:null,item:null,picking:false,pick:new Set(),renaming:false,listMenu:false,listDirectory:null}); drafts.delete("who-q"); }
 function openListContext(ctx){
-  clearListSelection(); S.listContext=ctx;
+  clearListSelection(); S.listContext=ctx;S.listDate="all";
   S.listPerspective=ctx?.kind==="person"?"people":"project";
   if(ctx?.kind==="project") S.proj=ctx.id;
   if(ctx?.kind==="category"&&ctx.id==="project"){S.listDirectory="projects";}
@@ -2907,8 +2908,12 @@ function listDisplay(){
   return `<div class="list-display"><button type="button" class="btn" id="list-display" aria-expanded="${!!S.listMenu}" aria-controls="list-display-options" onclick="S.listMenu=!S.listMenu;render();document.querySelector('#list-display')?.focus()">显示 ▾</button>${S.listMenu?`<div class="list-menu" id="list-display-options"><div class="list-menu-title">分组方式</div>${LIST_GROUPS.map(([k,l])=>`<button type="button" id="list-group-${k}" aria-pressed="${cur===k}" onclick="setListGroup('${k}')"><span class="list-menu-check">${cur===k?"✓":""}</span>${l}${def===k?'<small>默认</small>':""}</button>`).join("")}<label class="list-menu-toggle"><input id="list-hide-empty" type="checkbox" ${listPrefs().hideEmpty?"checked":""} onchange="listPrefs().hideEmpty=this.checked;saveListPrefs();render()">隐藏空分栏</label><button type="button" onclick="S.picking=!S.picking;S.pick=new Set();S.listMenu=false;render()">${S.picking?"结束多选":"多选事项"}</button></div>`:""}</div>`;
 }
 function listBar(items){
-  const key=listSplit(),view=listPerspective();
-  return `<div class="list-tabs organization-bar"><div class="perspective-switch" role="group" aria-label="事项主视角">${[["project","按项目"],["people","按通讯录"]].map(([k,l])=>`<button type="button" aria-pressed="${view===k}" class="${view===k?"on":""}" onclick="pickPerspective('${k}')">${l}</button>`).join("")}</div><div class="organization-filters"><label>状态<select aria-label="事项状态" onchange="pickListSplit(this.value)">${LIST_SPLITS.map(([k,l])=>`<option value="${k}" ${key===k?"selected":""}>${l} · ${items.filter(i=>listMatches(i,k)).length}</option>`).join("")}</select></label><label>截止<select aria-label="截止日期筛选" onchange="S.listDate=this.value;S.pick=new Set();render()">${[["all","不限"],["overdue","已逾期"],["today","今天"],["week","近七天"],["dated","有截止"],["none","未设截止"]].map(([k,l])=>`<option value="${k}" ${(S.listDate||"all")===k?"selected":""}>${l}</option>`).join("")}</select></label>${view==="people"?`<label>关系<select aria-label="人物关系筛选" onchange="S.listRole=this.value;render()"><option value="all">全部关系</option>${PARTICIPANT_ROLES.map(([k,l])=>`<option value="${k}" ${S.listRole===k?"selected":""}>${l}</option>`).join("")}</select></label>`:""}${listDisplay()}</div></div>`;
+  const key=listSplit();
+  return `<div class="list-tabs"><div class="list-splits" role="group" aria-label="事项分栏">${LIST_SPLITS.map(([k,l])=>{
+    const xs=items.filter(i=>listMatches(i,k)), late=xs.filter(i=>i.due<TODAY).length;
+    if(listPrefs().hideEmpty&&!xs.length&&k!==key&&k!=="need"&&k!=="all") return "";
+    return `<button type="button" class="list-split ${key===k?"on":""} ${k==="done"?"ended":""}" aria-pressed="${key===k}" data-list-split="${k}" onkeydown="listSplitKey(event,this)" onclick="pickListSplit('${k}')">${l}<span class="n">${xs.length}</span>${k==="due"&&late?`<span class="late">${late} 逾期</span>`:""}</button>`;
+  }).join("")}</div>${listDisplay()}</div>`;
 }
 function listGroups(items,group=listGroup()){
   const buckets=new Map(), order=[];
@@ -6974,6 +6979,10 @@ function xbLifeStart(){
 }
 xbLifeStart();
 const brandFace=()=>xbLive("brand-xb");
+function perspectiveNav(){
+  const view=listPerspective();
+  return `<div class="side-perspectives" role="group" aria-label="事项视角"><button class="${S.view==="all"&&view==="project"?"on":""}" aria-pressed="${S.view==="all"&&view==="project"}" onclick="pickPerspective('project')">按项目</button><button class="${S.view==="all"&&view==="people"?"on":""}" aria-pressed="${S.view==="all"&&view==="people"}" onclick="pickPerspective('people')">按联系人</button></div>`;
+}
 function sideHTML(){
   const v=D.items.filter(live), todo=v.filter(needsYou).length, doing=v.filter(i=>(active(i)&&!blockedAI(i))||isWorking(i)).length, unread=unreadCount();
   const nav=[["all","事项",needCount(),"hot"],["calendar","日程",0,""],["inbox","消息",0,""],null,["mem","记忆",((D.memory||{}).updates||[]).length+(D.memory?.profile?.draft&&!D.memory.profile.text?1:0),"need"],["sys","设置",0,""]];
@@ -6990,7 +6999,7 @@ function sideHTML(){
   const stIcon=replying?aiSvg:`<span class="ai-dot ${stCls}" aria-hidden="true"></span>`;
   const xbOn=S.view==="xiaobo"&&!S.q;
   const appBrand=`<button type="button" class="app-brand" onclick="openListHome()" title="超级清单 · Hyper List"><svg class="app-brand-ic" viewBox="0 0 120 120" fill="none" aria-hidden="true"><defs><clipPath id="hl-sb-c"><rect x="4" y="4" width="112" height="112" rx="26"/></clipPath><linearGradient id="hl-sb-bg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f1f5fc"/></linearGradient><linearGradient id="hl-sb-b" x1="16%" y1="10%" x2="86%" y2="92%"><stop offset="0%" stop-color="#3CA6FF"/><stop offset="48%" stop-color="#1676FF"/><stop offset="100%" stop-color="#0B50DE"/></linearGradient><linearGradient id="hl-sb-f" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8CE0FF"/><stop offset="100%" stop-color="#4CB8FF"/></linearGradient></defs><g clip-path="url(#hl-sb-c)"><rect x="4" y="4" width="112" height="112" rx="26" fill="url(#hl-sb-bg)"/><g transform="rotate(10 60 76)"><path d="M24 44C24 33 32 25 43 25H76L102 51V126H24V44Z" fill="url(#hl-sb-b)"/><path d="M76 44C76 48 79 51 83 51H102V55H81C75.5 55 72 51.5 72 46V25H76V44Z" fill="#083EA8" opacity="0.16"/><path d="M76 25V44C76 48 79 51 83 51H102L76 25Z" fill="url(#hl-sb-f)"/><rect x="44" y="59" width="8.5" height="23" rx="4.25" fill="#ffffff"/><rect x="64" y="62.5" width="8.5" height="18.5" rx="4.25" fill="#ffffff"/></g></g><rect x="4.75" y="4.75" width="110.5" height="110.5" rx="25.25" stroke="currentColor" stroke-opacity="0.10" stroke-width="1.5"/></svg><span class="app-brand-tx"><span class="app-brand-cn">超级清单</span><span class="app-brand-en">Hyper List</span></span></button>`;
-  return appBrand+`<div class="side-scroll">`+nav.map(x=>x?`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q&&(x[0]!=="all"||(!S.listContext&&!S.listDirectory))?"on":""}" onclick="${x[0]==="all"?"openListHome()":`go('${x[0]}')`}">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">思考中</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>${x[0]==="all"?listNav():""}`:`<div class="sep"></div>`).join("")+
+  return appBrand+`<div class="side-scroll">`+nav.map(x=>x?(x[0]==="all"?perspectiveNav()+listNav():`<button class="nav ${(NAV_OF[S.view]||S.view)===x[0]&&!S.q&&(x[0]!=="all"||(!S.listContext&&!S.listDirectory))?"on":""}" onclick="${x[0]==="all"?"openListHome()":`go('${x[0]}')`}">${x[0]==="xiaobo"?(XB_CHAT.thinking?xbAv("thinking","nav-face"):`<span class="xb-face nav-face" aria-hidden="true"></span>`):`<svg viewBox="0 0 16 16" aria-hidden="true">${ICON[x[0]]}</svg>`}${x[1]}${x[0]==="xiaobo"&&XB_CHAT.thinking?`<span class="c">思考中</span>`:""}${x[2]?`<span class="c ${x[3]}">${x[2]}</span>`:""}</button>`):`<div class="sep"></div>`).join("")+
     `<button class="bug-link" onclick="bugOpen()">反馈问题${(D.bugs||[]).filter(b=>b.status==="open").length?`　已记 ${(D.bugs||[]).filter(b=>b.status==="open").length} 条`:""}</button></div>`+
     `<div class="aicard ${replying?"busy":""} ${aiOpen?"open":""}"><div class="xb-dock ${xbOn?"on":""}"><button class="brand-hit ${xbOn?"on":""}" onmouseenter="if(!XB_LIFE.act)xbReact('curious')" onclick="xbReact('excited');go('xiaobo')" title="和小清聊天 · ${esc(rs.detail||stText)}">${brandFace()}<span class="xb-dock-tx"><span class="xb-dock-top"><span class="brand-name">小清</span>${XB_CHAT.thinking?`<span class="brand-st">思考中</span>`:""}</span><span class="xb-dock-sub">${stIcon}<span class="ai-lbl">${esc(stText)}</span></span></span></button>${updBtn}<button class="xb-dock-pop" onclick="event.stopPropagation();S.aiOpen=!S.aiOpen;render()" aria-expanded="${aiOpen}" title="查看运行状态与正在回复的 AI">${aiOpen?"▾":"▴"}</button></div><div class="ai-pop" role="dialog" aria-label="AI 运行状态"><div class="ai-pop-h"><b>${replying?`AI 正在回复（${replying}）`:"小清运行状态"}</b><button class="btn ghost" style="height:22px;padding:0 6px;font-size:12.5px" onclick="S.aiOpen=false;S.bindKey=null;render()">收起</button></div><div class="ai-pop-b">${replying?now.map(sessCard).join(""):idle}${runLine()?`<div class="ai-pop-foot">${runLine()}<button class="btn ghost" onclick="S.aiOpen=false;S.setTab='usage';go('sys')">AI 用量与费用</button></div>`:""}</div></div></div>`;
 }
