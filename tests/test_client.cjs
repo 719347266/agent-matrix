@@ -332,8 +332,10 @@ function reset(item) {
   assert.match(acct,/id="em-addr" type="email"[\s\S]*id="em-send"[^>]*>发送验证码</); assert.doesNotMatch(acct,/id="em-code"/, "the code box comes once a code was sent");
   evaluate('S.emailLogin={region:"cn",addr:"wang@example.com",sent:true,until:Date.now()+60000,msg:"验证码已发到 wang@example.com，5 分钟内有效"}'); acct = pane("account");
   assert.match(acct,/id="em-send"[^>]* disabled [^>]*>60 秒后重发</); assert.match(acct,/id="em-code"[^>]*maxlength="6"[\s\S]*cloudEmailLogin\(\)">登录/);
+  assert.match(acct,/id="em-hint"[^>]*>没收到？看看垃圾邮件，或 \d+ 秒后重发</);
   assert.match(acct,/验证码已发到 wang@example.com/);
   evaluate('S.emailLogin.until=0'); assert.match(pane("account"),/id="em-send" class="btn"  onclick="cloudEmailCode\(\)">重新发送</);
+  assert.match(pane("account"),/id="em-hint"[^>]*>没收到？看看垃圾邮件，或<button[^>]*onclick="cloudEmailCode\(\)">重新发送</);
   evaluate('S.emailLogin={region:"cn"}; S.ob={step:1,started:true}'); assert.match(evaluate("loginGatePage()"),/登录超级清单[\s\S]*id="em-addr"/, "email is available before onboarding");
   evaluate('S.ob=null; S.emailLogin=null; S.cloudMethods=null; delete D.settings.cloud');
   // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小清 says so

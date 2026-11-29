@@ -4476,6 +4476,7 @@ function emailOn(region){
 /* 本机测试环境（服务器声明 test_login）才放行测试账号的输入；正式服务器照常只收邮箱和 6 位码 */
 const emailTest=region=>((S.cloudMethods||{})[region]||[]).some(m=>m.provider==="email"&&m.test_login);
 const emailLeft=e=>Math.max(0,Math.ceil((((e&&e.until)||0)-Date.now())/1000));
+const emailHint=(left,e)=>left?`没收到？看看垃圾邮件，或 ${left} 秒后重发`:`没收到？看看垃圾邮件，或<button class="lnk quiet" ${e&&e.busy?"disabled":""} onclick="cloudEmailCode()">重新发送</button>`;
 function emailRow(region,inGuide){
   if(!emailOn(region)) return "";
   const e=S.emailLogin&&S.emailLogin.region===region?S.emailLogin:null, busy=!!S.cloudLogin;
@@ -4483,13 +4484,14 @@ function emailRow(region,inGuide){
   const left=emailLeft(e);
   return `<div class="email-login" role="group" aria-label="邮箱验证码登录">
     <div class="em-row"><input id="em-addr" type="email" data-draft="em-addr" autocomplete="email" placeholder="你的邮箱" aria-label="邮箱" value="${esc(e.addr||"")}" onkeydown="if(event.key==='Enter')cloudEmailCode()"><button id="em-send" class="btn" ${left||e.busy?"disabled":""} onclick="cloudEmailCode()">${left?`${left} 秒后重发`:e.sent?"重新发送":"发送验证码"}</button></div>
-    ${e.sent?`<div class="em-row"><input id="em-code" data-draft="em-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" aria-label="验证码" onkeydown="if(event.key==='Enter')cloudEmailLogin()"><button class="btn pri" ${e.busy?"disabled":""} onclick="cloudEmailLogin()">登录</button></div>`:""}
+    ${e.sent?`<div class="em-row"><input id="em-code" data-draft="em-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" aria-label="验证码" onkeydown="if(event.key==='Enter')cloudEmailLogin()"><button class="btn pri" ${e.busy?"disabled":""} onclick="cloudEmailLogin()">登录</button></div><div id="em-hint" class="hint" style="margin:2px 2px 0">${emailHint(left,e)}</div>`:""}
     <div class="em-foot"><span class="em-msg${e.bad?" bad":""}" role="status">${esc(e.msg||"")}</span><button class="lnk quiet" onclick="S.emailLogin=null;render()">取消</button></div></div>`;
 }
 function emailTick(){
   clearTimeout(emailTick.t); const e=S.emailLogin, b=$("#em-send"); if(!e) return;
   const left=emailLeft(e);
   if(b&&b.textContent!==undefined){ b.textContent=left?`${left} 秒后重发`:"重新发送"; b.disabled=!!left||!!e.busy; }
+  const h=$("#em-hint"); if(h){ const k=left?`t${left}`:"r"; if(h.dataset.k!==k){ h.dataset.k=k; h.innerHTML=emailHint(left,e); } }
   if(left) emailTick.t=setTimeout(emailTick,1000);
 }
 async function cloudEmailCode(){

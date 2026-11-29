@@ -4,7 +4,7 @@ import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 from typing import Protocol
 
 log = logging.getLogger("superlist.delivery")
@@ -51,17 +51,38 @@ class SmtpCodeSender:
     def message(self, destination, code):
         s = self.settings
         minutes = max(1, s.otp_seconds // 60)
+        contact = s.smtp_contact
+        domain = s.smtp_from.rpartition("@")[2] or None
         msg = EmailMessage()
-        msg["Subject"] = f"超级清单登录验证码：{code}"
+        msg["Subject"] = f"{code} 是你的超级清单登录验证码"
         msg["From"] = formataddr((s.smtp_from_name, s.smtp_from))
         msg["To"] = destination
-        msg["Message-ID"] = make_msgid(domain=s.smtp_from.rpartition("@")[2] or None)
-        line = f"你的超级清单登录验证码是 {code}，{minutes} 分钟内有效。不是你本人操作请忽略这封邮件。"
-        msg.set_content(line)
+        msg["Date"] = formatdate(localtime=False)
+        msg["Message-ID"] = make_msgid(domain=domain)
+        msg["Auto-Submitted"] = "auto-generated"
+        if contact:
+            msg["Reply-To"] = contact
+        footer = f"这封邮件由超级清单自动发送，仅用于登录验证。如有疑问请联系 {contact}。" if contact else "这封邮件由超级清单自动发送，仅用于登录验证。"
+        msg.set_content(
+            f"超级清单 Hyper List\n\n你的登录验证码：{code}\n\n验证码 {minutes} 分钟内有效，请勿告诉他人。\n"
+            f"不是你本人操作请忽略这封邮件，不会有任何影响。\n\n{footer}\n"
+        )
         msg.add_alternative(
-            "<!doctype html><html><body style=\"font-family:-apple-system,'PingFang SC',sans-serif;color:#222\">"
-            f"<p>你的超级清单登录验证码是</p><p style=\"font-size:28px;font-weight:600;letter-spacing:4px\">{code}</p>"
-            f"<p>{minutes} 分钟内有效。不是你本人操作请忽略这封邮件。</p></body></html>",
+            "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            "<meta name=\"color-scheme\" content=\"light\"></head>"
+            "<body style=\"margin:0;padding:0;background:#f4f5f7\">"
+            "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f5f7;padding:28px 12px\"><tr><td align=\"center\">"
+            "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:460px;background:#ffffff;border-radius:14px;"
+            "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Helvetica Neue',Arial,sans-serif;color:#1d1d1f\">"
+            "<tr><td style=\"padding:28px 32px 4px\"><span style=\"font-size:18px;font-weight:700;letter-spacing:.5px\">超级清单</span>"
+            "<span style=\"font-size:12px;color:#8a8f98;margin-left:8px\">Hyper List</span></td></tr>"
+            "<tr><td style=\"padding:16px 32px 0;font-size:15px;line-height:1.6\">你正在登录超级清单，验证码如下：</td></tr>"
+            "<tr><td align=\"center\" style=\"padding:18px 32px\">"
+            f"<div style=\"font-family:'SF Mono',Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:8px;padding:16px 0;background:#f4f5f7;border-radius:10px\">{code}</div></td></tr>"
+            f"<tr><td style=\"padding:0 32px;font-size:14px;line-height:1.7;color:#4a4f57\">验证码 {minutes} 分钟内有效，请勿告诉他人。<br>"
+            "不是你本人操作请忽略这封邮件，不会有任何影响。</td></tr>"
+            f"<tr><td style=\"padding:22px 32px 28px;font-size:12px;line-height:1.6;color:#8a8f98;border-top:0\">{footer}</td></tr>"
+            "</table></td></tr></table></body></html>",
             subtype="html",
         )
         return msg

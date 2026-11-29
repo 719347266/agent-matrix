@@ -75,7 +75,7 @@ def test_a_code_is_mailed_over_ssl_or_starttls(database_url, port, ssl):
         sent = FakeSMTP.sent[0]
         assert sent["tls"] is (not ssl), "587: upgraded with STARTTLS before logging in"
         msg = sent["msg"]
-        code = msg["Subject"].removeprefix("超级清单登录验证码：")
+        code = msg["Subject"].split(" ")[0]
         assert code.isdigit() and len(code) == 6
         assert msg["To"] == "wang@example.com"
         assert "超级清单" in msg["From"] and "noreply@mail.fiction.invalid" in msg["From"]
@@ -133,3 +133,24 @@ def test_email_closed_is_still_closed(database_url):
     with TestClient(app) as client:
         assert "email" not in methods(client)
         assert client.post("/v1/auth/email/code", json={"destination": "wang@example.com"}).status_code == 503
+
+
+def test_code_mail_structure_headers_and_no_tracking(database_url):
+    import re
+    app = app_with(database_url, **SMTP)
+    msg = app.state.code_sender.message("wang@example.com", "123456")
+    assert msg["Subject"] == "123456 是你的超级清单登录验证码"
+    assert msg.get_content_type() == "multipart/alternative"
+    assert [p.get_content_type() for p in msg.iter_parts()] == ["text/plain", "text/html"]
+    assert msg["Date"] and msg["Auto-Submitted"] == "auto-generated"
+    assert msg["Message-ID"].endswith("@mail.fiction.invalid>")
+    assert msg["List-Unsubscribe"] is None
+    raw = msg.as_bytes().decode("ascii", "ignore")
+    assert "Subject: =?utf-8?" in raw.lower() or "Subject: 123456" in raw
+    text = msg.get_body(("plain",)).get_content()
+    html = msg.get_body(("html",)).get_content()
+    for part in (text, html):
+        assert "123456" in part and "5 分钟内有效" in part and "不是你本人操作请忽略" in part and "ppt1748@gmail.com" in part
+        assert "http" not in part.lower()
+    assert not re.search(r"<(a|img|script|iframe|link)\b", html, re.I), "no links, images or tracking"
+    assert "超级清单" in html and "Hyper List" in html and "monospace" in html

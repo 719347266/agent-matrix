@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_from_name: str = "超级清单"
+    smtp_contact: str = "ppt1748@gmail.com"  # 邮件页脚与 Reply-To 的联系邮箱
     smtp_timeout: int = Field(default=15, ge=3, le=60)
     # 只在本机测试环境：邮箱登录额外认一个管理员测试账号（test_login.py）。正式环境打开会拒绝启动
     dev_test_login: bool = False
