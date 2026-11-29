@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>事项页新布局 · 演示</title>
+<style>
+:root{--ink:#1d1d1f;--ink2:#515154;--ink3:#8e8e93;--line:#e7e5e0;--line2:#efede9;--bg:#f6f5f2;--sheet:#fff;--subtle:#f1efeb;--brand:#1676ff;--brand-soft:#e8f1ff;--red:#e5484d;--red-soft:#fdecec;--amber:#c27c0e;--amber-soft:#fdf3e1;--green:#2f9e5b;--violet:#7b5cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:220px 1fr;gap:12px;padding:12px;min-height:100vh}
+/* sidebar */
+.side{padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 14px}
+.brand i{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3ca6ff,#0b50de);display:block}
+.brand b{font-size:15px}.brand span{display:block;font-size:11px;color:var(--brand);font-weight:600}
+.nav{display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border:0;background:none;border-radius:9px;color:var(--ink2);text-align:left;width:100%}
+.nav:hover{background:var(--subtle)}.nav.on{background:var(--sheet);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.nav .c{margin-left:auto;font-size:12px;color:var(--ink3)}.nav .c.hot{background:var(--red);color:#fff;border-radius:99px;padding:0 7px;font-weight:600}
+.sub{margin:2px 0 6px 18px;display:flex;flex-direction:column;gap:1px}
+.sub .h{font-size:11.5px;color:var(--ink3);padding:8px 10px 3px;font-weight:600;letter-spacing:.02em}
+.sub .nav{height:30px;font-size:13px}
+.dot{width:7px;height:7px;border-radius:2px;flex:none}
+.sep{height:1px;background:var(--line);margin:8px 6px}
+/* main */
+.main{background:var(--sheet);border-radius:16px;border:1px solid var(--line);padding:22px 26px 40px;min-width:0}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.top h1{font-size:24px;margin:0;letter-spacing:-.01em}
+.crumb{font-size:13px;color:var(--ink3)}
+.top .sp{flex:1}
+.search{height:32px;width:200px;border-radius:99px;border:1px solid var(--line);background:var(--subtle);padding:0 14px;color:var(--ink3);font-size:13px;display:flex;align-items:center}
+.newbtn{height:32px;border-radius:99px;border:0;background:var(--ink);color:#fff;padding:0 14px;font-weight:600;font-size:13px}
+/* the one row of splits */
+.bar{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line2);padding-bottom:10px;margin-bottom:6px;position:relative}
+.split{border:0;background:none;height:32px;padding:0 12px;border-radius:9px;color:var(--ink2);font-weight:500;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.split:hover{background:var(--subtle);color:var(--ink)}
+.split.on{background:var(--ink);color:#fff}
+.split .n{font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.split.on .n{color:rgba(255,255,255,.7)}
+.split .late{font-size:11px;color:var(--red);font-weight:600}
+.split.on .late{color:#ffb4b6}
+.split.done{color:var(--ink3);margin-left:6px}
+.bar .sp{flex:1}
+.disp{height:30px;border-radius:8px;border:1px solid var(--line);background:var(--sheet);color:var(--ink2);padding:0 10px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.disp:hover,.disp.on{border-color:#cfcbc4;color:var(--ink)}
+.menu{position:absolute;right:0;top:40px;width:250px;background:var(--sheet);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.12);padding:8px;z-index:5}
+.menu .mh{font-size:11.5px;color:var(--ink3);font-weight:600;padding:6px 8px 4px}
+.menu .opt{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:7px 8px;border-radius:8px;text-align:left;color:var(--ink)}
+.menu .opt:hover{background:var(--subtle)}
+.menu .opt .ck{width:14px;color:var(--brand);font-weight:700}
+.menu .opt .def{margin-left:auto;font-size:11.5px;color:var(--ink3)}
+.menu .row2{display:flex;align-items:center;justify-content:space-between;padding:8px;border-top:1px solid var(--line2);margin-top:6px;font-size:13px}
+.tog{width:34px;height:20px;border-radius:99px;background:#d9d6d0;position:relative;border:0}
+.tog.on{background:var(--green)}.tog:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:99px;background:#fff;transition:left .15s}.tog.on:after{left:16px}
+/* list */
+.gh{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink3);font-weight:600;margin:18px 0 4px;padding:0 6px}
+.gh .n{font-weight:500}
+.gh.red{color:var(--red)}
+.row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 8px;border-radius:10px;position:relative}
+.row:hover{background:#faf9f7}
+.ck{width:18px;height:18px;border-radius:99px;border:1.6px solid #c5c2bc;background:none;margin-top:1px;position:relative;padding:0}
+.ck:hover{border-color:var(--green);background:var(--green)}
+.ck:hover:after{content:"";position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.ck.ai{border-color:var(--brand)}.ck.wait{border-style:dashed}
+.t{font-size:14.5px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s{font-size:12.5px;color:var(--ink3);margin-top:2px;display:flex;gap:8px;overflow:hidden;white-space:nowrap}
+.s .late{color:var(--red)}.s .tag{color:var(--ink2)}
+.acts{display:flex;gap:6px;opacity:0;transition:opacity .12s}
+.row:hover .acts,.row.show .acts{opacity:1}
+.b{height:28px;border-radius:99px;border:1px solid var(--line);background:var(--sheet);padding:0 12px;font-size:12.5px;color:var(--ink);font-weight:550}
+.b.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.pill{font-size:11.5px;border-radius:99px;padding:1px 8px;font-weight:600}
+.pill.ask{background:var(--violet);color:#fff}.pill.rev{background:var(--amber-soft);color:var(--amber)}.pill.q{background:var(--red-soft);color:var(--red)}.pill.as{background:var(--subtle);color:var(--ink2)}
+.empty{color:var(--ink3);text-align:center;padding:60px 0}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:13px;display:none;gap:12px;align-items:center}
+.toast button{border:0;background:none;color:#8ec5ff;font-weight:600}
+.ctx-head{display:flex;align-items:center;gap:10px;margin:-4px 0 12px}
+.ctx-head .k{font-size:12px;color:var(--ink3)}
+.back{border:0;background:var(--subtle);border-radius:99px;height:26px;padding:0 10px;font-size:12px;color:var(--ink2)}
+/* gallery */
+.gallery{max-width:1120px;margin:36px auto 80px;padding:0 12px}
+.gallery h2{font-size:20px;margin:0 0 4px}
+.gallery>p{color:var(--ink3);margin:0 0 18px}
+.card{background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:14px}
+.card h3{margin:0 0 4px;font-size:15px}.card .d{color:var(--ink3);font-size:13px;margin:0 0 14px}
+.card .bar{position:static;margin-bottom:12px}
+.card .menu{position:static;box-shadow:none;width:260px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mini-side{width:220px;background:var(--bg);border-radius:12px;padding:8px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cmp .lab{font-size:12px;font-weight:600;margin-bottom:8px}
+.cmp .old .lab{color:var(--red)}.cmp .new .lab{color:var(--green)}
+.oldbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
+.oldbar .seg{display:inline-flex;background:var(--subtle);border-radius:10px;padding:3px;gap:2px}
+.oldbar .seg span{padding:4px 10px;border-radius:7px;color:var(--ink2)}.oldbar .seg span.on{background:#fff;color:var(--ink);font-weight:600}
+.oldbar select{height:28px;border-radius:8px;border:1px solid var(--line);background:#fff}
+@media (max-width:820px){.app{grid-template-columns:1fr}.side{display:none}.grid2,.cmp{grid-template-columns:1fr}.search{display:none}.bar{overflow-x:auto}}
+:root{--ink3:#68686e}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #1676ff;outline-offset:3px}
+.row:focus-within .acts{opacity:1}.acts{opacity:1;flex-wrap:wrap;justify-content:flex-end;max-width:340px}
+.main .bar,.card .bar{flex-wrap:wrap}.menu .ck{border:0;height:auto;margin:0}
+.demo-note{padding:10px 24px;background:#e8f1ff;color:#225194;display:flex;justify-content:space-between;gap:12px}.demo-note a{color:inherit}
+dialog{border:1px solid var(--line);border-radius:18px;padding:24px;width:min(520px,calc(100% - 32px));box-shadow:0 24px 80px #0002;color:var(--ink)}
+dialog::backdrop{background:#0003;backdrop-filter:blur(3px)}dialog h2{margin:0 0 16px;font-size:20px}dialog textarea{width:100%;min-height:120px;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit}dialog footer{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+@media(max-width:650px){.main{padding:20px 12px}.top{flex-wrap:wrap}.row{grid-template-columns:22px minmax(0,1fr)}.acts{grid-column:2;justify-content:flex-start;max-width:none}.s{white-space:normal;flex-wrap:wrap}.t{white-space:normal}.gallery .card{padding:16px 12px}.card .menu{width:100%}.bar{overflow:visible}.split{padding:0 8px}.toast{width:90%}}
+</style>
+</head>
+<body>
+<div class="demo-note"><span>设计演示 · 虚构数据，刷新可重置</span><a href="#components">查看按钮全览 ↓</a></div>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <main class="main" id="main"></main>
+</div>
+<div class="toast" id="toast"><span id="toast-t"></span><button onclick="undo()">撤销</button></div>
+
+<section class="gallery" id="components">
+  <h2>铺开看：每个部件的样子</h2>
+  <p>上面是可以点的演示（数据是虚构的）。下面把每个部件的各种状态平铺出来对比。</p>
+
+  <div class="card">
+    <h3>① 新旧对比：顶部这一排</h3>
+    <p class="d">旧版三层叠在一起（空间 × 时间 × 分组 = 60 种看法）；新版只有一排，按「我现在想看什么」分，件数直接写在上面。</p>
+    <div class="cmp">
+      <div class="old"><div class="lab">现在</div><div class="oldbar"><span class="seg"><span class="on">全部</span><span>工作 20</span><span>客户 2</span><span>个人</span></span><span class="seg"><span>今天</span><span class="on">全部</span><span>已结束</span></span><select><option>按来源</option></select></div></div>
+      <div class="new"><div class="lab">改成</div><div id="g-bar"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>② 顶部分栏：点到每一栏的样子</h3>
+    <p class="d">选中的一栏是深色；「有截止」里有逾期时带红字；「已结束」颜色淡、放最右；没有内容的栏不显示。</p>
+    <div id="g-bars"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>③ 右上角「显示」菜单（展开）</h3>
+      <p class="d">分组方式收在这里。每一栏有自己的默认分组（标「默认」），平时不用动；改了只影响当前这一栏。</p>
+      <div id="g-menu"></div>
+    </div>
+    <div class="card">
+      <h3>④ 左侧栏：客户和项目入口</h3>
+      <p class="d">「工作 / 客户 / 个人」不再是顶部开关。客户和项目放在侧栏「事项」下面，点进去就是它的全部事情。</p>
+      <div class="mini-side" id="g-side"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>⑤ 列表行：鼠标移上去出现的按钮</h3>
+    <p class="d">完成、取消始终可用；AI 操作随进度变化。点击只改变演示数据，可撤销。</p>
+    <div id="g-rows"></div>
+  </div>
+</section>
+
+<script>
+const PROJECTS=[{id:"p1",name:"示例 App",color:"#5856d6"},{id:"p2",name:"官网改版",color:"#34c759"},{id:"p3",name:"内部工具",color:"#ff9f0a"}];
+const CLIENTS=[{id:"c1",name:"示例玻璃公司"},{id:"c2",name:"示例猫咖"}];
+// kind: ask=要你拍板计划 q=AI 在问你 rev=待验收 as=待分配 ; who: me/ai/other ; due: days from today (negative = overdue)
+const ITEMS=[
+ {t:"确认官网首页改版方案",k:"ask",who:"ai",due:1,src:"飞书任务",p:"p2"},
+ {t:"回复示例玻璃公司：合作流程和参考价",k:"rev",who:"ai",due:2,src:"邮件 · 示例玻璃公司",c:"c1"},
+ {t:"示例猫咖：是否接受付费合作",k:"as",who:"",src:"邮件 · 示例猫咖",c:"c2"},
+ {t:"新版 App 登录页文案",k:"q",who:"ai",due:0,src:"会议 · 产品周会",p:"p1",q:"文案要不要提到会员价格？"},
+ {t:"整理本周数据看板",k:"rev",who:"ai",due:-1,src:"飞书任务",p:"p3"},
+ {t:"安排测试版角色头像验收",k:"as",who:"",due:-2,src:"会议 · 需求对齐会",p:"p1"},
+ {t:"评审新岛方案",k:"",who:"me",due:-4,src:"聊天 · 同事 A",p:"p1"},
+ {t:"支付申请跟进审核",k:"",who:"me",due:0,src:"聊天 · 同事 B",p:"p1"},
+ {t:"给同事 C 开仓库权限",k:"",who:"me",due:3,src:"聊天 · 同事 C",p:"p3"},
+ {t:"准备季度复盘材料",k:"",who:"ai",working:"2/4 汇总数据",src:"会议 · 周例会"},
+ {t:"更新帮助文档截图",k:"",who:"ai",working:"1/3 截图中",src:"手动",p:"p2"},
+ {t:"整理客户反馈到需求池",k:"",who:"ai",src:"飞书任务",p:"p1"},
+ {t:"邮件营销模板改版",k:"",who:"ai",due:6,src:"飞书任务",p:"p2"},
+ {t:"新功能上线公告",k:"",who:"me",due:5,src:"会议 · 产品周会",p:"p1"},
+ {t:"清理旧版接口",k:"",who:"other",due:9,src:"飞书任务",p:"p3"},
+ {t:"调研竞品定价",k:"",who:"me",src:"手动"},
+ {t:"更新报价单模板",k:"",who:"me",src:"邮件 · 示例玻璃公司",c:"c1"},
+ {t:"整理用户访谈记录",k:"",who:"ai",src:"会议 · 用户访谈",p:"p1"},
+ {t:"联系设计师排期",k:"",who:"me",due:-3,src:"聊天 · 同事 D",p:"p2"},
+ {t:"续签服务器",k:"",who:"me",due:12,src:"手动",p:"p3"},
+ {t:"检查埋点是否上报",k:"",who:"other",src:"聊天 · 同事 B",p:"p1"},
+ {t:"优化启动速度",k:"",who:"ai",src:"飞书任务",p:"p1"}
+].map((x,i)=>({...x,n:101+i}));
+const DONE=Array.from({length:82},(_,i)=>({n:-1-i,t:["回复合作邮件","整理周报","确认排期","更新文档","安排会议"][i%5]+" "+(i+1),done:true,daysAgo:Math.floor(i/6)}));
+const ACT={ask:"计划等你确认",q:"AI 在问你",rev:"AI 做完了，待验收",as:"还没定谁做"};
+const needs=i=>!!i.k;
+const late=i=>i.due!=null&&i.due<0;
+const SPLITS=[
+ ["need","等我处理",ITEMS.filter(needs),"action"],
+ ["due","有截止",ITEMS.filter(i=>i.due!=null),"date"],
+ ["ai","AI 在做",ITEMS.filter(i=>i.who==="ai"&&!i.k),"progress"],
+ ["all","全部",ITEMS,"project"],
+ ["done","已结束",DONE,"finished"]];
+const GROUPS=[["action","按要你做的事"],["date","按截止时间"],["progress","按进度"],["project","按项目"],["source","按来源"],["person","按负责人"],["finished","按完成时间"]];
+let S={split:"need",ctx:null,menu:false,group:{},removed:new Set(),last:null};
+const dayText=d=>d<0?`逾期 ${-d} 天`:d===0?"今天截止":d===1?"明天截止":`${d} 天后截止`;
+const projOf=i=>PROJECTS.find(p=>p.id===i.p);
+function buttons(i){
+  if(i.k==="ask") return [["开始执行","pri"],["修改计划…",""]];
+  if(i.k==="q") return [["答复…","pri"],["不用等，继续",""]];
+  if(i.k==="rev") return [["通过","pri"],["让 AI 再改",""]];
+  if(i.k==="as") return [["交给 AI","pri"],["我来做",""]];
+  return [];
+}
+function row(i,show){
+  if(i.done) return `<div class="row"><button class="ck" style="background:var(--green);border-color:var(--green)" title="恢复"></button><div><div class="t" style="color:var(--ink3)">${i.t}</div><div class="s">${i.daysAgo?i.daysAgo+" 天前":"今天"}完成</div></div><div class="acts"></div></div>`;
+  const p=projOf(i), b=buttons(i);
+  const sub=[i.k?`<span class="pill ${i.k}">${ACT[i.k]}</span>`:"",i.working?`<span class="tag">AI 正在做：${i.working}</span>`:"",i.q?`<span class="tag">「${i.q}」</span>`:"",i.due!=null?`<span class="${late(i)?"late":""}">${dayText(i.due)}</span>`:"",`<span>${i.src}</span>`,p?`<span>${p.name}</span>`:""].filter(Boolean).join("");
+  return `<div class="row ${show?"show":""}"><button class="ck ${i.who==="ai"?"ai":""} ${i.k==="as"?"wait":""}" title="完成" onclick="done(${i.n})"></button><div style="min-width:0"><div class="t">${i.t}</div><div class="s">${sub}</div></div><div class="acts">${b.map(([l,c])=>`<button class="b ${c}">${l}</button>`).join("")}</div></div>`;
+}
+function grouped(list,g){
+  const L=list.filter(i=>!S.removed.has(i.n));
+  if(!L.length) return `<div class="empty">这里没有事了 🎉</div>`;
+  let groups=[];
+  if(g==="action") groups=[["要你确认计划",L.filter(i=>i.k==="ask")],["AI 在问你",L.filter(i=>i.k==="q")],["待验收",L.filter(i=>i.k==="rev")],["待分配",L.filter(i=>i.k==="as")]];
+  else if(g==="date") groups=[["逾期",L.filter(i=>i.due<0),"red"],["今天",L.filter(i=>i.due===0)],["本周",L.filter(i=>i.due>0&&i.due<=7)],["以后",L.filter(i=>i.due>7)],["没有截止",L.filter(i=>i.due==null)]];
+  else if(g==="progress") groups=[["正在做",L.filter(i=>i.working)],["排队中",L.filter(i=>!i.working)]];
+  else if(g==="project") groups=[...PROJECTS.map(p=>[p.name,L.filter(i=>i.p===p.id)]),["客户",L.filter(i=>i.c)],["未归类",L.filter(i=>!i.p&&!i.c)]];
+  else if(g==="source") { const m={}; L.forEach(i=>{const k=(i.src||"").split(" · ")[0]; (m[k]=m[k]||[]).push(i);}); groups=Object.entries(m); }
+  else if(g==="person") groups=[["我",L.filter(i=>i.who==="me")],["AI",L.filter(i=>i.who==="ai")],["别人",L.filter(i=>i.who==="other")],["还没定",L.filter(i=>!i.who)]];
+  else if(g==="finished") groups=[["今天",L.filter(i=>!i.daysAgo)],["本周",L.filter(i=>i.daysAgo>0&&i.daysAgo<=7)],["更早",L.filter(i=>i.daysAgo>7)]];
+  return groups.filter(x=>x[1].length).map(([h,xs,c])=>`<div class="gh ${c||""}">${h}<span class="n">${xs.length}</span></div>${xs.slice(0,40).map(i=>row(i)).join("")}`).join("");
+}
+function barHTML(cur,interactive=true){
+  const live=SPLITS.filter(([k,,list])=>list.filter(i=>!S.removed.has(i.n)).length||k==="need");
+  const lateN=ITEMS.filter(i=>late(i)&&!S.removed.has(i.n)).length;
+  return `<div class="bar">${live.map(([k,l,list])=>`<button class="split ${k===cur?"on":""} ${k==="done"?"done":""}" ${interactive?`onclick="pick('${k}')"`:""}>${l}<span class="n">${list.filter(i=>!S.removed.has(i.n)).length}</span>${k==="due"&&lateN?`<span class="late">${lateN} 逾期</span>`:""}</button>`).join("")}<span class="sp"></span>${interactive?`<button class="disp ${S.menu?"on":""}" onclick="event.stopPropagation();S.menu=!S.menu;draw()">显示 ▾</button>${S.menu?menuHTML():""}`:`<button class="disp">显示 ▾</button>`}</div>`;
+}
+function menuHTML(forSplit){
+  const sp=SPLITS.find(x=>x[0]===(forSplit||S.split)), def=sp[3], cur=S.group[sp[0]]||def;
+  return `<div class="menu" onclick="event.stopPropagation()"><div class="mh">「${sp[1]}」分组方式</div>${GROUPS.filter(([g])=>sp[0]==="done"?g==="finished":g!=="finished").map(([g,l])=>`<button class="opt" onclick="setGroup('${g}')"><span class="ck">${g===cur?"✓":""}</span>${l}${g===def?`<span class="def">默认</span>`:""}</button>`).join("")}</div>`;
+}
+function sideHTML(interactive=true){
+  const on=x=>S.ctx&&S.ctx.id===x?"on":"";
+  const cnt=f=>ITEMS.filter(i=>f(i)&&!S.removed.has(i.n)).length;
+  const need=ITEMS.filter(i=>needs(i)&&!S.removed.has(i.n)).length;
+  const a=fn=>interactive?`onclick="${fn}"`:"";
+  return `${interactive?`<div class="brand"><i></i><div><b>超级清单</b><span>Hyper List</span></div></div>`:""}
+  <button class="nav ${S.ctx?"":"on"}" ${a("S.ctx=null;draw()")}>☰ 事项<span class="c hot">${need}</span></button>
+  <div class="sub"><div class="h">客户</div>${CLIENTS.map(c=>`<button class="nav ${on(c.id)}" ${a(`openCtx('${c.id}')`)}><span class="dot" style="background:#ff9f0a;border-radius:99px"></span>${c.name}<span class="c">${cnt(i=>i.c===c.id)}</span></button>`).join("")}
+  <div class="h">项目</div>${PROJECTS.map(p=>`<button class="nav ${on(p.id)}" ${a(`openCtx('${p.id}')`)}><span class="dot" style="background:${p.color}"></span>${p.name}<span class="c">${cnt(i=>i.p===p.id)}</span></button>`).join("")}</div>
+  ${interactive?`<button class="nav">▦ 日程</button><button class="nav">✉ 消息</button><div class="sep"></div><button class="nav">◎ 记忆</button><button class="nav">⚙ 设置</button>`:""}`;
+}
+function draw(){
+  document.getElementById("side").innerHTML=sideHTML();
+  const m=document.getElementById("main");
+  if(S.ctx){
+    const c=CLIENTS.find(x=>x.id===S.ctx.id), p=PROJECTS.find(x=>x.id===S.ctx.id), list=ITEMS.filter(i=>c?i.c===c.id:i.p===p.id);
+    m.innerHTML=`<div class="top"><h1>${(c||p).name}</h1><span class="crumb">${c?"客户":"项目"} · ${list.filter(i=>!S.removed.has(i.n)).length} 件</span><span class="sp"></span><div class="search">搜索事项、人、客户</div><button class="newbtn">＋ 新建事项</button></div>
+      <div class="ctx-head"><button class="back" onclick="S.ctx=null;draw()">← 回到全部事项</button><span class="k">这个${c?"客户":"项目"}的全部事情，等你处理的在最上面</span></div>${grouped(list,"action")+grouped(list.filter(i=>!i.k),"date")}`;
+    return;
+  }
+  const sp=SPLITS.find(x=>x[0]===S.split);
+  m.innerHTML=`<div class="top"><h1>事项</h1><span class="sp"></span><div class="search">搜索事项、人、客户</div><button class="newbtn">＋ 新建事项</button></div>${barHTML(S.split)}${grouped(sp[2],S.group[sp[0]]||sp[3])}`;
+}
+function pick(k){ S.split=k; S.menu=false; draw(); }
+function setGroup(g){ S.group[S.split]=g; S.menu=false; draw(); }
+function openCtx(id){ S.ctx={id}; S.menu=false; draw(); }
+function done(n){ S.removed.add(n); S.last=n; draw(); gallery(); const it=ITEMS.find(i=>i.n===n); document.getElementById("toast-t").textContent=`已完成：${it.t}`; const t=document.getElementById("toast"); t.style.display="flex"; clearTimeout(done.h); done.h=setTimeout(()=>t.style.display="none",4000); }
+function undo(){ if(S.last!=null){ S.removed.delete(S.last); S.last=null; } document.getElementById("toast").style.display="none"; draw(); gallery(); }
+document.addEventListener("click",()=>{ if(S.menu){ S.menu=false; draw(); } });
+function gallery(){
+  document.getElementById("g-bar").innerHTML=barHTML("need",false);
+  document.getElementById("g-bars").innerHTML=SPLITS.map(([k])=>barHTML(k,false)).join("");
+  document.getElementById("g-menu").innerHTML=menuHTML("need");
+  const save=S.ctx; S.ctx={id:"c1"}; document.getElementById("g-side").innerHTML=sideHTML(false); S.ctx=save;
+  const ex=[ITEMS[0],ITEMS[3],ITEMS[1],ITEMS[2],ITEMS[9],ITEMS[6]];
+  document.getElementById("g-rows").innerHTML=ex.map(i=>row(i,true)).join("");
+}
+draw(); gallery();
+</script>
+<dialog id="edit"><h2 id="edit-title"></h2><label for="edit-text">内容</label><textarea id="edit-text" placeholder="填写你的内容"></textarea><footer><button class="b" onclick="document.getElementById('edit').close()">返回</button><button class="b pri" onclick="saveDialog()">确定</button></footer></dialog>
+<script>
+let previous=null;
+const originalRow=row, originalDraw=draw;
+row=function(i,show){
+ let html=originalRow(i,show);
+ if(i.done)return html.replace('title="恢复"','title="恢复" onclick="restore('+i.n+')"').replace('完成</div>',(i.cancelled?' · 已取消':'完成')+'</div>');
+ html=html.replace('class="row ', 'data-item="'+i.n+'" class="row ');
+ html=html.replace('title="完成"','aria-label="完成：'+i.t+'" title="完成"');
+ const at=html.lastIndexOf('</div></div>');html=html.slice(0,at)+ '<button class="b" onclick="done('+i.n+')">完成</button><button class="b" onclick="finish('+i.n+',true)">取消</button></div></div>';
+ return html;
+};
+function refreshLists(){const active=ITEMS.filter(i=>!S.removed.has(i.n));SPLITS[0][2]=active.filter(needs);SPLITS[1][2]=active.filter(i=>i.due!=null);SPLITS[2][2]=active.filter(i=>i.who==='ai'&&!i.k);SPLITS[3][2]=active;}
+draw=function(){refreshLists();originalDraw();document.querySelectorAll('#main .newbtn').forEach(b=>b.onclick=()=>editDialog(null,'新建事项'));};
+function render(){draw();gallery()}
+function remember(){previous={items:JSON.stringify(ITEMS),done:JSON.stringify(DONE),removed:[...S.removed]}}
+function notice(message){document.getElementById('toast-t').textContent=message;const t=document.getElementById('toast');t.style.display='flex';clearTimeout(done.h);done.h=setTimeout(()=>t.style.display='none',5000)}
+done=function(n){finish(n,false)};
+function finish(n,cancelled){const i=ITEMS.find(x=>x.n===n);if(!i||S.removed.has(n))return;remember();S.removed.add(n);DONE.unshift({...i,n:10000+n,original:n,done:true,cancelled,daysAgo:0});render();notice(cancelled?'已取消，可撤销':'已完成，可撤销')}
+function restore(n){const idx=DONE.findIndex(i=>i.n===n);if(idx<0)return;remember();const d=DONE.splice(idx,1)[0];if(d.original)S.removed.delete(d.original);else ITEMS.push({...d,n:Date.now(),done:false,who:'me'});render();notice('已恢复到未完成事项')}
+undo=function(){if(previous){ITEMS.splice(0,ITEMS.length,...JSON.parse(previous.items));DONE.splice(0,DONE.length,...JSON.parse(previous.done));S.removed=new Set(previous.removed);previous=null;render()}document.getElementById('toast').style.display='none'};
+function act(n,label){if(label==='通过')return done(n);if(['开始执行','不用等，继续','交给 AI','我来做'].includes(label)){remember();const i=ITEMS.find(x=>x.n===n);i.k='';i.who=label==='我来做'?'me':'ai';i.working=i.who==='ai'?'正在执行':null;render();notice(label==='我来做'?'已设为本人处理':'已进入「AI 在做」');return}editDialog(n,label)}
+function editDialog(n,label){const d=document.getElementById('edit');d.dataset.n=n??'';document.getElementById('edit-title').textContent=label;document.getElementById('edit-text').value='';d.showModal()}
+function saveDialog(){const d=document.getElementById('edit'),value=document.getElementById('edit-text').value.trim();if(!value)return;remember();const safe=value.replace(/[<>&"']/g,'');if(!d.dataset.n){ITEMS.push({n:Date.now(),t:safe,who:'me',src:'手动',p:S.ctx?.id.startsWith('p')?S.ctx.id:undefined,c:S.ctx?.id.startsWith('c')?S.ctx.id:undefined});S.split='all'}else{const i=ITEMS.find(x=>x.n===Number(d.dataset.n));i.q=safe;i.k='';i.who='ai';i.working='按反馈继续处理'}d.close();render();notice('演示已更新，不会发送给真实 AI')}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.hasAttribute('onclick'))return;const r=b.closest('[data-item]');if(r){act(Number(r.dataset.item),b.textContent.trim());return}if(b.closest('#side'))notice('本页只演示事项布局');});
+render();
+</script>
+</body>
+</html>

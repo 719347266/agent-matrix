@@ -452,7 +452,7 @@ class CloudAccountTests(unittest.TestCase):
 
     def test_the_agreement_links_come_from_one_place(self):
         self.assertEqual(ca.legal(Config()), {"terms": ca.SITE + "/terms", "privacy": ca.SITE + "/privacy"})
-        self.assertEqual(ca.SITE, "https://hyperlist.replog.top")
+        self.assertEqual(ca.SITE, "https://hyperlist.top")
         self.assertEqual(ca.legal(self.config)["terms"], ca.SITE + "/terms", "a local test service: the site constant")
         self.assertEqual(ca.legal(Config(cloud_cn_url="https://list.example.com/"))["privacy"], "https://list.example.com/privacy",
                          "a real service: the site follows its domain, so moving the domain is one change")

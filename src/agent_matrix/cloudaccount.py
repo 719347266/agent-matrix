@@ -37,7 +37,7 @@ REGIONS = {"cn": "国内", "global": "海外"}
 WECHAT_DOMAIN, MEETING_DOMAIN = b"wechat\x00", b"meeting\x00"
 OFFLINE_TEXT = "账号服务暂时连不上"
 # 官网（用户协议、隐私政策）。配了正式的国内账号服务地址（HTTPS 域名）就跟它走；迁域名只改这里和部署配置
-SITE = "https://hyperlist.replog.top"
+SITE = "https://hyperlist.top"
 TIMEOUT = 10
 _lock = threading.RLock()
 _depth = threading.local()
