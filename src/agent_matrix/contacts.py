@@ -172,6 +172,19 @@ def speaker_at(root, meeting_id, quote):
     return _name(marks[-1].group(2))
 
 
+# 企业微信的外部联系人在微信的数据库里是「ww_…」或「…@qy_u」这样的原始 ID：它们是企业微信的人，不是微信好友
+WECOM_ID = re.compile(r"(^ww_\w+|@qy_u$)")
+
+
+def wecom_id(value):
+    return bool(WECOM_ID.search(str(value or "").strip()))
+
+
+def wecom_label(raw):
+    """没有昵称、备注、也没有发过话的企业微信联系人：不显示整串 ID，只给末 4 位。"""
+    return "企业微信联系人 " + re.sub(r"[^0-9A-Za-z]", "", re.sub(r"@qy_u$", "", str(raw)))[-4:]
+
+
 REAL = ("item:", "merged:", "merge:")   # a line that became an item, or was put into one
 
 
@@ -197,8 +210,9 @@ def directory(root, self_names, extra=()):
         if src and src not in p["sources"]:
             p["sources"].append(src)
 
-    def chat_src(chat):
+    def chat_src(chat, cid=""):
         s = str(chat or "")
+        if wecom_id(cid) or wecom_id(re.sub(r"^(微信|企业微信) · ", "", s)): return "wecom"
         if s.startswith("微信 · "): return "wechat"
         if s.startswith("企业微信 · "): return "wecom"
         if s.startswith("钉钉 · "): return "dingtalk"
@@ -208,19 +222,29 @@ def directory(root, self_names, extra=()):
         return "feishu"
 
     rows, external = _chat_rows(root)
+    # 企业微信外部联系人的显示名：来源里的昵称/备注（对方在这个会话里发话用的名字）优先，取不到才用「企业微信联系人 末4位」
+    nick = {}
+    for cid, chat, mode, sender, at, _, status in sorted(rows, key=lambda r: str(r[4] or "")):
+        raw = str(cid) if wecom_id(cid) else re.sub(r"^(微信|企业微信) · ", "", _name(chat))
+        if wecom_id(raw) and _name(sender) and _name(sender) not in self_names and not wecom_id(sender):
+            nick[raw] = _name(sender)
 
-    def who_of(chat, mode, sender):   # the other person: in a private chat it is the chat (「微信 · 老张」 is 老张)
+    def who_of(chat, mode, sender, cid=""):   # the other person: in a private chat it is the chat (「微信 · 老张」 is 老张)
+        raw_chat = str(cid) if wecom_id(cid) else re.sub(r"^(微信|企业微信) · ", "", _name(chat))
+        name = canon(_name(sender)) if _name(sender) not in self_names else None
         if _name(sender) in self_names:
             raw = re.sub(r"^(微信|企业微信|钉钉|邮箱) · ", "", _name(chat)) if mode == "p2p" else None
-            return canon(raw) if raw else None
-        return canon(sender)
-    real = {who_of(chat, mode, sender) for cid, chat, mode, sender, at, _, status in rows if str(status or "").startswith(REAL)} - {None}
+            name = canon(raw) if raw else None
+        if name and wecom_id(name):
+            return nick.get(raw_chat) or nick.get(name) or wecom_label(name)
+        return name
+    real = {who_of(chat, mode, sender, cid) for cid, chat, mode, sender, at, _, status in rows if str(status or "").startswith(REAL)} - {None}
     chosen = {canon(n) for n in (*tags, *notes) if not str(n).startswith(("微信 · ", "企业微信 · ", "钉钉 · ", "邮箱 · "))}   # the owner wrote about or sorted them
     extra = {canon(n) for n in extra if _name(n)}
     met = {canon(w) for m in meetings(root) for w in m["people"]}
     real |= chosen | extra | met   # who is filed; what else they said in chats is theirs too
     for cid, chat, mode, sender, at, _, status in rows:
-        who = who_of(chat, mode, sender)
+        who = who_of(chat, mode, sender, cid)
         if not who or who not in real:
             continue
         p = one(who)
@@ -230,7 +254,7 @@ def directory(root, self_names, extra=()):
         p["last"] = max(p["last"], str(at or "")[:16])
         if mode != "p2p" and chat and chat not in p["chats"]:
             p["chats"].append(chat)
-        src = chat_src(chat)
+        src = chat_src(chat, cid)
         # An external address/chat proves a source, not a customer relationship.
         # Only the explicit people tag below makes someone a customer.
         add_src(p, src)

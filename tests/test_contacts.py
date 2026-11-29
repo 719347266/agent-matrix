@@ -61,6 +61,50 @@ class Base(unittest.TestCase):
         return next(p for p in contacts.directory(self.root, SELF) if p["name"] == name)
 
 
+class WecomExternalIds(Base):
+    """企业微信外部联系人在微信库里是 ww_… / …@qy_u 的原始 ID：归「企业微信」，不进「微信」，不显示整串 ID，也不并进同名微信好友。"""
+    RAW = "ww_2_1970324947461591_7881300719951602@qy_u"
+
+    def add(self, rows):
+        db = sqlite3.connect(self.root / "state/state.db")
+        for k, c in enumerate(rows):
+            db.execute("INSERT INTO chat_candidates (message_id, chat_id, chat_name, chat_mode, sender_name, sent_at, text, status) VALUES (?,?,?,?,?,?,?,?)", (f"w{k}", *c))
+        db.commit()
+        db.close()
+
+    def test_an_unresolved_wecom_id_is_a_wecom_contact_with_a_short_label_never_the_raw_id(self):
+        self.add([(self.RAW, "微信 · " + self.RAW, "p2p", self.RAW, "2026-11-26 11:00", "合同发我一下", "item:rec9")])
+        found = {p["name"]: p for p in contacts.directory(self.root, SELF)}
+        self.assertNotIn(self.RAW, found)
+        self.assertNotIn(self.RAW, json.dumps(list(found), ensure_ascii=False))
+        label = contacts.wecom_label(self.RAW)
+        self.assertEqual(label, "企业微信联系人 1602")
+        self.assertEqual(found[label]["sources"], ["wecom"], "the WeCom group, not 微信")
+        self.assertFalse(found[label].get("wechat", False))
+
+    def test_a_nickname_or_remark_from_the_source_wins(self):
+        self.add([(self.RAW, "微信 · " + self.RAW, "p2p", "张经理（某某公司）", "2026-11-26 11:00", "报价多少", "item:rec9"),
+                  (self.RAW, "微信 · " + self.RAW, "p2p", "我", "2026-11-26 11:05", "稍后回复", "skip:已办完")])
+        found = {p["name"]: p for p in contacts.directory(self.root, SELF)}
+        self.assertIn("张经理（某某公司）", found)
+        self.assertEqual(found["张经理（某某公司）"]["sources"], ["wecom"])
+        self.assertEqual(found["张经理（某某公司）"]["messages"], 2, "the owner's own replies in that chat count for them")
+        self.assertFalse([n for n in found if "ww_" in n or "@qy_u" in n])
+
+    def test_it_is_not_merged_into_a_wechat_friend_and_the_friend_stays_wechat(self):
+        self.add([(self.RAW, "微信 · " + self.RAW, "p2p", self.RAW, "2026-11-26 11:00", "合同发我一下", "item:rec9")])
+        found = {p["name"]: p for p in contacts.directory(self.root, SELF)}
+        self.assertEqual(found["老张"]["sources"], ["wechat"])
+        self.assertEqual(found["老张"]["messages"], 1)
+        self.assertNotEqual(set(found["老张"]["sources"]), set(found[contacts.wecom_label(self.RAW)]["sources"]))
+
+    def test_the_id_pattern_only_matches_wecom_ids(self):
+        for raw in (self.RAW, "ww_abc123", "x9@qy_u"):
+            self.assertTrue(contacts.wecom_id(raw), raw)
+        for ok in ("wxid_zhang", "老张", "12345@chatroom", "wwang", "", None):
+            self.assertFalse(contacts.wecom_id(ok), ok)
+
+
 class Directory(Base):
     def test_everyone_dealt_with_is_found_in_chats_and_meetings_and_the_owner_is_not(self):
         found = {p["name"]: p for p in contacts.directory(self.root, SELF, extra=["李瑞轩"])}
