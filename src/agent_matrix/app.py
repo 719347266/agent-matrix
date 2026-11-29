@@ -901,6 +901,7 @@ def _effect(root):
 
 
 def _cloud_view(root, config):
+    from . import cloudaccount as ca
     view = ca.view(root, config)
     try:
         from . import membership
