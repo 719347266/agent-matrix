@@ -23,15 +23,19 @@ SETTING = "people:kind"
 ALIASES = "people:aliases"
 
 
+PUBLIC_MAIL = {"gmail.com", "googlemail.com", "qq.com", "foxmail.com", "vip.qq.com", "163.com", "126.com", "yeah.net", "vip.163.com",
+               "vip.126.com", "188.com", "icloud.com", "me.com", "mac.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
+               "outlook.cn", "live.cn", "yahoo.com", "aol.com", "proton.me", "protonmail.com", "sina.com", "sohu.com", "aliyun.com",
+               "139.com", "189.cn", "yandex.com", "mail.ru", "gmx.com"}   # personal mailboxes: whoever is mailed from one is outside
+
+
 def mail_external(chat_id):
     """A mail conversation (chat id 「my address|their address」) with someone outside the owner's company."""
-    from .sources.mail import MICROSOFT, PRESETS
     me, _, peer = str(chat_id or "").partition("|")
     if "@" not in me:
         return True
     mine = me.rsplit("@", 1)[1].strip().lower()
-    public = {d for p in PRESETS.values() for d in p["domains"]} | set(MICROSOFT) | {"yahoo.com", "aol.com", "proton.me", "protonmail.com", "sina.com", "sohu.com", "aliyun.com", "139.com", "189.cn", "yandex.com", "mail.ru", "gmx.com"}
-    if mine in public:
+    if mine in PUBLIC_MAIL:
         return True
     return "@" not in peer or peer.rsplit("@", 1)[1].strip().lower() != mine   # a name only (older mail): outside
 
