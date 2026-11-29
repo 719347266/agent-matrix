@@ -1723,6 +1723,10 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .app[data-auth="checking"] .side,.app[data-auth="checking"] .topbar,.app[data-auth="checking"] .content{visibility:hidden}
 .app[data-auth="locked"]{grid-template-columns:1fr}.app[data-auth="locked"] .side,.app[data-auth="locked"] .detail,.app[data-auth="locked"] .topbar,.app[data-auth="locked"] #demo,.app[data-auth="locked"] #actions{display:none}.app[data-auth="locked"] .main{margin:0;min-height:100vh;border-radius:0}.app[data-auth="locked"] .content{max-width:none;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:32px 20px}.login-page{width:100%;max-width:460px}.login-page h1{font-size:26px;margin:16px 0 8px}.login-page>p{color:var(--ink2);line-height:1.65;margin:0 0 24px}.login-brand{font-size:18px;font-weight:700}.login-brand span{display:block;font-size:12px;color:var(--brand);letter-spacing:.04em}.login-page>.btn{margin:8px 8px 0 0}.login-page .ai-line{padding:14px}.login-page .legal-line{margin-top:20px}
 
+
+/* Primary navigation is stronger than its children; actions live in the right-hand project page. */
+.list-nav{margin:4px 0 8px}.list-primary-row{display:flex;align-items:center;border-radius:9px;min-height:38px;margin:2px 0}.list-primary-row.on{background:var(--navsel)}.list-primary{display:flex;align-items:center;gap:9px;flex:1;min-width:0;min-height:38px;border:0;background:none;padding:7px 10px;color:var(--ink2);font:550 14px/1.5 var(--font);text-align:left;border-radius:9px}.list-primary:hover{background:var(--hover)}.list-primary-row.on .list-primary{color:var(--ink);font-weight:650}.list-primary svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.list-primary .lab{flex:1;min-width:0;white-space:nowrap}.list-primary .c{font-size:12px;color:var(--ink3);font-weight:450;font-variant-numeric:tabular-nums}.list-primary-row .list-nav-fold{flex:none;padding:8px 7px}.list-children{padding-left:25px;margin:0 0 5px}.list-children .list-nav-item{font-size:13px;font-weight:400;min-height:31px;height:31px;padding-left:9px;color:var(--ink2)}.list-children .pdot{width:6px;height:6px}.list-children .list-nav-item.on{font-weight:550}.list-children .c{font-size:11px;font-weight:450;background:none}.list-primary-row:focus-within{outline:2px solid var(--brand);outline-offset:1px}
+
 </style>
 </head>
 <body>
@@ -2852,6 +2856,7 @@ function openListContext(ctx){
   clearListSelection(); S.listContext=ctx;
   S.listPerspective=ctx?.kind==="person"?"people":"project";
   if(ctx?.kind==="project") S.proj=ctx.id;
+  if(ctx?.kind==="category"&&ctx.id==="project"){S.listDirectory="projects";}
   if(ctx?.kind==="person"){ S.who=ctx.name; S.dim="people"; }
   if(ctx?.kind==="meeting"){ S.ent="m:"+ctx.id; S.dim="recent"; }
   S.view="all";render();
@@ -2881,15 +2886,20 @@ function listDrop(id){ return `ondragover="event.preventDefault();this.classList
 function listNav(){
   const items=filteredListItems().filter(i=>listMatches(i,listSplit())),prefs=listPrefs();
   const selected=ctx=>S.view==="all"&&S.listContext?.kind===ctx.kind&&(ctx.name?S.listContext.name===ctx.name:S.listContext.id===ctx.id);
+  const glyph=k=>`<svg viewBox="0 0 20 20" aria-hidden="true">${({projects:'<path d="M2.5 6V4.5h5l2 2h8v10h-15Z"/>',daily:'<rect x="4" y="3" width="12" height="14" rx="2"/><path d="M7 7h6M7 10h6M7 13h4"/>',clients:'<circle cx="10" cy="6" r="3"/><path d="M4 17v-2a6 6 0 0 1 12 0v2"/>',meetings:'<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M6 2v4M14 2v4M3 8h14"/>',personal:'<path d="m3 10 7-7 7 7v7h-5v-5H8v5H3Z"/>'})[k]}</svg>`;
   const cell=(name,ctx,extra="",dot="")=>`<button type="button" class="nav list-nav-item ${selected(ctx)?"on":""}" title="${esc(name)}" data-nav-key="${esc(ctx.kind+":"+(ctx.name??ctx.id))}" onclick="openListContext(${esc(JSON.stringify(ctx))})" ${extra}>${dot}<span class="lab">${esc(name)}</span><span class="c">${contextItems(ctx,items).length}</span></button>`;
-  const group=(key,label,body,ctx)=>`<div class="list-nav-group"><div class="list-nav-headrow"><button type="button" class="list-nav-head" onclick="openListContext(${esc(JSON.stringify(ctx))})">${label}</button><button type="button" class="list-nav-fold" aria-label="${prefs.folds[key]?"展开":"折叠"}${label}" aria-expanded="${!prefs.folds[key]}" onclick="foldListNav('${key}')">${prefs.folds[key]?"▸":"▾"}</button></div>${prefs.folds[key]?"":body}</div>`;
+  const primary=(key,label,ctx,children="",directory="")=>{
+    const on=directory?S.listDirectory===directory:selected(ctx),count=directory==="meetings"?(D.meetings||[]).length:contextItems(ctx,items).length;
+    const action=directory?`openListDirectory('${directory}')`:`openListContext(${esc(JSON.stringify(ctx))})`;
+    return `<div class="list-nav-group"><div class="list-primary-row ${on?"on":""}"><button type="button" class="list-primary" data-nav-key="${key}-open" onclick="${action}">${glyph(key)}<span class="lab">${label}</span><span class="c">${count}</span></button>${children?`<button type="button" class="list-nav-fold" aria-label="${prefs.folds[key]?"展开":"折叠"}${label}" aria-expanded="${!prefs.folds[key]}" onclick="foldListNav('${key}')">${prefs.folds[key]?"▸":"▾"}</button>`:""}</div>${children&&!prefs.folds[key]?`<div class="list-children">${children}</div>`:""}</div>`;
+  };
   if(listPerspective()==="people"){
     const people=contactsOf(items).people;
-    return `<div class="list-nav"><button class="nav list-nav-item" onclick="openListDirectory('people')">通讯录</button>${people.filter(p=>p.items.length||S.listContext?.name===p.name).map(p=>cell(p.name,{kind:"person",name:p.name})).join("")}</div>`;
+    return `<div class="list-nav"><button class="nav" onclick="openListDirectory('people')">通讯录</button>${people.filter(p=>p.items.length||S.listContext?.name===p.name).map(p=>cell(p.name,{kind:"person",name:p.name})).join("")}</div>`;
   }
   const clients=[...new Set([...(D.people||[]).filter(p=>p.kind==="客户"&&!p.guessed).map(p=>p.name),...listItems().filter(i=>homeOf(i).kind==="client").map(i=>homeOf(i).client)])].filter(Boolean);
   const ps=(D.projects||[]).map(p=>cell(p.name,{kind:"project",id:p.id},listDrop(p.id),projDot(p))).join("");
-  return `<div class="list-nav">${group("projects","项目",ps+`<button class="nav list-nav-item" onclick="openListDirectory('projects')">管理项目</button>`,{kind:"category",id:"project"})}${group("daily","日常工作",`<span class="list-nav-empty">${contextItems({kind:"project",id:0},items).length} 项</span>`,{kind:"project",id:0})}${group("clients","客户",clients.map(name=>cell(name,{kind:"client",name})).join("")||'<span class="list-nav-empty">暂无客户事项</span>',{kind:"category",id:"client"})}<div class="list-nav-group"><div class="list-nav-headrow"><button class="list-nav-head" onclick="openListDirectory('meetings')">会议记录</button><button class="list-nav-fold" aria-label="折叠会议记录" onclick="foldListNav('meetings')">${prefs.folds.meetings?"▸":"▾"}</button></div>${prefs.folds.meetings?"":(D.meetings||[]).slice(0,8).map(m=>cell(m.topic,{kind:"meeting",id:m.id})).join("")}</div><div class="sep"></div>${cell("个人生活",{kind:"category",id:"personal"})}</div>`;
+  return `<div class="list-nav">${primary("projects","项目",{kind:"category",id:"project"},ps)}${primary("daily","日常工作",{kind:"project",id:0})}${primary("clients","客户",{kind:"category",id:"client"},clients.map(name=>cell(name,{kind:"client",name})).join(""))}${primary("meetings","会议记录",null,"","meetings")}<div class="sep"></div>${primary("personal","个人生活",{kind:"category",id:"personal"})}</div>`;
 }
 function listDisplay(){
   const key=listSplit(), def=LIST_SPLITS.find(([k])=>k===key)[2], cur=listGroup();
@@ -2940,7 +2950,7 @@ function listProjectTools(){
   const rename=here&&S.renaming?`<input id="proj-rename" data-draft="proj-rename" value="${esc(here.name)}" maxlength="20" aria-label="项目名称" onkeydown="if(event.key==='Enter')renameProject(${here.id});if(event.key==='Escape'){S.renaming=false;render()}"><button class="btn pri" onclick="renameProject(${here.id})">保存</button>`:"";
   const manage=here?(rename||`${here.folder?`<span class="pill" title="${esc(here.folder)}">${esc(here.folder.split('/').filter(Boolean).pop())}</span>`:""}<button class="btn ghost" onclick="bindProjectFolder(${here.id},${esc(JSON.stringify(here.name))},${esc(JSON.stringify(here.folder||""))})">${here.folder?"更换目录":"绑定目录"}</button><button class="btn ghost" onclick="S.renaming=true;render()">重命名</button><button class="btn ghost" onclick="confirmRemoveProject(${here.id},${esc(JSON.stringify(here.name))})">删除项目</button>`):"";
   const add=S.newProj?`<div class="new-project"><input id="proj-name" data-draft="proj-name" maxlength="20" placeholder="输入项目名称" aria-label="新项目名称" onkeydown="if(event.key==='Enter'&&!event.isComposing)newProject(null,'proj-name');if(event.key==='Escape'){S.newProj=false;render()}"><button class="btn pri" onclick="newProject(null,'proj-name')">创建项目</button><button class="btn ghost" onclick="S.newProj=false;render()">取消</button></div>`:"";
-  return manage||add?`<div class="proj-head">${manage}${add}</div>`:"";
+  return manage||add?`<div class="proj-head">${manage}${here&&!S.newProj?'<button class="btn ghost" onclick="S.newProj=true;render()">＋ 新建项目</button>':""}${add}</div>`:"";
 }
 function projectsDirectory(){
   const items=filteredListItems().filter(i=>listMatches(i,listSplit())), P=D.projects||[];
