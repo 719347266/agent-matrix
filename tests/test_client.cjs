@@ -25,8 +25,8 @@ function reset(item) {
 (async () => {
   reset({n:45,title:"测试事项",status:"待确认",who:"AI"});
   assert.match(evaluate("sideHTML()"),/go\('calendar'\)/);
-  assert.match(evaluate('rowDate({created:"2026-11-27T09:00"})'),/11月27日收录 · 截止未定/);
-  assert.match(evaluate('rowDate({due:"2026-12-02"})'),/12月2日<\/time> 截止/);
+  assert.equal(evaluate('rowDate({created:"2026-11-27T09:00"})'),"", "no due date: the row says nothing about dates");
+  assert.match(evaluate('rowDate({due:"2026-12-02"})'),/12月2日<\/time>截止/);
   evaluate('S.calDay="2028-01-31"; moveCalendarMonth(1)');
   assert.equal(evaluate("S.calDay"),"2028-02-29");
   evaluate('D.appointments=[{title:"已约评审",start:"2028-02-28",last:"2028-02-29",end_day:"2028-02-29",from:"23:00",to:"01:00"}];byN(45).dates=[{day:"2028-02-29",kind:"建议时间",text:"建议三人碰头"}]');
@@ -89,7 +89,7 @@ function reset(item) {
   assert.match(evaluate("sideHTML()"),/run-line/); assert.doesNotMatch(evaluate("healthDot(0)")||"",/run/);
   // 下班了：事项页最上面一句话；开了「盯着要紧事」说急事会通知，没开说不再收新事；你在用就先照常做；上班或一直运行时不出现
   evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,why:"after_hours",when:"明天 08:30",text:"已停 · 明天 08:30 开始"}}`);
-  assert.match(evaluate("offHoursBar()"),/已下班，不再扫描新消息、不收新事项。明天 08:30 照常开始/);
+  assert.match(evaluate("offHoursBar()"),/已下班，不再扫描新消息、不收新事项。明天 08:30 自动恢复/);
   assert.match(evaluate('S.view="all"; S.all="全部"; allPage()'),/class="offhours"/);
   evaluate(`D.settings.run.mode="urgent"; D.settings.run.state={...D.settings.run.state,urgent:true}`);
   assert.match(evaluate("offHoursBar()"),/已下班。有紧急消息（@你、私聊、催你的）我会通知你。明天 08:30/);
@@ -208,7 +208,6 @@ function reset(item) {
   await evaluate("setDevMode('risky')"); workPg = evaluate('S.setTab="work"; sysPage()');
   for (const label of ["操作审批","仅拦截对外操作","每步操作均需确认","git push","文档撰写策略（提纲、复核）"]) assert.ok(workPg.includes(label), label);
   assert.doesNotMatch(workPg, /sec-h">预设方案/, "开发模式 page is about what the AI stops for");
-  assert.match(evaluate('S.view="all"; allPage()'), /ws-dev[^>]*>开发模式</, "事项 says the mode is on");
   await evaluate("setDevMode('off')"); evaluate('S.view="sys"');
   await evaluate("setStyle('start','none')"); assert.equal(evaluate("wsNow().preset"), "custom"); await evaluate("setGlobalMode('auto')");
   // setup check: every essential thing says whether it works, and what to do next when it does not
@@ -616,7 +615,7 @@ function reset(item) {
   evaluate('D.projects=[{id:1,name:"数据看板",color:"#5856d6"},{id:2,name:"招人",color:"#ff9500"}]; D.items=[{n:1,title:"写标签文档",status:"进行中",who:"AI",project:1,project_by:"本人"},{n:2,title:"标签更新",status:"待验收",who:"AI",project:1,project_by:"猜"},{n:3,title:"发招聘",status:"进行中",who:"我"}]; S.all="进行中"; S.proj="all"');
   let all = evaluate("allPage()");
   for (const label of ["全部项目","数据看板","招人","未归类","新建项目","多选"]) assert.ok(all.includes(label), label);
-  assert.match(all,/数据看板<\/span><span class="val need">1 项待处理/);
+  assert.match(all,/数据看板<\/span><span class="need-dot" title="含 1 项待处理"><\/span><span class="val">\d+<\/span>/, "a quiet dot for what waits on you, the same total number everywhere");
   evaluate("S.more=2"); assert.match(evaluate("itemView(byN(2))"),/AI 推测/); evaluate("S.more=1"); assert.doesNotMatch(evaluate("itemView(byN(1))"),/AI 推测/); evaluate("S.more=null");
   evaluate("S.more=3"); assert.match(evaluate("itemView(byN(3))"),/未归类/); evaluate("S.more=null");
   await evaluate("moveItems([2,3],2)");
@@ -669,7 +668,7 @@ function reset(item) {
   assert.deepEqual(heads,["待我处理","待分配","疑似已完成"], "the sections in order; an item sits in the first one it fits");
   assert.ok(t2.includes("告诉实习生安排") && t2.includes("AI 已备好材料，待验收"), "the 备材料 shows inside its item");
   assert.doesNotMatch(t2,/备材料：告诉实习生安排/, "not as a row of its own");
-  assert.ok(t2.includes("陈娈娇 11/26 09:45：「你直接跟她说一声就行，谢谢~」"), "why it is here: who said what, when");
+  assert.ok(t2.includes("陈娈娇"), "why it is here: who it came from (the words themselves are in the item)");
   assert.ok(t2.includes("返回按钮加上了") && t2.includes("未完成"), "done, with the words that show it");
   assert.doesNotMatch(t2,/269 分钟/, "no system notice in the list");
   // the status dot: the system's own trouble, handled in the background
@@ -984,13 +983,13 @@ function reset(item) {
     D.items=[{n:71,rid:"rec71",title:"写切换模型需求",status:"卡住",who:"AI",blocker:"提纲好了：按这个提纲写吗？",work:{kind:"需求文档",spec:"试用中",mode:"auto",own_mode:"",outline:"## 提纲\\n1. 要解决什么问题",waiting_outline:true,review:[],fixed:0}},
              {n:72,rid:"rec72",title:"写周报",status:"待验收",who:"AI",work:{kind:"周报",spec:"草稿",mode:"careful",own_mode:"careful",outline:"",waiting_outline:false,review:["✓ 有结果","改了：补了风险"],fixed:1}}];
     D.deliverables={72:[{v:1,at:"11-26 18:00",summary:"本周周报",url:"https://x.feishu.cn/docx/a",confirm:"下周计划要不要加评审"}]}; D.inbox=[]; S.view="all"; S.all="全部"; S.dim="type"`);
-  const bar = evaluate("allPage()");
+  const bar = evaluate("wsSwitch()");   // the strategy switch (no longer at the foot of 事项)
   for (const label of ["AI 执行","快速","平衡","仔细","setGlobalMode","自动开工 · 新类型先出提纲 · 新类型加审一轮"]) assert.ok(bar.includes(label), label);
   assert.doesNotMatch(bar, /<select aria-label="做事方式"/, "no dropdown: the choices are on the page, with what the current one means");
   assert.match(bar, /class="on" role="radio" aria-checked="true"[^>]*>平衡</);
   // a mix of the three choices that is none of the ready-made ones is 自定义, and says what it is
   evaluate('D.settings.work_style={start:"ask",outline:"new",review:"list"}');
-  const mixed = evaluate("allPage()");
+  const mixed = evaluate("wsSwitch()");
   assert.match(mixed, /aria-checked="true"[^>]*>自定义</); assert.match(mixed, /确认后开工 · 新类型先出提纲 · 按清单自查/);
   const work = evaluate('S.setTab="work"; sysPage()');
   for (const label of ["预设方案","自定义配置","开工","撰写前","完成后","自动开工","确认后开工","不生成提纲","每项均先出提纲","按清单自查","每项加审一轮","自定义","setStyle('start','auto')","会议中提及的事项"]) assert.ok(work.includes(label), label);

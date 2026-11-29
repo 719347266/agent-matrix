@@ -443,9 +443,17 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .switch b{font-weight:600}.switch span{font-size:13px;color:var(--ink3)}
 
 /* ========== Minimal Single-Line View Strip ========== */
-.list-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;padding:2px 0 12px;margin:0 0 12px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
-.list-bar.two-row{flex-direction:column;align-items:flex-start;gap:8px}
+.list-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;padding:2px 0 12px;margin:0 0 10px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
 .list-bar .seg{margin-bottom:0}
+.list-bar-r{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
+.space-tabs{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:11px;background:var(--subtle);border:1px solid var(--line2)}
+.space-tabs button{border:0;background:transparent;padding:5px 12px;border-radius:8px;font-size:13.5px;font-weight:520;color:var(--ink2);cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .14s var(--ease)}
+.space-tabs button:hover{color:var(--ink)}
+.space-tabs button.on{background:var(--sheet);color:var(--ink);font-weight:620;box-shadow:var(--shadow-xs)}
+.space-tabs button .sc{font:500 11.5px var(--mono);color:var(--ink3)}
+.space-tabs button.on .sc{color:var(--ink2)}
+.dim-sel{height:30px;padding:0 24px 0 10px;border-radius:8px;border:1px solid var(--line);background:var(--sheet);color:var(--ink2);font-size:13px;font-weight:500;cursor:pointer}
+.dim-sel:hover{border-color:var(--line-strong);color:var(--ink)}
 .list-bar .btn.ghost{height:30px;padding:0 12px;border-radius:var(--r-pill);font-size:13px}
 .scope-tabs,.dim-seg{display:inline-flex;align-items:center;gap:3px;background:transparent;padding:0;margin:0}
 .dim-seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.dim-seg::-webkit-scrollbar{display:none}
@@ -474,6 +482,12 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .who-q{width:100%;margin:0 0 10px;height:32px;padding:0 10px;font-size:13.5px;background:var(--sheet);border:1px solid var(--line);border-radius:8px;transition:border-color .15s var(--ease)}
 .who-q:focus{background:var(--sheet);border-color:var(--line-strong)}
 .pdot{width:7px;height:7px;border-radius:2px;flex:none;display:inline-block}
+.need-dot{width:6px;height:6px;border-radius:50%;background:var(--amber-dot);flex:none;margin-right:2px}
+.item-overview{margin:14px 24px 0;padding:14px 16px;border-radius:14px;background:var(--sheet);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.item-overview h3{margin:0;font-size:13px;font-weight:600;color:var(--ink3)}
+.item-overview .ov-quote{margin:0;padding:8px 12px;border-left:2.5px solid var(--line-strong);background:var(--subtle);border-radius:0 8px 8px 0;font-size:13.5px;line-height:1.6;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.item-overview .ov-crit{font-size:13px;color:var(--ink2);line-height:1.5}
+.item-overview .ov-crit b{color:var(--ink3);font-weight:500;margin-right:6px}
 
 .proj-list .list{background:transparent;border:0;box-shadow:none;border-radius:0;overflow:visible;display:flex;flex-direction:column;gap:2px}
 .proj-list .sec-h{margin:12px 6px 4px;padding:0;border:0;font-size:12.5px;color:var(--ink3)}
@@ -520,7 +534,7 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .row:hover{background:var(--hover-solid)}
 .row.sel{background:var(--sel-solid)}
 .row.sel:after{transform:scaleY(1);opacity:1}
-.row.ev{grid-template-columns:8px 66px minmax(0,1fr) auto;padding:12px 14px}
+.row.ev{grid-template-columns:8px 88px minmax(0,1fr) auto;padding:12px 14px}
 .row.flat{cursor:default}.row.flat:hover{background:transparent}.row.flat:after{display:none}
 .row.flat.mem{grid-template-columns:8px 72px minmax(0,1fr) auto;padding:12px 16px;margin:0;border-radius:0;border-top:1px solid var(--line2)}
 .row.flat.mem:before{display:none}
@@ -1576,11 +1590,10 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 /* 小清照常动：系统开了「减少动态效果」也一样 */
 @media (prefers-reduced-motion:reduce){.xb-live.pop{animation:xbpop .32s cubic-bezier(.3,1.6,.5,1)!important}.xb-mood .once{animation:xbonce .25s 3.2s forwards!important}.brand-xb{transition:transform .24s var(--ease)!important}}
-.row-subline{display:flex;gap:8px;align-items:baseline;min-width:0;flex-wrap:nowrap;overflow:hidden;margin-top:3px}
-.row-subline:has(.wrap){flex-wrap:wrap}
-.row-subline .s,.row-subline .judge{margin-top:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-subline .s.wrap{white-space:normal}
-.row-subline .s.kid{flex:none;margin-left:auto;text-align:right}   /* AI 备的材料：固定靠右，不跟左边字数走 */
+.row-subline{display:flex;gap:7px;align-items:center;min-width:0;flex-wrap:nowrap;overflow:hidden;margin-top:3px}
+.row-subline .s,.row-subline .judge{margin-top:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+.row-subline .s.wrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-subline .s.kid{flex:none;margin-left:auto;text-align:right;white-space:nowrap}   /* AI 备的材料：固定靠右，绝不折行 */
 .row-date{font-size:13.5px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
 .row-date.overdue{color:var(--amber)}
 .cal-head,.cal-tools,.cal-agenda-head{display:flex;gap:8px;align-items:center}
@@ -2011,13 +2024,10 @@ function rowDate(i){
   const dates=itemDates(i);
   const fixed=dates.find(p=>p.kind==="截止"||p.kind==="会议约定");
   const point=fixed||dates.find(p=>p.day>=TODAY)||dates.at(-1);
-  if(point){
-    const kind=point.kind==="建议时间"?"建议":point.kind;
-    const today=point.day===TODAY?"今天 · ":"";
-    return `<span class="row-date ${fixed&&late(i)?"overdue":""}"><time datetime="${esc(point.day)}">${today}${esc(dateLabel(point.day))}</time> ${esc(kind)}</span>`;
-  }
-  const day=String(i.created||"").slice(0,10);
-  return `<span class="row-date">${/^\d{4}-\d{2}-\d{2}$/.test(day)?esc(dateLabel(day))+"收录 · ":""}截止未定</span>`;
+  if(!point) return "";
+  const kind=point.kind==="建议时间"?"建议":point.kind;
+  const label=point.day===TODAY?"今天":dateLabel(point.day);
+  return `<span class="row-date ${fixed&&late(i)?"overdue":""}"><time datetime="${esc(point.day)}">${esc(label)}</time>${kind==="截止"?"截止":" "+esc(kind)}</span>`;
 }
 const calWeek=["周一","周二","周三","周四","周五","周六","周日"];
 /* 客户要记住的日子 on one day: a yearly one falls on the same month-day every year (02-29 on 02-28 when there is none) */
@@ -2351,12 +2361,11 @@ function saidText(i){
   return String(i.quote||"").replace(/^\[[^\]]*\]\s*/,"").replace(/^(\d{2}:\d{2}:\d{2}\s+)+/,"").replace(/\s+/g," ").trim();
 }
 function why(i){
-  const o=originOf(i), q=saidText(i), at=String(o.at||"");
-  const who=o.kind==="会议"?`${o.group!=="会议"?o.group:"会上"}${at?" "+at.slice(5,10).replace("-","/"):""}`
-    :o.kind==="聊天"?`${o.person||o.group}${at?" "+at.slice(5,16).replace("-","/"):""}`
-    :o.kind==="手动"?"":o.kind;
-  const said=q?`${who?who+"：":""}「${q.length>36?q.slice(0,36)+"…":q}」`:who;
-  return [i.status==="待验收"?"":due(i), said].filter(Boolean).join(" · ");
+  const o=originOf(i);
+  if(o.kind==="会议") return o.group!=="会议"?o.group:"会议";
+  if(o.kind==="聊天") return o.person||o.group||"聊天";
+  if(o.kind==="手动") return "";
+  return o.kind||"";
 }
 /* ---------- 备材料：AI 给一件事备的材料，并在那件事里，不单独占一行 ---------- */
 const kidsOf = i => D.items.filter(k=>k.parent===i.n&&live(k));
@@ -2652,7 +2661,7 @@ function runChooser(st,inGuide){
     +(work?setRow("工作日","",`<div class="chips">${"一二三四五六日".split("").map((c,i)=>chip((r.days||[]).includes(i),`toggleRunDay(${i})`,"周"+c)).join("")}</div>`)
       +setRow("工作时段","",`<div class="run-times"><input type="time" data-draft="run-start:${esc(r.start)}" value="${esc(r.start)}" onchange="saveRun({run_start:this.value})"><span>至</span><input type="time" data-draft="run-end:${esc(r.end)}" value="${esc(r.end)}" onchange="saveRun({run_end:this.value})"></div>`)
       +setRow("提前开始","工作开始前提前同步并整理夜间消息",`<div class="chips">${[0,15,30,60].map(m=>chip(r.lead===m,`saveRun({run_lead:${m}})`,m?m+" 分钟":"不提前")).join("")}</div>`)
-      +setRow("下班后盯着要紧事","非工作时段仅处理 @你、私聊及催办消息，其余延至次日",switchCtl(urgent,`saveRun({run_mode:'${urgent?"work":"urgent"}'})`)):"");
+      +setRow("下班后盯着要紧事","非工作时段仅处理 @你、私聊及催办消息，其余延至下次上班时处理",switchCtl(urgent,`saveRun({run_mode:'${urgent?"work":"urgent"}'})`)):"");
   return setSec("run","","",rows)+`<p class="hint" style="margin:10px 2px 0">只要你主动发起对话或指派任务，非工作时段仍会即时响应。${inGuide?"后续可在「设置 → 运行时间」中随时调整。":""}</p>`;
 }
 async function saveRun(body){
@@ -2752,6 +2761,19 @@ function startItemDrag(e,n){
     setTimeout(()=>ghost.remove(),0);
   }catch(err){}
 }
+const SPACES=[["all","全部"],["work","工作"],["client","客户"],["personal","个人"]];
+function itemSpace(i){
+  const o=originOf(i), p=o.person?personInfo(o.person):null;
+  if(o.client||(p&&p.kind==="客户")) return "client";
+  if(i.project) return "work";
+  if(o.friend||(p&&p.kind==="好友")||(itemChannel(i)==="wechat"&&(!p||p.kind!=="同事"))) return "personal";
+  return "work";
+}
+function spaceNow(){
+  if(!S.space){ try{ const sv=localStorage.getItem("xinxiang.space"); if(sv&&SPACES.some(([k])=>k===sv)) S.space=sv; }catch(e){} }
+  return SPACES.some(([k])=>k===S.space)?S.space:"all";
+}
+function setSpace(k){ S.space=k; S.who=null; S.ent=null; try{ localStorage.setItem("xinxiang.space",k); }catch(e){} render(); }
 function setAllScope(k){ S.all=k; try{ localStorage.setItem("xinxiang.all",k); }catch(e){} render(); }
 function setProjSel(k){ S.proj=k; S.renaming=false; try{ localStorage.setItem("xinxiang.proj",String(k)); }catch(e){} render(); }
 function allPage(){
@@ -2759,19 +2781,26 @@ function allPage(){
   if(!S.all){ try{ const saved=localStorage.getItem("xinxiang.all"); if(saved&&F[saved]) S.all=saved; }catch(e){} }
   if(!F[S.all]) S.all="今天";
   if(S.proj===undefined||S.proj===null){ try{ const sp=localStorage.getItem("xinxiang.proj"); if(sp) S.proj=sp==="all"?"all":Number(sp); }catch(e){} }
-  const P=D.projects||[], cur=S.proj==="all"||S.proj===0||projOf(S.proj)?S.proj:"all", pick=!!S.picking, by=dimNow();
-  const bar=`<div class="list-bar two-row"><div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="setAllScope('${k}')">${k}</button>`).join("")}</div>${dimSeg(by)}</div>`;
+  const P=D.projects||[], cur=S.proj==="all"||S.proj===0||projOf(S.proj)?S.proj:"all", pick=!!S.picking, by=dimNow(), sp=spaceNow();
+  const baseShown=D.items.filter(i=>!i.hidden&&topLevel(i)&&F[S.all](i));
+  const spCounts={all:baseShown.length,work:0,client:0,personal:0};
+  for(const i of baseShown) spCounts[itemSpace(i)]++;
+  const shown=sp==="all"?baseShown:baseShown.filter(i=>itemSpace(i)===sp);
+  const spaceBar=`<div class="space-tabs" role="tablist" aria-label="工作空间">${SPACES.map(([k,l])=>`<button class="${k===sp?"on":""}" role="tab" aria-selected="${k===sp}" onclick="setSpace('${k}')">${l}${k!=="all"&&spCounts[k]?`<span class="sc">${spCounts[k]}</span>`:""}</button>`).join("")}</div>`;
+  const scopeBar=`<div class="scope-tabs" role="tablist" aria-label="看哪些">${Object.keys(F).map(k=>`<button class="${k===S.all?"on":""}" role="tab" aria-selected="${k===S.all}" onclick="setAllScope('${k}')">${k}</button>`).join("")}</div>`;
+  const dimSelect=`<select class="dim-sel" aria-label="事项分组方式" onchange="setDim(this.value)">${DIMS.map(([k,l])=>`<option value="${k}" ${k===by?"selected":""}>${l}</option>`).join("")}</select>`;
+  const bar=`<div class="list-bar">${spaceBar}<div class="list-bar-r">${scopeBar}${dimSelect}</div></div>`;
   const chips="";
-  const shown=D.items.filter(i=>!i.hidden&&topLevel(i)&&F[S.all](i)), inP=(i,k)=>k==="all"||(i.project||0)===k;
+  const inP=(i,k)=>k==="all"||(i.project||0)===k;
   const dim=bar, top=offHoursBar()+(S.all==="今天"?todayTop()+waitBlock():"");
-  const bottom=(S.all!=="已结束"?settlingBlock():"")+(S.all==="今天"?closedByAI():S.all==="全部"?laterBlock():"")+`<div class="ws-foot">${wsSwitch()}</div>`;
+  const bottom=(S.all!=="已结束"?settlingBlock():"")+(S.all==="今天"?closedByAI():S.all==="全部"?laterBlock():"");
   if(by==="recent") return top+dim+recentView(shown,pick)+bottom;
   if(by==="people") return top+dim+peopleView(shown,pick)+bottom;
   if(by==="due") return top+dim+`<div class="read-col">${remind(S.all)}${dueView(shown,pick)}</div>`+bottom;
   if(by==="type") return top+dim+`<div class="read-col type-workspace">${typeJump(shown)}${remind(S.all)}${typeView(shown,false)||emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项")}</div>`+bottom;
   const count=k=>shown.filter(i=>inP(i,k)).length, need=k=>shown.filter(i=>inP(i,k)&&needsYou(i)).length;
   const drop=k=>`ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const n=+event.dataTransfer.getData('text/plain');if(n)moveItems([n],${k})"`;
-  const cell=(k,name,p)=>`<button class="cell ${cur===k?"on":""}" onclick="setProjSel(${k==="all"?"'all'":k})" ${k==="all"?"":drop(k)}>${k==="all"?"":projDot(p)}<span class="lab">${esc(name)}</span><span class="val ${need(k)?"need":""}">${need(k)?`${need(k)} 项待处理`:count(k)}</span></button>`;
+  const cell=(k,name,p)=>`<button class="cell ${cur===k?"on":""}" onclick="setProjSel(${k==="all"?"'all'":k})" ${k==="all"?"":drop(k)}>${k==="all"?"":projDot(p)}<span class="lab">${esc(name)}</span>${need(k)?`<span class="need-dot" title="含 ${need(k)} 项待处理"></span>`:""}<span class="val">${count(k)}</span></button>`;
   const rows=list=>list.sort(byDue).map(i=>row(i,{drag:true,pick})).join("");
   const group=(p,list)=>list.length?`<div class="proj-drop-sec" ${drop(p.id||0)}><div class="sec-h">${projDot(p)}${esc(p.name)}<span class="n">${list.length}</span></div><div class="list">${rows(list)}</div></div>`:"";
   const list=shown.filter(i=>inP(i,cur)), here=projOf(cur);
@@ -2791,7 +2820,7 @@ function allPage(){
 }
 function laterBlock(){
   const M=D.memory||{}, n=(M.waiting||[]).length+(M.recent||[]).filter(m=>m.label==="还没定").length;
-  return n?`<details class="later" ${S.laterOpen?"open":""} ontoggle="S.laterOpen=this.open"><summary class="sec-h">待后续确认<span class="n">${n}</span><span class="aside">会议中待条件成熟后再定夺的事项</span></summary>${laterList()}</details>`:"";
+  return n?`<details class="later" ${S.laterOpen?"open":""} ontoggle="S.laterOpen=this.open"><summary class="sec-h">待后续确认<span class="n">${n}</span></summary>${laterList()}</details>`:"";
 }
 function settlingBlock(){
   const list=D&&D.settling_chats||[]; if(!list.length) return "";
@@ -2809,7 +2838,7 @@ function offHoursBar(){
   const r=((D||{}).settings||{}).run||{}, x=r.state||{};
   if(!r.chosen||r.mode==="always"||!["after_hours","owner"].includes(x.why)) return "";
   const urgent=r.mode==="urgent", when=x.when||"";
-  const start=when?`${when} 照常开始，先补上夜里的消息。`:"";
+  const start=when?`${when} 自动恢复。`:"";
   const lead=x.why==="owner"?"现在是下班时间，你在用，小清先照常做"
     :urgent?"已下班。有紧急消息（@你、私聊、催你的）我会通知你":"已下班，不再扫描新消息、不收新事项";
   const tail=x.why==="owner"?`；你离开后${urgent?"只盯紧急消息":"就停下"}。`:`。${start}`;
@@ -2992,7 +3021,7 @@ const channelIcons=(x,max=2)=>{ const cs=channelsOf(x).slice(0,max); return cs.l
 let ENTS=[];   // the entries as last drawn: a click names one by its place in this list
 function recentView(shown,pick){
   const ents=ENTS=entitiesOf(shown), cur=ents.find(e=>e.key===S.ent)||(S.ent?entityFromKey(S.ent):null);
-  const cell=(e,k)=>`<button class="cell ${cur&&cur.key===e.key?"on":""}" data-name="${esc(e.name)}"${hideCell(e.name)} onclick="S.ent=ENTS[${k}].key;render()"><span class="lab">${esc(e.name)}</span>${channelIcons(e,1)}<span class="val ${e.need?"need":""}" title="${e.need?`共 ${e.items.length} 项，其中 ${e.need} 项待处理`:`共 ${e.items.length} 项`}">${e.items.length}</span></button>`;   // the same number as on the right; red: something waits on you
+  const cell=(e,k)=>`<button class="cell ${cur&&cur.key===e.key?"on":""}" data-name="${esc(e.name)}"${hideCell(e.name)} onclick="S.ent=ENTS[${k}].key;render()"><span class="lab">${esc(e.name)}</span>${channelIcons(e,1)}${e.need?`<span class="need-dot" title="含 ${e.need} 项待处理"></span>`:""}<span class="val" title="${e.need?`共 ${e.items.length} 项，其中 ${e.need} 项待处理`:`共 ${e.items.length} 项`}">${e.items.length}</span></button>`;   // the same number as on the right; red: something waits on you
   const left=findBox("搜索联系人、会议或群聊")+`<div class="list"><button class="cell ${cur?"":"on"}" onclick="S.ent=null;render()"><span class="lab">全部</span><span class="val">${shown.length}</span></button>${ents.map(cell).join("")}</div>`;
   let right;
   if(cur&&cur.person) right=personPage(cur.person,cur.items,pick,cur.kind);
@@ -3027,7 +3056,7 @@ let PEOPLE_SHOWN=[];   // the people as last drawn: a click names one by its pla
 function peopleView(shown,pick){
   const {people}=contactsOf(shown); PEOPLE_SHOWN=people;
   const cur=people.find(x=>x.name===S.who)||null;
-  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span>${channelIcons(x,2)}<span class="val ${n?"need":""}">${n?`${n} 项待处理`:x.items.length?`${x.items.length} 项`:(x.last?shortAt(x.last):"")}</span></button>`; };
+  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span>${channelIcons(x,2)}${n?`<span class="need-dot" title="含 ${n} 项待处理"></span>`:""}<span class="val">${x.items.length?x.items.length:(x.last?shortAt(x.last):"")}</span></button>`; };
   const folded=peopleFolded();
   const groups=PEOPLE_KINDS.map(kind=>{ const xs=people.map((x,k)=>[x,k]).filter(([x])=>x.kind===kind), open=!folded.has(kind);
     return xs.length?`<button class="sec-h" aria-expanded="${open}" onclick="foldKind('${kind}')">${kind}<span class="n">${xs.length}</span><span class="chev">›</span></button><div class="list"${open?"":" data-fold"}>${xs.map(([x,k])=>cell(x,k)).join("")}</div>`:""; }).join("");
@@ -3225,7 +3254,7 @@ function closedByAI(){
   const J=D.judgments||{}, week=addDays(TODAY,-7);
   const list=D.items.filter(i=>J[i.n]&&["skip","done"].includes(J[i.n].decision)&&["取消","完成"].includes(i.status)&&String(J[i.n].at||"")>=week.slice(5));
   if(!list.length) return "";
-  return `<div class="sec-h">${TERM.sec.closed}<span class="n">${list.length}</span><span class="aside">若误关闭可点击「${TERM.act.restore}」</span></div><div class="list">${list.map(i=>`<div class="row shut has-acts" onclick="openItem(${i.n})">${statusGlyph(i)}<div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span></div>
+  return `<div class="sec-h">${TERM.sec.closed}<span class="n">${list.length}</span></div><div class="list">${list.map(i=>`<div class="row shut has-acts" onclick="openItem(${i.n})">${statusGlyph(i)}<div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span></div>
     <div class="judge"><b>${J[i.n].decision==="done"?"已完成":"已忽略"}</b>　${esc(J[i.n].reason||"")}</div></div><div class="meta">${pill(i)}<span class="no">#${i.n}</span></div><div class="acts">${btn(i,[TERM.act.restore,"restore",""])}</div></div>`).join("")}</div>`;
 }
 /* settings the server keeps as they are sent */
@@ -3570,7 +3599,7 @@ function laterList(){
       `等待：${esc(m.wait_for||"")}${m.due?`，${esc(m.due.slice(5))} 到期`:""}　${esc(m.source)} ${esc(m.at)}${m.status==="alerted"?"　已提醒":""}`,
       `<button class="btn" onclick="ruleOp({waiting_done:${m.id}})">标为已定</button>`,m.quote)).join("")
     +O.map(m=>noteLine("待定","violet",m.text,`${esc(m.source)}　${esc(m.at)}`,"")).join("");
-  return `<p class="hint">暂无需处理、待后续确认的事项。条件达成或话题再次被提及时，将在「今天」视图提醒。</p><div class="list">${rows||'<div class="empty">暂无待后续确认的事项</div>'}</div>`;
+  return `<div class="list">${rows||'<div class="empty">暂无待后续确认的事项</div>'}</div>`;
 }
 async function ruleOp(body){ try{ await api("/api/rules",body); toast("已保存"); }catch(e){ toast("保存失败"); } load(); }
 /* ---------- 立即同步：不等下一轮，马上读各个来源，读到的新消息马上交给 AI 提取 ---------- */
@@ -6288,7 +6317,7 @@ function itemView(i){
       ${headDone(i)}${headMore(i)}<button class="d-ask-btn" onclick="askXiaobo(${i.n})" title="带着这条事项去和小清聊">问小清</button></div>
     ${titleView(i)}${metaChips(i)}
     <div class="d-quick acts">${quickDoc(i)}${stepButtons(i).map(b=>btn(i,b)).join("")}</div></div>
-    ${aiPickView(i)}${opPanel(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${aboutCard(i)}${replyView(i)}${noticeView(i)}
+    ${aiPickView(i)}${aboutCard(i)}${opPanel(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${replyView(i)}${noticeView(i)}
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
     <div class="d-body">${body}</div><div class="spacer"></div>
     ${cur==="progress"?itemComposer(i):""}`;
