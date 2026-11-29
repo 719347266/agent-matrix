@@ -135,7 +135,12 @@ def login_methods(request: Request):
                 ready = getattr(request.app.state.code_sender, "ready", True)
         except Exception:
             ready = False
-        entries.append({"provider": name, "configured": ready})
+        entry = {"provider": name, "configured": ready}
+        if name == "email" and ready:
+            from .test_login import active
+            if active(settings):
+                entry["test_login"] = True   # 本机测试环境：电脑版据此放行测试账号的输入
+        entries.append(entry)
     return {
         "profile": settings.login_profile,
         "region": settings.region,

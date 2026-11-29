@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_from_name: str = "超级清单"
     smtp_timeout: int = Field(default=15, ge=3, le=60)
+    # 只在本机测试环境：邮箱登录额外认一个管理员测试账号（test_login.py）。正式环境打开会拒绝启动
+    dev_test_login: bool = False
     trusted_proxies: list[str] = []
     failure_limit: int = Field(default=30, ge=1)
     ban_minutes: int = Field(default=5, ge=1)
@@ -91,6 +93,8 @@ class Settings(BaseSettings):
         if self.environment not in {"development", "test", "production"}:
             raise ValueError("运行环境须为 development、test 或 production")
         if self.environment == "production":
+            if self.dev_test_login:
+                raise ValueError("正式环境不允许打开测试账号登录（CLOUD_DEV_TEST_LOGIN），请删掉这个配置")
             if len(self.jwt_secret) < 32 or self.jwt_secret.startswith("development-"):
                 raise ValueError("正式环境必须设置至少 32 字符的随机 CLOUD_JWT_SECRET")
             if not self.entitlement_private_key or not self.public_url.startswith(

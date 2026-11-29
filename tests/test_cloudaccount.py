@@ -61,7 +61,7 @@ class FakeCloud:
         self.wechat, self.claims, self.calls, self.devices = set(), set(), [], {}
         self.wechat_limit, self.meeting_limit, self.flows, self.access = wechat_limit, meeting_limit, {}, 0
         self.selection_required, self.seed = False, SEED
-        self.email, self.mailed = None, {}
+        self.email, self.mailed, self.test_login = None, {}, False
         cloud = self
 
         class H(BaseHTTPRequestHandler):
@@ -115,7 +115,8 @@ class FakeCloud:
     def handle(self, method, path, body, auth):
         if path == "/v1/auth/methods":
             return 200, {"methods": [{"provider": p, "configured": True} for p in ("dingtalk", "feishu", "wecom", "carrier", "qr")]
-                         + ([{"provider": "email", "configured": self.email}] if self.email is not None else [])}
+                         + ([{"provider": "email", "configured": self.email, **({"test_login": True} if self.test_login else {})}]
+                            if self.email is not None else [])}
         if path == "/v1/auth/email/code":
             if not self.email:
                 return self.err(503, "LOGIN_NOT_CONFIGURED", "邮箱登录暂未开通，请选择其它登录方式")
@@ -126,6 +127,9 @@ class FakeCloud:
             self.mailed[body["destination"]] = "123456"
             return 200, {"message": "验证码已发送", "expires_in": 300}
         if path == "/v1/auth/email/login":
+            if self.test_login and body["destination"] == "miles" and body["code"] == "8888":
+                self.identity = {"provider": "email", "tenant": "dev-test", "subject": "Miles", "email": None}
+                return 200, {**self.tokens(), "user_id": "user-0001", "device_id": None}
             if self.mailed.get(body["destination"]) != body["code"]:
                 return self.err(400, "CODE_INCORRECT", "验证码不正确，请检查后重试", remaining_attempts=4)
             return 200, {**self.tokens(), "user_id": "user-0001", "device_id": None}
@@ -179,7 +183,7 @@ class FakeCloud:
                          "usage": {"wechat_conversations": len(self.wechat), "monthly_meetings": len(self.claims)},
                          "credits": {"remaining": 0, "limit": 0, "active_used": 0}, "warnings": [{"message": "微信会话数已达到额度的 80%"}]}
         if path == "/v1/account/identities":
-            return 200, {"identities": [{"provider": "feishu", "tenant": "t", "subject": "s", "email": None}]}
+            return 200, {"identities": [getattr(self, "identity", None) or {"provider": "feishu", "tenant": "t", "subject": "s", "email": None}]}
         if path == "/v1/quotas/meetings":
             return 200, {"month": "2026-11", "used": len(self.claims), "limit": self.meeting_limit}
         if path == "/v1/quotas/wechat" and method == "POST":
@@ -427,6 +431,33 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(sent, [{"kind": "desktop", "name": "我的电脑"}])
         self.assertNotIn("123456", json.dumps(v, ensure_ascii=False))
         self.assertEqual(ca.limits(self.root)["source"], "entitlement")
+
+    def test_the_local_test_account_only_where_the_server_says_it_is_a_test_environment(self):
+        self.cloud.email = True
+        for call in (lambda: ca.email_code(self.root, self.config, "cn", "Miles"),
+                     lambda: ca.email_login(self.root, self.config, "cn", "Miles", "8888")):
+            with self.assertRaises(ca.CloudError) as said:
+                call()
+            self.assertEqual(said.exception.message, "邮箱格式不对", "a real server: Miles is just not an email address")
+        self.assertFalse(any(p.startswith("/v1/auth/email/") for _, p, _, _ in self.cloud.calls), "nothing sent")
+        self.cloud.test_login = True
+        self.assertTrue([m for m in ca.methods(self.root, self.config, "cn") if m["provider"] == "email"][0]["test_login"])
+        self.assertEqual(ca.email_code(self.root, self.config, "cn", "Miles"), {"expires_in": 300})
+        with self.assertRaises(ca.CloudError):
+            ca.email_login(self.root, self.config, "cn", "wang@example.com", "8888")   # a real address still needs 6 digits
+        ca.email_login(self.root, self.config, "cn", "Miles", "8888")
+        v = ca.view(self.root, self.config)
+        self.assertTrue(v["logged_in"] and v["test_account"])
+        self.assertEqual(v["label"], "Miles · 测试账号 · 仅本机")
+
+    def test_the_agreement_links_come_from_one_place(self):
+        self.assertEqual(ca.legal(Config()), {"terms": ca.SITE + "/terms", "privacy": ca.SITE + "/privacy"})
+        self.assertEqual(ca.SITE, "https://hyperlist.replog.top")
+        self.assertEqual(ca.legal(self.config)["terms"], ca.SITE + "/terms", "a local test service: the site constant")
+        self.assertEqual(ca.legal(Config(cloud_cn_url="https://list.example.com/"))["privacy"], "https://list.example.com/privacy",
+                         "a real service: the site follows its domain, so moving the domain is one change")
+        self.assertEqual(ca.legal(Config(cloud_cn_url="https://117.72.149.73"))["terms"], ca.SITE + "/terms", "a bare address is not a site")
+        self.assertEqual(ca.view(self.root, Config())["legal"]["privacy"], ca.SITE + "/privacy")
 
     def test_only_https_or_this_computer_is_trusted_as_the_account_service(self):
         self.assertEqual(ca.servers(Config(cloud_cn_url="http://example.invalid", cloud_global_url="https://list.example.invalid/")),

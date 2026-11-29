@@ -36,6 +36,8 @@ EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 REGIONS = {"cn": "国内", "global": "海外"}
 WECHAT_DOMAIN, MEETING_DOMAIN = b"wechat\x00", b"meeting\x00"
 OFFLINE_TEXT = "账号服务暂时连不上"
+# 官网（用户协议、隐私政策）。配了正式的国内账号服务地址（HTTPS 域名）就跟它走；迁域名只改这里和部署配置
+SITE = "https://hyperlist.replog.top"
 TIMEOUT = 10
 _lock = threading.RLock()
 _depth = threading.local()
@@ -142,6 +144,20 @@ def _usable(url):
     return bool(u.hostname) and not u.username and (u.scheme == "https" or u.scheme == "http" and u.hostname in {"127.0.0.1", "localhost", "::1"})
 
 
+def site_root(config):
+    """Where the site lives: the domestic account service's own host when it is a real HTTPS domain, else SITE."""
+    u = urlsplit(servers(config).get("cn") or "")
+    host = u.hostname or ""
+    if u.scheme == "https" and host and not re.fullmatch(r"[\d.:]+|localhost", host):
+        return f"https://{host}"
+    return SITE
+
+
+def legal(config):
+    root = site_root(config)
+    return {"terms": root + "/terms", "privacy": root + "/privacy"}
+
+
 def _http(server, method, path, body=None, token=None, timeout=TIMEOUT):
     data = None if body is None else json.dumps(body).encode()
     req = urlrequest.Request(server + path, data=data, method=method,
@@ -225,8 +241,17 @@ def methods(root, config, region):
     ready = {m.get("provider"): bool(m.get("configured")) for m in data.get("methods") or [] if isinstance(m, dict)}
     out = [{"provider": p, "name": METHOD_NAMES[p], "configured": ready[p]} for p in DESKTOP_METHODS[region] if p in ready]
     if ready.get("email"):   # only when the server can really send the code
-        out.append({"provider": "email", "name": METHOD_NAMES["email"], "configured": True})
+        test = any(m.get("provider") == "email" and m.get("test_login") for m in data.get("methods") or [] if isinstance(m, dict))
+        out.append({"provider": "email", "name": METHOD_NAMES["email"], "configured": True, **({"test_login": True} if test else {})})
     return out
+
+
+def _test_login(root, config, region):
+    """The server says it is a local test environment with its test account (never a real deployment)."""
+    try:
+        return any(m.get("test_login") for m in methods(root, config, region) if m["provider"] == "email")
+    except CloudError:
+        return False
 
 
 EMAIL_SAYS = {"LOGIN_DISABLED": "服务器暂未开通邮箱登录", "LOGIN_NOT_CONFIGURED": "服务器暂未开通邮箱登录",
@@ -259,7 +284,7 @@ def _email_server(config, region):
 def email_code(root, config, region, address):
     """Ask the server to mail a 6-digit code. The code never comes back here."""
     address = str(address or "").strip().lower()
-    if not EMAIL.match(address):
+    if not EMAIL.match(address) and not (re.fullmatch(r"[a-z0-9_.-]{1,40}", address) and _test_login(root, config, region)):
         raise CloudError(400, "EMAIL_INVALID", "邮箱格式不对")
     try:
         data = _http(_email_server(config, region), "POST", "/v1/auth/email/code", {"destination": address})
@@ -271,9 +296,10 @@ def email_code(root, config, region, address):
 def email_login(root, config, region, address, code, device_name=None):
     """Sign in with the mailed code: the same way on from here as a browser sign-in (tokens, device, membership)."""
     address, code = str(address or "").strip().lower(), str(code or "").strip()
-    if not EMAIL.match(address):
+    test = not (EMAIL.match(address) and re.fullmatch(r"\d{6}", code)) and _test_login(root, config, region)
+    if not EMAIL.match(address) and not (test and re.fullmatch(r"[a-z0-9_.-]{1,40}", address)):
         raise CloudError(400, "EMAIL_INVALID", "邮箱格式不对")
-    if not re.fullmatch(r"\d{6}", code):
+    if not re.fullmatch(r"\d{6}", code) and not (test and re.fullmatch(r"\d{4,6}", code)):
         raise CloudError(400, "CODE_INVALID", "验证码是 6 位数字")
     server = _email_server(config, region)
     try:
@@ -810,7 +836,8 @@ def view(root, config):
            "methods": {r: [{"provider": p, "name": METHOD_NAMES[p]} for p in ps] for r, ps in DESKTOP_METHODS.items()},
            "logged_in": bool(acc), "pending": bool(pending(root)), "limits": lim, "usage": usage,
            "wechat_held": len(held), "selection_required": bool(data.get("selection_required")),
-           "meetings_waiting": len(meetings_waiting(root)), "notice": (_read(root, "notice.json") or {}).get("text", "")}
+           "meetings_waiting": len(meetings_waiting(root)), "notice": (_read(root, "notice.json") or {}).get("text", ""),
+           "legal": legal(config)}
     if not acc:
         return out
     m = cache.get("membership") or {}
@@ -829,7 +856,9 @@ def view(root, config):
         except ValueError:
             days = None
     out.update(region=acc.get("region"), provider=acc.get("provider"), provider_name=METHOD_NAMES.get(acc.get("provider"), ""),
-               label=ident.get("email") or METHOD_NAMES.get(acc.get("provider"), "") + "账号",
+               label=(f"{ident.get('subject')} · 测试账号 · 仅本机" if ident.get("tenant") == "dev-test"
+                      else ident.get("email") or METHOD_NAMES.get(acc.get("provider"), "") + "账号"),
+               test_account=ident.get("tenant") == "dev-test",
                user_tail=str(acc.get("user_id", ""))[-4:], device_id=acc.get("device_id"),
                plan=m.get("plan") or lim.get("plan"), plan_name=PLAN_NAMES.get(m.get("plan") or lim.get("plan"), ""),
                trial=bool(sub.get("trial")), days_left=days, scheduled_plan=sub.get("scheduled_plan"),

@@ -1644,6 +1644,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .ai-dialog{min-width:0;overflow-wrap:anywhere}
 .cloud-ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .cloud-regions{margin:0 0 8px 2px}
+.legal-line{margin:8px 3px 0;font-size:12px;color:var(--ink3);line-height:1.6}.legal-line a{color:var(--ink2);text-decoration:none}.legal-line a:hover{color:var(--brand);text-decoration:underline}
 .email-login{display:grid;gap:8px;padding:10px 14px 9px;border-top:1px solid var(--line2)}.ai-list>.email-login:first-child{border-top:0}
 .em-row{display:flex;gap:8px;min-width:0}
 .em-row input{flex:1;min-width:0;height:32px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--sheet);color:var(--ink);padding:0 10px;font:inherit;font-size:14px}
@@ -4161,7 +4162,8 @@ function cloudLoginRows(c,inGuide){
   const rows=(c.methods[region]||[]).map(m=>{
     const busy=wait&&wait.provider===m.provider;
     return `<div class="ai-line">${cloudIcon(m.provider)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(m.name)}</b><small>${busy?"等待浏览器授权…":"在浏览器中授权"}</small></span></span>${busy?`<button class="btn" onclick="cloudCancel()">取消</button>`:`<button class="btn ${inGuide?"":"pri"}" ${wait?"disabled":""} onclick="cloudLogin('${region}','${m.provider}')">登录</button>`}</div>`;}).join("");
-  return `${seg}<div class="ai-list">${rows}${emailRow(region,inGuide)}</div>${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}`;
+  const L=c.legal||{}, legal=L.terms&&L.privacy?`<p class="legal-line">登录即表示你同意<a href="${esc(L.terms)}" target="_blank" rel="noopener">《用户协议》</a>和<a href="${esc(L.privacy)}" target="_blank" rel="noopener">《隐私政策》</a></p>`:"";
+  return `${seg}<div class="ai-list">${rows}${emailRow(region,inGuide)}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}`;
 }
 /* 邮箱验证码登录：服务器说能发码才出现；填邮箱 → 发送验证码（60 秒后可重发）→ 填 6 位码 → 登录 */
 function emailOn(region){
@@ -4169,6 +4171,8 @@ function emailOn(region){
   if(LIVE&&!(region in M)){ M[region]=null; cloudCall({op:"methods",region}).then(r=>{ M[region]=r.methods||[]; render(); }).catch(()=>{ M[region]=[]; }); }
   return (M[region]||[]).some(m=>m.provider==="email");
 }
+/* 本机测试环境（服务器声明 test_login）才放行测试账号的输入；正式服务器照常只收邮箱和 6 位码 */
+const emailTest=region=>((S.cloudMethods||{})[region]||[]).some(m=>m.provider==="email"&&m.test_login);
 const emailLeft=e=>Math.max(0,Math.ceil((((e&&e.until)||0)-Date.now())/1000));
 function emailRow(region,inGuide){
   if(!emailOn(region)) return "";
@@ -4189,7 +4193,7 @@ function emailTick(){
 async function cloudEmailCode(){
   const e=S.emailLogin; if(!e||emailLeft(e)||e.busy) return;
   const addr=String($("#em-addr")?.value||"").trim();
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(addr)){ Object.assign(e,{msg:"邮箱格式不对",bad:true}); render(); return $("#em-addr")?.focus?.(); }
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(addr)&&!(emailTest(e.region)&&/^[A-Za-z0-9_.-]{1,40}$/.test(addr))){ Object.assign(e,{msg:"邮箱格式不对",bad:true}); render(); return $("#em-addr")?.focus?.(); }
   if(!LIVE){ Object.assign(e,{msg:"演示模式下暂不支持登录",bad:true}); return render(); }
   Object.assign(e,{busy:true,addr,msg:"",bad:false}); render();
   try{ const r=await cloudCall({op:"email_code",region:e.region,email:addr},30000);
@@ -4200,7 +4204,7 @@ async function cloudEmailCode(){
 async function cloudEmailLogin(){
   const e=S.emailLogin; if(!e||e.busy) return;
   const code=String($("#em-code")?.value||"").trim();
-  if(!/^\d{6}$/.test(code)){ Object.assign(e,{msg:"验证码是 6 位数字",bad:true}); render(); return $("#em-code")?.focus?.(); }
+  if(!/^\d{6}$/.test(code)&&!(emailTest(e.region)&&/^\d{4,6}$/.test(code))){ Object.assign(e,{msg:"验证码是 6 位数字",bad:true}); render(); return $("#em-code")?.focus?.(); }
   Object.assign(e,{busy:true,msg:"",bad:false}); render();
   try{ await cloudCall({op:"email_login",region:e.region,email:e.addr,code},40000);
     S.emailLogin=null; ["em-addr","em-code"].forEach(k=>drafts.delete(k)); toast("已登录"); await load(); }

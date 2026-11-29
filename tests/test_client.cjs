@@ -275,12 +275,18 @@ function reset(item) {
   const cloudFree={servers:{},regions:{cn:"国内",global:"海外"},methods:{cn:[{provider:"dingtalk",name:"钉钉"},{provider:"feishu",name:"飞书"},{provider:"wecom",name:"企业微信"}],global:[{provider:"google",name:"Google"},{provider:"apple",name:"Apple"}]},
     logged_in:false,limits:{name:"免费版",wechat_conversations:5,monthly_meetings:10},usage:{wechat:{used:4,limit:5},meetings:{used:2,limit:10}},wechat_held:0,meetings_waiting:0};
   evaluate(`D.settings.cloud=${JSON.stringify(cloudFree)}`);
-  assert.match(pane("account"),/账号服务尚未开通/);
+  assert.match(pane("account"),/账号服务尚未开通/); assert.doesNotMatch(pane("account"),/登录即表示/, "no sign-in, no line");
   evaluate('D.settings.cloud.servers={cn:true,global:true}; S.cloudRegion="cn"');
   let acct = pane("account");
   for (const label of ["钉钉","飞书","企业微信","cloudLogin('cn','dingtalk')","国内","海外","免费版"]) assert.ok(acct.includes(label), label);
   assert.doesNotMatch(acct,/本机号码|Google|退出登录/, "one region at a time; the phone-number sign-in is only on the phone");
   evaluate('S.cloudRegion="global"'); assert.match(pane("account"),/cloudLogin\('global','apple'\)/);
+  // 用户协议、隐私政策: one quiet line under the sign-in list, opened in the system browser; no box to tick
+  evaluate('D.settings.cloud.legal={terms:"https://hyperlist.example/terms",privacy:"https://hyperlist.example/privacy"}');
+  acct = pane("account");
+  assert.match(acct,/<p class="legal-line">登录即表示你同意<a href="https:\/\/hyperlist.example\/terms" target="_blank" rel="noopener">《用户协议》<\/a>和<a href="https:\/\/hyperlist.example\/privacy" target="_blank" rel="noopener">《隐私政策》<\/a><\/p>/);
+  assert.doesNotMatch(acct,/type="checkbox"[^>]*协议/, "nothing to tick, nothing in the way");
+  evaluate('S.ob={step:1,started:true}'); assert.match(evaluate("obView()"),/登录即表示你同意[\s\S]*《隐私政策》/, "the guide's sign-in step says it too"); evaluate("S.ob=null");
   evaluate('S.cloudLogin={provider:"apple"}'); assert.match(pane("account"),/等待浏览器授权[\s\S]*cloudCancel\(\)/); evaluate('S.cloudLogin=null');
   let member = pane("member");
   for (const label of ["免费版","未登录","微信会话","4 / 5","已用 80%","会议（本月）","2 / 10","升级"]) assert.ok(member.includes(label), label);

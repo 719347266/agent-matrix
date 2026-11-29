@@ -22,7 +22,7 @@ export CLOUD_DATABASE_URL=sqlite:///./data/dev.db
 
 本机看电脑版界面时，可改用带平台登录替身的工厂 `superlist_cloud.dev_preview:create_app`（同样加 `--factory`）。它只能在 `CLOUD_ENVIRONMENT=development` 下启动，钉钉、飞书、企业微信、Google、Apple 的授权页由本服务自己出，只能以虚构身份授权，之后走与正式平台相同的回调和领取流程。正式部署不要使用。电脑版在 config.yaml 中用 `cloud_cn_url` / `cloud_global_url` 指向国内、海外服务，只接受 HTTPS 或本机地址。另开终端在同一目录用相同的数据库配置启动 `.venv/bin/python -m superlist_cloud.maintenance_runner`。维护进程每 30 秒清除过期数据。开机、恢复备份或维护进程中断后应先执行一次 `superlist-cloud maintain`，监控维护进程存活与积压到期行数。
 
-国内默认钉钉、飞书、企业微信、本机号码和扫码，海外默认 Google、Apple 和扫码。邮箱验证码登录由 `CLOUD_EMAIL_LOGIN_ENABLED=true` 打开，发信走 SMTP：`CLOUD_SMTP_HOST`、`CLOUD_SMTP_PORT`（默认 465，465 用 SSL，其它端口用 STARTTLS，不支持明文 25）、`CLOUD_SMTP_USER`、`CLOUD_SMTP_PASSWORD`、`CLOUD_SMTP_FROM`（如 noreply@mail.replog.top）、`CLOUD_SMTP_FROM_NAME`（默认「超级清单」）。阿里云邮件推送用 smtpdm.aliyun.com:465。开关开着但 SMTP 没配齐时，`/v1/auth/methods` 里 email 的 configured 为 false，发码和登录返回 503「邮箱登录暂未开通」；正式环境不会落到只写日志的开发发信器，开发环境没配 SMTP 时验证码只写开发日志。发信失败只记打码后的邮箱和错误类型，不记验证码，客户端统一收到「验证码发送失败，请稍后再试」。未配置的平台返回中文 503。推送仍须部署方注入适配器。
+国内默认钉钉、飞书、企业微信、本机号码和扫码，海外默认 Google、Apple 和扫码。邮箱验证码登录由 `CLOUD_EMAIL_LOGIN_ENABLED=true` 打开，发信走 SMTP：`CLOUD_SMTP_HOST`、`CLOUD_SMTP_PORT`（默认 465，465 用 SSL，其它端口用 STARTTLS，不支持明文 25）、`CLOUD_SMTP_USER`、`CLOUD_SMTP_PASSWORD`、`CLOUD_SMTP_FROM`（如 noreply@mail.hyperlist.replog.top）、`CLOUD_SMTP_FROM_NAME`（默认「超级清单」）。阿里云邮件推送用 smtpdm.aliyun.com:465。开关开着但 SMTP 没配齐时，`/v1/auth/methods` 里 email 的 configured 为 false，发码和登录返回 503「邮箱登录暂未开通」；正式环境不会落到只写日志的开发发信器，开发环境没配 SMTP 时验证码只写开发日志。发信失败只记打码后的邮箱和错误类型，不记验证码，客户端统一收到「验证码发送失败，请稍后再试」。未配置的平台返回中文 503。推送仍须部署方注入适配器。
 
 ```bash
 .venv/bin/pip install -e '.[test]'

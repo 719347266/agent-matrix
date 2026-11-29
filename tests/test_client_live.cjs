@@ -305,7 +305,9 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   });
   await em.run("load()"); em.run("accountPage()"); await new Promise(r=>setImmediate(r));
   assert.match(em.run("accountPage()"),/用验证码登录/, "asked the server, which can send codes");
-  em.run('S.emailLogin={region:"cn"}; document.querySelector("#em-addr").value="not-an-email"');
+  em.run('S.emailLogin={region:"cn"}; document.querySelector("#em-addr").value="Miles"');
+  await em.run("cloudEmailCode()"); assert.equal(em.run("S.emailLogin.msg"),"邮箱格式不对", "a real server: the test account's name is not let through");
+  em.run('document.querySelector("#em-addr").value="not-an-email"');
   await em.run("cloudEmailCode()"); assert.equal(em.run("S.emailLogin.msg"),"邮箱格式不对"); assert.ok(!emPosts.some(b=>b.op==="email_code"));
   em.run('document.querySelector("#em-addr").value="busy@example.com"'); await em.run("cloudEmailCode()");
   assert.equal(em.run("S.emailLogin.msg"),"发送太频繁，请稍后再试"); assert.equal(em.run("!!S.emailLogin.sent"),false);
@@ -318,5 +320,22 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   em.run('document.querySelector("#em-code").value="123456"'); await em.run("cloudEmailLogin()");
   assert.deepEqual(emPosts.at(-1),{op:"email_login",region:"cn",email:"wang@example.com",code:"123456"});
   assert.equal(em.run("S.emailLogin"),null); assert.match(em.run("accountPage()"),/wang@example.com[\s\S]*退出登录/);
+  // the local test environment (the server says test_login): Miles / 8888 goes through to it
+  const tlState=clone(base), tlPosts=[];
+  tlState.settings={cloud:{servers:{cn:true},regions:{cn:"国内"},methods:{cn:[]},logged_in:false,limits:{},usage:{wechat:{},meetings:{}}}};
+  const tl=harness(async(url,opts)=>{
+    if(url==="/api/state")return response(tlState);
+    const b=JSON.parse(opts.body); tlPosts.push(b);
+    if(b.op==="methods")return response({ok:true,methods:[{provider:"email",name:"邮箱",configured:true,test_login:true}]});
+    if(b.op==="email_code")return response({ok:true,expires_in:300});
+    if(b.op==="email_login"){ tlState.settings.cloud={...tlState.settings.cloud,logged_in:true,provider:"email",provider_name:"邮箱",region:"cn",label:"Miles · 测试账号 · 仅本机"}; return response({ok:true,state:"done",cloud:tlState.settings.cloud}); }
+    return response({ok:true});
+  });
+  await tl.run("load()"); tl.run("accountPage()"); await new Promise(r=>setImmediate(r));
+  tl.run('S.emailLogin={region:"cn"}; document.querySelector("#em-addr").value="Miles"'); await tl.run("cloudEmailCode()");
+  assert.deepEqual(tlPosts.at(-1),{op:"email_code",region:"cn",email:"Miles"});
+  tl.run('document.querySelector("#em-code").value="8888"'); await tl.run("cloudEmailLogin()");
+  assert.deepEqual(tlPosts.at(-1),{op:"email_login",region:"cn",email:"Miles",code:"8888"});
+  assert.match(tl.run("accountPage()"),/Miles · 测试账号 · 仅本机/);
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

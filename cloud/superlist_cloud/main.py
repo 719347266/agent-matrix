@@ -107,6 +107,9 @@ def create_app(
         else JVerificationCarrier(settings),
         **(identity_providers or {}),
     }
+    from . import test_login
+    if test_login.active(settings):   # 本机测试账号：先于正式的邮箱登录路由，其余输入原样交给它
+        app.include_router(test_login.router)
     for module in (
         auth_routes,
         device_routes,
