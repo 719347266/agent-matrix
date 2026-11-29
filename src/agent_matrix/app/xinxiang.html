@@ -1413,6 +1413,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .offhours span{flex:1;min-width:0}
 .offhours .lnk{flex:none;font-size:12.5px;color:var(--ink3)}
 .offhours .lnk:hover{color:var(--ink)}
+.sec-need{margin-left:8px;font-size:12px;font-weight:500;color:var(--red)}
 .sum{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r-lg);margin:10px 0 14px;background:var(--inspector);border:1px solid var(--line)}
 .settle-sec{margin-top:20px}
 .settle-sec .sec-h{display:flex;align-items:center;gap:6px}
@@ -2985,13 +2986,13 @@ const channelIcons=(x,max=2)=>{ const cs=channelsOf(x).slice(0,max); return cs.l
 let ENTS=[];   // the entries as last drawn: a click names one by its place in this list
 function recentView(shown,pick){
   const ents=ENTS=entitiesOf(shown), cur=ents.find(e=>e.key===S.ent)||(S.ent?entityFromKey(S.ent):null);
-  const cell=(e,k)=>`<button class="cell ${cur&&cur.key===e.key?"on":""}" data-name="${esc(e.name)}"${hideCell(e.name)} onclick="S.ent=ENTS[${k}].key;render()"><span class="lab">${esc(e.name)}</span>${channelIcons(e,1)}<span class="val ${e.need?"need":""}">${e.need||e.items.length}</span></button>`;
+  const cell=(e,k)=>`<button class="cell ${cur&&cur.key===e.key?"on":""}" data-name="${esc(e.name)}"${hideCell(e.name)} onclick="S.ent=ENTS[${k}].key;render()"><span class="lab">${esc(e.name)}</span>${channelIcons(e,1)}<span class="val ${e.need?"need":""}" title="${e.need?`共 ${e.items.length} 项，其中 ${e.need} 项待处理`:`共 ${e.items.length} 项`}">${e.items.length}</span></button>`;   // the same number as on the right; red: something waits on you
   const left=findBox("搜索联系人、会议或群聊")+`<div class="list"><button class="cell ${cur?"":"on"}" onclick="S.ent=null;render()"><span class="lab">全部</span><span class="val">${shown.length}</span></button>${ents.map(cell).join("")}</div>`;
   let right;
   if(cur&&cur.person) right=personPage(cur.person,cur.items,pick,cur.kind);
   else if(cur&&cur.kind==="会议") right=meetingPage(cur,cur.items,pick);
   else if(cur) right=`<div class="ent-head">${channelIcons(cur,1)}${entTag(cur)}<b>${esc(cur.name)}</b></div>`+(cur.items.length?rowsOf(cur.items,pick):emptyList());
-  else right=remind(S.all)+(ents.length?ents.map(e=>`<div class="sec-h">${esc(e.name)}${channelBadges(e)}${entTag(e)}<span class="n">${e.items.length}</span></div>${rowsOf(e.items,pick)}`).join("")
+  else right=remind(S.all)+(ents.length?ents.map(e=>`<div class="sec-h">${esc(e.name)}${channelBadges(e)}${entTag(e)}<span class="n">${e.items.length}</span>${e.need?`<span class="sec-need">其中 ${e.need} 项待处理</span>`:""}</div>${rowsOf(e.items,pick)}`).join("")
     :emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项"));
   return split(left,right);
 }

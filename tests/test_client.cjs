@@ -1188,6 +1188,14 @@ function reset(item) {
   assert.deepEqual(plain("stepButtons(byN(131)).map(b=>b[0])"), ["开始执行","修改计划…"]);
   assert.deepEqual(plain("rowButtons(byN(131)).map(b=>b[0])"), ["开始执行"]);
   for (const n of [7,8]) { assert.deepEqual(plain(`detailButtons(byN(${n})).map(b=>b[1])`), ["restore"]); assert.match(evaluate(`itemView(byN(${n}))`), /class="d-done shut"[^>]*>恢复/); }
+  // 按来源：左边的数字和右边分组的数字是同一个（总数）；待处理的单独写明，不再左边写待处理数、右边写总数
+  { const shown = plain("D.items.filter(i=>!i.hidden&&topLevel(i))"), ents = plain(`entitiesOf(D.items.filter(i=>!i.hidden&&topLevel(i))).map(e=>[e.name,e.items.length,e.need])`);
+    const view = evaluate(`recentView(D.items.filter(i=>!i.hidden&&topLevel(i)),false)`);
+    for (const [name, total, need] of ents) {
+      const cell = view.match(new RegExp(`data-name="${name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}"[\\s\\S]*?<span class="val[^"]*"[^>]*>(\\d+)<`));
+      assert.ok(cell && +cell[1] === total, `「${name}」左边 ${cell&&cell[1]}，右边 ${total}`);
+      if (need) assert.ok(view.includes(`其中 ${need} 项待处理`), `「${name}」右边没写待处理数`);
+    } }
   evaluate("D.items.splice(-4)");
   const labels = plain("D.items.flatMap(i=>[...rowButtons(i),...detailButtons(i)].map(b=>b[0]))"), acts = plain("Object.values(TERM.act)");
   for (const l of labels) assert.ok(acts.includes(l), `按钮「${l}」不在 TERM.act 里：新按钮先在术语表里起名`);
