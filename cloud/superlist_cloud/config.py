@@ -50,7 +50,13 @@ class Settings(BaseSettings):
     wecom_agent_id: str = ""
     wecom_secret: str = ""
     google_client_ids: list[str] = []
-    apple_client_ids: list[str] = []
+    apple_client_ids: list[str] = []  # Native Bundle IDs only; each flow pins exactly one.
+    apple_service_id: str = ""
+    apple_team_id: str = ""
+    apple_key_id: str = ""
+    apple_private_key_path: str = Field(default="", repr=False)
+    apple_token_encryption_key: str = Field(default="", repr=False)  # Fernet key, separate from JWT signing.
+
     carrier_provider: str = "aliyun"
     aliyun_access_key_id: str = ""
     aliyun_access_key_secret: str = ""
@@ -58,8 +64,8 @@ class Settings(BaseSettings):
     jverification_master_secret: str = ""
     jverification_private_key: str = ""
     otp_seconds: int = Field(default=300, ge=60)
-    otp_interval: int = Field(default=0, ge=0)
-    otp_hour_limit: int | None = Field(default=None, ge=1)
+    otp_interval: int = Field(default=60, ge=0)
+    otp_hour_limit: int | None = Field(default=5, ge=1)
     otp_attempts: int = Field(default=5, ge=1, le=10)
     cancellation_days: int = Field(default=7, ge=1, le=30)
     trial_days: int = Field(default=14, ge=0)
@@ -92,7 +98,17 @@ class Settings(BaseSettings):
             raise ValueError("内部接口密钥至少需要 32 字符")
         if self.environment not in {"development", "test", "production"}:
             raise ValueError("运行环境须为 development、test 或 production")
+        if self.apple_service_id and self.apple_service_id in self.apple_client_ids:
+            raise ValueError("Apple Services ID 与原生 Bundle ID 必须分开配置")
+        if self.apple_token_encryption_key:
+            from cryptography.fernet import Fernet
+            try:
+                Fernet(self.apple_token_encryption_key.encode())
+            except Exception:
+                raise ValueError("Apple 凭据加密密钥格式无效") from None
         if self.environment == "production":
+            if self.otp_interval < 60 or not self.otp_hour_limit or self.otp_hour_limit > 10:
+                raise ValueError("正式环境邮箱验证码间隔至少 60 秒，每邮箱每小时最多 10 次")
             if self.dev_test_login:
                 raise ValueError("正式环境不允许打开测试账号登录（CLOUD_DEV_TEST_LOGIN），请删掉这个配置")
             if len(self.jwt_secret) < 32 or self.jwt_secret.startswith("development-"):

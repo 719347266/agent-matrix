@@ -19,14 +19,23 @@ from .models import (
 from .common import digest
 
 
-def maintain(sessions):
+def maintain(sessions, apple=None):
     with sessions.begin() as db:
         current = now()
+        # Abandoned Apple consent must not leave an unrecoverable provider grant.
+        for flow in db.scalars(select(AuthFlow).where(AuthFlow.expires_at <= current, AuthFlow.apple_grant.is_not(None))):
+            if apple is not None:
+                try:
+                    apple.revoke(flow.apple_grant)
+                    flow.apple_grant = None
+                except Exception:
+                    pass  # Retry on the next maintenance run; ciphertext is never logged.
+        db.flush()
+        db.execute(delete(AuthFlow).where(AuthFlow.expires_at <= current,AuthFlow.apple_grant.is_(None)))
         for model in (
             RelayEnvelope,
             RelayReceipt,
             RelayPair,
-            AuthFlow,
             QRLogin,
             TokenReplay,
             OTP,

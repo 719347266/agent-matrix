@@ -263,6 +263,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
     return response({ok:true,cloud:cloudState.settings.cloud});
   });
   await cloud.run("load()");
+  cloud.run('S.cloudMethods={cn:[{provider:"feishu",name:"飞书",configured:true}]}');
   await cloud.run("cloudLogin('cn','feishu')");
   assert.deepEqual(cloudPosts[0],{op:"login",region:"cn",provider:"feishu"});
   assert.match(cloud.run("accountPage()"),/等待浏览器授权/);
@@ -280,6 +281,29 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(cloud.run("cloudDialog()"),/手机已登录/);
   cloud.run("closeAiDialog()"); assert.ok(!cloudPosts.some(b=>b.op==="qr_cancel"),"a phone already signed in is not cancelled by closing");
   await cloud.run("cloudQr()"); cloud.run("closeAiDialog()"); assert.equal(cloudPosts.at(-1).op,"qr_cancel","closing a code nobody used cancels it");
+  // Native Apple uses server-declared audiences and only sends Apple credentials to the local bridge.
+  const appleState=clone(base),applePosts=[];
+  appleState.settings={cloud:{servers:{cn:true},regions:{cn:"国内"},methods:{},logged_in:false,limits:{},usage:{wechat:{},meetings:{}}}};
+  const apple=harness(async(url,opts)=>{
+    if(url==="/api/state")return response(appleState);
+    const b=JSON.parse(opts.body);applePosts.push(b);
+    if(b.op==="methods")return response({ok:true,methods:[{provider:"apple",name:"Apple",configured:true,native:true,browser:false,client_ids:["com.agent-matrix.monitor"]},{provider:"email",name:"邮箱",configured:true}]});
+    if(b.op==="apple_native_start")return response({ok:true,state:"s".repeat(40),nonce:"n".repeat(40),client_id:"com.agent-matrix.monitor"});
+    if(b.op==="apple_native_complete"){appleState.settings.cloud.logged_in=true;return response({ok:true,state:"done"});}
+    return response({ok:true});
+  });
+  await apple.run("load()");apple.run("accountPage()");await new Promise(setImmediate);
+  assert.match(apple.run("accountPage()"),/暂未开通/);assert.match(apple.run("accountPage()"),/用验证码登录/);
+  apple.run('window.superlistApple={available:true,bundleID:"not-registered"}');assert.match(apple.run("accountPage()"),/暂未开通/);
+  apple.run('window.superlistApple={available:true,bundleID:"com.agent-matrix.monitor"};window.webkit={messageHandlers:{superlistApple:{postMessage:async b=>({ok:true,state:b.state,id_token:"fake-apple-token",code:"fake-apple-code"})}}}');
+  assert.match(apple.run("accountPage()"),/cloudAppleNative\('cn'\)/);
+  await apple.run('cloudAppleNative("cn")');assert.equal(apple.run('S.cloudLogin'),null);
+  assert.deepEqual(applePosts.find(b=>b.op==="apple_native_complete"),{op:"apple_native_complete",state:"s".repeat(40),id_token:"fake-apple-token",code:"fake-apple-code"});
+  assert.doesNotMatch(apple.run('accountPage()'),/fake-apple-token|fake-apple-code/);
+  apple.run('D.settings.cloud.logged_in=false;window.webkit.messageHandlers.superlistApple.postMessage=async()=>({ok:false,cancelled:true})');
+  const count=applePosts.filter(b=>b.op==="apple_native_complete").length;await apple.run('cloudAppleNative("cn")');
+  assert.equal(applePosts.filter(b=>b.op==="apple_native_complete").length,count);assert.equal(applePosts.at(-1).op,"cancel");
+  apple.run('window.webkit.messageHandlers.superlistApple.postMessage=async()=>({ok:true,state:"wrong",id_token:"bad",code:"bad"})');await apple.run('cloudAppleNative("cn")');assert.equal(applePosts.filter(b=>b.op==="apple_native_complete").length,count);
   // 在等的事: 已告知 / 还没好 / a new one go to /api/reminders, and the list shows the change at once
   const remState=clone(base), remPosts=[];
   remState.reminders=[{id:5,kind:"wait",wait_for:"App 审核通过",then_do:"告诉马豪铭",status:"hit",hit:{where:"邮件",at:"2026-11-29 15:02"},days:1,source:"聊天"}];

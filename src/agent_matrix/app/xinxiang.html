@@ -4342,12 +4342,14 @@ function cloudLoginRows(c,inGuide){
     const note=!enabled?"暂未开通，可使用邮箱验证码":busy?(native?"等待 Apple 授权…":"等待浏览器授权…"):native?"使用这台 Mac 的 Apple 账户":"在浏览器中授权";
     return `<div class="ai-line">${cloudIcon(m.provider)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(m.name)}</b><small>${note}</small></span></span>${busy?`<button class="btn" onclick="cloudCancel()">取消</button>`:`<button class="btn ${inGuide?"":"pri"}" ${wait||!enabled?"disabled":""} onclick="${native?`cloudAppleNative('${region}')`:`cloudLogin('${region}','${m.provider}')`}">${m.provider==="apple"?"通过 Apple 登录":"登录"}</button>`}</div>`;}).join("");
   const L=c.legal||{}, legal=L.terms&&L.privacy?`<p class="legal-line">登录即表示你同意<a href="${esc(L.terms)}" target="_blank" rel="noopener">《用户协议》</a>和<a href="${esc(L.privacy)}" target="_blank" rel="noopener">《隐私政策》</a></p>`:"";
-  return `${seg}<div class="ai-list">${rows}${emailRow(region,inGuide)}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}`;
+  const methodError=S.cloudMethodsError?.[region];
+  const methodNotice=methodError?`<div class="ai-line"><span>${esc(methodError)}</span><button class="btn" onclick="delete S.cloudMethods['${region}'];delete S.cloudMethodsError['${region}'];render()">重试</button></div>`:M[region]===null?`<div class="hint">正在读取登录方式…</div>`:"";
+  return `${seg}<div class="ai-list">${methodNotice}${rows}${emailRow(region,inGuide)}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}`;
 }
 /* 邮箱验证码登录：服务器说能发码才出现；填邮箱 → 发送验证码（60 秒后可重发）→ 填 6 位码 → 登录 */
 function emailOn(region){
   const M=S.cloudMethods||(S.cloudMethods={});
-  if(LIVE&&!(region in M)){ M[region]=null; cloudCall({op:"methods",region}).then(r=>{ M[region]=r.methods||[]; render(); }).catch(()=>{ M[region]=[]; }); }
+  if(LIVE&&!(region in M)){ M[region]=null; cloudCall({op:"methods",region}).then(r=>{ M[region]=r.methods||[]; if(S.cloudMethodsError)delete S.cloudMethodsError[region]; render(); }).catch(()=>{ M[region]=[]; (S.cloudMethodsError||={})[region]="账号服务暂时无法连接，请稍后重试"; render(); }); }
   return (M[region]||[]).some(m=>m.provider==="email");
 }
 /* 本机测试环境（服务器声明 test_login）才放行测试账号的输入；正式服务器照常只收邮箱和 6 位码 */
@@ -4401,7 +4403,7 @@ function accountPage(){
   const where=[c.provider_name,(c.regions||{})[c.region]].filter(Boolean).join(" · ");
   return `${cloudOffline(c)}<div class="ai-group"><div class="ai-current">${cloudIcon(c.provider)}<b title="${esc(c.label)}">${esc(c.label)}</b><span class="ai-current-state"><span class="ai-dot ${c.offline?"bad":"ok"}"></span>${esc(where)}</span></div></div>
     <div class="ai-group"><h3>手机</h3><div class="ai-list"><div class="ai-line">${cloudIcon("phone")}<span class="ai-line-info" style="cursor:default"><span><b>手机扫码登录</b><small>用手机扫描电脑上的二维码</small></span></span><button class="btn" ${c.offline?"disabled":""} onclick="cloudQr()">显示二维码</button></div></div></div>
-    <div class="vendor-actions"><button class="btn" onclick="cloudLogout()">退出登录</button></div>`;
+    ${S.cloudDeletion?`<p class="vendor-note">${esc(S.cloudDeletion.message)}</p>${S.cloudDeletion.manual_revoke_url?`<a href="https://account.apple.com/" target="_blank" rel="noopener">前往 Apple 账户撤销授权</a>`:""}`:""}<div class="vendor-actions"><button class="btn ghost" onclick="cloudDeleteAccount()">注销账号</button>${c.deletion_at||S.cloudDeletion?.deletion_at?`<button class="btn ghost" onclick="cloudUndoDeletion()">撤销注销</button>`:""}<button class="btn" onclick="cloudLogout()">退出登录</button></div>`;
 }
 const cloudPct=(u,l)=>l?Math.min(100,Math.round(u*100/l)):0;
 function usageLine(name,u,l,extra="",shown=""){
@@ -4455,6 +4457,13 @@ function cloudDialog(){
   return "";
 }
 async function cloudCall(body,ms=20000){ const r=await api("/api/cloud",body,ms); if(r.cloud&&D.settings) D.settings.cloud=r.cloud; return r; }
+async function cloudDeleteAccount(){
+  if(!(await openConfirm({title:"注销超级清单账号",body:"冷静期后删除云端账号、设备、权益与中转数据。Apple 授权将撤销。本机事项不会由此删除。",confirmText:"申请注销",danger:true}))) return;
+  try{ const r=await cloudCall({op:"account_deletion"}); S.cloudDeletion=r; render(); }catch(e){ toast(e.message||"注销未提交，请稍后重试"); }
+}
+async function cloudUndoDeletion(){
+  try{ const r=await cloudCall({op:"cancel_deletion"}); S.cloudDeletion=null; toast(r.message||"已撤销注销"); render(); }catch(e){ toast(e.message||"操作失败"); }
+}
 async function cloudAppleNative(region){
   const bridge=window.webkit?.messageHandlers?.superlistApple;
   if(!window.superlistApple?.available||!bridge) return toast("此版本尚未启用原生 Apple 登录，请使用邮箱验证码");
@@ -4477,7 +4486,7 @@ async function cloudAppleNative(region){
 }
 // A native revocation signal only signs this client out; it never deletes business data.
 window.addEventListener("superlist-apple-revoked",async()=>{
-  if((D?.cloud||{}).provider!=="apple") return;
+  if((D?.settings?.cloud||{}).provider!=="apple") return;
   try{ await cloudCall({op:"logout"}); await load(); toast("Apple 授权已撤销，请重新登录"); }catch{ toast("Apple 授权已撤销，请在账号设置退出后重新登录"); }
 });
 async function cloudLogin(region,provider){

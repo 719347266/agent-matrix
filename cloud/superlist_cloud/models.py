@@ -1,6 +1,7 @@
 from datetime import datetime, UTC
 from uuid import uuid4
 from sqlalchemy import (
+    Text,
     String,
     LargeBinary,
     Integer,
@@ -213,6 +214,7 @@ class LoginIdentity(Base):
     subject: Mapped[str] = mapped_column(String(254))
     email: Mapped[str | None] = mapped_column(String(254))
     email_private: Mapped[bool] = mapped_column(Boolean, default=False)
+    email_forwarding: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     __table_args__ = (UniqueConstraint("provider", "tenant", "subject"),)
 
@@ -223,6 +225,11 @@ class AuthFlow(Base):
     provider: Mapped[str] = mapped_column(String(24))
     proof_hash: Mapped[str] = mapped_column(String(64))
     nonce: Mapped[str] = mapped_column(String(64))
+    client_id: Mapped[str | None] = mapped_column(String(254))
+    mode: Mapped[str | None] = mapped_column(String(16))
+    error: Mapped[str | None] = mapped_column(String(40))
+    apple_grant: Mapped[str | None] = mapped_column(Text)
+
     binding_user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE")
     )
@@ -300,3 +307,11 @@ class RelayReceipt(Base):
     )
     message_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class AppleGrant(Base):
+    __tablename__ = "apple_grants"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[str] = mapped_column(String(254))
+    token: Mapped[str] = mapped_column(Text)  # Encrypted refresh token, never a plaintext secret.

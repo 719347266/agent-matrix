@@ -275,7 +275,7 @@ function reset(item) {
     logged_in:false,limits:{name:"免费版",wechat_conversations:5,monthly_meetings:10},usage:{wechat:{used:4,limit:5},meetings:{used:2,limit:10}},wechat_held:0,meetings_waiting:0};
   evaluate(`D.settings.cloud=${JSON.stringify(cloudFree)}`);
   assert.match(pane("account"),/账号服务尚未开通/); assert.doesNotMatch(pane("account"),/登录即表示/, "no sign-in, no line");
-  evaluate('D.settings.cloud.servers={cn:true,global:true}; S.cloudRegion="cn"');
+  evaluate('D.settings.cloud.servers={cn:true,global:true}; S.cloudMethods=Object.fromEntries(Object.entries(D.settings.cloud.methods).map(([r,ms])=>[r,ms.map(m=>({...m,configured:true,...(m.provider==="apple"?{browser:true,native:false}:{})}))])); S.cloudRegion="cn"');
   let acct = pane("account");
   for (const label of ["钉钉","飞书","企业微信","cloudLogin('cn','dingtalk')","国内","海外","免费版"]) assert.ok(acct.includes(label), label);
   assert.doesNotMatch(acct,/本机号码|Google|退出登录/, "one region at a time; the phone-number sign-in is only on the phone");

@@ -80,7 +80,8 @@ def main(argv=None):
     sessions = session_factory(engine)
     try:
         if args.command == "maintain":
-            print(json.dumps(maintain(sessions), ensure_ascii=False))
+            from .apple_auth import AppleOAuth
+            print(json.dumps(maintain(sessions, apple=AppleOAuth(settings)), ensure_ascii=False))
             return
         with sessions.begin() as db:
             user = db.scalar(

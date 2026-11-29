@@ -30,7 +30,7 @@ from .timeutil import TZ
 FREE = {"plan": "free", "name": "免费版", "wechat_conversations": 5, "monthly_meetings": 10}
 PLAN_NAMES = {"free": "免费版", "basic": "基础会员", "premium": "高级会员"}
 # 电脑上能用的登录方式；本机号码一键登录只在手机上
-DESKTOP_METHODS = {"cn": ("dingtalk", "feishu", "wecom"), "global": ("google", "apple")}
+DESKTOP_METHODS = {"cn": ("apple", "dingtalk", "feishu", "wecom"), "global": ("apple", "google")}
 METHOD_NAMES = {"dingtalk": "钉钉", "feishu": "飞书", "wecom": "企业微信", "google": "Google", "apple": "Apple", "email": "邮箱"}
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 REGIONS = {"cn": "国内", "global": "海外"}
@@ -239,7 +239,13 @@ def methods(root, config, region):
         raise CloudError(503, "SERVER_NOT_SET", "账号服务尚未配置")
     data = _http(server, "GET", "/v1/auth/methods")
     ready = {m.get("provider"): bool(m.get("configured")) for m in data.get("methods") or [] if isinstance(m, dict)}
-    out = [{"provider": p, "name": METHOD_NAMES[p], "configured": ready[p]} for p in DESKTOP_METHODS[region] if p in ready]
+    out = []
+    for entry in data.get("methods") or []:
+        p = entry.get("provider")
+        if p not in METHOD_NAMES or p == "email":
+            continue
+        out.append({"provider":p,"name":METHOD_NAMES[p],"configured":bool(entry.get("configured")),
+                    **({k:entry.get(k) for k in ("native","browser","client_ids")} if p=="apple" else {})})
     if ready.get("email"):   # only when the server can really send the code
         test = any(m.get("provider") == "email" and m.get("test_login") for m in data.get("methods") or [] if isinstance(m, dict))
         out.append({"provider": "email", "name": METHOD_NAMES["email"], "configured": True, **({"test_login": True} if test else {})})
@@ -313,18 +319,45 @@ def email_login(root, config, region, address, code, device_name=None):
 
 def start_login(root, config, region, provider):
     """Begin a browser sign-in. Returns the address to open; the flow's own secret stays in a 0600 file."""
-    if region not in DESKTOP_METHODS or provider not in DESKTOP_METHODS[region]:
+    if region not in DESKTOP_METHODS or provider not in METHOD_NAMES or provider=="email":
         raise CloudError(400, "METHOD_UNKNOWN", "这台电脑上不能用这个方式登录")
     server = servers(config).get(region)
     if not server:
         raise CloudError(503, "SERVER_NOT_SET", "账号服务尚未配置")
-    flow = _http(server, "POST", f"/v1/auth/{provider}/start")
+    available = next((m for m in methods(root,config,region) if m["provider"]==provider),None)
+    if not available or not available["configured"] or (provider=="apple" and not available.get("browser")):
+        raise CloudError(503,"LOGIN_NOT_CONFIGURED","此登录方式尚未配置，请使用邮箱验证码")
+    flow = _http(server, "POST", f"/v1/auth/{provider}/start", {"mode":"browser"} if provider=="apple" else None)
     url = str(flow.get("authorization_url") or "")
     if not url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
         raise CloudError(503, "BROWSER_FLOW_MISSING", f"{METHOD_NAMES[provider]}登录暂不支持在电脑上完成，请换一种方式")
     _write(root, "pending.json", {"server": server, "region": region, "provider": provider, "state": flow["state"],
                                   "flow_token": flow["flow_token"], "until": time.time() + 300})
     return {"url": url, "provider": provider}
+
+
+def start_apple_native(root, config, region, client_id):
+    available=next((m for m in methods(root,config,region) if m["provider"]=="apple"),{})
+    if not available.get("configured") or not available.get("native") or client_id not in (available.get("client_ids") or []):
+        raise CloudError(503,"APPLE_NATIVE_UNAVAILABLE","此 App 的 Apple 登录尚未配置，请使用邮箱验证码")
+    server=_email_server(config,region)
+    flow=_http(server,"POST","/v1/auth/apple/start",{"mode":"native","client_id":client_id})
+    if flow.get("client_id")!=client_id or flow.get("mode")!="native":
+        raise CloudError(503,"APPLE_FLOW_INVALID","Apple 登录配置不匹配")
+    _write(root,"pending.json",{"server":server,"region":region,"provider":"apple","mode":"native","state":flow["state"],"flow_token":flow["flow_token"],"until":time.time()+300})
+    return {"state":flow["state"],"nonce":flow["nonce"],"client_id":client_id}
+
+
+def complete_apple_native(root, state, id_token, code):
+    p=pending(root)
+    if not p or p.get("mode")!="native" or p.get("state")!=state:
+        raise CloudError(400,"LOGIN_FLOW_EXPIRED","Apple 登录请求已过期，请重新开始")
+    if not isinstance(id_token,str) or not 1<=len(id_token)<=16384 or not isinstance(code,str) or not 1<=len(code)<=4096:
+        raise CloudError(400,"APPLE_CREDENTIAL_INVALID","Apple 未返回完整凭据，请重新登录")
+    data=_http(p["server"],"POST","/v1/auth/apple/complete",{"state":p["state"],"flow_token":p["flow_token"],"id_token":id_token,"code":code})
+    _drop(root,"pending.json")
+    _finish_login(root,p,data)
+    return {"state":"done"}
 
 
 def pending(root):
@@ -338,7 +371,13 @@ def pending(root):
 
 
 def cancel_login(root):
-    _drop(root, "pending.json")
+    p = pending(root)
+    if p:
+        try:
+            _http(p["server"],"POST",f"/v1/auth/{p['provider']}/cancel",{"state":p["state"],"flow_token":p["flow_token"]})
+        except CloudError:
+            pass  # Local cancellation is immediate; expired remote flows cannot be redeemed here.
+    _drop(root,"pending.json")
 
 
 def poll_login(root, device_name=None):
@@ -719,7 +758,7 @@ def sync(root, full=True):
             held = entitlement(root, acc)
             if held and (held.get("plan") != membership.get("plan") or membership.get("limits") is not None and held.get("limits") != membership.get("limits")):
                 _fetch_entitlement(root, acc)   # the plan changed (upgrade, early downgrade): new limits at once
-            cache.update(identities=call(root, "GET", "/v1/account/identities").get("identities"), membership=membership,
+            cache.update(identities=call(root, "GET", "/v1/account/identities").get("identities"), profile=call(root,"GET","/v1/account"), membership=membership,
                          devices=call(root, "GET", "/v1/devices").get("devices"),
                          meetings=call(root, "GET", "/v1/quotas/meetings"))
             cache.pop("credential_error", None) if entitlement(root, acc) else None
@@ -855,7 +894,7 @@ def view(root, config):
             days = max(0, (end - datetime.now(timezone.utc)).days + (1 if (end - datetime.now(timezone.utc)).seconds else 0))
         except ValueError:
             days = None
-    out.update(region=acc.get("region"), provider=acc.get("provider"), provider_name=METHOD_NAMES.get(acc.get("provider"), ""),
+    out.update(deletion_at=(cache.get("profile") or {}).get("deletion_at"), region=acc.get("region"), provider=acc.get("provider"), provider_name=METHOD_NAMES.get(acc.get("provider"), ""),
                label=(f"{ident.get('subject')} · 测试账号 · 仅本机" if ident.get("tenant") == "dev-test"
                       else ident.get("email") or METHOD_NAMES.get(acc.get("provider"), "") + "账号"),
                test_account=ident.get("tenant") == "dev-test",

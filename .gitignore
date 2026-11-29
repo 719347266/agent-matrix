@@ -30,3 +30,8 @@ launchd/*.plist
 # Call log of the fake lark-cli used by tools/e2e (written to wherever it runs)
 fake-lark-calls.jsonl
 .gstack/
+
+# Apple signing credentials and downloaded profiles stay outside source control
+*.p8
+*.mobileprovision
+*.provisionprofile

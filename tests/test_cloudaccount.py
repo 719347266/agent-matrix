@@ -182,6 +182,8 @@ class FakeCloud:
             return 200, {"plan": "basic", "subscription": {"plan": "basic", "trial": False, "expires_at": None},
                          "usage": {"wechat_conversations": len(self.wechat), "monthly_meetings": len(self.claims)},
                          "credits": {"remaining": 0, "limit": 0, "active_used": 0}, "warnings": [{"message": "微信会话数已达到额度的 80%"}]}
+        if path == "/v1/account":
+            return 200, {"id":"user-0001","deletion_at":None}
         if path == "/v1/account/identities":
             return 200, {"identities": [getattr(self, "identity", None) or {"provider": "feishu", "tenant": "t", "subject": "s", "email": None}]}
         if path == "/v1/quotas/meetings":

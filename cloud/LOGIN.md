@@ -4,7 +4,7 @@
 
 ## 部署启用项
 
-`CLOUD_LOGIN_PROFILE=cn` 默认钉钉、飞书、企业微信、本机号码、电脑扫码；`global` 默认 Google、Apple、电脑扫码。`CLOUD_ENABLED_LOGIN_METHODS` 可用 JSON 数组覆盖；`CLOUD_EMAIL_LOGIN_ENABLED=true` 才额外开启邮箱。区域隔离仍由 `CLOUD_REGION`、独立数据库、签名密钥和部署负责；登录 profile 不会打通国内外账号。
+`CLOUD_LOGIN_PROFILE=cn` 默认 Apple、钉钉、飞书、企业微信、本机号码、电脑扫码；`global` 默认 Google、Apple、电脑扫码。`CLOUD_ENABLED_LOGIN_METHODS` 可用 JSON 数组覆盖；`CLOUD_EMAIL_LOGIN_ENABLED=true` 才额外开启邮箱。区域隔离仍由 `CLOUD_REGION`、独立数据库、签名密钥和部署负责；登录 profile 不会打通国内外账号。
 
 `GET /v1/auth/methods` 无需登录，返回启用方式和 `configured` 状态。未启用返回 503 LOGIN_DISABLED；已启用但缺少应用凭据返回 503 LOGIN_NOT_CONFIGURED。默认开发环境也没有假平台身份或固定登录码，不会在配置缺失时悄悄创建账号。测试用明确注入的协议替身，不连接真实平台。本机看界面可用 `superlist_cloud.dev_preview:create_app` 显式启动带登录替身的开发服务（只能在 development 运行，授权页为本服务自己的虚构身份页，见 README）。
 
@@ -13,11 +13,11 @@
 1. 未登录客户端 `POST /v1/auth/{provider}/start`，取得 `state、flow_token、nonce、expires_at`。state 是短期随机授权标识，flow_token 是发起端保存的领取秘密，不能传到第三方授权 URL、日志或二维码里。请求默认 5 分钟有效。
 2. 钉钉/飞书/企微返回 `authorization_url`，在系统浏览器打开；授权后回到固定服务端回调 `GET /v1/auth/oauth/{provider}/callback?code=...&state=...`。服务端换身份，浏览器只显示“请回到超级清单”，不返回超级清单令牌，不向任意 URL 重定向。
 3. 发起客户端 `POST /v1/auth/{provider}/complete`，提交 `state、flow_token`。若应用直接拿到平台授权码，也可把 `code` 一同提交；网页回调已经换号时无需再交 code。未完成授权返回 409 AUTHORIZATION_PENDING，客户端可适度退避查询；同一 flow 只成功领取一次。
-4. Google/Apple 先用原生平台 SDK 请求 ID Token，并将 start 返回的 nonce 原样作为平台请求 nonce；complete 提交 `id_token`。不支持把客户端自己解析的 sub/email 当作身份证明。若 SDK 会自动对 nonce 做哈希，客户端须调整传入方式，使 ID Token 的 nonce 与服务端发出的值完全一致，不能在服务端关闭校验。
+4. Google 先用原生平台 SDK 请求 ID Token，并将 start 返回的 nonce 原样作为平台请求 nonce；complete 提交 `id_token`。不支持把客户端自己解析的 sub/email 当作身份证明。Apple 原生须提交 id_token 与 authorizationCode，并在 start 锁定 mode=native 和精确 client_id（详见 APPLE.md）。若 SDK 会自动对 nonce 做哈希，客户端须调整传入方式，使 ID Token 的 nonce 与服务端发出的值完全一致，不能在服务端关闭校验。
 5. 本机号码先用已认证 App 的运营商认证 SDK 获取短期 token，再 complete 提交 `carrier_token`。服务端向配置的供应商换号，客户端不能直接提交手机号登录。
 6. 成功返回访问/刷新凭证和 user_id。除扫码路径外，随后调用原设备登记/恢复接口。失败不返回第三方原始报错或令牌；同一个平台凭证不能跨 flow 重放。
 
-complete 字段：`state` 32–64 字符、`flow_token` 32–128 字符；只提交该方式对应的凭据：`code` 最多4096、`id_token` 最多16384、`carrier_token` 最多8192。其它平台凭据字段会被拒绝。成功后平台访问令牌不入库；库里保存平台、企业、用户稳定身份、必要邮箱及隐藏邮箱标记，不保存平台 refresh_token。
+complete 字段：`state` 32–64 字符、`flow_token` 32–128 字符；只提交该方式对应的凭据：`code` 最多4096、`id_token` 最多16384、`carrier_token` 最多8192。其它平台凭据字段会被拒绝。除 Apple 需要加密保存 refresh_token 用于撤销外，不保存平台令牌；身份库保存平台、企业、稳定用户身份、必要邮箱及隐藏邮箱标记。Apple grant 独立加密，详情见 APPLE.md。
 
 ## 国内企业平台
 
@@ -31,7 +31,7 @@ complete 字段：`state` 32–64 字符、`flow_token` 32–128 字符；只提
 
 ## 海外 Google / Apple
 
-电脑上没有原生 SDK，只能走浏览器授权。适配器声明 `browser_flow = True` 时，start 也返回 `authorization_url`，平台回调到 `/v1/auth/oauth/{provider}/callback`，由服务端用授权码换取并校验身份，电脑仍用 flow_token 领取。目前只有开发替身声明了网页授权；正式的 Google / Apple 网页授权（Google Web 客户端密钥、Apple Services ID 与 p8 私钥）尚未实现，未实现前电脑上点这两种方式会提示暂不支持。
+Apple 原生 Mac/iOS 与网页完整流程已实现，配置、分组、签名、撤销和验收边界见 [APPLE.md](APPLE.md)。Mac ad-hoc 构建不具备原生能力；仅在有效签名/profile/entitlement 与服务端配置都满足时启用原生。网页使用服务端 p8 签名与 form_post。Google 正式网页授权仍未实现，开发替身不代表真实上线。
 
 服务端从固定官方 HTTPS JWKS 地址获取公钥并短时缓存，校验 RS256、kid、签名、issuer、audience、iat、exp、nonce，配置多个 App client id 时也校验 azp。不会跟随 token 中的 jku/x5u 下载任意公钥。Google 的 issuer 接受官方两种形式，Apple 只接受 https://appleid.apple.com。
 
@@ -67,7 +67,7 @@ API 不直接生成位图，不要求云端依赖图形库；二维码图像由�
 | 阿里云号码认证 | 开通号码认证、一键登录 App、iOS bundle id/Android包名及签名、客户端 SDK 凭据；最小权限RAM身份允许GetMobile | CLOUD_CARRIER_PROVIDER=aliyun；CLOUD_ALIYUN_ACCESS_KEY_ID、ACCESS_KEY_SECRET | App集成号码认证 SDK；服务端不需要短信模板/短信签名，不发送验证码 |
 | 极光认证 | 开通一键登录、AppKey/MasterSecret、移动包名/签名；按控制台生成号码加密公钥并安全保留RSA私钥 | CLOUD_CARRIER_PROVIDER=jverification；CLOUD_JVERIFICATION_APP_KEY、MASTER_SECRET、PRIVATE_KEY | App SDK取得loginToken；服务端Basic认证调用换号，RSA私钥解密phone |
 | Google | Google Cloud项目、OAuth同意屏幕、所需平台OAuth client id（Android/iOS/Web）、包名/SHA或bundle id、按需审核 | CLOUD_GOOGLE_CLIENT_IDS='["客户端ID"]' | 原生SDK取带nonce的ID Token；没有服务端授权码换token，因此此路径不需要client secret |
-| Apple | Apple Developer成员资格、开启Sign in with Apple的App ID，按需Services ID和关联主App ID | CLOUD_APPLE_CLIENT_IDS='["bundle或Services ID"]' | 原生SDK请求nonce、email scope；服务端只验ID Token，不用p8私钥；若以后服务端换授权码再申请Team/Key ID及p8 |
+| Apple | Apple Developer成员资格、开启Sign in with Apple的App ID，按需Services ID和关联主App ID | CLOUD_APPLE_CLIENT_IDS='["bundle或Services ID"]' | 原生SDK请求nonce、email scope；服务端校验原生令牌及授权码，需 Team/Key ID、服务器 p8、grant 加密密钥，原生/网页分别固定受众（APPLE.md） |
 | 邮箱（可选） | 邮件服务（如阿里云邮件推送）、发信域名验证、SMTP 账号密码 | CLOUD_EMAIL_LOGIN_ENABLED=true；CLOUD_SMTP_HOST、PORT（465 SSL / 587 STARTTLS）、USER、PASSWORD、FROM、FROM_NAME | 默认关闭；开了没配 SMTP 时显示暂未开通、不发码 |
 
 上表缩写的 CLIENT_ID/SECRET 等均带该行完整平台前缀。CLOUD_PUBLIC_URL 是最终 HTTPS 公网地址，必须与平台登记回调完全一致，不能用客户端提供的任意 redirect_uri。所有应用密钥由服务器秘密管理/0600环境文件注入；不提交仓库，不打进App。平台费用、主体资质和审核由用户选择，这次没有注册账号、购买服务或真实授权。

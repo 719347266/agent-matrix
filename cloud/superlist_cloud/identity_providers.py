@@ -229,9 +229,9 @@ class OIDCVerifier:
     def ready(self):
         configured(getattr(self.settings, self.provider + "_client_ids"))
 
-    def verify(self, *, id_token, nonce):
+    def verify(self, *, id_token, nonce, audience=None):
         self.ready()
-        audiences = getattr(self.settings, self.provider + "_client_ids")
+        audiences = [audience] if audience else getattr(self.settings, self.provider + "_client_ids")
         header = jwt.get_unverified_header(id_token)
         if header.get("alg") != "RS256" or not header.get("kid"):
             fail(401, "ID_TOKEN_INVALID", "身份令牌签名格式无效，请重新登录")
@@ -245,6 +245,8 @@ class OIDCVerifier:
             issuer=self.ISSUERS[self.provider],
             options={"require": ["iss", "sub", "aud", "iat", "exp", "nonce"]},
         )
+        if audience is not None and claims["aud"] != audience:
+            fail(401, "ID_TOKEN_INVALID", "身份令牌不属于本次授权客户端，请重新登录")
         if not hmac.compare_digest(str(claims["nonce"]), nonce):
             fail(401, "NONCE_INVALID", "授权校验值不匹配，请重新开始登录")
         if (

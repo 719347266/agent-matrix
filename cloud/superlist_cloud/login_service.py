@@ -9,7 +9,7 @@ from .common import digest, fail, iso
 
 def methods(settings):
     defaults = {
-        "cn": ["dingtalk", "feishu", "wecom", "carrier", "qr"],
+        "cn": ["apple", "dingtalk", "feishu", "wecom", "carrier", "qr"],
         "global": ["google", "apple", "qr"],
     }
     result = list(
@@ -39,6 +39,7 @@ def identity_view(identity):
         "subject": identity.subject,
         "email": identity.email,
         "email_private": identity.email_private,
+        "email_forwarding": identity.email_forwarding,
         "created_at": iso(identity.created_at),
     }
 

@@ -274,6 +274,18 @@ def cloud_action(root, body):
     try:
         if op == "methods":
             return 200, {"ok": True, "methods": ca.methods(root, config, str(body.get("region") or "cn"))}
+        if op == "account_deletion":
+            result=ca.call(root,"POST","/v1/account/deletion",{"confirmation":"确认注销超级清单账号"})
+            ca.sync(root)
+            return 200, {"ok":True, **result,"cloud":ca.view(root,config)}
+        if op == "cancel_deletion":
+            result=ca.call(root,"DELETE","/v1/account/deletion")
+            ca.sync(root)
+            return 200, {"ok":True, **result,"cloud":ca.view(root,config)}
+        if op == "apple_native_start":
+            return 200, {"ok":True, **ca.start_apple_native(root,config,str(body.get("region") or ""),str(body.get("client_id") or ""))}
+        if op == "apple_native_complete":
+            return 200, {"ok":True, **ca.complete_apple_native(root,body.get("state"),body.get("id_token"),body.get("code"))}
         if op == "login":
             out = ca.start_login(root, config, str(body.get("region") or ""), str(body.get("provider") or ""))
             webbrowser.open(out["url"])

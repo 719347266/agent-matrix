@@ -17,7 +17,7 @@ from .schemas import CodeRequest
 from .security import lock_bucket, token_auth
 
 PROTECTED = re.compile(
-    r"^/v1/(?:auth/(?:[a-z]+/(?:start|complete)|oauth/[a-z]+/callback|email/(?:code|bind|login)|"
+    r"^/v1/(?:auth/(?:[a-z]+/(?:start|complete|cancel|notifications)|oauth/[a-z]+/callback|email/(?:code|bind|login)|"
     r"qr/(?:create|scan|redeem|[^/]+/(?:confirm|cancel)|[^/]+)|refresh|methods)|"
     r"account/identities/[a-z]+/start|devices/[^/]+/bind|relay/pairs(?:/[^/]+(?:/(?:accept|confirm))?)?)$"
 )

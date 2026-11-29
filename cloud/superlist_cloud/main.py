@@ -31,6 +31,7 @@ from . import (
     allowance_routes,
     federated_routes,
     qr_routes,
+    apple_notifications,
 )
 
 log = logging.getLogger("superlist")
@@ -94,6 +95,7 @@ def create_app(
         DevelopmentPushSender() if development else DisabledPushSender()
     )
     from .identity_providers import EnterpriseOAuth, OIDCVerifier
+    from .apple_auth import AppleOAuth
     from .carrier import AliyunCarrier, JVerificationCarrier
 
     app.state.identity_providers = {
@@ -101,7 +103,8 @@ def create_app(
             name: EnterpriseOAuth(settings, name)
             for name in ("dingtalk", "feishu", "wecom")
         },
-        **{name: OIDCVerifier(settings, name) for name in ("google", "apple")},
+        "google": OIDCVerifier(settings, "google"),
+        "apple": AppleOAuth(settings),
         "carrier": AliyunCarrier(settings)
         if settings.carrier_provider == "aliyun"
         else JVerificationCarrier(settings),
@@ -121,6 +124,7 @@ def create_app(
         allowance_routes,
         federated_routes,
         qr_routes,
+        apple_notifications,
     ):
         app.include_router(module.router)
 

@@ -4,11 +4,11 @@ set -e
 cd "$(dirname "$0")"
 root="$(cd .. && pwd)"
 app="$HOME/Applications/超级清单.app"
-app_port="$("$root/.venv/bin/python" -c 'import sys; from pathlib import Path; from agent_matrix.config import load; p=Path(sys.argv[1]); print(load(p).app_port if p.exists() else 47865)' "$root/config.yaml")"
+app_port="$("${SUPERLIST_PYTHON:-$root/.venv/bin/python}" -c 'import sys; from pathlib import Path; from agent_matrix.config import load; p=Path(sys.argv[1]); print(load(p).app_port if p.exists() else 47865)' "$root/config.yaml")"
 build="$(mktemp -d)/超级清单.app"
 mkdir -p "$build/Contents/MacOS" "$build/Contents/Resources"
 cp AppIcon.icns "$build/Contents/Resources/AppIcon.icns"  # redraw with: python make_icon.py
-swiftc -O -parse-as-library -target arm64-apple-macos14 AgentMatrixMonitor.swift ClientLinks.swift -o "$build/Contents/MacOS/AgentMatrixMonitor"
+swiftc -O -parse-as-library -target arm64-apple-macos14 AgentMatrixMonitor.swift ClientLinks.swift AppleLoginBridge.swift ../native/apple/AppleSignIn.swift -o "$build/Contents/MacOS/AgentMatrixMonitor"
 cat > "$build/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -27,7 +27,20 @@ cat > "$build/Contents/Info.plist" <<PLIST
   <key>AgentMatrixAppURL</key><string>http://127.0.0.1:$app_port/</string>
 </dict></plist>
 PLIST
-codesign --force --sign - "$build" >/dev/null
+# Ad-hoc builds never advertise native Apple sign-in. Production signing is explicit.
+if [[ -n "$APPLE_SIGN_IDENTITY" ]]; then
+  [[ -f "$APPLE_PROVISION_PROFILE" && -f "$APPLE_ENTITLEMENTS" ]] || { print -u2 "Apple 签名需要 provisioning profile 和 entitlements"; exit 1; }
+  cp "$APPLE_PROVISION_PROFILE" "$build/Contents/embedded.provisionprofile"
+  codesign --force --options runtime --entitlements "$APPLE_ENTITLEMENTS" --sign "$APPLE_SIGN_IDENTITY" "$build"
+else
+  codesign --force --sign - "$build" >/dev/null
+fi
+if [[ -n "$SUPERLIST_BUILD_OUTPUT" ]]; then
+  [[ ! -e "$SUPERLIST_BUILD_OUTPUT" ]] || { print -u2 "输出已存在，不覆盖"; exit 1; }
+  mv "$build" "$SUPERLIST_BUILD_OUTPUT"
+  print "已构建（未安装/未启动）：$SUPERLIST_BUILD_OUTPUT"
+  exit 0
+fi
 pkill -x AgentMatrixMonitor 2>/dev/null || true
 mkdir -p "$HOME/Applications"
 rm -rf "$app" "$HOME/Applications/事项中心监控.app" "$HOME/Applications/心响.app" "$HOME/Applications/小波.app" && mv "$build" "$app"   # 心响.app, 小波.app: names before it became 超级清单

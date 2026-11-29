@@ -76,6 +76,7 @@ def test_default_login_methods_no_sms_and_email_disabled(app, client):
     app.state.settings.email_login_enabled = False
     methods = client.get("/v1/auth/methods").json()["methods"]
     assert {m["provider"] for m in methods} == {
+        "apple",
         "dingtalk",
         "feishu",
         "wecom",

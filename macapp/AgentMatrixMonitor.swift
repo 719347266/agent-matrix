@@ -23,6 +23,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
     private var clientURL: URL?
     private var retries = 0
     private var links: ClientLinks?
+    private var appleLogin: AppleLoginBridge?
 
     private func address(_ root: String) -> URL {
         // Never read project files on the UI thread: an unavailable volume can
@@ -51,9 +52,12 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
             // The page runs up under the title bar (no separate strip on top); it is told so, to leave room for
             // the window buttons and a band to drag the window by.
             let setup = WKWebViewConfiguration()
+            let appleLogin = AppleLoginBridge(clientURL: clientURL!)
+            appleLogin.install(on: setup); self.appleLogin = appleLogin
             setup.userContentController.addUserScript(WKUserScript(
                 source: "document.documentElement.classList.add('macapp')", injectionTime: .atDocumentStart, forMainFrameOnly: true))
             let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1180, height: 800), configuration: setup)
+            appleLogin.attach(web)
             web.autoresizingMask = [.width, .height]
             web.navigationDelegate = self
             let links = ClientLinks(clientURL: clientURL!)
@@ -92,7 +96,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if webView.url?.host == clientURL?.host { retries = 0 }
+        if webView.url?.host == clientURL?.host { retries = 0; appleLogin?.checkCredential() }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
