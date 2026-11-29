@@ -33,7 +33,7 @@ class BugTests(unittest.TestCase):
         self.assertNotIn("聊天里发现", said)                       # only its own errors, nothing about what was read
         self.assertNotIn("timer snapshot", said)
         link = urlparse(bugs.issue_url(self.root))
-        self.assertEqual((link.netloc, link.path), ("github.com", "/MILESMAKMAK/xiaobo-releases/issues/new"))
+        self.assertEqual((link.netloc, link.path), ("github.com", "/MILESMAKMAK/hyperlist-releases/issues/new"))
         self.assertIn("问题反馈：2 条", parse_qs(link.query)["title"][0])
         self.assertLessEqual(len(parse_qs(link.query)["body"][0]), 5600)
         bugs.mark_sent(self.root)

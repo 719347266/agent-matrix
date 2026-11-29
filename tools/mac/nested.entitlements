@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 只给 App 里嵌套的可执行文件（如内置的 Python 解释器）：ctypes / cffi 需要可执行内存，
+     运行中加载的扩展模块都已由同一团队签名，但第三方轮子偶尔自带库，所以关闭库校验。不含任何密钥。 -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

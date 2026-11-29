@@ -15,8 +15,8 @@ import tempfile
 import time
 from pathlib import Path
 
-CODE = "MILESMAKMAK/agent-matrix"
-PUBLIC = "MILESMAKMAK/xiaobo-releases"
+CODE = "MILESMAKMAK/hyperlist"
+PUBLIC = "MILESMAKMAK/hyperlist-releases"
 INSTALLER = "Xinxiang-Setup-"
 
 

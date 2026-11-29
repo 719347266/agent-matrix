@@ -23,8 +23,8 @@ import urllib.request
 from . import thread as conversation
 from .timeutil import TZ
 
-REPO = "MILESMAKMAK/agent-matrix"           # the code (private)
-PUBLIC = "MILESMAKMAK/xiaobo-releases"      # only the installers: anyone can check and download (tools/publish_release.py)
+REPO = "MILESMAKMAK/hyperlist"              # the code (private; the old agent-matrix repository is frozen)
+PUBLIC = "MILESMAKMAK/hyperlist-releases"   # only the installers: anyone can check and download (tools/publish_release.py)
 RELEASES = f"https://api.github.com/repos/{PUBLIC}/releases/latest"
 CHECK_EVERY = timedelta(hours=6)
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
