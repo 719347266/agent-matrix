@@ -15,3 +15,9 @@ SQLite 增量迁移仅建 item_organization、organization_receipts、organizati
 自动验证：完整Python990项通过；三套前端全部通过；新增归属事务/重启/幂等/自动不覆盖、登录门禁/旧资料确认/跨账号/超时与失效/直调API/未登录无新任务回归。真实Apple已另行验证本机原生登录，见cloud/APPLE.md更新。
 
 交付流程：同一产品先本机安装使用并读回，用户验收后才统一上线。此次不发tag/release、不部署服务器、不修改DNS。Token/费用统计继续独立实现，不应阻挡已修复功能在本机生效。
+
+## 最终位置纠正（覆盖上文早期双视角放顶部的描述）
+
+2026-11-29 用户最终指定：左栏原事项入口替换成“按项目／按联系人”；右侧恢复“等我处理／有截止／AI在做／全部／已结束”带计数+显示菜单。已局部恢复22e195b分栏函数，保留新的互斥归属、人物关系、登录门禁、费用和按钮布局修复。内容区不再有视角切换或状态/日期下拉。空分栏继续服从显示菜单的隐藏偏好。最终实际服务截图保存在logs/final-sidebar.webp（含真实事项，只本机、不提交）。
+
+实际安装路径 ~/Applications/超级清单.app，真实签名Team ZMN7Q8RTTG；服务地址 http://127.0.0.1:47865/，实际Python包指向.worktrees/live。用户已明确确认旧资料归属；读回gate=ready、157条事项、Apple有效、onboarded=true、listener运行中。旧包与SQLite/配置保留在backups/before-integrated-20261129-172949，FDA后台helper未重签。真实认证服务由com.superlist.account-local管理，127.0.0.1:48020，无模拟身份/测试账号。
