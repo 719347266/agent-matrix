@@ -166,10 +166,27 @@ def report(root, config, now=None):
     if not ca.account(root):
         return
     try:
-        ca.call(root, "POST", "/v1/membership/usage", {"month": month(now), "sources": len(selection(root, config)["allowed"]),
-                                                       "auto_items": used(root, now)})
+        got = ca.call(root, "POST", "/v1/membership/usage", {"month": month(now), "sources": len(selection(root, config)["allowed"]),
+                                                             "auto_items": used(root, now)})
+        server = int((got or {}).get("auto_items") or 0)   # 服务器记的只增不减：本机计数被删或改小，这里补回来
+        if (got or {}).get("month") == month(now) and server > used(root, now):
+            _update(root, lambda m: m.setdefault("auto", {}).__setitem__(month(now), server))
     except Exception:
         pass
+
+
+def can(root, feature):
+    """The one place that says whether a member-only feature may be used now (the answer comes from the signed credential;
+    nothing in the page or in local files can raise it). feature: "wechat" | "unlimited_sources" | "unlimited_intake"."""
+    lim = limits(root)
+    return {"wechat": lim["wechat_allowed"], "unlimited_sources": lim["max_sources"] is None,
+            "unlimited_intake": lim["monthly_auto_items"] is None}.get(feature, False)
+
+
+def integrity(root):
+    """Why the membership credential is not in use ("" = fine), for 「设置 → 我的会员」 and the runlog:
+    tampered / mismatch / expired / clock / untrusted_key / none."""
+    return ca.credential_state(root)[1] if ca.account(root) else ""
 
 
 def summary(root, config):
