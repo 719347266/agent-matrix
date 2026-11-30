@@ -818,6 +818,15 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .dd-acts{display:flex;gap:8px;flex-wrap:wrap}
 .dd-acts .btn{height:30px;padding:0 14px;border-radius:99px;font-size:13px;font-weight:560}
 .d-strip{display:flex;flex-direction:column;gap:6px}
+.stage{display:flex;align-items:center;gap:12px;margin:10px 0 2px;font-size:12px;color:var(--ink3)}
+.st-steps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
+.st{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;border:1.5px solid var(--line);flex:none}
+.st.done{color:var(--ink2)}.st.done::before{background:var(--ink3);border-color:var(--ink3)}
+.st.on{color:var(--ink);font-weight:600}.st.on::before{background:var(--blue);border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 22%,transparent)}
+.st em{font-style:normal;font-weight:500;color:var(--blue)}
+.st-line{width:14px;height:1px;background:var(--line);flex:none}
+.st-note{color:var(--ink3)}
 .ds-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ds-row>.ds-file{flex:1;min-width:220px}.ds-row>.ds-links{flex:none}
 .d-src{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:12.5px;color:var(--ink3);margin:0 0 8px}
 .d-src .k{font-weight:600;color:var(--ink2)}
@@ -7118,11 +7127,31 @@ function composer(i){
 function itemView(i){
   if(["plan","source","work","sessions","prompt"].includes(S.tab)){ const t=S.tab; S.tab=null; S.fold=t==="source"?null:(t==="plan"?"plan":"work")+i.n; if(t==="prompt") S.promptOpen=i.rid; }   // older links that asked for a tab: open that part
   else if(S.tab){ if(["progress","talk","log"].includes(S.tab)&&String(S.fold||"").endsWith(String(i.n))) S.fold=null; S.tab=null; }   // asked for the conversation itself
-  return `<div class="d-head">${detailTop(i)}${titleView(i)}${metaChips(i)}
+  return `<div class="d-head">${detailTop(i)}${titleView(i)}${metaChips(i)}${stageBar(i)}
     <div class="d-quick acts">${quickDoc(i)}${stepButtons(i).map(b=>btn(i,b)).join("")}</div></div>
     <div class="d-main">${sourceLine(i)}${chainLine(i)}${aiPickView(i)}${decisionCard(i)}${deliverStrip(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${contextZone(i)}${replyView(i)}${noticeView(i)}</div>
     <div class="d-body">${progressTab(i)}</div><div class="spacer"></div>
     ${itemComposer(i)}`;
+}
+/* 顶部进度条：这件事现在走到哪一步、在等谁 */
+function stageOf(i){
+  const ai=i.who==="AI";
+  const steps=ai?["收进","写计划","确认计划","AI 执行","验收","完成"]:["收进","进行中","完成"];
+  if(i.status==="取消") return {steps,at:-1,note:"已取消"};
+  if(i.status==="完成") return {steps,at:steps.length-1,note:""};
+  if(!ai) return {steps,at:["待确认","未开始"].includes(i.status)?0:1,note:i.who==="别人"?"对方处理中":""};
+  if(i.status==="待验收") return {steps,at:4,note:TERM.status.review};
+  if(blockedAI(i)) return {steps,at:3,note:TERM.status.reply};
+  if(isWorking(i)||i.status==="进行中") return {steps,at:3,note:"执行中"};
+  if(planWaits(i)) return {steps,at:2,note:"待你确认"};
+  if(i.plan&&i.plan.state==="ok") return {steps,at:3,note:"排队开工"};
+  if(i.status==="待确认") return {steps,at:0,note:TERM.status.assign};
+  return {steps,at:1,note:"小清撰写中"};
+}
+function stageBar(i){
+  const {steps,at,note}=stageOf(i);   // the due date is already in the line above
+  if(at<0) return `<div class="stage"><span class="st-note">${note}</span></div>`;
+  return `<div class="stage" aria-label="进度：${esc(steps[at])}${note?"，"+note:""}"><div class="st-steps">${steps.map((s,k)=>`<span class="st ${k<at?"done":k===at?"on":""}">${esc(s)}${k===at&&note?`<em>${esc(note)}</em>`:""}</span>`).join('<span class="st-line"></span>')}</div></div>`;
 }
 /* 这件事怎么来的：一行，放在最上面 */
 function sourceLine(i){
