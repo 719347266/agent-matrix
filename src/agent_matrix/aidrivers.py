@@ -190,6 +190,9 @@ def forget(root, name):
 # (in the item), or by the AI working on it (`xinxiang handoff`). Then only that AI takes the item, the others skip it.
 
 FOR = "ai:for"
+from .config import external_drivers_enabled as external_enabled
+
+
 HANDOFF = "handoff"   # waiting for whichever AI the message is sent to: nobody else takes it meanwhile
 LOCAL = {"codex": "本机 GPT", "claude": "本机 Claude", "gemini": "本机 Gemini", "api": "API Key"}
 

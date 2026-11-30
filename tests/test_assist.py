@@ -35,10 +35,10 @@ class Topics(unittest.TestCase):
             self.assertTrue((PRODUCT / f"{m}.md").is_file(), m)
         ai = (PRODUCT / "ai.md").read_text(encoding="utf-8")
         self.assertIn("AI 订阅套餐使用", ai)
-        self.assertIn("AI 提示词驱动", ai)
+        self.assertNotIn("提示词驱动", ai)
         self.assertIn("按量付费", ai)
         every = "".join(p.read_text(encoding="utf-8") for p in PRODUCT.glob("*.md"))
-        for retired in ("AI 会员套餐", "外部 AI 接入（", "API 按量付费"):
+        for retired in ("AI 会员套餐", "外部 AI 接入", "API 按量付费", "提示词驱动", "复制接入提示词"):
             self.assertNotIn(retired, every)
 
     def test_actions_notes_match_the_whitelist(self):

@@ -44,7 +44,7 @@ class CodexRun:
     def argv(self):
         binary = codex_binary(self.config)
         if not binary:
-            raise MatrixError("找不到 GPT 命令行（codex）。在 config.yaml 的 worker_codex 写上它的路径。")
+            raise MatrixError("这台电脑上还没装好 ChatGPT 订阅需要的程序，请到「设置 → AI 引擎」按提示安装并登录。")
         argv = [binary, "exec"]
         if self.thread:
             argv += ["resume", self.thread]
@@ -259,6 +259,17 @@ _SHELL_WRAP = re.compile(r"^(?:.*?/)?(?:ba|z)?sh\s+-l?c\s+(['\"])(.*)\1$", re.S)
 
 
 def step_label(name, args):
+    """One short line for one step, in product words (no command lines, paths or tool names)."""
+    from .redact import user_text
+    name = str(name or "")
+    if name == "Bash":
+        return "执行一步操作"
+    if name.startswith("mcp__") or name in ("Skill", "Task", "Agent"):
+        return "调用工具"
+    return user_text(_step_label(name, args), fallback="执行一步操作")
+
+
+def _step_label(name, args):
     """One short line for one tool call, the way a person would say it: 读 plan.md / 搜 #118 / 运行 lark-cli docs …"""
     args = args if isinstance(args, dict) else {}
     short = lambda s, n=60: (lambda x: x if len(x) <= n else x[:n - 1] + "…")(" ".join(str(s or "").split()))
@@ -359,7 +370,7 @@ class ClaudeRun(CodexRun):
     def argv(self):
         binary = claude_binary(self.config)
         if not binary:
-            raise MatrixError("这台电脑上没找到 Claude Code，请先安装。")
+            raise MatrixError("这台电脑上还没装好 Claude 订阅需要的程序，请到「设置 → AI 引擎」按提示安装并登录。")
         settings = json.loads(self.SANDBOX)
         if self.OWNER_SETUP:
             settings["autoMemoryDirectory"] = owner_claude_memory()
@@ -530,7 +541,7 @@ class GeminiRun(CodexRun):
     def argv(self):
         binary = gemini_binary(self.config)
         if not binary:
-            raise MatrixError("找不到 Gemini 命令行（gemini）。在 config.yaml 的 worker_gemini 写上它的路径。")
+            raise MatrixError("这台电脑上还没装好 Gemini 订阅需要的程序，请到「设置 → AI 引擎」按提示安装并登录。")
         argv = [binary, "-o", "stream-json", "--approval-mode", "yolo"]   # headless: nobody is there to approve a tool
         if sys.platform == "darwin" and self.config.worker_gemini_sandbox:
             argv.append("-s")   # macOS Seatbelt: it can read, use the network, and write only inside this folder
@@ -601,10 +612,10 @@ class ApiOpenAIRun(CodexRun):
     def argv(self):
         binary = codex_binary(self.config)
         if not binary:
-            raise MatrixError("这种接口格式需要 Codex 来执行，这台电脑上还没装 Codex，请先安装。")
+            raise MatrixError("这种接口格式需要先装好 ChatGPT 订阅需要的程序，请到「设置 → AI 引擎」按提示安装。")
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
-            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小清 → API Key」里填。")
+            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → AI 引擎」里填。")
         argv = [binary, "exec"]
         if self.thread:
             argv += ["resume", self.thread]
@@ -631,22 +642,22 @@ def api_interactive(config, prompt):
     environment, never on the command line, so it is not seen in the terminal or its history."""
     from tempfile import gettempdir
     if api_format(config) == "chat":
-        raise MatrixError("此配置可在小清内执行事项；终端接入向导请改选供应商的 Anthropic 或 Responses 接口。")
+        raise MatrixError("这个配置暂时不能用于此操作，请在「设置 → AI 引擎」换一个供应商或接口格式。")
     run = ApiRun(config, Path(gettempdir()), ephemeral=True)
     _, base, model = api_target(config)
     if not (config.worker_api_key and base and model):
-        raise MatrixError("API Key 还没填好：在 设置 → 驱动小清 → API Key 里填好地址、Key 和模型。")
+        raise MatrixError("API Key 还没填好：在「设置 → AI 引擎」里填好地址、Key 和模型。")
     if run.openai:
         binary = codex_binary(config)
         if not binary:
-            raise MatrixError("这种接口格式需要 Codex 来执行，这台电脑上还没装 Codex，请先安装。")
+            raise MatrixError("这种接口格式需要先装好 ChatGPT 订阅需要的程序，请到「设置 → AI 引擎」按提示安装。")
         provider = ApiOpenAIRun.argv(run)
         keep = [a for i, a in enumerate(provider) if provider[i - 1] == "-c" and a.startswith("model_provider")]
         argv = [binary, *[x for k in keep for x in ("-c", k)], "-m", model, prompt]
     else:
         binary = claude_binary(config)
         if not binary:
-            raise MatrixError("Anthropic 格式的 API 要用 Claude Code 命令行来调，这台电脑上没装。")
+            raise MatrixError("这种接口格式需要先装好 Claude 订阅需要的程序，请到「设置 → AI 引擎」按提示安装。")
         argv = [binary, "--model", model, prompt]
     return argv, run.env()
 
@@ -729,7 +740,7 @@ class ApiRun(ClaudeRun):
             return ApiOpenAIRun.argv(self)
         name, base, model = api_target(self.config)
         if not (self.config.worker_api_key and base and model):
-            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → 驱动小清 → API Key」里填。")
+            raise MatrixError(f"API Key 还没填好：{name} 的 Key、地址和模型都要有。在「设置 → AI 引擎」里填。")
         plain = self.config.model_copy(update={"worker_mcp_tools": [], "worker_claude_model": model})
         keep, self.config = self.config, plain
         try:
@@ -1041,19 +1052,20 @@ def diagnose(name, lines, timed_out=False, limit=""):
         return {"kind": "quota", "until": until.isoformat(timespec="minutes") if until else "",
                 "text": f"{who} 的额度用完了" + (f"，{until.strftime('%m-%d %H:%M' if until.date() != now().date() else '%H:%M')} 恢复" if until else "，要等它的额度恢复")}
     if name == "api" and "responses" in low and any(w in low for w in ("404", "not found", "405")):
-        return {"kind": "model", "text": "这个地址不支持 OpenAI 的 Responses 接口，只有老的 Chat Completions，Codex 调不了。"
-                "换成它的 Anthropic 格式地址（DeepSeek、Kimi、智谱都有 /anthropic），或者用支持 Responses 的中转。"}
+        return {"kind": "model", "text": "这个地址的接口格式暂时用不了。换成服务商提供的另一种格式地址（DeepSeek、Kimi、智谱都有 Anthropic 格式），或换一个供应商。"}
     if LOGIN.search(whole):
         if name == "api":
             return {"kind": "key", "text": "API Key 不对或已失效：到服务商后台重新复制一个填进来。"}
-        return {"kind": "login", "text": f"{who} 没登录或登录过期了：在「设置 → 驱动小清」里点它的「登录」。"}
+        return {"kind": "login", "text": f"{who} 没登录或登录过期了：在「设置 → AI 引擎」里点它的「登录」。"}
     if RATE.search(whole):
         until = _until(whole)
         return {"kind": "rate", "until": until.isoformat(timespec="minutes") if until else "",
                 "text": f"{who} 现在请求太多，被限流了" + (f"，{until.strftime('%H:%M')} 后再试" if until else "，过一会儿自动再试")}
     if re.search(r"model .{0,40}(?:not found|does not exist|not supported|unknown)|invalid model", low):
-        return {"kind": "model", "text": f"{who} 不认这个模型名：{problem}（在「设置 → 驱动小清」里换一个能用的模型）"}
-    return {"kind": "other", "text": problem}
+        return {"kind": "model", "text": f"{who} 不认这个模型名：{problem}（在「设置 → AI 引擎」里换一个能用的模型）"}
+    from .redact import debug, user_text, BUSY
+    debug(f"engine {name} failed: {problem}")   # the program's own words stay in the debug log
+    return {"kind": "other", "text": user_text(problem, fallback=f"{who}这次没有成功，详细情况已记在本机调试日志里，稍后会自动再试")}
 
 
 def failure_text(name, lines, timed_out=False, limit=""):
@@ -1121,5 +1133,5 @@ def translate_jira(root, texts):
     try:
         out = json.loads(reply[reply.index("{"):reply.rindex("}") + 1])
     except ValueError:
-        raise MatrixError("Jira 翻译：AI 没有回 JSON") from None
+        raise MatrixError("Jira 翻译：AI 的回复格式不对，稍后再试") from None
     return {k: str(v).strip()[:3000] for k, v in out.items() if k in texts and str(v).strip()}

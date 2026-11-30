@@ -42,7 +42,7 @@ class PageData(unittest.TestCase):
             state = app.build_state(self.root)
         self.assertEqual([i["n"] for i in state["items"]], [1, 2, 3])
         self.assertIn("本机 AI 会话", state["broken"])
-        self.assertIn("no such folder", state["broken"]["本机 AI 会话"])
+        self.assertIn("暂时没能显示", state["broken"]["本机 AI 会话"])
         self.assertEqual(state["local_sessions"], [])
 
     def test_one_broken_item_is_left_out_and_the_others_stay(self):

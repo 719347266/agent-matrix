@@ -378,7 +378,9 @@ def build_state(root):
             return fn()
         except Exception as exc:
             import traceback
-            broken[name] = f"{type(exc).__name__}: {exc}"[:240]
+            from .redact import debug
+            debug(f"page part {name}: {type(exc).__name__}: {exc}", root)
+            broken[name] = "这一部分暂时没能显示，详细情况已记在本机调试日志里"
             activity.swallowed(root, f"app.build_state.{name}", exc)
             print(f"超级清单页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
             return default
@@ -516,7 +518,7 @@ def build_state(root):
            for m in part("动态", lambda: inbox.messages(root, 150), [])]
     judged = {n_of[rid]: j for rid, j in part("判断记录", lambda: thread.judgments(root), {}).items() if n_of.get(rid)}
     settings = {"auto_assign": bool(thread.setting(root, "auto_assign", False)),
-                "builtin_driver": bool(thread.setting(root, "builtin_driver", True)),
+                "builtin_driver": True if not aidrivers_external() else bool(thread.setting(root, "builtin_driver", True)),
                 "engine": thread.setting(root, "engine", "codex"),
                 "onboarded": bool(thread.setting(root, "onboarded", False)),
                 "guide_version": int(thread.setting(root, "guide_version", 0) or 0),   # which first-run guide the owner went through
@@ -545,7 +547,7 @@ def build_state(root):
         settings["cindy"] = {}
     try:
         from . import aidrivers
-        settings["drivers"] = aidrivers.known(root)   # every AI that came and said who it is
+        settings["drivers"] = aidrivers.known(root) if aidrivers_external() else []
     except Exception as exc:
         activity.swallowed(root, "app.drivers", exc)
         settings["drivers"] = []
@@ -554,7 +556,7 @@ def build_state(root):
     settings["engine_fallback"] = fallback_engine(root) or ""   # 叫不醒时谁来顶上; "" = nobody
     try:  # waking the AIs in other apps, and whether the built-in driver stands in for one right now
         from . import wakeup
-        settings["wake"] = wakeup.status(root)
+        settings["wake"] = wakeup.status(root) if aidrivers_external() else {}
     except Exception as exc:
         activity.swallowed(root, "app.wake", exc)
         settings["wake"] = {}
@@ -1251,6 +1253,30 @@ def _settling_chats(root):
     return settling
 
 
+def aidrivers_external():
+    from . import aidrivers
+    return aidrivers.external_enabled()
+
+
+WORDED = {"error", "reply", "message", "why", "problem", "hint", "detail", "error_text", "headline", "summary"}
+
+
+def _product_words(body, code=200, key=""):
+    """The text a person reads in an /api answer, in product words: a stack, a command line, a path, an internal name is
+    replaced (the original goes to logs/debug.log). A server error never shows its exception."""
+    from .redact import user_text, GENERIC, leaks
+    if isinstance(body, dict):
+        return {k: _product_words(v, code, k) for k, v in body.items()}
+    if isinstance(body, list):
+        return [_product_words(v, code, key) for v in body]
+    if isinstance(body, str) and key in WORDED:
+        if code >= 500 and key == "error":
+            user_text(body)   # kept in the debug log
+            return GENERIC
+        return user_text(body)
+    return body
+
+
 def chatlog(root, limit=500):
     """Every chat line read lately and what became of it, newest first: went to an item, folded into one, skipped by
     the AI (with its reason), dropped in code before the AI saw it (with the reason), settling, or still waiting."""
@@ -1328,6 +1354,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get("Host", "") in {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     def _send(self, code, body, kind="application/json; charset=utf-8", cache=False):
+        if isinstance(body, (dict, list)):
+            body = _product_words(body, code)   # nothing technical reaches the page: product words only, detail to logs/debug.log
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
         try:
             self.send_response(code)
@@ -1397,6 +1425,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "not found"})
             import mimetypes
             return self._send(200, Path(found[0]["path"]).read_bytes(), mimetypes.guess_type(found[0]["path"])[0] or "application/octet-stream")
+        if path == "/api/readstats":   # 新手引导「读到了 N 条最近消息」：各来源最近读到的条数与最后读取时间（本机真实记录，只读）
+            if not self._authorized():
+                return self._send(403, {"error": "forbidden"})
+            from urllib.parse import parse_qs
+            from . import readstats
+            q = parse_qs(urlparse(self.path).query)
+            try:
+                hours = int((q.get("hours") or ["24"])[0])
+            except ValueError:
+                hours = 24
+            return self._send(200, {"ok": True, **readstats.snapshot(self.server.root, hours)})
         if path == "/api/runlog":   # 运行日志: the background program's own log file (every timer run, worker step, detection, error)
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
@@ -1420,7 +1459,8 @@ class Handler(BaseHTTPRequestHandler):
                     data = f.read(200000)   # cap one response
                     offset = f.tell()
                 text = data.decode("utf-8", "replace")
-                lines = [ln for ln in text.split("\n") if ln.strip()]
+                from .redact import clean_lines   # the raw log has paths, commands and stacks: those stay in the file
+                lines = clean_lines([ln for ln in text.split("\n") if ln.strip()])
                 return self._send(200, {"ok": True, "offset": offset, "size": size, "lines": lines[-500:]})
             except FileNotFoundError:
                 return self._send(200, {"ok": True, "offset": 0, "size": 0, "lines": []})
@@ -1683,7 +1723,9 @@ class Handler(BaseHTTPRequestHandler):
                 names = {"driver:" + d["name"] for d in aidrivers.known(root)}
                 if not row:
                     return self._send(400, {"ok": False, "reply": "找不到这件事。"})
-                if to not in {"", aidrivers.HANDOFF, "cindy", *aidrivers.LOCAL} | names:
+                if not aidrivers_external():   # 不再能交给外部 AI
+                    names = set()
+                if to not in ({"", "cindy", *aidrivers.LOCAL} | names | ({aidrivers.HANDOFF} if aidrivers_external() else set())):
                     return self._send(400, {"ok": False, "reply": "没有这个 AI。"})
                 try:
                     from . import thread as conversation
@@ -2065,7 +2107,7 @@ class Handler(BaseHTTPRequestHandler):
                         kick(root, force=True)
                     except Exception as exc:
                         activity.swallowed(root, "app.main_ai", exc)
-                if "cindy_wake_url" in body:   # the address of Cindy's webhook trigger, pasted by the owner: tried at once
+                if "cindy_wake_url" in body and aidrivers_external():   # the address of Cindy's webhook trigger, pasted by the owner: tried at once
                     try:
                         hook = aidrivers.set_hook(root, "cindy", str(body["cindy_wake_url"] or ""))
                     except ValueError as exc:
@@ -2115,7 +2157,7 @@ class Handler(BaseHTTPRequestHandler):
                     thread.set_setting(root, "pickup_app", body["pickup_app"])
                 if body.get("gpt_open") in GPT_OPEN:
                     thread.set_setting(root, "gpt_open", body["gpt_open"])
-                if "builtin_driver" in body:
+                if "builtin_driver" in body and aidrivers_external():   # 内置 AI 一直开着；不再能关掉去等外部 AI
                     thread.set_setting(root, "builtin_driver", bool(body["builtin_driver"]))
                 if "onboarded" in body:
                     thread.set_setting(root, "onboarded", bool(body["onboarded"]))
@@ -2280,6 +2322,8 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=kick, args=(root, load(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
                 return self._send(200, {"ok": True})
             if path == "/api/cindy/setup":
+                if not aidrivers_external():
+                    return self._send(410, {"ok": False, "reply": "这个功能已停用"})
                 from . import local_sessions
                 return self._send(200, {"ok": True, "text": local_sessions.cindy_setup_text(root)})
             if path == "/api/providers":

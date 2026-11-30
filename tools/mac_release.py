@@ -21,6 +21,7 @@
 SUPERLIST_APP_ENTITLEMENTS、SUPERLIST_DEVID_PROFILE。
 """
 import argparse
+import importlib.util
 import os
 import plistlib
 import re
@@ -129,10 +130,21 @@ def sign_order(app):
     return sorted(files, key=depth, reverse=True) + sorted(bundles, key=depth, reverse=True)
 
 
-def sign(app):
+def protection_problems(app):
+    """Source or plain prompts still inside the bundle (see tools/protect.py)."""
+    spec = importlib.util.spec_from_file_location("protect", HERE / "protect.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.problems(Path(app))
+
+
+def sign(app, allow_unprotected=False):
     app = Path(app)
     if not (app / "Contents" / "Info.plist").is_file():
         raise Stop(f"{app} 不是 .app")
+    bad = protection_problems(app)
+    if bad and not allow_unprotected:
+        raise Stop("包里还有源码或明文提示词，先用包里自带的 Python 运行 tools/protect.py build <agent_matrix 目录>：\n  " + "\n  ".join(bad[:10]))
     who = identity()
     prof = profile_path()
     nested = sign_order(app)
@@ -198,8 +210,17 @@ def upload(tag, files):
     print(f"已上传：https://github.com/{PUBLIC}/releases/tag/{tag}")
 
 
-def doctor():
+def doctor(app=None):
     ok = True
+    if app:
+        bad = protection_problems(app)
+        if bad:
+            ok = False
+            print(f"安装包保护：{len(bad)} 项没处理（有源码或明文提示词），例如 {bad[0]}")
+        else:
+            print("安装包保护：包里没有源码和明文提示词")
+    else:
+        print("安装包保护：没指定 --app，未检查包内容（python tools/mac_release.py doctor --app 路径/超级清单.app）")
     try:
         print("证书：", identity())
     except Stop as e:
@@ -233,8 +254,10 @@ def doctor():
 def main(argv=None):
     p = argparse.ArgumentParser(description="超级清单 Mac 包：Developer ID 签名、公证、上传")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("doctor")
-    sub.add_parser("sign").add_argument("app")
+    sub.add_parser("doctor").add_argument("--app", default=None)
+    sg = sub.add_parser("sign")
+    sg.add_argument("app")
+    sg.add_argument("--allow-unprotected", action="store_true", help="只用于内部测试包，不能公开分发")
     d = sub.add_parser("dmg")
     d.add_argument("app")
     d.add_argument("out")
@@ -248,9 +271,9 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         if args.cmd == "doctor":
-            return 0 if doctor() else 1
+            return 0 if doctor(args.app) else 1
         if args.cmd in ("sign", "all"):
-            sign(args.app)
+            sign(args.app, getattr(args, "allow_unprotected", False))
         if args.cmd in ("dmg", "all"):
             dmg(args.app, args.out)
         if args.cmd == "all":

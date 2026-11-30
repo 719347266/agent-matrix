@@ -310,7 +310,8 @@ def kick(root, config=None, force=False):
     if config is not None and not getattr(config, "worker_enabled", True):
         return "off"
     from . import thread as conversation
-    if not conversation.setting(root, "builtin_driver", True):
+    from .config import external_drivers_enabled as external_enabled
+    if external_enabled() and not conversation.setting(root, "builtin_driver", True):
         return "off"  # the owner lets other AIs drive; they call `xinxiang next` themselves
     if is_running(root):
         return "running"

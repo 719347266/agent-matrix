@@ -21,6 +21,8 @@ REPEAT_QUIET_MINUTES = 30
 
 def log(root, kind, title, *, detail="", status="ok", ref=""):
     try:
+        from .redact import user_text
+        title, detail = user_text(title, fallback="出了点问题", root=root), user_text(detail, root=root)
         db = _db(root)
         with db:
             if kind == "error":   # the same failure again and again (every minute): one line, its time moved on
@@ -58,6 +60,8 @@ def resolve(root, ref):
 
 def beat(root, component, summary=""):
     try:
+        from .redact import user_text
+        summary = user_text(summary, fallback="", root=root)
         db = _db(root)
         with db:
             db.execute("INSERT OR REPLACE INTO beats VALUES (?,?,?)",
