@@ -136,7 +136,13 @@ enum Runtime {
     static var root: String {
         let raw = Bundle.main.object(forInfoDictionaryKey: "AgentMatrixRoot") as? String ?? ""
         let path = (raw as NSString).expandingTildeInPath
-        if bundledPython != nil, !path.isEmpty { try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) }
+        if bundledPython != nil, !path.isEmpty {
+            let fm = FileManager.default
+            try? fm.createDirectory(atPath: path, withIntermediateDirectories: true)
+            // first run: start from the packaged defaults (no secrets: only where the account service lives)
+            let seed = (Bundle.main.resourcePath ?? "") + "/default-config.yaml"
+            if !fm.fileExists(atPath: path + "/config.yaml"), fm.fileExists(atPath: seed) { try? fm.copyItem(atPath: seed, toPath: path + "/config.yaml") }
+        }
         return path
     }
     static var bundledPython: String? {

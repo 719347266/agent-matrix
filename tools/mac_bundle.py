@@ -22,7 +22,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APPLE = Path(os.environ.get("SUPERLIST_APPLE_DIR", "~/Library/Application Support/Superlist/Apple")).expanduser()
-FORBIDDEN = re.compile(r"(\.p8$|\.pem$|\.key$|\.env$|\.db$|\.sqlite3?$|credential|secret|smtp_password|id_rsa)", re.I)
 MACHO = {b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"}
 
 
@@ -90,6 +89,8 @@ def build(out, identity):
         "SuperListBuildCommit": commit(),
     }
     (app / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
+    # first-run defaults: only where the account service lives (an internal test build talks to the owner's local one)
+    (res / "default-config.yaml").write_text(f"cloud_cn_url: {os.environ.get('SUPERLIST_CLOUD_URL', 'http://127.0.0.1:48020')}\n")
     scan(app)
     sign(app, identity)
     zip_path = out / f"超级清单-{version()}-{commit()}-内测.zip"
@@ -102,11 +103,21 @@ def build(out, identity):
 
 
 def scan(app):
-    """No user data, keys or tokens may travel in the package."""
-    bad = [str(p.relative_to(app)) for p in app.rglob("*") if p.is_file() and FORBIDDEN.search(p.name)
-           and "site-packages" not in str(p) and not p.name.endswith((".pem",)) or p.is_file() and p.name in {"config.yaml", "state.db", "accounts.db", "local.env"}]
-    # certifi ships a CA bundle named cacert.pem; that one is public and expected
-    bad = [b for b in bad if not b.endswith("cacert.pem")]
+    """No user data, keys or tokens may travel in the package: by file name, and by private-key / secret markers inside text files."""
+    names = re.compile(r"(\.p8$|\.key$|\.env$|\.db$|\.sqlite3?$|^config\.yaml$|^local\.env$|^id_rsa)", re.I)
+    marker = re.compile(rb"(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|smtp_password\s*[:=]\s*\S|xox[abp]-[\w-]{10,}|sk-[A-Za-z0-9]{20,})")
+    bad = []
+    for p in app.rglob("*"):
+        if not p.is_file() or p.is_symlink():
+            continue
+        if names.search(p.name):
+            bad.append(str(p.relative_to(app)))
+        elif p.stat().st_size < 2_000_000 and not is_macho(p):
+            try:
+                if marker.search(p.read_bytes()):
+                    bad.append(str(p.relative_to(app)) + "（含密钥/令牌特征）")
+            except OSError:
+                pass
     if bad:
         raise SystemExit("包里发现不该带的文件：\n" + "\n".join(bad[:20]))
 
