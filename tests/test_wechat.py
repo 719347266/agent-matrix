@@ -282,9 +282,9 @@ class WechatErrorTests(unittest.TestCase):
     def test_the_guide_names_the_setup_command_where_it_really_is(self):
         from pathlib import Path
         from agent_matrix import setupcheck
-        with unittest.mock.patch("agent_matrix.setupcheck._cmd", lambda root: "/home/me/.agent-matrix/bin/xinxiang-setup"):
+        with unittest.mock.patch("agent_matrix.setupcheck._cmd", lambda root: "/home/me/test-instance/state/bin/xinxiang-setup"):
             text = setupcheck.guide(Path("."), "wechat")
-        self.assertIn("`/home/me/.agent-matrix/bin/xinxiang-setup set wechat_enabled=true`", text)
+        self.assertIn("`/home/me/test-instance/state/bin/xinxiang-setup set wechat_enabled=true`", text)
         self.assertNotIn("`xinxiang-setup set", text)
 
 

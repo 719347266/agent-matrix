@@ -2687,6 +2687,8 @@ class _Server(ThreadingHTTPServer):
 
 def make_server(root, port):
     from . import api_profiles
+    from .instance_command import install
+    install(root)
     api_profiles.migrate_gemini(root)
     server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
@@ -2737,10 +2739,9 @@ def setup_view(root):
 def start_background(root, config):
     """Called by the listener: serve the client from the always-on process. A second copy just skips."""
     try:
-        from . import drive, inbox, thread
+        from . import inbox, thread
         thread.backfill(root)
         inbox.import_history(root)
-        drive.install_shim(root)  # `~/.agent-matrix/bin/xinxiang`: the command any AI calls
         try:
             from . import update
             update.settle(root)   # an update that was under way has landed

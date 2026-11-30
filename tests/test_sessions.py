@@ -117,7 +117,7 @@ class SessionTests(unittest.TestCase):
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript("CREATE TABLE sessions(id,list_preview,hidden_at,last_activity_at);"
                              "CREATE TABLE schedules(id,name); CREATE TABLE schedule_runs(session_id,schedule_id,fired_at,finished_at);")
-            db.execute("INSERT INTO schedules VALUES(1,?)", (local_sessions.SCHEDULE_NAME,))
+            db.execute("INSERT INTO schedules VALUES(1,?)", (local_sessions.schedule_name(self.root),))
             for sid, preview in [("one", "小清 #12 原始标题 已交付"), ("two", "小清 #12 原始标题 修改")]:
                 db.execute("INSERT INTO sessions VALUES(?,?,NULL,?)", (sid, preview, claimed + 1000))
                 db.execute("INSERT INTO schedule_runs VALUES(?,1,?,?)", (sid, claimed - 1000, claimed + 1000))

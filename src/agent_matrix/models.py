@@ -1,8 +1,9 @@
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 
 class Config(BaseModel):
+    _instance_root = PrivateAttr(default=None)
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
     stage: Literal[0] = 0
     timezone: Literal["Asia/Shanghai"] = "Asia/Shanghai"

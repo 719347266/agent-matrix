@@ -13,7 +13,7 @@ PKG = Path(__file__).resolve().parents[1] / "src" / "agent_matrix"
 # A module may import from its own layer or any layer below it, never from above.
 LAYERS = [
     ("基础", ["models", "config", "legacy_account", "timeutil", "schema", "alerts", "cards", "digest", "reply_timing", "llm",
-              "precheck", "db", "lifecycle", "values", "textmatch", "responsibility", "delivery", "setupshim", "promptfile", "localdoc", "procs", "discover", "modelnames", "api_providers", "ed25519", "qrsvg", "trust", "redact", "promptcrypt"]),
+              "precheck", "db", "lifecycle", "values", "textmatch", "responsibility", "delivery", "setupshim", "instance_command", "promptfile", "localdoc", "procs", "discover", "modelnames", "api_providers", "ed25519", "qrsvg", "trust", "redact", "promptcrypt"]),
     ("存储", ["state", "activity", "inbox", "thread", "prework_store", "itemstore", "migrate", "memory", "jobstore", "snapshot", "itemlinks", "projects", "organization", "usage", "bugs", "approvals", "setupasks", "versions", "stats", "library", "tidy", "people", "donecheck", "specs", "contacts", "positioning", "aistatus", "worktime", "keydates", "syncnow", "readstats"]),
     ("外部连接", ["api_profiles", "cloudaccount", "account_gate", "mailtool", "api_chat_bridge", "hymem", "feishu", "bitable", "records", "notion", "storemode", "accounts", "workenv", "sources.chats", "sources.slack", "sources.wechat", "sources.outside", "sources.wecom", "sources.dingtalk", "sources.mail", "sources.mailoauth", "sources.telegram", "sources.connect", "sources"]),
     ("业务规则", ["membership", "workflow", "merge", "automation", "linked_sync", "sources.feishu_tasks", "sources.jira", "manual", "replies", "deliverables", "automation_demo", "brief_migration", "brief_v1", "prework",

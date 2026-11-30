@@ -361,8 +361,8 @@ def mail_exchange(root, row, limit=MAIL_LINES):
         got = []
     peer = src["chat_id"].split("|", 1)[1]
     lines = [f"- [{str(at or '')[5:16]}] {'本人' if who == '我' else who}：{text}" for at, who, text in reversed(got)]
-    from .workenv import shim_path
-    return lines + ["", f"全文和更早的往来：`{shim_path()} mail thread {peer}`；读一封全文：`{shim_path()} mail read <id>`（只读）"]
+    from .instance_command import argument, command
+    return lines + ["", f"全文和更早的往来：`{command(root)} mail thread {argument(peer)}`；读一封全文：`{command(root)} mail read <id>`（只读）"]
 
 
 def build(root, client, rows, row, now, *, notes="", previous=None, skip_urls=(), copy_to=None, budget=BUDGET):
@@ -460,9 +460,9 @@ def source_pointer(root, row, folder):
     """Save the item's source fields in its folder; return the lines telling the AI how to fetch the conversation."""
     source = Path(folder) / "来源.json"
     source.write_text(json.dumps(row, ensure_ascii=False, default=str), encoding="utf-8")
-    from .workenv import shim_path   # installed by 小清 at start (drive.install_shim)
-    cmd = shim_path()
-    return [f"`\"{cmd}\" context --source \"{source}\" --hours 3`",
+    from .instance_command import argument, command   # installed by 小清 at start (drive.install_shim)
+    cmd = command(root)
+    return [f"`{cmd} context --source {argument(source)} --hours 3`",
             "取回从原话前 3 小时到**现在**的来源会话：会议原话、来源聊天、之后的相关聊天。下面几节是程序按标题猜着摘的，"
             "可能过时、可能不全，以这条命令取回的为准；不够就按返回末尾的提示把 --hours 翻倍再取，取到够为止。"]
 

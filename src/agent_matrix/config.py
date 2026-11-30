@@ -37,6 +37,7 @@ def load(path: Path) -> Config:
                 "这些配置项当前版本不认识或值不合法，已忽略（config.yaml 未改动）：\n" + "\n".join(dropped) + "\n", encoding="utf-8")
         except OSError:
             pass
+    config._instance_root = path.resolve().parent
     return config
 
 

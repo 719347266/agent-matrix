@@ -828,8 +828,9 @@ def answer(root, config, said, submit=None, run=None, cid=""):
         extra.append(assist.knowledge(root, config, asked))
     now = "\n\n".join([now, *[x for x in extra if x]])
     if thread:
+        from .instance_command import command
         prompt = (f"本人刚说：\n{words}\n\n（下面是现在的情况，比之前的新）\n\n{now}\n\n"
-                  f"照之前的规矩回：要办的事写进 `{ACTIONS_FILE}`，最后直接对他说。")
+                  f"本轮调用超级清单请用 `{command(root)}`。照之前的规矩回：要办的事写进 `{ACTIONS_FILE}`，最后直接对他说。")
     else:
         from .drive import common_text
         from .library import memory_text

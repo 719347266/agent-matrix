@@ -130,6 +130,11 @@ def _env(config):
             extra.append(d)
     paths = [*extra, *os.environ.get("PATH", "").split(os.pathsep)]
     env["PATH"] = os.pathsep.join(dict.fromkeys(x for x in paths if x and x.isascii()))
+    if config._instance_root is not None:
+        from .instance_command import install
+        shim = install(config._instance_root)
+        env["XINXIANG_CMD"] = str(shim)
+        env["PATH"] = str(shim.parent) + os.pathsep + env["PATH"]
     return env
 
 
@@ -340,8 +345,3 @@ def kick(root, config=None, force=False):
         kwargs["stdout"] = kwargs["stderr"] = output
         subprocess.Popen([sys.executable, "-m", "agent_matrix.worker", "run"], **kwargs)
     return "started"
-
-
-def shim_path():
-    base = Path.home() / ".agent-matrix" / "bin"
-    return base / ("xinxiang.cmd" if os.name == "nt" else "xinxiang")

@@ -578,7 +578,9 @@ def start_for_item(root, config, item, history=""):
 
 # ---- Cindy as the one doing items: its projects, its pickup schedule, the message that sets it up -------------
 
-SCHEDULE_NAME = "心响｜领活来做"
+def schedule_name(root):
+    from .instance_command import instance_id
+    return "心响｜领活来做 · " + instance_id(root)
 
 
 def _cindy_db(home=None):
@@ -610,7 +612,7 @@ def recover_cindy(root, jobs):
                     JOIN schedule_runs r ON r.session_id=s.id JOIN schedules h ON h.id=r.schedule_id
                     WHERE h.name=? AND s.hidden_at IS NULL AND r.fired_at<=?
                       AND coalesce(r.finished_at,s.last_activity_at)>=?""",
-                                      (SCHEDULE_NAME, claimed + 999, claimed))
+                                      (schedule_name(root), claimed + 999, claimed))
                 prefix = f"小清 #{job['n']} {job['title']}"
                 hits = {sid for sid, preview in rows if ID.fullmatch(sid or "") and (preview or "").startswith(prefix)}
                 if len(hits) != 1:
@@ -644,7 +646,7 @@ def cindy_projects(home=None, limit=8):
     return out
 
 
-def cindy_schedule(home=None):
+def cindy_schedule(root, home=None):
     """Cindy's pickup schedule for 小清, read from Cindy's own records: set up or not, active, last run."""
     db_path = _cindy_db(home)
     if not db_path:
@@ -653,7 +655,7 @@ def cindy_schedule(home=None):
         cols = {c[1] for c in db.execute("PRAGMA table_info(schedules)")}
         pick = lambda c: c if c in cols else "NULL"
         row = db.execute(f"""SELECT id, status, cron_expr, working_dir, {pick("pre_run_hook_command")}, last_fired_at,
-            {pick("last_finished_at")}, agent_kind FROM schedules WHERE name=? ORDER BY updated_at DESC LIMIT 1""", (SCHEDULE_NAME,)).fetchone()
+            {pick("last_finished_at")}, agent_kind FROM schedules WHERE name=? ORDER BY updated_at DESC LIMIT 1""", (schedule_name(root),)).fetchone()
         if not row:
             return None
         last = _cindy_last_run(db, row[0])
@@ -693,7 +695,7 @@ def _cindy_last_run(db, schedule_id):
     return {"at": fired, "result": result, "hook": said(out), "answered": any('"work"' in said(o) for _, _, o in rows)}
 
 
-_CINDY_SEEN = [0, [], None]   # when, projects, schedule: the last time Cindy's records could be read
+_CINDY_SEEN = {}   # when, projects, schedule: the last time Cindy's records could be read
 
 
 def cindy_status(root):
@@ -702,11 +704,13 @@ def cindy_status(root):
         return {"installed": False}
     from .thread import setting
     try:
-        projects, schedule = cindy_projects(), cindy_schedule()
-        _CINDY_SEEN[:] = [time.time(), projects, schedule]
+        projects, schedule = cindy_projects(), cindy_schedule(root)
+        _CINDY_SEEN[root] = (time.time(), projects, schedule)
     except ISSUES:
         # Cindy was writing its records at that moment: what was read a moment ago still holds
-        projects, schedule = (_CINDY_SEEN[1], _CINDY_SEEN[2]) if time.time() - _CINDY_SEEN[0] < 900 else ([], None)
+        when, projects, schedule = _CINDY_SEEN.get(root, (0, [], None))
+        if time.time() - when >= 900:
+            projects, schedule = [], None
     chosen = setting(Path(root), "cindy_project", "") or (projects[0]["folder"] if projects else "")
     ok = bool(schedule and schedule["status"] == "active" and schedule["hooked"] is True)
     return {"installed": True, "projects": projects, "project": chosen, "schedule": schedule, "ready": ok,
@@ -715,15 +719,15 @@ def cindy_status(root):
 
 def cindy_setup_text(root):
     """The one message the owner sends to Cindy: its own AI creates (or updates) the pickup schedule."""
-    from .workenv import shim_path
+    from .instance_command import command
     status = cindy_status(root)
     project = status.get("project") or "（你的项目文件夹）"
-    cmd = str(shim_path())
+    cmd = command(root)
     return f"""请用你的定时任务工具一次做完下面的配置，中间不要停下来问我，也不要留步骤给我；做完再一起告诉我结果。
 
 第一步，建（已有同名的就改成下面这样）一个定时任务，替小清做事：
 
-- 名称：{SCHEDULE_NAME}
+- 名称：{schedule_name(root)}
 - 频率：每 5 分钟（cronExpr="*/5 * * * *"，timezone="Asia/Shanghai"，recurring=true）
 - 引擎：codex（用我在 Cindy 里绑定的 GPT 订阅），effort=high
 - 工作目录（workingDir）：{project}
@@ -738,7 +742,7 @@ def cindy_setup_text(root):
 4. 按 instructions 做，交付文件写到 folder 里；按 instructions 末尾的命令报进度、交活：`{cmd} submit --job <job>`。返回 fix 就按 problem 改好再交。
 
 第二步，让小清有活时能马上叫你，不用等下一个 5 分钟：
-1. 用 schedule_update 给「{SCHEDULE_NAME}」打开 Webhook 触发：webhookTrigger 设为 {{"source": {{"preset": "standard-webhooks", "signed": false}}}}。
+1. 用 schedule_update 给「{schedule_name(root)}」打开 Webhook 触发：webhookTrigger 设为 {{"source": {{"preset": "standard-webhooks", "signed": false}}}}。
    不验签就行：收到请求只会跑一轮前置检查，没活照样跳过、不花 token，也不用密钥。
 2. 用 schedule_webhook_list 找到这个定时任务的接收地址。
 3. 运行 `{cmd} wake-hook --driver Cindy --url "<接收地址>"`。它会真叫你一次试通，返回 "ok": true 就接好了；不是的话按它说的原因改好再运行一次。

@@ -47,11 +47,11 @@ class DriveTests(unittest.TestCase):
     def test_what_an_outside_ai_gets(self):
         from agent_matrix import drive
         job, _ = self.open_job("item", n=44, ref={"record_id": "rec44", "version": "a" * 64})
-        out = drive.public(job)
+        out = drive.public(self.root, job)
         self.assertEqual(out["job"], "item-1")
         self.assertIn("submit --job item-1", out["instructions"])
         self.assertIn("ask --job item-1", out["instructions"])
-        self.assertIn(str(drive.shim_path()), out["instructions"])
+        self.assertIn(str(drive.shim_path(self.root)), out["instructions"])
         self.assertEqual([j["id"] for j in drive.open_jobs(self.root)], ["item-1"])
         self.assertEqual(drive.drivers(self.root)[0]["driver"], "Claude Code")
 

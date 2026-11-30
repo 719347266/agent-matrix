@@ -276,9 +276,10 @@ def _remember(workdir, row):
 def first_prompt(root, row):
     from .background import _one
     from .promptfile import read as prompt_text
+    from .instance_command import command
     template = prompt_text(root, "worker.md")
     hints = "；".join(f"{k}：{v}" for k, v in TEMPLATE_HINT.items())
-    return template.format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", templates=hints)
+    return template.format(xinxiang=command(root), item=f"#{row.get('编号')} {_one(row.get('标题'))}", templates=hints)
 
 
 def _planned_problem(workdir, result, plan):
@@ -329,12 +330,13 @@ def planned_prompt(root, row, plan_text, workdir):
     Short on purpose: the brief is what matters. The general ways of working (code, web research) wait in 做事须知.md."""
     from .background import _one
     from .promptfile import read as prompt_text
+    from .instance_command import command
     guide = ["# 做事须知（和这件事有关的部分要照做）"]
-    template = prompt_text(root, "worker.md").format(item="", templates="")
+    template = prompt_text(root, "worker.md").format(xinxiang=command(root), item="", templates="")
     guide += [body for head, body in _sections(template) if head.startswith(GUIDE_SECTIONS)]
     (Path(workdir) / GUIDE_FILE).write_text("\n\n".join(guide), encoding="utf-8")
     (Path(workdir) / "计划.md").write_text(plan_text, encoding="utf-8")
-    return prompt_text(root, "do.md").format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", plan=plan_text, n=row.get("编号"))
+    return prompt_text(root, "do.md").format(xinxiang=command(root), item=f"#{row.get('编号')} {_one(row.get('标题'))}", plan=plan_text, n=row.get("编号"))
 
 
 def resume_prompt(changes, timed_out):

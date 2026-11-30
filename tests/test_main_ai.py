@@ -42,7 +42,7 @@ class MainAiTests(unittest.TestCase):
     def test_connecting_a_tool_opens_the_owners_own_ai_with_what_to_do(self):
         opened = []
         with patch("agent_matrix.workenv.claude_binary", lambda c: "/x/claude"), patch("agent_matrix.sessions.open_terminal", opened.append), \
-                patch("agent_matrix.setupshim._cmd", lambda root: "/h/.agent-matrix/bin/xinxiang-setup"), \
+                patch("agent_matrix.setupshim._cmd", lambda root: "/h/test-instance/state/bin/xinxiang-setup"), \
                 patch("agent_matrix.local_sessions._windows", lambda: False):   # the Mac way (Windows: test_api_engine)
             local_sessions.setup_in_terminal(self.root, Config(), "claude", "wechat")
         self.assertEqual(len(opened), 1)

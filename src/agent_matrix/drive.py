@@ -29,7 +29,7 @@ import time
 from uuid import uuid4
 
 from . import activity
-from .workenv import shim_path  # noqa: F401
+from .instance_command import command as _cmd, install as install_shim, path_for as shim_path
 from . import promptfile
 from .jobstore import now, _db, _save, get, open_jobs, drivers, stop_record  # noqa: F401
 from . import db as database
@@ -83,29 +83,8 @@ def _lease(minutes):
 
 
 
-def install_shim(root):
-    """A command with a plain path any AI can call (the project path may contain Chinese)."""
-    path = shim_path()
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if os.name == "nt":
-            body = f'@echo off\r\nset PYTHONUTF8=1\r\ncd /d "{Path(root).resolve()}"\r\n"{sys.executable}" -m agent_matrix.drive %*\r\n'
-        else:
-            body = f'#!/bin/sh\ncd "{Path(root).resolve()}" || exit 1\nexec "{sys.executable}" -m agent_matrix.drive "$@"\n'
-        if not path.is_file() or path.read_text() != body:
-            path.write_text(body)
-            path.chmod(0o755)
-    except OSError:
-        return None
-    return path
-
-
-def _cmd():
-    return str(shim_path())
-
-
-def protocol_tail(job):
-    c, j = _cmd(), job["id"]
+def protocol_tail(root, job):
+    c, j = _cmd(root), job["id"]
     lines = ["", "## 交活（小清驱动协议）",
              f"- 进度：`{c} step --job {j} --text \"2/4 查文档\"`（15 字内，超级清单里实时显示）",
              f"- 做完：`{c} submit --job {j}`。返回 `\"status\": \"fix\"` 就按 problem 改好再交；返回 done 就结束。"]
@@ -1400,7 +1379,7 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
             "output": ["交付.md", "结果.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "planned": planned,
             "instructions": base + "\n".join(extra),
             # the built-in GPT resumes its own conversation instead of re-reading everything
-            "builtin_prompt": (resume_prompt(changes, (item.workdir / ".timed_out").is_file()) + ("\n\n" + stage if stage else "")) if any((item.workdir / f).is_file() for f in (".thread", ".claude-session")) else base}
+            "builtin_prompt": (f"本轮调用超级清单请用 `{_cmd(root)}`。\n" + resume_prompt(changes, (item.workdir / ".timed_out").is_file()) + ("\n\n" + stage if stage else "")) if any((item.workdir / f).is_file() for f in (".thread", ".claude-session")) else base}
 
 
 def _stage(root, item, rows, row):
@@ -1724,11 +1703,11 @@ def has_items_for(root, config, driver="Cindy"):
                and xiaobo.ready(root, r["record_id"], r.get("input_version")) for r in checked.get("ready") or [])
 
 
-def public(job):
+def public(root, job):
     """What an outside AI gets back from `next`."""
     out = {k: job.get(k) for k in ("id", "kind", "title", "n", "folder", "output")}
     out["job"] = out.pop("id")
-    out["instructions"] = job["instructions"] + "\n" + protocol_tail(job)
+    out["instructions"] = job["instructions"] + "\n" + protocol_tail(root, job)
     return out
 
 
@@ -1926,7 +1905,7 @@ def _submit_item(root, config, job):
         item.hand_to_owner(result, job, 0)
         _close(root, job, "blocked")
         return {"ok": True, "status": "handed",
-                "note": "交给本人了：本人会在这段对话里接着跟你聊。聊定了本人说「交回去」，你运行 xinxiang back 把结果交回超级清单。"}
+                "note": f"交给本人了：本人会在这段对话里接着跟你聊。聊定了本人说「交回去」，你运行 {_cmd(root)} back 把结果交回超级清单。"}
     _keep_spec(root, item)
     if result["outcome"] == "outline":
         item.keep_files()
@@ -2205,12 +2184,12 @@ def release(root, config, job_id, reason="驱动方放回"):
 
 # ---- one item to another AI -------------------------------------------------------------------------------
 
-def handoff_message(n, title, value):
+def handoff_message(root, n, title, value):
     """What is sent to the AI that takes over one item: it says who it is (without taking everything else over),
     takes that one item, and carries on from where the last one stopped."""
     from .aidrivers import name_in
     from .setupshim import AI_RULES, work_cmd
-    xin, name = work_cmd(), name_in(value) or "<你的名字>"
+    xin, name = work_cmd(root), name_in(value) or "<你的名字>"
     return f"""请你来做我电脑上「超级清单」里的一件事：#{n} {title}。超级清单是本机的待办工具（里面的 AI 助手叫小清）；这件事之前可能有别的 AI 做过，任务单、背景、之前的对话和上一版都在它给你的工作台里，接着做，不要从头来。
 
 1. 告诉小清你是谁：
@@ -2253,7 +2232,7 @@ def hand_over(root, config, record_id, value, *, by, why="", n=None, title="", j
     elif target == "cindy":
         out["note"] = "Cindy 下次来领活时会接手。"
     else:
-        out["message"] = handoff_message(n, title, target)
+        out["message"] = handoff_message(root, n, title, target)
         known = {d["name"]: d for d in aidrivers.known(root)}
         if (known.get(aidrivers.name_in(target) or "") or {}).get("online"):
             out["note"] = f"{to} 会按它的定时任务来领，会自己接手；它一直不来时再把 message 发给它。"
@@ -2302,10 +2281,10 @@ GUIDE = """# 接入小清：任何 AI 都可以驱动
 """
 
 
-def guide_text(cmd):
+def guide_text(root):
     """The guide any AI reads: how to ask for work, and how to come by on a schedule instead of waiting."""
     from .setupshim import rounds
-    return GUIDE.format(cmd=cmd, rounds=rounds(cmd))
+    return GUIDE.format(cmd=_cmd(root), rounds=rounds(root))
 
 
 def main(argv=None):
@@ -2336,6 +2315,8 @@ def main(argv=None):
     p.add_argument("--session", default=os.environ.get("XINXIANG_SESSION"), help="你这段对话的编号或能打开它的链接")
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     args = p.parse_args(argv)
+    from .instance_command import check_config
+    check_config(p, args.config)
     path = args.config.resolve()
     root = path.parent
     os.environ["XINXIANG_DRIVER"] = args.driver
@@ -2353,7 +2334,7 @@ def main(argv=None):
                              ensure_ascii=False))
             return 0
         if args.command == "guide":
-            print(guide_text(_cmd()))
+            print(guide_text(root))
             return 0
         if args.command == "context":   # read-only and lock-free: it runs inside the AI's sandbox
             from .background import context
@@ -2380,10 +2361,10 @@ def main(argv=None):
             print(json.dumps({"ok": True, "you": me["name"],
                               "now": "记下了，交给你的事你来做" if args.helper else {"all": "小清的事和整理都交给你了", "work": "小清的「做事」交给你了",
                                                                                    "sort": "小清的「整理」交给你了"}[args.part],
-                              "next": f'{_cmd()} next --driver "{me["name"]}"',
+                              "next": f'{_cmd(root)} next --driver "{me["name"]}"',
                               "later": ("" if args.helper else
-                                        f'每 5 分钟来一趟：前置检查 {_cmd()} gate --driver "{me["name"]}"（0 = 有活，2 = 没活跳过），'
-                                        f'有活就运行 next 领到 idle 为止；不要用 --wait 守着。完整说明：{_cmd()} guide')}, ensure_ascii=False))
+                                        f'每 5 分钟来一趟：前置检查 {_cmd(root)} gate --driver "{me["name"]}"（0 = 有活，2 = 没活跳过），'
+                                        f'有活就运行 next 领到 idle 为止；不要用 --wait 守着。完整说明：{_cmd(root)} guide')}, ensure_ascii=False))
             return 0
         if args.command == "wake-hook":
             # an AI tells 小清 how to wake it: without --url it gets the signing secret to put on its side first
@@ -2393,7 +2374,7 @@ def main(argv=None):
                 raise MatrixError(f"{name} 还没报到：先运行 hello。")
             if args.url is None:
                 print(json.dumps({"ok": True, "secret": aidrivers.pending_secret(root, value),
-                                  "next": f'在你那边的 Webhook 里选 Standard Webhooks、填上这串签名密钥，再运行 {_cmd()} wake-hook --driver "{name}" --url "<接收地址>"'},
+                                  "next": f'在你那边的 Webhook 里选 Standard Webhooks、填上这串签名密钥，再运行 {_cmd(root)} wake-hook --driver "{name}" --url "<接收地址>"'},
                                  ensure_ascii=False))
                 return 0
             try:
@@ -2433,7 +2414,7 @@ def main(argv=None):
             if job and args.session:
                 from .sessions import bind
                 bind(root, job["id"], args.session)
-            out = public(job) if job else {"idle": True}
+            out = public(root, job) if job else {"idle": True}
         elif not args.job:
             raise MatrixError("需要 --job。")
         elif args.command in ("step", "submit"):

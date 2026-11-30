@@ -531,8 +531,10 @@ class XiaoboMailTests(unittest.TestCase):
         self.assertTrue(FakeRun.mail_answer["error"].startswith("查不到邮件："), "no mailbox connected: one sentence")
 
     def test_the_conversation_is_told_to_use_this_command_for_mail(self):
-        talk = (Path(xiaobo_chat.__file__).parent / "prompts" / "talk.md").read_text(encoding="utf-8")
-        self.assertIn("xinxiang mail search", talk)
+        from agent_matrix.instance_command import command
+        from agent_matrix import promptfile
+        talk = promptfile.read(self.root, "talk.md")
+        self.assertIn(command(self.root) + " mail search", talk)
         self.assertIn("不要用别的邮件", talk)
 
 

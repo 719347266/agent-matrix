@@ -80,9 +80,9 @@ def _app_running(name="Cindy"):
         return True   # cannot tell: do not blame it
 
 
-def _cindy_last_runs(limit=3):
+def _cindy_last_runs(root, limit=3):
     from contextlib import closing
-    from .local_sessions import SCHEDULE_NAME, _cindy_db, _ro
+    from .local_sessions import schedule_name, _cindy_db, _ro
     path = _cindy_db()
     if not path:
         return []
@@ -91,7 +91,7 @@ def _cindy_last_runs(limit=3):
             return []
         rows = db.execute("""SELECT r.fired_at, r.status, coalesce(r.error_msg, ''), coalesce(r.result_text, '')
             FROM schedule_runs r JOIN schedules s ON s.id = r.schedule_id WHERE s.name = ?
-            ORDER BY r.fired_at DESC LIMIT ?""", (SCHEDULE_NAME, limit)).fetchall()
+            ORDER BY r.fired_at DESC LIMIT ?""", (schedule_name(root), limit)).fetchall()
     return [{"at": datetime.fromtimestamp(int(f) / 1000, TZ), "status": st, "error": err, "said": said}
             for f, st, err, said in rows]
 
@@ -124,7 +124,7 @@ def diagnose(root, value, at=None, since=None):
     if not _app_running():
         return "Cindy 没开着"
     try:
-        schedule, runs = cindy_schedule(), _cindy_last_runs()
+        schedule, runs = cindy_schedule(root), _cindy_last_runs(root)
     except Exception as exc:
         activity.swallowed(Path(root), "wakeup.diagnose", exc)
         return "读不到 Cindy 的定时任务记录"
@@ -151,7 +151,7 @@ def came_back(root, value, since):
         here = next((d for d in known(root) if d["name"] == driver_of(value)), None)
         return bool(here and here["online"])
     try:
-        runs = _cindy_last_runs(limit=1)
+        runs = _cindy_last_runs(root, limit=1)
     except Exception as exc:
         activity.swallowed(Path(root), "wakeup.came_back", exc)
         return False
