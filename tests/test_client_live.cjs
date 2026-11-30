@@ -442,6 +442,9 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   rsHtml=readback.run("readBlock()"); assert.match(rsHtml,/<div class="rs-h">正在读取…/); assert.doesNotMatch(rsHtml,/读到了/,"nothing read yet: no number");
   readback.run("D.settings.want_jira=true"); readback.run("S.rsAt=0"); readback.run("readBlock()"); await new Promise(r=>setImmediate(r)); await new Promise(r=>setImmediate(r));
   assert.match(readback.run("readBlock()"),/Jira<\/span><b>已连接，最近读取 \d{2}:\d{2}/,"Jira has only a last-read time");
+  const cold=harness(async()=>{throw new Error("offline");});
+  await cold.run("D=null; load()");
+  assert.match(cold.elements.get("#main").innerHTML,/无法连接本机服务[\s\S]*重试/);
   const oneSuggestion={id:"a".repeat(64),title:"核对报价",source:"隔离聊天",quote:"下周可能需要报价"};
   let suggested=[oneSuggestion], decisions=0;
   const intake=harness(async(url,opts)=>{

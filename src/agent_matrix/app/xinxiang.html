@@ -7693,16 +7693,6 @@ function xbReact(mood){   // something happened: wake up if dozing, and show it
 }
 function xbLifeStart(){
   if(xbLifeStart.on||typeof document==="undefined"||!document.addEventListener) return; xbLifeStart.on=true;
-  const allMoods=[...new Set([...XB_REST,...Object.keys(XB_MOVES),"sleepy","thinking","aiscan","aigen","aidone","morning","focus","noon","afternoon","evening","night","oops"])];
-  if(LIVE&&typeof fetch==="function"){
-    try{
-      if(localStorage.getItem("xb.art.v")!=="3"){
-        localStorage.setItem("xb.art.v","3");
-        for(const f of ["idle.png","happy.png","curious.png","oops.png","sleepy.png",...allMoods.map(m=>`${m}.svg`)]) fetch(`/xiaobo/${f}`,{cache:"reload"}).catch(()=>{});
-      }
-    }catch(e){}
-  }
-  if(typeof Image==="function") for(const m of allMoods){ const i=new Image(); i.src=`/xiaobo/${m}.svg`; }   // no blank frame when it changes
   const move=()=>{ setTimeout(()=>{   // calm micro-motion every 24–40s so SMIL loops finish smoothly
       const busy=document.hidden||XB_CHAT.thinking||XB_LIFE.asleep||(XB_LIFE.act&&Date.now()<XB_LIFE.until);
       if(!busy){ const pool=Object.keys(XB_MOVES).filter(m=>m!==XB_LIFE.last&&m!=="hello"&&m!=="happy"); xbAct(pool[Math.floor(Math.random()*pool.length)]); }
@@ -7880,11 +7870,11 @@ function clearAccountView(){
   if($("#q"))$("#q").value="";
 }
 function loginGatePage(){
-  const g=D?.gate,c=cloudView();
+  const g=D?.gate;
   if(!D) return `<section class="login-page"><h1>超级清单</h1><p>${failing?"无法连接本机服务，请重试":"正在检查登录状态…"}</p>${failing?'<button class="btn" onclick="load()">重试</button>':""}</section>`;
   if(g?.state==="claim")return `<section class="login-page"><h1>确认本机资料归属</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="claimLocalData()">这些资料属于我，保留并继续</button><button class="btn" onclick="cloudLogout()">换个账号登录</button></section>`;
   if(g?.state==="different_account"||g?.state==="offline")return `<section class="login-page"><h1>${g.state==="offline"?"暂时无法验证登录":"请使用资料所属账号"}</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="load()">重试</button><button class="btn" onclick="cloudLogout()">退出登录</button></section>`;
-  return loginCard(c);
+  return loginCard(cloudView());
 }
 async function claimLocalData(){
   if(!(await openConfirm({title:"确认本机资料归属",body:"确认后会先备份已有本机数据，再将这个工作空间关联到当前账号。不会上传事项或记忆。",confirmText:"确认并继续"})))return;
