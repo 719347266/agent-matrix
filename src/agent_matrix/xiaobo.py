@@ -403,15 +403,15 @@ def evidence_problem(plan, result):
             '[{"item": "照抄那一条", "status": "做到|没做到|没法验证", "where": "交付.md 哪一节或链接", "why": "没做到、没法验证时写原因"}]。')
     if not isinstance(got, list):
         return form
-    seen = {}
-    for e in got:
-        if isinstance(e, dict) and isinstance(e.get("item"), str):
-            seen[" ".join(e["item"].split())] = e
-    missing = [w for w in want if " ".join(w.split()) not in seen]
+    def criterion_key(text):
+        return " ".join(text.split()).rstrip("。.")
+
+    seen = {criterion_key(e["item"]): e for e in got if isinstance(e, dict) and isinstance(e.get("item"), str)}
+    missing = [w for w in want if criterion_key(w) not in seen]
     if missing:
         return "done_when 少了这几条（照抄计划里的原文）：" + "；".join(missing[:4]) + "。" + form
     for w in want:
-        e = seen[" ".join(w.split())]
+        e = seen[criterion_key(w)]
         if e.get("status") not in EVIDENCE:
             return f"done_when「{w[:20]}」的 status 只能是：做到、没做到、没法验证。"
         if e["status"] == "做到" and not str(e.get("where") or "").strip():

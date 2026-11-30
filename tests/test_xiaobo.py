@@ -271,7 +271,7 @@ class PlanJobTests(unittest.TestCase):
     def test_accepted_plan_can_require_a_single_short_line(self):
         from agent_matrix.itemwork import _planned_problem
         doc = self.root / "交付.md"
-        plan = {"done_when": ["只交一句开门提示"]}
+        plan = {"done_when": ["只交一句开门提示。"]}
         result = {"summary": "开门提示", "done_when": [
             {"item": "只交一句开门提示", "status": "做到", "where": "交付.md 第一行"}]}
         doc.write_text("白桦书店每天九点开门", encoding="utf-8")
