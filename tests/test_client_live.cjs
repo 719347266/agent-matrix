@@ -133,10 +133,15 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   // the page says why it cannot show anything: the service answered with an error (its own words), or is not there at all
   const broken=harness(async url=>url==="/api/state"?{ok:false,status:500,json:async()=>({error:"KeyError: 'superseded'"})}:response({}));
   await broken.run("load()");
-  assert.match(broken.run("demoBar()"),/后台服务异常：KeyError: &#39;superseded&#39;|后台服务异常：KeyError: 'superseded'/);
+  assert.match(broken.run("demoBar()"),/清单暂时读取失败/);
   const gone=harness(async()=>{ throw new TypeError("Failed to fetch"); });
   await gone.run("load()");
-  assert.match(gone.run("demoBar()"),/后台服务未运行/);
+  assert.match(gone.run("demoBar()"),/暂时连不上这台电脑上的超级清单/);
+  let slow=true;
+  const timeout=harness(async()=>{if(slow)throw Object.assign(new Error("aborted"),{name:"AbortError"});return response(clone(base));});
+  await timeout.run("load()");
+  assert.match(timeout.run("demoBar()"),/清单刷新超时。当前显示上次的清单。.*onclick="load\(\)">重试/);
+  slow=false;await timeout.run("load()");assert.equal(timeout.run("demoBar()"),"");
   const partly=harness(async url=>response({...base,broken:{"本机 AI 会话":"OSError: no such folder"}}));
   await partly.run("load()");
   assert.match(partly.run("demoBar()"),/以下 1 项数据加载失败：本机 AI 会话（OSError: no such folder）/);
@@ -164,7 +169,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.equal(refused.run("reloads"),1,"the page reloads itself to get the token");
   await refused.run("load()");
   assert.equal(refused.run("reloads"),1,"not again within a minute");
-  assert.match(refused.run("demoBar()"),/会话已失效/);
+  assert.match(refused.run("demoBar()"),/窗口需要重新连接/);
   // The management dialog uses the same account and model routes as settings.
   const aiRemote=clone(base), calls=[], localSubs=["codex","claude"].map(name=>({name,installed:true,state:name==="codex"?"第三方中转":"订阅",relay:name==="codex"?"fictional.invalid":"",accounts:[{id:"",label:"默认账号",chosen:true,state:"订阅"},{id:"a2",label:"测试账号",state:"订阅"}]}));
   aiRemote.settings={engine:"claude",models:{codex:"m1",claude:"m1"},model_lists:{codex:{models:[{value:"m1",label:"m1"},{value:"m2",label:"m2"}]},claude:{models:[{value:"m2",label:"m2"}]}}};

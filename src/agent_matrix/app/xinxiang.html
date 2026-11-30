@@ -1942,11 +1942,24 @@ let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=nu
 function midEdit(){ return !!S.emailLogin||!!S.cloudDlg||!!S.providerEdit||!!S.aiDetail||!!S.sourceDialog||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
 async function load(){
   const seq=++loadSequence;
-  try{ const data=await api("/api/state"); if(seq!==loadSequence)return;
-    if(PAGE&&data.page&&data.page!==PAGE&&!midEdit()){ location.reload(); return; }  // the page itself was updated
-    D=data; TODAY=D.today; failing=false; failWhy=null; if(!LIVE||D.gate?.allowed){syncCommands();announce();dropPromptDriver();} }
-  catch(e){ if(seq!==loadSequence)return; failing=true; failWhy=e&&e.status?{status:e.status,text:String(e.message||"")}:null;
-    if(e&&e.status===403&&recoverToken()) return; }
+  let data;
+  try{ data=await api("/api/state",undefined,30000); }
+  catch(e){
+    if(seq!==loadSequence)return;
+    failing=true;
+    if(e?.name==="AbortError")failWhy="timeout";
+    else if(e?.status===403)failWhy="session";
+    else if(e?.status||e?.name==="SyntaxError")failWhy="response";
+    else failWhy="connection";
+    if(failWhy==="session"&&recoverToken())return;
+  }
+  if(seq!==loadSequence)return;
+  if(data){
+    if(PAGE&&data.page&&data.page!==PAGE&&!midEdit()){ location.reload(); return; }
+    D=data; TODAY=D.today; failing=false; failWhy=null;
+    try{ if(!LIVE||D.gate?.allowed){syncCommands();announce();dropPromptDriver();} }
+    catch{ failing=true; failWhy="response"; }
+  }
   if(failing || LIVE&&!D?.gate?.allowed || !openFromHash()) render();  // a notification or the menu may ask for one item or the inbox
   clearTimeout(refreshTimer);
   if(!document.hidden) refreshTimer=setTimeout(load,commands().some(waiting)?1500:S.ob&&OB[S.ob.step]?.key==="ai"||(D&&setupBusy())?2500:15000);   // waiting for the AI to say hello: look often
@@ -7579,11 +7592,10 @@ function recoverToken(){
     sessionStorage.setItem("xinxiang-token-reload",String(Date.now())); }catch{ return false; }
   location.reload(); return true;
 }
-/* what went wrong, said plainly: the service is not running at all, or it answered with an error (then its own words) */
 function failText(){
-  if(failWhy&&failWhy.status===403) return `当前窗口会话已失效，请关闭并重新打开超级清单。`;
-  if(failWhy) return `后台服务异常：${esc(failWhy.text)}。详细日志位于数据目录 logs/listen.log，可将此信息反馈给开发者。`;
-  return `无法连接本地超级清单服务：后台服务未运行。Windows 请右键托盘图标选择「退出」后重新启动；macOS 请点击菜单栏图标 ⋯ →「重启监听」。`;
+  if(failWhy==="session") return `窗口需要重新连接。 <button type="button" class="btn" onclick="location.reload()">重新连接</button>`;
+  const message=failWhy==="timeout"?"清单刷新超时。":failWhy==="response"?"清单暂时读取失败。":"暂时连不上这台电脑上的超级清单。";
+  return `${message}${D?.gate?.allowed?"当前显示上次的清单。":""} <button type="button" class="btn" onclick="load()">重试</button>`;
 }
 /* parts of the page that could not be read this time: the rest still works, and these say why */
 function brokenText(){
