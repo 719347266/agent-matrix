@@ -90,13 +90,56 @@ class MembershipTests(unittest.TestCase):
         self.assertTrue(membership.source_on(self.root, c, "wechat"))
         self.assertEqual(membership.can_connect(self.root, cfg(), "wechat"), (True, ""))
 
+    def test_refusals_carry_a_code_and_windows_never_mentions_upgrading(self):
+        c = cfg(mail_enabled=True, feishu_tasks_enabled=True)
+        ok, code, why = membership.check_connect(self.root, c, "dingtalk")
+        self.assertEqual((ok, code), (False, "SOURCE_LIMIT"))
+        self.assertIn("升级 Pro", why)
+        self.assertEqual(membership.check_connect(self.root, c, "wechat")[1], "WECHAT_PRO_ONLY")
+        with patch.object(membership, "windows", return_value=True):
+            for kind in ("dingtalk", "wechat"):
+                ok, code, why = membership.check_connect(self.root, c, kind)
+                self.assertEqual((ok, why), (False, "当前额度不支持"))
+                self.assertNotRegex(why, "Pro|升级|会员")
+
+    def test_membership_actions_in_the_app(self):
+        from agent_matrix import app
+        from agent_matrix.config import save
+        c = cfg(mail_enabled=True, feishu_tasks_enabled=True, dingtalk_enabled=True, cloud_cn_url=self.cloud.url)
+        save(self.root / "config.yaml", c)
+        self.login("free", max_sources=2, wechat_allowed=False, monthly_auto_items=30)
+        status, reply = app.cloud_action(self.root, {"op": "membership_view"})
+        self.assertEqual(status, 200)
+        src = reply["membership"]["sources"]
+        self.assertEqual(src["choose_count"], 2)
+        self.assertTrue(src["default_applied"])
+        self.assertEqual([(d["kind"], d["reading"]) for d in src["detail"]], [("feishu", True), ("mail", True), ("dingtalk", False)])
+        self.assertEqual(src["detail"][2]["paused"], "over_limit")
+        status, reply = app.cloud_action(self.root, {"op": "membership_choose", "keep": ["mail", "dingtalk"]})
+        self.assertEqual(status, 200)
+        src = app.cloud_action(self.root, {"op": "membership_view"})[1]["membership"]["sources"]
+        self.assertEqual([d["kind"] for d in src["detail"] if d["reading"]], ["mail", "dingtalk"])
+        self.assertFalse(src["default_applied"])
+
+    def test_the_gate_on_every_connect_path_uses_the_same_code(self):
+        from agent_matrix import app
+        from agent_matrix.config import save
+        save(self.root / "config.yaml", cfg(mail_enabled=True, feishu_tasks_enabled=True))
+        for kind, code in (("dingtalk", "SOURCE_LIMIT"), ("wecom", "SOURCE_LIMIT"), ("jira", "SOURCE_LIMIT"), ("wechat", "WECHAT_PRO_ONLY")):
+            blocked = app._source_gate(self.root, kind)
+            self.assertEqual(blocked["code"], code, kind)
+            self.assertFalse(blocked["ok"])
+
     def test_over_the_limit_after_a_downgrade_the_owner_picks_two_and_the_rest_stop_reading(self):
         c = cfg(mail_enabled=True, feishu_tasks_enabled=True, dingtalk_enabled=True)
         sel = membership.selection(self.root, c)
-        self.assertTrue(sel["selection_required"])
-        self.assertEqual(sel["allowed"], [], "nothing is read until the owner picks")
-        for kind in ("feishu", "mail", "dingtalk"):
-            self.assertFalse(membership.source_on(self.root, c, kind))
+        self.assertTrue(sel["selection_required"] and sel["default_applied"])
+        self.assertEqual(len(sel["allowed"]), 2, "never all stopped: the first two keep reading until the owner picks")
+        self.assertEqual(sel["allowed"], ["feishu", "mail"])
+        self.assertTrue(membership.source_on(self.root, c, "feishu") and not membership.source_on(self.root, c, "dingtalk"))
+        detail = membership.summary(self.root, c)["sources"]["detail"]
+        self.assertEqual([(d["kind"], d["reading"], d["paused"]) for d in detail],
+                         [("feishu", True, None), ("mail", True, None), ("dingtalk", False, "over_limit")])
         with self.assertRaises(ca.CloudError):
             membership.choose(self.root, c, ["feishu", "mail", "dingtalk"])
         sel = membership.choose(self.root, c, ["mail", "dingtalk"])

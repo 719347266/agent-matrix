@@ -219,6 +219,13 @@ def doctor():
     else:
         ok = False
         print(f"公证凭据：钥匙串里没有可用的 {NOTARY}（用 xcrun notarytool store-credentials 存一次）")
+    sys.path.insert(0, str(HERE.parent / "src"))
+    from agent_matrix import trust
+    if trust.production_ready():
+        print("会员公钥：已内置生产公钥")
+    else:
+        ok = False
+        print("会员公钥：trust.BUILT_IN 里只有开发钥。发版前把生产账号服务的公钥（curl <服务地址>/.well-known/entitlement-key）加进去，否则用户的会员凭证会被当成不受信、降级为免费版")
     print("就绪" if ok else "还没就绪：按上面缺的补齐")
     return ok
 

@@ -14,6 +14,13 @@ BUILT_IN = {
     "832403724eda572dbfe3a77d18be70aba72ac069940a92a6b62ad48b6ce3514f": "cn",
 }
 ENV = "SUPERLIST_TRUSTED_KEYS"
+# 发版检查：生产账号服务的公钥必须在 BUILT_IN 里，且不能只有开发钥。开发钥的标记在这里，tools/mac_release.py doctor 会查
+DEV_KEYS = {"832403724eda572dbfe3a77d18be70aba72ac069940a92a6b62ad48b6ce3514f"}   # 本机开发账号服务（127.0.0.1:48020）
+
+
+def production_ready():
+    """True once a key that is not a development key is built in."""
+    return any(k not in DEV_KEYS for k in BUILT_IN)
 
 
 def extra():

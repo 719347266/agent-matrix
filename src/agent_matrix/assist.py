@@ -173,9 +173,9 @@ def _do(root, config, op, args):
         cfg = load(path)
         if args["on"]:
             from . import membership
-            ok, why = membership.can_connect(root, cfg, kind)   # 会员额度：后端硬判断，与页面无关
+            ok, _, why = membership.check_connect(root, cfg, kind)   # 会员额度：后端硬判断，与页面无关（Windows 上文案不提升级）
             if not ok:
-                raise Refused(why.replace("，升级 Pro 后即可接入", "").replace("，升级 Pro 可接入更多", "") if windows() else why)
+                raise Refused(why)
         setattr(cfg, key, bool(args["on"]))
         if key == "meeting_watch_enabled" and args["on"] and not cfg.meeting_watch_started_at:
             cfg.meeting_watch_started_at = datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()

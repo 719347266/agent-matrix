@@ -71,13 +71,33 @@ def selection(root, config, lim=None):
                 "selection_required": False}
     eligible = [k for k in have if k != "wechat" or lim["wechat_allowed"]]
     limit = lim["max_sources"]
+    default = False
     if limit is None or len(eligible) <= limit:
         allowed, need = eligible, False
     else:
         kept = [k for k in (_mine(root).get("kept") or []) if k in eligible][:limit]
-        allowed, need = (kept, False) if len(kept) == limit else ([], True)
+        if len(kept) == limit:
+            allowed, need = kept, False
+        else:
+            # 没选过（或选得不够）：绝不全部停读，先保留最早接入的几种，其余暂停；本人随时可以改选
+            order = _first_seen(root, eligible)
+            allowed = (kept + [k for k in order if k not in kept])[:limit]
+            need, default = True, True
     return {"pro": False, "limit": limit, "connected": have, "allowed": allowed, "locked": [k for k in eligible if k not in allowed],
-            "wechat_locked": "wechat" in have and not lim["wechat_allowed"], "selection_required": need}
+            "wechat_locked": "wechat" in have and not lim["wechat_allowed"], "selection_required": need, "default_applied": default}
+
+
+def _first_seen(root, kinds):
+    """The connected kinds, earliest first: remembered when a kind was first seen connected (kinds seen together keep
+    the usual order)."""
+    seen = list(_mine(root).get("order") or [])
+    new = [k for k in KIND_ORDER if k in kinds and k not in seen]
+    if new and _uid(root) is not None:
+        try:
+            _update(root, lambda m: m.__setitem__("order", seen + new))
+        except OSError:
+            pass
+    return [k for k in seen + new if k in kinds]
 
 
 def source_on(root, config, kind):
@@ -90,19 +110,30 @@ def source_on(root, config, kind):
         return True   # a rule that cannot be read never silently stops the work
 
 
-def can_connect(root, config, kind):
-    """(ok, why) for adding a new source kind."""
+def windows():
+    return os.name == "nt"
+
+
+def check_connect(root, config, kind):
+    """(ok, code, why) for adding a new source kind. code: "" | "WECHAT_PRO_ONLY" | "SOURCE_LIMIT". The Windows build never
+    mentions upgrading or Pro: it only says the current quota does not allow it."""
     lim = limits(root)
     if kind == "wechat" and not lim["wechat_allowed"]:
-        return False, "微信仅 Pro 可用，升级 Pro 后即可接入"
+        return False, "WECHAT_PRO_ONLY", "当前额度不支持" if windows() else "微信仅 Pro 可用，升级 Pro 后即可接入"
     if lim["max_sources"] is None:
-        return True, ""
+        return True, "", ""
     sel = selection(root, config, lim)
-    if kind in sel["connected"] and kind in sel["allowed"]:
-        return True, ""
-    if len([k for k in sel["connected"] if k != "wechat"]) >= lim["max_sources"] and kind not in sel["connected"]:
-        return False, f"免费版最多接入 {lim['max_sources']} 种来源，升级 Pro 可接入更多"
-    return True, ""
+    if kind in sel["connected"]:
+        return True, "", ""
+    if len([k for k in sel["connected"] if k != "wechat"]) >= lim["max_sources"]:
+        return False, "SOURCE_LIMIT", "当前额度不支持" if windows() else f"免费版最多接入 {lim['max_sources']} 种来源，升级 Pro 可接入更多"
+    return True, "", ""
+
+
+def can_connect(root, config, kind):
+    """(ok, why) for adding a new source kind."""
+    ok, _, why = check_connect(root, config, kind)
+    return ok, why
 
 
 def choose(root, config, kinds):
@@ -203,6 +234,10 @@ def summary(root, config):
     st = intake_state(root)
     return {"plan": lim["plan"], "name": lim["name"], "max_sources": lim["max_sources"], "wechat_allowed": lim["wechat_allowed"],
             "sources": {"connected": [{"kind": k, "name": KIND_NAMES[k], "allowed": k in sel["allowed"]} for k in sel["connected"]],
+                        "detail": [{"kind": k, "name": KIND_NAMES[k], "reading": k in sel["allowed"],
+                                    "paused": None if k in sel["allowed"] else ("wechat_pro_only" if k == "wechat" and not lim["wechat_allowed"] else "over_limit")}
+                                   for k in sel["connected"]],
+                        "choose_count": sel["limit"], "default_applied": sel.get("default_applied", False),
                         "limit": sel["limit"], "selection_required": sel["selection_required"],
                         "wechat_locked": sel["wechat_locked"], "full": bool(sel["limit"] is not None and not sel["selection_required"]
                                                                           and len([k for k in sel["allowed"]]) >= sel["limit"])},
