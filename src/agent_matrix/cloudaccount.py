@@ -579,14 +579,12 @@ def entitlement(root, acc=None, now=None):
 
 
 def windows():
-    """The Windows edition has no membership: it always runs on the free plan's limits (and shows nothing about plans)."""
+    """The Windows edition runs the same limits as anywhere (a paying member stays one) but shows nothing about plans."""
     return os.name == "nt"
 
 
 def limits(root):
     """What this computer may read now: the signed credential's limits, else the free plan's."""
-    if windows():
-        return {**FREE, "source": "windows", "reason": ""}
     acc = account(root)
     claims, why = credential_state(root, acc) if acc else (None, "signed_out")
     if not claims:
