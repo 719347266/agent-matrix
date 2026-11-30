@@ -1729,6 +1729,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .usage-val{font-size:13px;color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:56px;text-align:right}.usage-val.warn{color:var(--orange,#ff9500);font-weight:600}
 .usage-line .ai-line-info small:not(:empty){color:var(--ink3)}
 .ai-line .warn{color:var(--orange,#ff9500)}
+.pro-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:99px;font-size:10.5px;font-weight:600;line-height:16px;background:var(--brand-soft);color:var(--brand);vertical-align:1px}
 .mb-compare{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px;margin-bottom:10px}
 .mb-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;padding:9px 14px;border-top:1px solid var(--line2);color:var(--ink2)}.mb-row:first-child{border-top:0}
 .mb-row span:nth-child(3){color:var(--ink);font-weight:550}.mb-row.head{background:var(--subtle);color:var(--ink3);font-size:12.5px}.mb-row.head span:nth-child(3){color:var(--brand)}
@@ -4151,9 +4152,14 @@ function brandIcon(raw, size=20){
 const obDriver=st=>{ const name=String(st.engine||"").startsWith("driver:")?st.engine.slice(7):""; return (st.drivers||[]).find(d=>d.name===name&&d.online)||null; };
 const OB_TOOL_SUB={feishu:"会议纪要、私聊群聊与飞书任务",slack:"频道讨论与私信协作事项",wechat:"本地只读微信聊天记录",wecom:"企业微信会议转写与日程",dingtalk:"群聊 @消息、单聊与 AI 听记",mail:"QQ、163、Gmail 及企业邮箱",telegram:"机器人群聊与私聊"};
 const OB_CHK_SVG='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.3 4.9 9l4.9-5.6"/></svg>';
+/* 微信只有 Pro 能用：只在微信绑定的地方标一个小「Pro」，点了才说明并给升级入口（Windows 版不显示升级） */
+const wxLocked=()=>!windowsFrame&&mbOf().plan==="free"&&mbOf().wechat_allowed===false;
+const wxProTag=()=>`<small class="pro-tag">Pro</small>`;
+function wxProHint(){ toast("微信仅 Pro 可用，升级后即可接入"); S.cloudDlg={kind:"plans"}; render(); }
 const obTool=(key,on,done,name)=>{
   const id=key.replace(/^want_/,""), active=!!(done||on);
-  return `<button type="button" class="ob-tool-card ${active?"on":""}" ${done?"disabled":`onclick="setSetting('${key}',${!on})"`}><span class="ob-tool-ic">${brandIcon(id,30)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${done?`${name} · 已接入`:name}</span><span class="ob-tool-sub">${OB_TOOL_SUB[id]||""}</span></span><span class="ob-tool-chk">${active?OB_CHK_SVG:""}</span></button>`;
+  const locked=id==="wechat"&&wxLocked()&&!done;
+  return `<button type="button" class="ob-tool-card ${active?"on":""}" ${done?"disabled":locked?`onclick="wxProHint()"`:`onclick="setSetting('${key}',${!on})"`}><span class="ob-tool-ic">${brandIcon(id,30)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${done?`${name} · 已接入`:name}${locked?wxProTag():""}</span><span class="ob-tool-sub">${OB_TOOL_SUB[id]||""}</span></span><span class="ob-tool-chk">${active?OB_CHK_SVG:""}</span></button>`;
 };
 const obCanScan=k=>{ const st=D.settings||{}; return scanReady(k)||(k==="feishu"&&st.want_feishu)||(k==="wechat"&&st.want_wechat); };   // chosen just now: it will be connected first
 /* everything the AI is doing for the owner right now, in order, with how long each usually takes */
@@ -4718,7 +4724,7 @@ function mbPrices(p){
   return `<div class="mb-prices"><div class="mb-price"><b>月付 ¥${mbMoney(p.monthly_cny)}</b><span>按月，随时停</span></div><div class="mb-price rec"><em>推荐</em><b>年付 ¥${mbMoney(p.yearly_cny)}</b><span>约 ¥${mbMoney(p.yearly_cny/12)}/月</span></div></div>`;
 }
 function mbCompare(){
-  const rows=[["接入来源","2 种","不限"],["微信","—","可用"],["每月自动收进","30 件","不限"],["AI","不限","不限"],["手机 App","（开发中）","（开发中）"]];
+  const rows=[["接入来源","2 种","不限"],["每月自动收进","30 件","不限"],["AI","不限","不限"],["手机 App","（开发中）","（开发中）"]];
   return `<div class="mb-compare" role="table" aria-label="免费版与 Pro 对比"><div class="mb-row head" role="row"><span></span><span>免费</span><span>Pro</span></div>${rows.map(([n,a,b])=>`<div class="mb-row" role="row"><span>${n}</span><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
 }
 function memberPage(){
@@ -4728,11 +4734,11 @@ function memberPage(){
   const src=mb.sources||{}, ink=mb.intake||{}, conn=src.connected||[];
   const sources=usageLine("接入来源",(src.detail||[]).length?(src.detail.filter(x=>x.reading).length):conn.length,pro?null:mb.max_sources??2,pro?"按种类计，不限":"按来源种类计，同一来源多个账号算 1 个",pro?`${conn.length} 种 · 不限`:"");
   const intake=usageLine("本月自动收进",ink.used||0,pro?null:ink.limit??30,pro?"不限":"手动新建、合并进已有事项不计",pro?`${ink.used||0} 件 · 不限`:"");
-  const det=src.detail||[], reading=det.filter(x=>x.reading).length, canChoose=!pro&&src.choose_count&&det.filter(x=>x.kind!=="wechat").length>src.choose_count;
+  const det=(src.detail||[]).filter(x=>x.paused!=="wechat_pro_only"), reading=det.filter(x=>x.reading).length, canChoose=!pro&&src.choose_count&&det.filter(x=>x.kind!=="wechat").length>src.choose_count;
   const PAUSED={over_limit:"已暂停 · 超出免费版",wechat_pro_only:"已暂停 · 微信仅 Pro"};
   const srcRows=det.length?`<div class="ai-group"><h3>已接入的来源</h3><div class="ai-list">${det.map(x=>`<div class="ai-line">${brandIcon(x.kind,26)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(x.name)}</b><small>${x.reading?"正在读取":esc(PAUSED[x.paused]||"已暂停")}</small></span></span><span class="ai-dot ${x.reading?"ok":"bad"}" role="img" aria-label="${x.reading?"正在读取":"已暂停"}"></span></div>`).join("")}</div>${src.default_applied?`<p class="hint" style="margin:6px 2px 0">已先帮你保留最早接入的 ${src.choose_count} 种，可以改。</p>`:""}${canChoose?`<div class="vendor-actions"><button class="btn" onclick="mbPickSources()">选择保留的 ${src.choose_count} 种</button></div>`:""}</div>`:"";
   const pick=src.selection_required?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>来源超出免费版</b><small>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="mbPickSources()">选择</button></div>`:"";
-  const wx=src.wechat_locked?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>微信仅 Pro 可用</b><small>已暂停读取，数据和授权保留，升级后继续</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
+  const wx="";   // 「微信仅 Pro」只在微信绑定处标「Pro」，不在会员页单列
   const full=ink.full&&!pro?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>本月自动收进已满 ${ink.limit} 件</b><small>已读到的消息会保留，升级后自动补上；手动新建不受限</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
   const held=c.selection_required||c.wechat_held?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>${c.selection_required?"微信会话超出额度":`${c.wechat_held} 个会话暂不读取`}</b><small>选择要保留的会话</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="cloudWechat()">选择</button></div>`:"";
   const waiting=c.meetings_waiting?`<div class="ai-line">${cloudIcon("meeting")}<span class="ai-line-info" style="cursor:default"><span><b>${c.meetings_waiting} 场会议等待额度</b><small>额度恢复后自动整理</small></span></span></div>`:"";
@@ -5542,7 +5548,7 @@ function wechatRows(st,s){
     :c&&c.ok===false?`<span class="eng-state bad">无法读取</span>`:c&&c.ok?`<span class="eng-state ok">读取正常</span>`
     :t.ok===false?`<span class="eng-state bad">无法读取（${esc(t.at||"")}）</span>`:t.at?`<span class="eng-state ok">上次读取 ${esc(t.at)}</span>`:`<span class="eng-state">尚未读取</span>`;
   const note=(c&&c.ok===false&&c.error)||(t.ok===false&&t.error)||"";
-  if(w.enabled&&t.ok===false&&t.fda) return setRow("读微信","已开启。",toggle("wechat_enabled",true))
+  if(w.enabled&&t.ok===false&&t.fda) return setRow("读微信"+(wxLocked()?wxProTag():""),"已开启。",toggle("wechat_enabled",true))
     +wxFdaRow(t.fda);   // only the owner can allow it: one button, then it checks by itself
   if(w.enabled&&wxStale(s)){
     if(wxBlocked(s)) return setRow("读微信",`已开启，每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息。`,`<button class="btn" onclick="wechatRetry()">立即同步</button>`+toggle("wechat_enabled",true))+wxWatchRow(s);

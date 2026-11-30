@@ -351,7 +351,8 @@ function reset(item) {
     assert.match(pane("member"),/本月自动收进已满 30 件[\s\S]*已读到的消息会保留，升级后自动补上；手动新建不受限/);
     evaluate(free({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:false},{kind:"mail",name:"邮箱",allowed:false},{kind:"jira",name:"Jira",allowed:false},{kind:"wechat",name:"微信",allowed:false}],limit:2,selection_required:true,wechat_locked:true,full:false},intake:{limit:30,used:3,full:false}}));
     assert.match(evaluate("quotaCard()"),/来源超出免费版[\s\S]*mbPickSources\(\)/);
-    mem=pane("member"); for (const label of ["来源超出免费版","微信仅 Pro 可用","授权和数据都保留"]) assert.ok(mem.includes(label), label);
+    mem=pane("member"); for (const label of ["来源超出免费版","授权和数据都保留"]) assert.ok(mem.includes(label), label);
+    assert.ok(!mem.includes("微信仅 Pro"), "WeChat-only-Pro is not listed on the member page; it is only marked where WeChat is bound");
     assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/来源超出免费版/);
     evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),[], "nothing is kept until the owner picks");
     let dlg=evaluate("cloudDialog()"); assert.doesNotMatch(dlg,/微信/, "WeChat is not one of the choices");
@@ -361,8 +362,12 @@ function reset(item) {
     // 来源明细：在读/暂停原因、选保留哪几种、默认已保留提示、列表上的一句可点提示
     evaluate(free({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true},{kind:"mail",name:"邮箱",allowed:true},{kind:"jira",name:"Jira",allowed:false},{kind:"wechat",name:"微信",allowed:false}],detail:[{kind:"feishu",name:"飞书",reading:true,paused:null},{kind:"mail",name:"邮箱",reading:true,paused:null},{kind:"jira",name:"Jira",reading:false,paused:"over_limit"},{kind:"wechat",name:"微信",reading:false,paused:"wechat_pro_only"}],choose_count:2,default_applied:true,limit:2,selection_required:false,wechat_locked:true,full:true},intake:{limit:30,used:3,full:false}}));
     mem=pane("member");
-    for (const label of ["已接入的来源","正在读取","已暂停 · 超出免费版","已暂停 · 微信仅 Pro","已先帮你保留最早接入的 2 种，可以改","选择保留的 2 种","2 / 2"]) assert.ok(mem.includes(label), label);
+    for (const label of ["已接入的来源","正在读取","已暂停 · 超出免费版","已先帮你保留最早接入的 2 种，可以改","选择保留的 2 种","2 / 2"]) assert.ok(mem.includes(label), label);
     assert.match(evaluate("quotaCard()"),/Jira 因免费版来源上限已暂停读取[\s\S]*去选择/);
+    assert.ok(!evaluate("quotaCard()").includes("微信仅 Pro")&&!mem.includes("已暂停 · 微信"),"no WeChat line in the sources list or on the items page");
+    // 微信仅 Pro：只在微信绑定处一个小「Pro」，点了才说明并给升级入口
+    assert.match(evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)'),/微信<small class="pro-tag">Pro<\/small>[\s\S]*onclick="wxProHint\(\)"|onclick="wxProHint\(\)"[\s\S]*微信<small class="pro-tag">Pro<\/small>/);
+    evaluate("wxProHint()"); assert.equal(evaluate("S.cloudDlg.kind"),"plans"); assert.doesNotMatch(evaluate("cloudDialog()"),/<span>微信<\/span>/,"the upgrade comparison has no WeChat line");
     evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"]);
     evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
   // over the WeChat quota: a card, and the owner picks which to keep (no more than the plan allows)
