@@ -1504,7 +1504,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
             try:
-                return self._send(200, build_state(self.server.root, recent_commands=self.server.commands.recent))
+                return self._send(200, build_state(self.server.root, recent_commands=self.server.commands.page_receipts))
             except Exception as exc:
                 import traceback
                 print("超级清单页面数据出错：", traceback.format_exc(), file=sys.stderr, flush=True)   # into logs/listen.log

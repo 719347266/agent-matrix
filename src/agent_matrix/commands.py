@@ -28,6 +28,7 @@ class Commands:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.execute = execute or run_action
         self.guard = threading.Lock()
+        self.settled = threading.Condition()
         self.working = False
         with self.db() as db:
             db.execute("UPDATE commands SET status='failed', message=?, updated=? WHERE status='running'",
@@ -55,6 +56,15 @@ class Commands:
             rows = db.execute("""SELECT * FROM commands WHERE dismissed=0
                 ORDER BY created DESC LIMIT 100""").fetchall()
         return [self.public(r) for r in rows]
+
+    def page_receipts(self):
+        # Let a fast local write finish before the relatively expensive state read. The POST acknowledgement
+        # remains immediate, and a remote write never delays this read by more than the grace period.
+        with self.settled:
+            rows = self.recent()
+            if any(r["status"] in ACTIVE for r in rows) and self.settled.wait(timeout=.12):
+                return self.recent()
+            return rows
 
     def submit(self, body):
         from .reply import parse
@@ -127,6 +137,10 @@ class Commands:
         with self.db() as db:
             db.execute("UPDATE commands SET status=?,message=?,updated=? WHERE id=?",
                        (status, str(message)[:2000], time.time(), request_id))
+
+        if status not in ACTIVE:
+            with self.settled:
+                self.settled.notify_all()
 
     def start(self):
         with self.guard:

@@ -86,6 +86,19 @@ class CommandQueueTests(unittest.TestCase):
         self.assertEqual(self.submit()["status"], "done")
         self.assertEqual(len(self.calls), 1)
 
+    def test_state_read_can_observe_a_quick_commit_and_does_not_wait_for_a_slow_write(self):
+        self.submit()
+        self.assertTrue(self.started.wait(1))
+        start = time.monotonic()
+        self.assertEqual(self.commands.page_receipts()[0]["status"], "running")
+        self.assertLess(time.monotonic() - start, .6)
+        timer = threading.Timer(.015, self.release.set)
+        timer.start()
+        try:
+            self.assertEqual(self.commands.page_receipts()[0]["status"], "done")
+        finally:
+            timer.join()
+
     def test_different_items_queue_without_dropping_either(self):
         self.submit()
         self.assertTrue(self.started.wait(1))
