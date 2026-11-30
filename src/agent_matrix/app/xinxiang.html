@@ -4888,7 +4888,7 @@ function emailRow(region,inGuide){
   return `<div class="email-login" role="group" aria-label="邮箱验证码登录">
     <div class="em-row"><input id="em-addr" type="email" data-draft="em-addr" autocomplete="email" placeholder="你的邮箱" aria-label="邮箱" value="${esc(e.addr||"")}"><button id="em-send" class="btn" ${left||e.busy?"disabled":""} onclick="cloudEmailCode()">${left?`${left} 秒后重发`:e.sent?"重新发送":"获取验证码"}</button></div>
     ${e.sent?`<div class="em-row"><input id="em-code" data-draft="em-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" aria-label="验证码" onkeydown="if(event.key==='Enter')cloudEmailLogin()"><button class="btn pri" ${e.busy?"disabled":""} onclick="cloudEmailLogin()">登录</button></div><div id="em-hint" class="hint" style="margin:2px 2px 0">${emailHint(left,e)}</div>`:""}
-    <div class="em-foot"><span class="em-msg${e.bad?" bad":""}" role="status">${esc(e.msg||"")}</span><button class="lnk quiet" onclick="S.emailLogin=null;render()">取消</button></div></div>`;
+    <div class="em-foot"><span class="em-msg${e.bad?" bad":""}" role="status">${esc(e.msg||"")}</span><button class="lnk quiet" onclick="closeEmailForm()">取消</button></div></div>`;
 }
 function emailTick(){
   clearTimeout(emailTick.t); const e=S.emailLogin, b=$("#em-send"); if(!e) return;
@@ -4897,25 +4897,42 @@ function emailTick(){
   const h=$("#em-hint"); if(h){ const k=left?`t${left}`:"r"; if(h.dataset.k!==k){ h.dataset.k=k; h.innerHTML=emailHint(left,e); } }
   if(left) emailTick.t=setTimeout(emailTick,1000);
 }
+function clearEmailCode(){
+  const field=$("#em-code");
+  if(field) field.value="";
+  drafts.delete("em-code");
+}
+function closeEmailForm(){
+  clearEmailCode();
+  S.emailLogin=null; render();
+}
 async function cloudEmailCode(){
   const e=S.emailLogin; if(!e||emailLeft(e)||e.busy) return;
   const addr=String($("#em-addr")?.value||"").trim();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(addr)&&!(emailTest(e.region)&&/^[A-Za-z0-9_.-]{1,40}$/.test(addr))){ Object.assign(e,{msg:"邮箱格式不对",bad:true}); render(); return $("#em-addr")?.focus?.(); }
   if(!LIVE){ Object.assign(e,{msg:"演示模式下暂不支持登录",bad:true}); return render(); }
-  Object.assign(e,{busy:true,addr,msg:"正在发送验证码…",bad:false}); render();
+  clearEmailCode();
+  Object.assign(e,{busy:true,msg:"正在发送验证码…",bad:false}); render();
   try{ const r=await cloudCall({op:"email_code",region:e.region,email:addr},40000);
-    Object.assign(e,{sent:true,until:Date.now()+60000,msg:`验证码已发到 ${addr}，${Math.max(1,Math.round((r.expires_in||300)/60))} 分钟内有效`,bad:false}); }
+    if(S.emailLogin!==e) return;
+    clearEmailCode();
+    Object.assign(e,{sent:true,addr,until:Date.now()+60000,msg:`验证码已发到 ${addr}，${Math.max(1,Math.round((r.expires_in||300)/60))} 分钟内有效`,bad:false}); }
   catch(err){ Object.assign(e,{msg:err.message||"验证码发送失败，请稍后再试",bad:true}); }
+  if(S.emailLogin!==e) return;
   e.busy=false; render(); emailTick(); if(e.sent) setTimeout(()=>$("#em-code")?.focus?.(),20);
 }
 async function cloudEmailLogin(){
   const e=S.emailLogin; if(!e||e.busy) return;
+  if(!e.sent) return;
+  if(String($("#em-addr")?.value||"").trim().toLowerCase()!==e.addr.toLowerCase()){
+    Object.assign(e,{msg:"邮箱已更改，请为这个邮箱重新获取验证码",bad:true}); render(); return;
+  }
   const code=String($("#em-code")?.value||"").trim();
   if(!/^\d{6}$/.test(code)&&!(emailTest(e.region)&&/^\d{4,6}$/.test(code))){ Object.assign(e,{msg:"验证码是 6 位数字",bad:true}); render(); return $("#em-code")?.focus?.(); }
   Object.assign(e,{busy:true,msg:"正在登录…",bad:false}); render();
   try{ await cloudCall({op:"email_login",region:e.region,email:e.addr,code},40000);
     S.emailLogin=null; ["em-addr","em-code"].forEach(k=>drafts.delete(k)); toast("已登录"); await load(); }
-  catch(err){ Object.assign(e,{busy:false,msg:err.message||"登录没有成功，请稍后再试",bad:true}); render(); }
+  catch(err){ if(S.emailLogin!==e) return; clearEmailCode(); Object.assign(e,{busy:false,msg:err.message||"登录没有成功，请稍后再试",bad:true}); render(); }
 }
 function cloudOffline(c){ return c.offline?`<div class="cloud-note bad">账号服务暂时连不上，本机功能照常使用。</div>`:c.error?`<div class="cloud-note bad">${esc(c.error)}</div>`:""; }
 /* opening an account page asks the account service once a minute at most; the page itself never waits for it */
