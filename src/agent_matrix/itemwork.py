@@ -487,14 +487,45 @@ class Item:
             conversation.add(self.root, self.rid, "ai", "say", text[:3000], driver=engine(self.root).NAME)
         (self.workdir / ".last.txt").unlink(missing_ok=True)
 
-    def defer(self, reason, tokens):
-        from .prework import add_note
+    def defer(self, reason, tokens, *, retry_minutes=30):
+        from . import inbox
+        from .prework import _v1, add_note, current, mark_blocked
         from .prework_store import WorkQueue
-        add_note(self.root, self.rid, reason)
         with project(self.root, self.config, client=False) as (_, state):
-            WorkQueue(state).defer(self.rid, self.version, now(), reason)
-        self.done_status("推迟", reason, tokens)
-        return {"record_id": self.rid, "result": "deferred", "reason": reason}
+            job = jobstore.get(self.root, self.job_id)
+            if job["status"] != "open":
+                return {"status": job["status"]}
+            if any(other["id"] != self.job_id and other["kind"] == "item" and other["ref"] == job["ref"]
+                   for other in jobstore.open_jobs(self.root)):
+                jobstore._save(self.root, dict(job, status="released", lease_until=None))
+                return {"status": "released"}
+            # Do not commit a terminal queue state until its deduplicated local notice exists.
+            with state.db:
+                state.db.execute("BEGIN IMMEDIATE")
+                row = WorkQueue(state).defer(self.rid, self.version, now(), reason, retry_minutes=retry_minutes)
+                blocked = row["status"] == "blocked"
+                if blocked:
+                    message = (f"没做成，已尝试 {row['attempts']} 次。{reason}。已停止自动重试。"
+                               f"请核对执行模型设置，恢复后回复「{self.n} 继续」。")
+                    inbox.add(self.root, f"item-retry-limit:{self.rid}:{self.version}",
+                              f"#{self.n} {self.title} · 没做成\n{message}", kind="system")
+                else:
+                    due = datetime.fromisoformat(row["next_attempt_at"])
+                    message = f"{reason}。已排队，将在 {due:%m-%d %H:%M} 起的运行时段重试。"
+            add_note(self.root, self.rid, message)
+            jobstore._save(self.root, dict(job, status="blocked" if blocked else "released",
+                                         step=message, lease_until=None))
+            update_item = blocked and _v1(state)
+        if update_item:
+            # The local notice and released lease survive a disconnected item store.
+            try:
+                with project(self.root, self.config) as (client, state):
+                    current(self.config, client, state, self.rid, self.version)
+                    mark_blocked(self.config, client, state, self.rid, reason)
+            except (MatrixError, MatrixBusy, OSError) as exc:
+                activity.swallowed(self.root, "itemwork.defer.mark_blocked", exc)
+        self.done_status("没做成" if blocked else "推迟", message, tokens)
+        return {"status": "blocked" if blocked else "deferred", "reason": message}
 
     def block(self, question, result, tokens):
         from .prework import _v1, add_note, current, mark_blocked, notify

@@ -170,9 +170,7 @@ def run_item_job(root, config, job):
     mode = approvals.mode(root)
     if mode != "off" and Run is not ClaudeRun:
         # codex exec cannot stop mid-turn to ask, so in 开发模式 GPT does not touch items at all
-        item.defer("开发模式开着：只有本机 Claude 能每步等你批准。到「设置 → AI 执行」把做事换成本机 Claude，或关掉开发模式", 0)
-        drive._close(root, drive.get(root, job["id"]), "released")
-        return {"status": "deferred"}
+        return item.defer("开发模式开着：只有本机 Claude 能每步等你批准。到「设置 → AI 执行」把做事换成本机 Claude，或关掉开发模式", 0)
     guard = {"root": Path(root), "mode": mode, "record_id": item.rid} if mode != "off" else None
     thread_file, timed = item.workdir / Run.THREAD_FILE, item.workdir / ".timed_out"
     thread = thread_file.read_text().strip() if thread_file.is_file() else None
@@ -230,10 +228,9 @@ def run_item_job(root, config, job):
         if run.timed_out or not thread:
             if run.timed_out:
                 timed.write_text(now().isoformat())
-            item.defer(f"这一轮超时（{config.worker_timeout_minutes} 分钟），下一轮接着做" if run.timed_out
-                       else f"{Run.NAME}没有回应：{_why(Run, run)}，稍后重试", 0)
-            drive._close(root, drive.get(root, job["id"]), "released")
-            return {"status": "deferred"}
+            reason = (f"执行模型在 {config.worker_timeout_minutes} 分钟内未完成，本轮超时" if run.timed_out
+                      else f"{Run.NAME}没有回应：{_why(Run, run)}")
+            return item.defer(reason, 0, retry_minutes=2)
         timed.unlink(missing_ok=True)
         item.show("自检", "程序检查交付")
         result = drive.submit(root, config, job["id"])
