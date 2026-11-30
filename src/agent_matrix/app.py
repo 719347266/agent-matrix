@@ -380,7 +380,7 @@ def login_state(root,gate):
     return {"gate":gate,"page":page_version(),"today":datetime.now(TZ).date().isoformat(),"items":[],"threads":{},"deliverables":{},"inbox":[],"worker":{},"settings":{"cloud":cloud},"commands":[]}
 
 
-def build_state(root):
+def build_state(root, *, recent_commands=None):
     from . import inbox, positioning, thread, task_calendar
     from .snapshot import _snapshot
     from .workenv import is_running, read_status
@@ -403,6 +403,8 @@ def build_state(root):
     gate=account_status(root)
     if not gate['allowed']:
         return login_state(root,gate)
+    # A command may finish while items are being read. An older item snapshot must never certify it as done.
+    commands = recent_commands() if recent_commands is not None else []
     snap = part("事项", lambda: _snapshot(root), {})
     rows = snap.get("rows") or []
     n_of = {r.get("record_id"): _num(r.get("编号")) for r in rows}
@@ -632,7 +634,7 @@ def build_state(root):
     except Exception as exc:
         activity.swallowed(root, "app.build_state", exc)
     from .intake_suggestions import pending as pending_suggestions
-    return {"demo": False, "suggestions": part("收进建议", lambda: pending_suggestions(root), []), "gate":gate, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
+    return {"demo": False, "commands": commands, "suggestions": part("收进建议", lambda: pending_suggestions(root), []), "gate":gate, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
             "settings": settings, "judgments": judged, "reply_timing_summary": timing_summary,
             "guide": "",   # 同上：接入说明不再对页面公开
             **part("记忆", lambda: memory_view(root, items), {}),
@@ -1502,9 +1504,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
             try:
-                data=build_state(self.server.root)
-                commands = self.server.commands.recent() if data.get("gate",{}).get("allowed") else []
-                return self._send(200, {**data, "commands": commands})
+                return self._send(200, build_state(self.server.root, recent_commands=self.server.commands.recent))
             except Exception as exc:
                 import traceback
                 print("超级清单页面数据出错：", traceback.format_exc(), file=sys.stderr, flush=True)   # into logs/listen.log
