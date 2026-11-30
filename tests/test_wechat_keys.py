@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
 from zoneinfo import ZoneInfo
 
 from agent_matrix.models import Config
@@ -75,7 +76,8 @@ class MissedChatTests(unittest.TestCase):
 class FullImportTests(unittest.TestCase):
     """The first pass reads every readable chat at once, not four at a time, so nothing has to be added by hand."""
 
-    def test_no_cap_reads_all_changed_chats_and_passes_the_sessions_limit(self):
+    @unittest.mock.patch.object(wechat, "binary", return_value="fixture-cli")
+    def test_no_cap_reads_all_changed_chats_and_passes_the_sessions_limit(self, _binary):
         asked = {}
 
         def run(cli, *args, timeout=60):

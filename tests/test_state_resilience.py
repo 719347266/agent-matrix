@@ -20,6 +20,8 @@ class PageData(unittest.TestCase):
         winclient.ensure_config(self.root)   # a first start, like the Windows client's
         patch("agent_matrix.snapshot._snapshot", return_value={"rows": ROWS}).start()
         patch("agent_matrix.account_gate.status",return_value={"allowed":True,"state":"ready","user":"test-owner"}).start()
+        # The release poll runs independently and can outlive this temporary profile.
+        patch("agent_matrix.update.check_soon").start()
         self.addCleanup(patch.stopall)
 
     def test_fresh_windows_install_does_not_restart_a_live_listener_without_meetings(self):

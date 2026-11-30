@@ -105,8 +105,10 @@ class WindowsEdition(unittest.TestCase):
             from agent_matrix.state import State
             from agent_matrix.timeutil import TZ
             from datetime import datetime
+            state = State(self.root / "state/state.db")
+            self.addCleanup(state.close)
             with self.assertRaises(MatrixError) as said:
-                chat_review.prepare(cfg(), State(self.root / "state/state.db"), self.root, datetime.now(TZ), force=True)
+                chat_review.prepare(cfg(), state, self.root, datetime.now(TZ), force=True)
             for w in WORDS:
                 self.assertNotIn(w, str(said.exception))
 

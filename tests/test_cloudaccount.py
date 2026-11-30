@@ -259,9 +259,10 @@ class CloudAccountTests(unittest.TestCase):
         page = json.dumps(v, ensure_ascii=False)
         for secret in ("access-", "refresh-", "device-proof", "f" * 48):
             self.assertNotIn(secret, page)
-        for path in self.secrets_on_disk():
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
-        self.assertEqual(stat.S_IMODE((self.root / "state/cloud").stat().st_mode), 0o700)
+        if os.name == "posix":  # these bits apply to POSIX filesystems
+            for path in self.secrets_on_disk():
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
+            self.assertEqual(stat.S_IMODE((self.root / "state/cloud").stat().st_mode), 0o700)
         ca.logout(self.root)
         self.assertFalse(ca.view(self.root, self.config)["logged_in"])
         self.assertEqual(ca.limits(self.root)["source"], "free")
@@ -277,7 +278,8 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(sent, [{"kind": "desktop", "name": "我的电脑"}])
         self.assertTrue(out["url"])
 
-    def test_eighty_percent_of_the_months_automatic_intake_is_said_once_per_plan_and_month(self):
+    @patch.object(ca, "windows", return_value=False)
+    def test_eighty_percent_of_the_months_automatic_intake_is_said_once_per_plan_and_month(self, _windows):
         from datetime import datetime
         from agent_matrix import inbox, membership
         from agent_matrix.timeutil import TZ

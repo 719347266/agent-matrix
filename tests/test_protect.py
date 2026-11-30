@@ -20,7 +20,9 @@ class Protect(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.pkg = Path(cls.tmp.name) / "site" / "agent_matrix"
         shutil.copytree(ROOT / "src" / "agent_matrix", cls.pkg, ignore=shutil.ignore_patterns("__pycache__"))
-        cls.plain = (cls.pkg / "prompts" / "talk.md").read_text(encoding="utf-8")
+        talk = cls.pkg / "prompts" / "talk.md"
+        cls.plain = talk.read_text(encoding="utf-8")
+        talk.write_text(cls.plain, encoding="utf-8", newline="\r\n")  # Windows checkout, on every test host
         protect.build(cls.pkg)
 
     @classmethod

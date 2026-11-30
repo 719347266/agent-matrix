@@ -61,7 +61,8 @@ class MailOAuthTests(unittest.TestCase):
             self.assertEqual(sent[0][1]["code_verifier"] and sent[0][1]["redirect_uri"], mailoauth.REDIRECT)
             self.assertNotIn("client_secret", sent[0][1])                     # no secret for Microsoft desktop apps
             path = mailoauth._tokens_path(self.root)
-            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
             self.assertEqual(mailoauth.access_token(self.root, self.config, "ann@outlook.com"), "a1")   # still fresh
             mailoauth._ACCESS["ann@outlook.com"] = ("a1", 0)                                            # ran out
             self.assertEqual(mailoauth.access_token(self.root, self.config, "ann@outlook.com"), "a2")

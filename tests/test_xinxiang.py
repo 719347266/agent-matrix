@@ -127,6 +127,10 @@ class InboxTests(unittest.TestCase):
 
 class ServerTests(unittest.TestCase):
     def setUp(self):
+        from unittest.mock import patch
+        poll = patch("agent_matrix.update.check_soon")
+        poll.start()
+        self.addCleanup(poll.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / "state").mkdir()

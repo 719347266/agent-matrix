@@ -10,6 +10,10 @@ from agent_matrix.models import Config, MatrixError
 
 class SessionTests(unittest.TestCase):
     def setUp(self):
+        from unittest.mock import patch
+        poll = patch("agent_matrix.update.check_soon")
+        poll.start()
+        self.addCleanup(poll.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)

@@ -45,7 +45,7 @@ def build(package):
     key = __import__("hashlib").sha256(secret).digest()
     sealed = 0
     for md in sorted((package / "prompts").rglob("*.md")):
-        md.with_name(md.name + ".enc").write_bytes(promptcrypt.encrypt(key, md.read_bytes()))
+        md.with_name(md.name + ".enc").write_bytes(promptcrypt.encrypt(key, md.read_text(encoding="utf-8").encode("utf-8")))
         md.unlink()
         sealed += 1
     compiled = 0

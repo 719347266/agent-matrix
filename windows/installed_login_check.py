@@ -1,0 +1,134 @@
+"""Exercise the installed client against a fresh copy of our account service on loopback."""
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+from urllib.request import urlopen
+
+import uvicorn
+from playwright.sync_api import expect, sync_playwright
+from superlist_cloud import dedicated
+from superlist_cloud.config import Settings
+from superlist_cloud.main import create_app
+from superlist_cloud.models import Base
+
+
+def check_page(page, password, root, uid, shots):
+    page.set_default_timeout(60000)
+    page.get_by_role("button", name="使用专用账号登录").click()
+    page.locator("#pw-user").fill(dedicated.LOGIN_NAME)
+    field = page.locator('input[name="password"]')
+    submit = page.get_by_role("button", name="登录", exact=True)
+    field.fill("wrong-password")
+    submit.click()
+    expect(page.locator("form [role=status]")).to_have_text("账号或密码不正确")
+    assert page.evaluate("async () => (await api('/api/state')).gate.state") == "login"
+    print("PASS wrong password leaves the installed client at the login page")
+    try:
+        field.fill(password)
+    except Exception:
+        raise RuntimeError("Could not enter the disposable test password") from None
+    submit.click()
+    page.wait_for_function("D?.gate?.allowed === true", timeout=60000)
+    account = json.loads((root / "state/cloud/account.json").read_text(encoding="utf-8"))
+    assert account["provider"] == "password" and account["user_id"] == uid
+    cloud = page.evaluate("cloudView()")
+    assert cloud["windows_edition"] and "prices" not in cloud and "upgrade" not in cloud
+    limits = cloud["membership"]
+    assert limits["wechat_allowed"] and limits["max_sources"] is None and limits["intake"]["limit"] is None
+    print("PASS correct password binds the expected user and applies signed Pro entitlements")
+
+    # The guide has its own smoke test. Prepare only synthetic list data through the local API.
+    page.evaluate("async () => await api('/api/settings', {onboarded:true, guide_version:GUIDE_VERSION})")
+    created = page.evaluate("async () => await api('/api/item/new', {title:'验收用的新任务',who:'我'})")
+    assert created["ok"]
+    page.reload()
+    page.wait_for_function("D?.gate?.allowed === true")
+    page.evaluate("openListHome()")
+    expect(page.locator('[data-list-split=all]')).to_have_attribute("aria-pressed", "true")
+    page.locator('[data-list-split=new]').click()
+    expect(page.locator('[data-list-split=new]')).to_have_attribute("aria-pressed", "true")
+    row = page.get_by_role("button", name="验收用的新任务", exact=True)
+    expect(row).to_be_visible()
+    shots.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=shots / "07-new-tasks.png")
+    page.evaluate("async n => await api('/api/commands',{text:n+' 完成', request_id:crypto.randomUUID()})", created["n"])
+    page.wait_for_function("n => D.items.some(i=>i.n===n && i.status==='完成')", arg=created["n"], timeout=120000)
+    expect(row).to_have_count(0)
+    page.evaluate("go('sys')")
+    expect(page.locator(".set-menu")).to_be_visible()
+    assert not any(w in page.locator(".set-menu").inner_text() for w in ("我的会员", "升级", "充值"))
+    print("PASS All is the default; New Tasks shows the open item and drops it when completed; no purchase menu")
+
+
+def check_install(python, folder, shots):
+    root = folder / "client"
+    settings = Settings(_env_file=None, environment="test", region="cn",
+                        database_url=f"sqlite:///{(folder / 'account.db').as_posix()}",
+                        jwt_secret=secrets.token_urlsafe(48), enabled_login_methods=[])
+    app = create_app(settings)
+    Base.metadata.create_all(app.state.engine)
+    password = secrets.token_urlsafe(32)
+    with app.state.sessions.begin() as db:
+        uid = dedicated.change(db, "provision", password)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        server_url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        env = dict(os.environ, XINXIANG_HOME=str(root), XINXIANG_PORT="47993", PYTHONUTF8="1",
+                   SUPERLIST_CLOUD_CN=server_url, SUPERLIST_CLOUD_GLOBAL="",
+                   SUPERLIST_TRUSTED_KEYS=app.state.signing_key.public_key().public_bytes_raw().hex())
+        env.pop("PYTHONPATH", None)
+        client = subprocess.Popen([python, "-m", "agent_matrix.winclient", "--headless"], env=env, cwd=folder)
+        try:
+            for _ in range(90):
+                if client.poll() is not None:
+                    raise RuntimeError("Installed client exited before showing the login page")
+                try:
+                    with urlopen("http://127.0.0.1:47993/", timeout=2) as reply:
+                        if reply.status == 200:
+                            break
+                except OSError:
+                    pass
+                time.sleep(1)
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(channel="msedge")
+                page = browser.new_page(viewport={"width": 1440, "height": 950})
+                page.goto("http://127.0.0.1:47993/")
+                check_page(page, password, root, uid, shots)
+                browser.close()
+        finally:
+            if client.poll() is None:
+                subprocess.run(["taskkill", "/PID", str(client.pid), "/T", "/F"], check=True)
+                client.wait(15)
+            server.should_exit = True
+            thread.join(15)
+
+
+if __name__ == "__main__":
+    install = Path(os.environ["LOCALAPPDATA"]) / "Programs/Xinxiang"
+    build = json.loads((install / "BUILD.json").read_text(encoding="utf-8-sig"))
+    assert build["commit"] == os.environ["GITHUB_SHA"] and build["arch"] == "x64"
+    print("Installed version", build["version"], build["commit"])
+    # Check the packaged defaults before using an isolated account service for sign-in.
+    endpoint_check = """
+from agent_matrix.cloudaccount import servers
+from agent_matrix.models import Config
+from agent_matrix.trust import trusted
+endpoint = "https://sg.hyperlist.top"
+for config in (Config(), Config(cloud_cn_url=""), Config(cloud_cn_url="https://hyperlist.replog.top")):
+    assert servers(config) == {"global": endpoint}
+assert trusted("55193417b44ceef3bc1a04abb6947a36d4b25fb17de63d20cbcb3f8402d5f709", endpoint)
+"""
+    env = dict(os.environ, SUPERLIST_CLOUD_CN="", SUPERLIST_CLOUD_GLOBAL="")
+    subprocess.run([install / "python/python.exe", "-I", "-c", endpoint_check], env=env, check=True)
+    print("PASS installed Singapore endpoint and trusted signing key")
+    with tempfile.TemporaryDirectory(prefix="hyperlist-password-") as temp:
+        check_install(install / "python/python.exe", Path(temp), Path("shots").resolve())

@@ -2,6 +2,11 @@
 #   powershell -ExecutionPolicy Bypass -File windows\e2e.ps1 -Setup dist\Xinxiang-Setup-x.y.z.exe -Shots shots
 param([Parameter(Mandatory = $true)][string]$Setup, [string]$Shots = "shots")
 $ErrorActionPreference = "Stop"
+if (-not $env:HYPERLIST_INSTALL_FIXTURE) {
+    & "$PSScriptRoot\..\dist\Xinxiang\python\python.exe" "$PSScriptRoot\acceptance_account.py" $PSCommandPath -Setup $Setup -Shots $Shots
+    exit $LASTEXITCODE
+}
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force $Shots | Out-Null
 $Shots = (Resolve-Path $Shots).Path
@@ -19,11 +24,30 @@ function Shot([string]$name) {
 function Check([string]$what, [bool]$ok, [string]$note = "") {
     if ($ok) { $script:passed++; Write-Host "  PASS $what" } else { $script:failed += $what; Write-Host "  FAIL $what $note" }
 }
-function Stop-Xinxiang { Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*agent_matrix*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
+function Stop-Xinxiang {
+    $python = Join-Path $app "python"
+    $windowExe = Join-Path $python "window\XinxiangWindow.exe"
+    $windows = @(Get-Process -Name XinxiangWindow -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $windowExe })
+    foreach ($window in $windows) {
+        if (-not $window.HasExited) {
+            $null = $window.CloseMainWindow()
+            if (-not $window.WaitForExit(5000)) { taskkill /PID $window.Id /T /F | Out-Null }
+        }
+    }
+    Get-CimInstance Win32_Process | Where-Object {
+        $_.ExecutablePath -like "$python\*" -and $_.CommandLine -like "*agent_matrix*"
+    } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+    # Edge can outlive the window. Match only this run's unique WebView2 data directory.
+    $testProfile = [regex]::Escape((Split-Path $data -Leaf) + "\WebView2")
+    Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object {
+        $_.CommandLine -match $testProfile
+    } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
 function Procs([string]$like) { @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like $like }) }
 $url = "http://127.0.0.1:47865/"
 $app = "$env:LOCALAPPDATA\Programs\Xinxiang"
-$data = "$env:LOCALAPPDATA\Xinxiang"
+$data = $env:XINXIANG_HOME
 function Api([string]$path, $body = $null) {
     $h = @{ "X-Xinxiang-Token" = (Get-Content "$data\state\app-token" -Raw).Trim() }
     if ($null -eq $body) {
@@ -69,8 +93,10 @@ Start-Process $start
 Check "页面起来了" (Wait-Page 120)
 Start-Sleep 12
 Shot "02-first-open"
+& "$app\python\python.exe" "$PSScriptRoot\acceptance_account.py" login $data $url
+if ($LASTEXITCODE -ne 0) { throw "isolated sign-in failed" }
 $state = Api "api/state"
-Check "第一次打开会进新手引导" ($state.settings.onboarded -eq $false)
+Check "首次登录后进入新手引导" ($state.settings.onboarded -eq $false)
 Check "后台程序在运行" ($state.system.listener -eq "运行中") $state.system.listener
 Check "知道自己是安装包版" ($state.system.here.client -eq $true)
 Check "配置文件是不用账号的那种" ((Get-Content "$data\config.yaml" -Raw -Encoding UTF8) -match "item_store: device")
@@ -87,16 +113,8 @@ Check "记下想接飞书" ((Api "api/settings" @{ want_feishu = $true }).ok)
 Check "引导走完" ((Api "api/settings" @{ onboarded = $true }).ok)
 $state = Api "api/state"
 Check "称呼存下了" ($state.settings.me.name -eq "王小明")
-Check "有一段给 AI 的话" ($state.settings.setup_prompt -match "xinxiang-setup")
-$shim = "$env:USERPROFILE\.agent-matrix\bin\xinxiang-setup.cmd"
-Check "给 AI 用的命令装好了" (Test-Path $shim)
-$doctor = (& cmd /c "`"$shim`" doctor" 2>&1 | Out-String)
-Check "检查命令能说出缺什么" ($doctor -match "要处理" -and $doctor -match "飞书") ($doctor.Substring(0, [Math]::Min(300, $doctor.Length)))
-Check "检查命令的中文没乱码" ($doctor -match "超级清单现在的配置情况")
-$set = (& cmd /c "`"$shim`" set owner_aliases=小王,明哥" 2>&1 | Out-String)
-Check "AI 能替用户改设置" ($set -match '"ok": true') $set
-Check "改的设置生效了" (((Api "api/state").settings.me.aliases -join ",") -eq "小王,明哥")
-
+Check "设置页不下发已停用的驱动提示词" ([string]::IsNullOrEmpty($state.settings.setup_prompt))
+Check "飞书来源偏好已保存" ($state.settings.want_feishu -eq $true)
 Write-Host "[3b] 看面板不会把后台弄停"
 $before = @((Procs "*agent_matrix.listen*") | ForEach-Object { $_.ProcessId })
 foreach ($i in 1..5) { $null = Api "api/state"; Start-Sleep 1 }
@@ -133,45 +151,11 @@ Check "页面数据对得上：项目、交付、串联" ($ib.project -eq $proj.
 Check "中文标题没乱码" ($ib.title -eq "写季度复盘")
 Check "经验库能读回原文" (@($state.memory.library | Where-Object { $_.name -eq "对外文案约定" -and $_.raw.Trim() -eq $rule.Trim() }).Count -eq 1)
 
-Write-Host "[4b] 换一个 AI 来驱动：报到、领活、交活"
-$xin = "$env:USERPROFILE\.agent-matrix\bin\xinxiang.cmd"
-Check "给 AI 领活的命令装好了" (Test-Path $xin)
-$hello = (& cmd /c "`"$xin`" hello --name Antigravity --app Antigravity --model `"Gemini 3 Pro`"" 2>&1 | Out-String)
-Check "AI 报到成功" ($hello -match '"you": "Antigravity"') $hello
-$state = Api "api/state"
-Check "超级清单记下了是谁在做事" ($state.settings.engine -eq "driver:Antigravity" -and @($state.settings.drivers | Where-Object { $_.name -eq "Antigravity" -and $_.model -eq "Gemini 3 Pro" }).Count -eq 1) "engine=$($state.settings.engine)"
-$c = Api "api/item/new" @{ title = "整理一份周会议程草稿"; who = "AI"; note = "三项议题，每项一句话" }
-$raw = (& cmd /c "`"$xin`" next --driver Antigravity --wait 90" 2>&1 | Out-String)
-$job = $null; try { $job = $raw | ConvertFrom-Json } catch { }
-Check "AI 领到了这件事，说明书是完整的" ($job -and $job.kind -eq "item" -and $job.n -eq $c.n -and $job.instructions -match "交付.md" -and $job.instructions.Length -gt 1500) ($raw.Substring(0, [Math]::Min(300, $raw.Length)))
-if ($job -and $job.folder) {
-  Check "工作台里有任务单和背景" ((Test-Path "$($job.folder)\任务单.md") -and (Test-Path "$($job.folder)\背景.md"))
-  $doc = "# 周会议程草稿`n`n- 周会定三项议题，总时长 30 分钟。`n- 先对齐上周进度，再定本周重点，最后留出风险讨论。`n- 会前不需要额外准备材料。`n`n## 议程`n`n| 顺序 | 议题 | 一句话 |`n|---|---|---|`n| 1 | 上周进度 | 每人说清完成了什么 |`n| 2 | 本周重点 | 定下最重要的三件事 |`n| 3 | 风险与求助 | 提出卡住的事 |`n`n## 需要决策`n`n本周最重要的三件事由谁拍板，会上定。`n`n## 背景数据`n`n任务单只要求三项议题，没有其他数据。`n`n## 用到的资料`n`n- 任务单.md`n`n## 我做的假设`n`n- 周会总时长按 30 分钟安排。`n"
-  [IO.File]::WriteAllText("$($job.folder)\交付.md", $doc, (New-Object Text.UTF8Encoding $false))
-  [IO.File]::WriteAllText("$($job.folder)\自审.md", "## 自审`n✓ 三项议题逐项列出。决策问题已留给会议。30 分钟是草稿假设，已单列。", (New-Object Text.UTF8Encoding $false))
-  $res = '{"outcome": "done", "memory": [], "template": "会议材料", "summary": "拟好三项议题的周会议程", "confirmation": "", "sources": ["任务单.md"], "note": "按任务单拟了三项议题"}'
-  [IO.File]::WriteAllText("$($job.folder)\结果.json", $res, (New-Object Text.UTF8Encoding $false))
-  $sub = (& cmd /c "`"$xin`" submit --job $($job.job)" 2>&1 | Out-String)
-  Check "AI 交活成功（没接飞书也能交）" ($sub -match '"status": "done"') $sub
-  $state = Api "api/state"; $ic = $state.items | Where-Object { $_.n -eq $c.n }
-  Check "这件事变成等你验收，记在这个 AI 名下" ($ic.status -eq "待验收" -and @($ic.sessions | Where-Object { $_.driver -eq "Antigravity" }).Count -ge 1) "status=$($ic.status)"
-  $page = $null; try { $page = Invoke-WebRequest -UseBasicParsing -Uri $ic.url -TimeoutSec 20 } catch { }
-  Check "交付能在这台电脑上打开" ($page -and $page.StatusCode -eq 200 -and $page.Content -match "周会议程草稿") "$($ic.url)"
-}
-$d = Api "api/item/new" @{ title = "改一下首页的按钮文案"; who = "AI"; note = "三处按钮" }
-$h = Api "api/item/ai" @{ n = $d.n; to = "handoff" }
-Check "这一件单独交给另一个 AI，拿到给它的话" ($h.ok -and $h.message -match "--n $($d.n)" -and $h.message -match "--helper") "$($h.reply)"
-$idle = (& cmd /c "`"$xin`" next --driver Antigravity" 2>&1 | Out-String)
-$other = $null; try { $other = $idle | ConvertFrom-Json } catch { }
-Check "原来的 AI 不会领走这一件（空下来可以去整理记忆）" ($other -and ($other.idle -or ($other.n -ne $d.n -and $other.kind -ne "item"))) ($idle.Substring(0, [Math]::Min(200, $idle.Length)))
-if ($other -and $other.job) { & cmd /c "`"$xin`" release --job $($other.job)" | Out-Null }
-$hello2 = (& cmd /c "`"$xin`" hello --name Cursor --app Cursor --model gpt-5 --helper" 2>&1 | Out-String)
-$raw2 = (& cmd /c "`"$xin`" next --driver Cursor --n $($d.n)" 2>&1 | Out-String)
-$job2 = $null; try { $job2 = $raw2 | ConvertFrom-Json } catch { }
-Check "收到那段话的 AI 领到了这一件" ($hello2 -match '"you": "Cursor"' -and $job2 -and $job2.n -eq $d.n) ($raw2.Substring(0, [Math]::Min(300, $raw2.Length)))
-$state = Api "api/state"
-Check "其余的事还归原来的 AI，这一件记在新 AI 名下" ($state.settings.engine -eq "driver:Antigravity" -and ($state.items | Where-Object { $_.n -eq $d.n }).ai_for -eq "driver:Cursor") "engine=$($state.settings.engine)"
-if ($job2) { & cmd /c "`"$xin`" release --job $($job2.job)" | Out-Null }
+Write-Host "[4b] 安装包的规划模型和执行模型"
+$models = (Api "api/state").settings.task_models
+Check "规划模型和执行模型各自有设置" ($null -ne $models -and $null -ne $models.manual.plan -and $null -ne $models.manual.execute)
+$handoff = Api "api/item/ai" @{ n = $b.n; to = "handoff" }
+Check "旧的外部 AI 驱动入口已停用" ($handoff.ok -eq $false)
 $up = Api "api/update" @{ check = $true }
 # the releases page limits how often one address may ask, and this machine shares its address with many others:
 # knowing its own version and either the newest one or a plain "could not reach it" is what must work
@@ -189,7 +173,6 @@ Check "恢复后数据还在" (@((Api "api/state").items | Where-Object { $_.tit
 
 Write-Host "[6] 全部关掉，再按开机自启的方式起来（不弹窗口）"
 Stop-Xinxiang
-Get-Process XinxiangWindow,msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "*超级清单*" } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
 Start-Sleep 3
 Start-Process $boot
 Check "开机自启的方式能起来" (Wait-Page 120)

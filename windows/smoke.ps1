@@ -3,8 +3,11 @@
 param([string]$App = "dist\Xinxiang")
 $ErrorActionPreference = "Stop"
 $App = (Resolve-Path $App).Path
-$Data = Join-Path $env:TEMP ("xinxiang-smoke-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
-$env:XINXIANG_HOME = $Data
+if (-not $env:HYPERLIST_INSTALL_FIXTURE) {
+    & "$App\python\python.exe" "$PSScriptRoot\acceptance_account.py" $PSCommandPath -App $App
+    exit $LASTEXITCODE
+}
+$Data = $env:XINXIANG_HOME
 $env:XINXIANG_PORT = "47991"
 $url = "http://127.0.0.1:47991/"
 $proc = Start-Process -FilePath "$App\python\python.exe" -ArgumentList "-m", "agent_matrix.winclient", "--headless" -WorkingDirectory $App -PassThru `
@@ -12,8 +15,7 @@ $proc = Start-Process -FilePath "$App\python\python.exe" -ArgumentList "-m", "ag
 function Fail([string]$why) {
     Write-Host "FAILED: $why"
     foreach ($f in "$env:TEMP\xinxiang-smoke.out", "$env:TEMP\xinxiang-smoke.err", "$Data\logs\listen.log") { if (Test-Path $f) { Write-Host "---- $f"; Get-Content $f -Tail 60 -Encoding UTF8 } }
-    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*agent_matrix*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    exit 1
+    throw $why
 }
 try {
     $page = $null
@@ -23,6 +25,8 @@ try {
     }
     if (-not $page) { Fail "the page never came up" }
     if ($page -notmatch "<title>") { Fail "not the 超级清单 page" }
+    & "$App\python\python.exe" "$PSScriptRoot\acceptance_account.py" login $Data $url
+    if ($LASTEXITCODE -ne 0) { Fail "isolated sign-in failed" }
     $token = (Get-Content "$Data\state\app-token" -Raw).Trim()
     $headers = @{ "X-Xinxiang-Token" = $token }
     $body = [System.Text.Encoding]::UTF8.GetBytes('{"title":"试一件事：检查安装包","who":"我"}')
@@ -52,5 +56,8 @@ try {
     if ($quiet -notmatch "^True 0 ") { Fail "a console child started the usual way still has a window ($quiet)" }
     Write-Host "OK: page up, item #$($made.n) added and filed, Chinese intact, listener running. platform=$($state.system.here.platform) npm=$($state.system.here.npm)"
 } finally {
-    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*agent_matrix*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if (-not $proc.HasExited) {
+        & taskkill.exe /PID $proc.Id /T /F | Out-Host
+        $proc.WaitForExit(15000) | Out-Null
+    }
 }

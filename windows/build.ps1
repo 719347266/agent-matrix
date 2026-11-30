@@ -41,6 +41,10 @@ Copy-Item LICENSE.md "$Out\LICENSE.md"
 dotnet build windows/window/XinxiangWindow.csproj -c Release "-p:WindowIcon=$Out\xinxiang.ico" -o "$Out\python\window"
 if ($LASTEXITCODE -ne 0) { throw "native window build failed" }
 
+$commit = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw "could not determine the build commit" }
+@{ version = $Version; commit = $commit; arch = "x64" } | ConvertTo-Json | Set-Content "$Out\BUILD.json" -Encoding utf8
+
 # 5. 安装包
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($iscc) {

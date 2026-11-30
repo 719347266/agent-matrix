@@ -442,8 +442,9 @@ def _status_file(root, cid=None):
 
 def thinking(root, cid=None):
     cid = _cid(root, cid)
-    if _LIVE.get(_key(root, cid)):
-        return {"thinking": True, "since": _LIVE[_key(root, cid)]["since"]}
+    turn = _LIVE.get(_key(root, cid))
+    if turn:
+        return {"thinking": True, "since": turn["since"]}
     try:
         data = json.loads(_status_file(root, cid).read_text(encoding="utf-8"))
     except (OSError, ValueError):

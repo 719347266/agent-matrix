@@ -24,6 +24,7 @@ def cfg(**kw):
 
 class MembershipTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(ca, "windows", return_value=False))  # membership UI rules, platform-independent fixture
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)

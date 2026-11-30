@@ -1,4 +1,5 @@
 """新手引导的「读到了 N 条最近消息」：数据来自本机真实记录，没读过就是 0，不伪造。"""
+from contextlib import closing
 from datetime import datetime, timedelta
 import tempfile
 import unittest
@@ -18,9 +19,8 @@ def put(st, mid, sent):
 
 class Stats(unittest.TestCase):
     def test_counts_per_source_in_the_window_with_real_times(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d, closing(State(Path(d) / "state/state.db")) as st:
             root = Path(d)
-            st = State(root / "state/state.db")
             ms = lambda dt: str(int(dt.timestamp() * 1000))
             put(st, "om_1", ms(NOW - timedelta(hours=1)))
             put(st, "om_2", ms(NOW - timedelta(hours=3)))
