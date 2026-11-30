@@ -3786,6 +3786,10 @@ async function setSetting(key, on){
   render();
   if(LIVE){ try{ await api("/api/settings",{[key]:on}); toast("已保存"); }catch(e){ toast("保存失败，无法连接本地服务"); } load(); }
 }
+async function setSandbox(on){   // turning it off says plainly what that lets the AI do, and asks first
+  if(!on&&!(await openConfirm({title:"关闭沙盒模式",body:"关闭后，本机 Claude 执行事项时不再询问，可读写这台电脑上的任何文件、连接本机端口，并使用你命令行里的凭证（git、AWS、kubectl、ArgoCD 等）操作对应环境。仅 MCP 与飞书的发送类操作仍被拦截。建议同时开启「开发模式」，让高风险命令先等你批准。",confirmText:"关闭沙盒",danger:true}))) return render();
+  setSetting("worker_sandbox",on);
+}
 async function toggleAuto(on){
   D.settings = {...(D.settings||{}), auto_assign:on}; render();
   if(LIVE){ try{ await api("/api/settings",{auto_assign:on}); toast(on?"已开启：新事项接入后 AI 将自动评估":"已关闭：新事项需你手动分配"); }catch(e){ toast("保存失败，无法连接本地服务"); } setTimeout(load, 15000); }
@@ -5702,7 +5706,7 @@ function advancedSection(st,s,w){
   return `<div class="list">`
     +setRow("本机 AI 执行", builtin?`本机 AI 将自动处理队列中的任务${useCindy?"（执行已交由 Cindy，本机仅负责整理）":"（最多并行 10 项）"}。`:"已关闭：本机暂停执行，仅等待外部 AI 领取任务。",toggle("builtin_driver",builtin))
     +setRow("允许本机 Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
-    +setRow("允许本机 Claude 连接本机端口", st.sandbox_local?"已允许：AI 可使用本机已开好的隧道（如跳板机连 dev 数据库）、本地服务与自己启动的浏览器，并可读写这些服务里的数据；仍只能写自己的工作文件夹。":"已关闭：AI 在沙箱中运行，连不上本机端口（如 localhost 上的隧道和本地服务）。需要连 dev 库或做页面测试时再打开。",toggle("sandbox_local",!!st.sandbox_local))
+    +setRow("本机 Claude 沙盒模式", st.worker_sandbox!==false?"已开启：AI 只能写自己的工作文件夹，连不上本机端口（本机隧道、ArgoCD、本地服务）。":"已关闭：AI 可读写本机任何文件、连接本机端口、使用你命令行里的凭证（git、AWS、kubectl、ArgoCD）。仅拦截 MCP 与飞书的发送类操作；需要逐步审批请开启「开发模式」。",switchCtl(st.worker_sandbox!==false,"setSandbox("+(st.worker_sandbox===false)+")"))
     +setRow("后台服务","负责消息同步、事项整理、提醒与数据备份。",`<span class="eng-state ${s.listener==="运行中"?"ok":"bad"}">${esc(s.listener||"未知")}</span>`)
     +`</div>`;
 }

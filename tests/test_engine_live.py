@@ -24,20 +24,18 @@ class LiveTests(unittest.TestCase):
             self.assertIn("--include-partial-messages", ClaudeRun(Config(), "/tmp", stream=True).argv())
             self.assertNotIn("--include-partial-messages", ClaudeRun(Config(), "/tmp").argv())
 
-    def test_claude_sandbox_reaches_local_ports_only_when_allowed(self):
+    def test_claude_sandbox_is_on_unless_the_owner_turns_it_off(self):
         import json
-        def network(config):
+        def sandbox(config):
             argv = ClaudeRun(config, "/tmp").argv()
-            sandbox = json.loads(argv[argv.index("--settings") + 1])["sandbox"]
-            self.assertTrue(sandbox["enabled"], "the sandbox stays on either way")
-            return sandbox["network"]
+            return json.loads(argv[argv.index("--settings") + 1])["sandbox"]
         with unittest.mock.patch("agent_matrix.engines.claude_binary", lambda c: "/bin/claude"), \
                 unittest.mock.patch("agent_matrix.engines.owner_claude_memory", lambda: "/tmp/m"):
-            self.assertNotIn("localhost", network(Config())["allowedDomains"])
-            opened = network(Config(worker_sandbox_local=True))
-            self.assertIn("localhost", opened["allowedDomains"])
-            self.assertTrue(opened["allowLocalBinding"])
-            self.assertNotIn("localhost", network(Config())["allowedDomains"], "the class default is not changed")
+            self.assertTrue(sandbox(Config())["enabled"])
+            self.assertFalse(sandbox(Config(worker_sandbox=False))["enabled"])
+            self.assertTrue(sandbox(Config())["enabled"], "the class default is not changed")
+            self.assertTrue(sandbox(Config.model_validate({"worker_sandbox_local": True}))["enabled"],
+                            "a config.yaml from the earlier local-ports option still loads; the sandbox stays on")
 
     def test_codex_messages_and_commands(self):
         cmd = {"type": "item.started", "item": {"type": "command_execution", "command": "/bin/zsh -lc 'rg -n 118 计划'"}}

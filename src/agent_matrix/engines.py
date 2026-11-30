@@ -372,8 +372,8 @@ class ClaudeRun(CodexRun):
         if not binary:
             raise MatrixError("这台电脑上还没装好 Claude 订阅需要的程序，请到「设置 → AI 引擎」按提示安装并登录。")
         settings = json.loads(self.SANDBOX)
-        if self.config.worker_sandbox_local:   # the owner allowed ports on this computer (tunnels, local servers)
-            settings["sandbox"]["network"] = {"allowedDomains": ["*", "localhost", "127.0.0.1"], "allowLocalBinding": True}
+        if not self.config.worker_sandbox:   # the owner turned the sandbox off (设置 → 高级): no OS sandbox at all
+            settings["sandbox"] = {"enabled": False}
         if self.OWNER_SETUP:
             settings["autoMemoryDirectory"] = owner_claude_memory()
             send = [t for t in self.config.worker_mcp_send if t.startswith("mcp__")]

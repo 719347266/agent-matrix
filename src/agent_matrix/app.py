@@ -530,7 +530,7 @@ def build_state(root):
                 "guide_version": int(thread.setting(root, "guide_version", 0) or 0),   # which first-run guide the owner went through
                 "prework_enabled": _config_flag(root, "prework_enabled"),
                 "worker_mcp": _config_flag(root, "worker_mcp_tools"),
-                "sandbox_local": _config_flag(root, "worker_sandbox_local")}
+                "worker_sandbox": _config_flag(root, "worker_sandbox")}
     settings["engine_sort"] = thread.setting(root, "engine_sort", settings["engine"] if settings["engine"] != "cindy" else "codex")
     settings["pickup_buddy"] = (root / "state/cindy-pickup.json").is_file()
     settings["cindy_project"] = thread.setting(root, "cindy_project", "")
@@ -2249,7 +2249,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (body.get("chat_review_every_minutes") in (0, 5, 15, 30, 60)
                         or body.get("chat_settle_minutes") in (0, 2, 3, 5, 10)
                         or body.get("chat_poll_minutes") in POLL_CHOICES
-                        or "prework_enabled" in body or "worker_mcp" in body or "sandbox_local" in body
+                        or "prework_enabled" in body or "worker_mcp" in body or "worker_sandbox" in body
                         or "chat_skip_chats" in body or "chat_skip_words" in body):
                     from .config import load, save  # config.yaml: the listener and worker read these there
                     config = load(root / "config.yaml")
@@ -2263,8 +2263,8 @@ class Handler(BaseHTTPRequestHandler):
                         config.prework_enabled = bool(body["prework_enabled"])
                     if "worker_mcp" in body:
                         config.worker_mcp_tools = ["*"] if body["worker_mcp"] else []
-                    if "sandbox_local" in body:
-                        config.worker_sandbox_local = bool(body["sandbox_local"])
+                    if "worker_sandbox" in body:
+                        config.worker_sandbox = bool(body["worker_sandbox"])
                     for key in ("chat_skip_chats", "chat_skip_words"):
                         if isinstance(body.get(key), list):
                             setattr(config, key, list(dict.fromkeys(str(w).strip()[:40] for w in body[key] if str(w).strip()))[:100])
