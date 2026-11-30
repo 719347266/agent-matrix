@@ -10,7 +10,6 @@ is a newer version the owner clicks once:
 A copy that is being developed (another branch, local changes) is left alone: it says so instead.
 """
 from datetime import datetime, timedelta
-from functools import cache
 import json
 import os
 from pathlib import Path
@@ -38,18 +37,8 @@ def current():
         found = re.search(r'^version = "(.+)"', (repo / "pyproject.toml").read_text(encoding="utf-8"), re.M)
         if found:
             return found.group(1)
-    return _installed_version()
-
-
-@cache
-def _installed_version():
-    # An in-place install may leave several records. Look up just our distribution, once per process.
-    try:
-        from importlib.metadata import distributions
-        found = [d.version for d in distributions(name="agent-matrix")]
-        return max(found, key=_number) if found else ""
-    except Exception:
-        return ""
+    from .bugs import installed_version
+    return installed_version()
 
 
 def _number(v):
