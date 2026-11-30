@@ -1425,6 +1425,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "not found"})
             import mimetypes
             return self._send(200, Path(found[0]["path"]).read_bytes(), mimetypes.guess_type(found[0]["path"])[0] or "application/octet-stream")
+        if path == "/api/readstats":   # 新手引导「读到了 N 条最近消息」：各来源最近读到的条数与最后读取时间（本机真实记录，只读）
+            if not self._authorized():
+                return self._send(403, {"error": "forbidden"})
+            from urllib.parse import parse_qs
+            from . import readstats
+            q = parse_qs(urlparse(self.path).query)
+            try:
+                hours = int((q.get("hours") or ["24"])[0])
+            except ValueError:
+                hours = 24
+            return self._send(200, {"ok": True, **readstats.snapshot(self.server.root, hours)})
         if path == "/api/runlog":   # 运行日志: the background program's own log file (every timer run, worker step, detection, error)
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
