@@ -33,11 +33,31 @@ def check_page(page, password, root, uid, shots):
         field.fill(password)
     except Exception:
         raise RuntimeError("Could not enter the disposable test password") from None
+    # Measure the first authenticated refresh as seen by Edge, including delivery of the body.
+    # The UI and the subsequent direct read must both meet the regular 12-second request budget.
+    states = []
+
+    def record_state(response):
+        if response.url.endswith("/api/state"):
+            states.append(response)
+
+    page.on("response", record_state)
     submit.click()
     page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
+    page.remove_listener("response", record_state)
+    first = next(r for r in states if r.ok and r.json()["gate"]["allowed"])
+    first_ms = first.request.timing["responseEnd"]
+    assert 0 <= first_ms < 12000, f"First authenticated state took {first_ms:.0f} ms"
+
     account = json.loads((root / "state/cloud/account.json").read_text(encoding="utf-8"))
     assert account["provider"] == "password" and account["user_id"] == uid
-    cloud = page.evaluate("async () => (await api('/api/state')).settings.cloud")
+    cloud, read_ms = page.evaluate("""async () => {
+        const start = performance.now();
+        const state = await api('/api/state');
+        return [state.settings.cloud, performance.now() - start];
+    }""")
+    print(f"Installed /api/state: first authenticated {first_ms:.0f} ms, immediate reread {read_ms:.0f} ms")
+
     assert cloud["windows_edition"] and "prices" not in cloud and "upgrade" not in cloud
     limits = cloud["membership"]
     assert limits["wechat_allowed"] and limits["max_sources"] is None and limits["intake"]["limit"] is None

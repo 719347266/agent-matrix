@@ -47,6 +47,28 @@ class PageData(unittest.TestCase):
         self.assertIn("暂时没能显示", state["broken"]["本机 AI 会话"])
         self.assertEqual(state["local_sessions"], [])
 
+    def test_settings_reader_reuses_connection_and_sees_commits_in_its_workspace(self):
+        from agent_matrix import thread
+        other = self.root / "another"
+        thread.set_setting(other, "engine", "other")
+        with thread.settings_reader(self.root):
+            with patch.object(thread, "_db", wraps=thread._db) as opened:
+                self.assertEqual(thread.setting(self.root, "engine", "default"), "default")
+                self.assertIsNone(thread.setting(self.root, "guide_version"))
+                opened.assert_not_called()
+                self.assertEqual(thread.setting(other, "engine"), "other")
+                opened.assert_called_once_with(other)
+            thread.set_setting(self.root, "engine", "chosen")
+            self.assertEqual(thread.setting(self.root, "engine"), "chosen")
+        with patch.object(thread, "_db", wraps=thread._db) as opened:
+            self.assertEqual(thread.setting(self.root, "engine"), "chosen")
+            opened.assert_called_once_with(self.root)
+
+    def test_signed_out_state_does_not_open_workspace_settings(self):
+        with patch("agent_matrix.account_gate.status", return_value={"allowed": False, "state": "login"}), \
+                patch("agent_matrix.thread.settings_reader", side_effect=AssertionError("read private data")):
+            self.assertFalse(app.build_state(self.root)["gate"]["allowed"])
+
     def test_one_broken_item_is_left_out_and_the_others_stay(self):
         real = app._clean
         with patch.object(app, "_clean", side_effect=lambda v: (_ for _ in ()).throw(ValueError("odd quote")) if v == "BAD" else real(v)):

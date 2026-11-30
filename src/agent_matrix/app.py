@@ -383,10 +383,19 @@ def login_state(root,gate):
 
 
 def build_state(root, *, recent_commands=None):
+    from . import account_gate, thread
+    root = Path(root)
+    gate = account_gate.status(root)
+    if not gate["allowed"]:
+        return login_state(root, gate)
+    with thread.settings_reader(root):
+        return _ready_state(root, gate, recent_commands)
+
+
+def _ready_state(root, gate, recent_commands):
     from . import inbox, positioning, thread, task_calendar
     from .snapshot import _snapshot
     from .workenv import is_running, read_status
-    root = Path(root)
     broken = {}
 
     def part(name, fn, default):
@@ -401,10 +410,6 @@ def build_state(root, *, recent_commands=None):
             activity.swallowed(root, f"app.build_state.{name}", exc)
             print(f"超级清单页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
             return default
-    from .account_gate import status as account_status
-    gate=account_status(root)
-    if not gate['allowed']:
-        return login_state(root,gate)
     # A command may finish while items are being read. An older item snapshot must never certify it as done.
     commands = recent_commands() if recent_commands is not None else []
     snap = part("事项", lambda: _snapshot(root), {})
