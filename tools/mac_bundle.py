@@ -81,6 +81,10 @@ def build(out, identity, protect=True):
     shutil.rmtree(site / "bin", ignore_errors=True)
     for d in site.rglob("__pycache__"):
         shutil.rmtree(d, ignore_errors=True)
+    from protect import ui_problems
+    missing = ui_problems(site / "agent_matrix")
+    if missing:
+        raise SystemExit("\n".join(missing))
     if protect:   # 正式包默认保护：只带字节码、提示词加密（用包内 Python 编，字节码才和它对得上）；内部测试包可加 --allow-unprotected
         run(py, ROOT / "tools/protect.py", "build", site / "agent_matrix")
         run(py, ROOT / "tools/protect.py", "check", site / "agent_matrix")

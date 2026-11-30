@@ -19,6 +19,7 @@ from superlist_cloud.apple_auth import AppleOAuth
 from superlist_cloud.models import Base,AuthFlow
 from agent_matrix import cloudaccount as ca
 
+from agent_matrix import uiassets
 ROOT=Path(__file__).resolve().parents[1]
 TEMP=tempfile.TemporaryDirectory(prefix='superlist-apple-fictional-');root=Path(TEMP.name)
 key=ec.generate_private_key(ec.SECP256R1());rsa_key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
@@ -57,19 +58,22 @@ config=SimpleNamespace(cloud_servers={'cn':'http://127.0.0.1:48010'},cloud_serve
 ca.servers=lambda _: {'cn':'http://127.0.0.1:48010'}
 base={'today':'2026-11-29','items':[],'threads':{},'deliverables':{},'inbox':[],'commands':[],'judgments':{},'worker':{},'system':{},'memory':{},'settings':{}}
 def state():
-    data=json.loads(json.dumps(base));data['settings']['cloud']=ca.view(root,config);return data
+    data=json.loads(json.dumps(base));cloud=ca.view(root,config)
+    data['settings'].update(cloud=cloud,onboarded=True,guide_version=7)
+    data['gate']={'allowed':bool(cloud.get('logged_in')),'state':'ready' if cloud.get('logged_in') else 'login'}
+    return data
 class Desktop(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def send(self,status,data,kind='application/json'):
         raw=data.encode() if isinstance(data,str) else json.dumps(data,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type',kind+'; charset=utf-8');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
     def do_GET(self):
         if self.path=='/api/state':return self.send(200,state())
+        page=uiassets.snapshot(ROOT/'src/agent_matrix/app/xinxiang.html')
         if self.path=='/':
-            html=(ROOT/'src/agent_matrix/app/xinxiang.html').read_text().replace('/*__DATA__*/null',json.dumps(state(),ensure_ascii=False)).replace('const LIVE = !D;','const LIVE = true;')
-            html=html.replace('fitWindow();\nif(LIVE){','S.view="sys";S.setTab="account";S.ob=null;S.news=false;fitWindow();\nif(LIVE){')
-            html=html.replace('const setupProblems = () => setupChecks().filter(x=>x.need&&x.state!=="ok"&&!x.out);','const setupProblems=()=>[];')
-            html=html.replace('<title>超级清单</title>','<title>Apple 与邮箱登录 · 虚构验收</title>')
-            return self.send(200,html,'text/html')
+            return self.send(200,page.html().replace('<title>超级清单</title>','<title>Apple 与邮箱登录 · 虚构验收</title>'),'text/html')
+        asset=page.asset(self.path)
+        if asset:
+            return self.send(200,asset[0].decode('utf-8'),asset[1].split(';')[0])
         if self.path.startswith(('/xiaobo/','/brands/')):
             file=ROOT/'src/agent_matrix/app'/self.path.lstrip('/')
             if file.is_file():

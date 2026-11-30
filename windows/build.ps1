@@ -22,6 +22,7 @@ New-Item -ItemType Directory -Force $site | Out-Null
 python -m pip install --disable-pip-version-check --no-warn-script-location --target $site ".[windows,memory]"
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
+# The protection check below also walks the installed HTML/CSS/module graph.
 # 2b. 安装包保护：只带字节码，提示词加密（用这份 Python 来编，字节码才和它对得上）。源码 .py 和明文 .md 都不进包。
 & "$Out\python\python.exe" tools\protect.py build "$site\agent_matrix"
 if ($LASTEXITCODE -ne 0) { throw "protect build failed" }

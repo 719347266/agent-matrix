@@ -4,6 +4,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from agent_matrix import organization,projects
 from agent_matrix.models import MatrixError
+from agent_matrix import uiassets
 ROOT=Path(__file__).resolve().parents[1]
 DATA=Path(tempfile.mkdtemp(prefix='superlist-organization-'))
 fixture=json.loads(subprocess.check_output(['node','-e','process.stdout.write(JSON.stringify(require("./tests/fixtures/navigation.cjs")))'],cwd=ROOT))
@@ -14,7 +15,7 @@ for i in fixture['items']:
 fixture['items'].extend([{'n':21,'rid':'fake-21','title':'微信好友转来的工作事项','who':'我','status':'未开始','source':'聊天','origin':{'kind':'聊天','person':'微信好友','friend':True}}, {'n':22,'rid':'fake-22','title':'邮件沟通不等于客户事项','who':'我','status':'未开始','source':'邮件','origin':{'kind':'邮件','person':'邮件联系人','client':True}}])
 
 def state():
- d=json.loads(json.dumps(fixture));d['projects']=projects.all(DATA)
+ d=json.loads(json.dumps(fixture));d['projects']=projects.all(DATA);d['settings'].update(onboarded=True,guide_version=7)
  rows=[{'record_id':i['rid'],'标题':i['title'],'编号':i['n']} for i in d['items']]
  organization.decorate(DATA,rows,d['items'],d['projects'],projects.place(DATA,rows));return d
 class Handler(BaseHTTPRequestHandler):
@@ -23,10 +24,12 @@ class Handler(BaseHTTPRequestHandler):
   raw=data.encode() if isinstance(data,str) else json.dumps(data,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type',kind+'; charset=utf-8');self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(raw)
  def do_GET(self):
   if self.path=='/api/state':return self.send(200,state())
+  page=uiassets.snapshot(ROOT/'src/agent_matrix/app/xinxiang.html')
   if self.path=='/':
-   html=(ROOT/'src/agent_matrix/app/xinxiang.html').read_text().replace('/*__DATA__*/null',json.dumps(state(),ensure_ascii=False)).replace('const LIVE = !D;','const LIVE = true;')
-   html=html.replace('const setupProblems = () => setupChecks().filter(x=>x.need&&x.state!=="ok"&&!x.out);','const setupProblems=()=>[];').replace('fitWindow();\nif(LIVE){','S.ob=null;S.news=false;fitWindow();\nif(LIVE){')
-   return self.send(200,html,'text/html')
+      return self.send(200,page.html().replace('<title>超级清单</title>','<title>事项导航 · 虚构验收</title>'),'text/html')
+  asset=page.asset(self.path)
+  if asset:
+      return self.send(200,asset[0].decode('utf-8'),asset[1].split(';')[0])
   if self.path.startswith(('/xiaobo/','/brands/')):
    p=ROOT/'src/agent_matrix/app'/self.path.lstrip('/')
    if p.is_file():self.send_response(200);self.send_header('Content-Type','image/svg+xml' if p.suffix=='.svg' else 'image/png');self.end_headers();self.wfile.write(p.read_bytes());return

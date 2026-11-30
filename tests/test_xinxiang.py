@@ -273,7 +273,7 @@ class PageVersionTests(unittest.TestCase):
         from unittest.mock import patch
         from agent_matrix import app
         html = app.PAGE.read_text(encoding="utf-8")
-        self.assertIn('const PAGE = /*__PAGE__*/"";', html)
+        self.assertIn('page: /*__PAGE__*/""', html)
         first = app.page_version()
         self.assertRegex(first, r"^[0-9a-f]{12}$")
         with tempfile.TemporaryDirectory() as tmp:
@@ -281,6 +281,21 @@ class PageVersionTests(unittest.TestCase):
             copy.write_text(html + "<!-- changed -->", encoding="utf-8")
             with patch.object(app, "PAGE", copy):
                 self.assertNotEqual(app.page_version(), first)
+                ui = copy.with_name("ui")
+                ui.mkdir()
+                for name in ("main.js", "app.css"):
+                    file = ui / name
+                    file.write_text("first", encoding="utf-8")
+                    old = app.uiassets.snapshot(copy)
+                    route = f"/ui/{old.version}/{name}"
+                    self.assertEqual(old.asset(route)[0], b"first")
+                    self.assertIn("javascript" if name.endswith(".js") else "css", old.asset(route)[1])
+                    file.write_text("other", encoding="utf-8")
+                    new = app.uiassets.snapshot(copy)
+                    self.assertNotEqual(new.version, old.version)
+                    self.assertIsNone(new.asset(route))
+                    self.assertIn("/ui/" + new.version + "/", new.html("token"))
+                    self.assertNotIn("__VERSION__", new.html("token"))
 
 
 # These business-unit tests use a verified owner; authentication boundaries are tested in test_account_gate.py.

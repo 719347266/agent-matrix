@@ -34,6 +34,8 @@ from .timeutil import TZ
 
 POLL_CHOICES = (1, 5, 10, 15, 30, 60)  # 多久读一次聊天, minutes
 
+from . import uiassets
+
 PAGE = Path(__file__).with_name("app") / "xinxiang.html"
 
 
@@ -824,10 +826,9 @@ def _take_waiting_tasks(root, config, commands):
 
 
 def page_version():
-    """Changes whenever the page file changes, so an open window can notice and reload itself."""
-    from hashlib import sha256
+    """Fingerprint of the shell, stylesheet and the complete module graph."""
     try:
-        return sha256(PAGE.read_bytes()).hexdigest()[:12]
+        return uiassets.snapshot(PAGE).version
     except OSError:
         return ""
 
@@ -1391,7 +1392,7 @@ class Handler(BaseHTTPRequestHandler):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         try:
             self.send_response(code)
-            if len(data) > 8192 and (self.path == "/api/state" or kind.startswith("text/html")):
+            if len(data) > 8192 and (self.path == "/api/state" or kind.startswith(("text/html", "text/css", "text/javascript"))):
                 self.send_header("Vary", "Accept-Encoding")
                 if any(v.strip().lower() == "gzip" for v in self.headers.get("Accept-Encoding", "").split(",")):
                     data = gzip.compress(data, compresslevel=1)
@@ -1412,9 +1413,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "forbidden"})
         path = urlparse(self.path).path
         if path in {"/", "/index.html"}:
-            page = PAGE.read_text(encoding="utf-8")
-            page = page.replace("/*__PAGE__*/\"\"", json.dumps(page_version())).replace("/*__TOKEN__*/\"\"", json.dumps(self.server.token))
-            return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+            page = uiassets.snapshot(PAGE)
+            return self._send(200, page.html(self.server.token).encode(), "text/html; charset=utf-8")
+        if path.startswith("/ui/"):
+            asset = uiassets.snapshot(PAGE).asset(path)
+            if asset is None:
+                return self._send(404, {"error": "not found"})
+            return self._send(200, *asset, cache=True)
         if path not in {"/api/state"} and not path.startswith(("/xiaobo/","/brands/","/icon","/favicon")):
             from .account_gate import status as account_status
             gate=account_status(self.server.root)

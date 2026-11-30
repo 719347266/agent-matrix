@@ -12,13 +12,13 @@ import time
 from unittest.mock import patch
 
 from PIL import ImageColor, ImageGrab
-from agent_matrix import winclient
+from agent_matrix import uiassets, winclient
 
 
 # This script is appended only to the isolated preview served below. The normal
 # page changes the theme, opens onboarding and handles notification links.
 SCENARIOS = """
-<script>
+<script type="module">
 (async () => {
   async function capture(name) {
     await new Promise(r => setTimeout(r, 450));
@@ -46,13 +46,23 @@ SCENARIOS = """
 def check(shots, profile):
     data = {"items": [], "threads": {}, "deliverables": {}, "inbox": [], "worker": {}, "settings": {}, "commands": []}
     assets = Path(winclient.__file__).with_name("app")
-    html = (assets / "xinxiang.html").read_text(encoding="utf-8")
-    html = html.replace("/*__DATA__*/null", json.dumps(data)).replace("</body>", SCENARIOS + "</body>")
+    page = uiassets.snapshot(assets / "xinxiang.html")
+    html = page.html(data=data).replace("</body>", SCENARIOS + "</body>")
     done, errors, captured = threading.Event(), [], []
     user32 = windll.user32
 
     class Preview(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path.startswith("/ui/"):
+                asset = page.asset(self.path)
+                if asset is None:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", asset[1])
+                self.end_headers()
+                self.wfile.write(asset[0])
+                return
             icon = self.path == "/icon.png"
             self.send_response(200)
             self.send_header("Content-Type", "image/png" if icon else "text/html; charset=utf-8")

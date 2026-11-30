@@ -1,10 +1,7 @@
 // Run with: node tests/test_client.cjs (no browser or npm dependencies).
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const vm = require("node:vm");
-const html = fs.readFileSync(path.join(__dirname, "../src/agent_matrix/app/xinxiang.html"), "utf8");
-const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const {html, loadClient} = require("./client_modules.cjs");
 const fixture = {
   today: "2026-11-17", demo: true, generated_at: "10:00", settings: {}, judgments: {},
   items: [], threads: {}, deliverables: {}, inbox: [], worker: {}, system: {}
@@ -16,13 +13,13 @@ const context = vm.createContext({ location:{hash:""},
   matchMedia: () => ({matches: false, addEventListener(){}}),
   window: {scrollTo(){}, addEventListener(){}, matchMedia: () => ({matches: false, addEventListener(){}})},
 });
-vm.runInContext(source.replace("/*__DATA__*/null", JSON.stringify(fixture)), context);
 const evaluate = s => vm.runInContext(s, context);
 const plain = s => JSON.parse(JSON.stringify(evaluate(s)));
 function reset(item) {
   evaluate(`D.items = [${JSON.stringify(item)}]; D.threads = {}; D.judgments = {}; S.working = false; S.view = "todo"; S.stage = null;`);
 }
 (async () => {
+  await loadClient(context, fixture);
   reset({n:45,title:"测试事项",status:"待确认",who:"AI"});
   assert.match(evaluate("sideHTML()"),/go\('calendar'\)/);
   assert.equal(evaluate('rowDate({created:"2026-11-27T09:00"})'),"", "no due date: the row says nothing about dates");

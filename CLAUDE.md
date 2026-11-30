@@ -2,11 +2,11 @@
 
 ## 小清对话页和事项快捷对话保持一致
 
-小清对话页（`xiaoboPage`、`loadChat`、`xbLiveInner`、`xbHim`）和事项详情里的快捷对话（`itemChat`、`itemComposer`、`itemXbLoad`、`itemXbSend`）都在 `src/agent_matrix/app/xinxiang.html`，两边必须表现一致。
+桌面页面外壳在 `src/agent_matrix/app/xinxiang.html`，样式在 `app/ui/app.css`，浏览器从 `app/ui/main.js` 加载各区域模块。
 
-- 改任意一边的对话界面（执行过程、计时、滚到最新消息、新消息跟着滚、执行进度条、消息样式等），同一次改动里另一边也要一起改，两边都验证过才算做完。
-- 能共用同一段代码就共用（如 `xbLiveInner(t)`、`xbJobRow(i, named)`），不要各写一份。
-- 两边确实需要不同的地方（比如快捷对话不显示事项编号和标题），在共用函数里用参数区分，并写明原因。
+- 小清页的 `xiaoboPage`（`ui/chat.js`）和详情页的 `itemView`（`ui/detail.js`）共用 `ui/chat.js` 的 `conversationPane`，由 `xbChatCol` 渲染消息和输入框。独立页显示关联事项和欢迎语，详情页传入当前事项并选择它的对话，保留详情底部操作。
+- 消息、思考过程、附件、输入框、发送与停止、滚动跟随都在聊天模块维护。修改后用同一个对话分别验证两处入口。
+- `loadChat` 更新对话，`xbLiveInner` 渲染正在执行的一轮，`xbHim` 渲染回复，`xbJobRow` 按入口决定是否显示事项编号和标题。
 
 ## 事项上发生的一切都要出现在对话里
 
