@@ -2,6 +2,7 @@
 
     python tools/mac_bundle.py build --out ~/Desktop/超级清单-测试包 [--identity "Apple Development: …"]
 
+正式包默认做安装包保护（tools/protect.py：源码转字节码、提示词加密）；内部测试包用 --allow-unprotected 保持原样。
 做的事：编译菜单栏壳 → 放入可搬运的 Python（Resources/runtime）→ 把本仓库代码和依赖装进 Resources/site
 → 写 Info.plist（数据放 ~/Library/Application Support/Superlist/Home）→ 由内向外签名 → zip + SHA256。
 包里不放任何用户数据库、授权 Key、Apple .p8、SMTP 密码、token；构建完会扫描并在发现可疑文件时失败。
@@ -57,7 +58,7 @@ def is_macho(path):
         return False
 
 
-def build(out, identity):
+def build(out, identity, protect=True):
     out = Path(out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
     app = out / "超级清单.app"
@@ -80,6 +81,9 @@ def build(out, identity):
     shutil.rmtree(site / "bin", ignore_errors=True)
     for d in site.rglob("__pycache__"):
         shutil.rmtree(d, ignore_errors=True)
+    if protect:   # 正式包默认保护：只带字节码、提示词加密（用包内 Python 编，字节码才和它对得上）；内部测试包可加 --allow-unprotected
+        run(py, ROOT / "tools/protect.py", "build", site / "agent_matrix")
+        run(py, ROOT / "tools/protect.py", "check", site / "agent_matrix")
     plist = {
         "CFBundleIdentifier": "com.agent-matrix.monitor", "CFBundleName": "超级清单", "CFBundleDisplayName": "超级清单",
         "CFBundleIconFile": "AppIcon", "CFBundleExecutable": "AgentMatrixMonitor", "CFBundlePackageType": "APPL",
@@ -96,7 +100,7 @@ def build(out, identity):
     zip_path = out / f"超级清单-{version()}-{commit()}-内测.zip"
     run("ditto", "-c", "-k", "--keepParent", app, zip_path)
     digest = sha256(zip_path.read_bytes()).hexdigest()
-    info = {"app": str(app), "zip": str(zip_path), "sha256": digest, "version": version(), "commit": commit(), "signed_with": identity or "ad-hoc",
+    info = {"app": str(app), "zip": str(zip_path), "sha256": digest, "version": version(), "commit": commit(), "signed_with": identity or "ad-hoc", "protected": protect,
             "distribution": "仅限开发账号登记的 Mac 内部测试；不是 Developer ID 公证包，不能对外分发"}
     (out / "BUILD.json").write_text(json.dumps(info, ensure_ascii=False, indent=2))
     print(json.dumps(info, ensure_ascii=False, indent=2))
@@ -142,9 +146,10 @@ def main(argv=None):
     b = sub.add_parser("build")
     b.add_argument("--out", required=True)
     b.add_argument("--identity", default=os.environ.get("SUPERLIST_DEV_IDENTITY", ""))
+    b.add_argument("--allow-unprotected", action="store_true", help="只用于内部测试包：包里保留 .py 源码和明文提示词，不能公开分发")
     a = p.parse_args(argv)
     if a.cmd == "build":
-        build(a.out, a.identity)
+        build(a.out, a.identity, protect=not a.allow_unprotected)
 
 
 if __name__ == "__main__":

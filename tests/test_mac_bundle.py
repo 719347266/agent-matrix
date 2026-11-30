@@ -8,6 +8,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import mac_bundle  # noqa: E402
 
 
+class ProtectionSwitch(unittest.TestCase):
+    def test_the_official_build_protects_by_default_and_tests_can_opt_out(self):
+        from unittest import mock
+        with mock.patch.object(mac_bundle, "build") as build:
+            mac_bundle.main(["build", "--out", "/tmp/x"])
+            self.assertTrue(build.call_args.kwargs["protect"])
+            mac_bundle.main(["build", "--out", "/tmp/x", "--allow-unprotected"])
+            self.assertFalse(build.call_args.kwargs["protect"])
+
+
 class ScanTests(unittest.TestCase):
     def make(self, files):
         tmp = tempfile.TemporaryDirectory()
