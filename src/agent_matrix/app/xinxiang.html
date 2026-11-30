@@ -1729,6 +1729,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .usage-val{font-size:13px;color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:56px;text-align:right}.usage-val.warn{color:var(--orange,#ff9500);font-weight:600}
 .usage-line .ai-line-info small:not(:empty){color:var(--ink3)}
 .ai-line .warn{color:var(--orange,#ff9500)}
+.rs-box{margin-top:12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--sheet);text-align:left}.rs-h{font-weight:600;margin-bottom:6px;color:var(--ink)}.rs-row{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13.5px;color:var(--ink2)}.rs-row b{margin-left:auto;font-weight:500;color:var(--ink)}
 .pro-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:99px;font-size:10.5px;font-weight:600;line-height:16px;background:var(--brand-soft);color:var(--brand);vertical-align:1px}
 .mb-compare{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px;margin-bottom:10px}
 .mb-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;padding:9px 14px;border-top:1px solid var(--line2);color:var(--ink2)}.mb-row:first-child{border-top:0}
@@ -4155,6 +4156,28 @@ const OB_CHK_SVG='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.3 
 /* 微信只有 Pro 能用：只在微信绑定的地方标一个小「Pro」，点了才说明并给升级入口（Windows 版不显示升级） */
 const wxLocked=()=>!windowsFrame&&mbOf().plan==="free"&&mbOf().wechat_allowed===false;
 const wxProTag=()=>`<small class="pro-tag">Pro</small>`;
+/* 引导里「读到了 N 条最近消息」：本机真实记录（/api/readstats），没读到就说正在读取，不编造数字 */
+let readstatsBusy=false;
+async function loadReadstats(){
+  if(!LIVE||readstatsBusy||Date.now()-(S.rsAt||0)<5000) return; readstatsBusy=true; S.rsAt=Date.now();
+  try{ S.readstats=await api("/api/readstats?hours=24"); S.rsErr=false; }catch(e){ S.rsErr=true; }
+  readstatsBusy=false; if(S.ob&&["tools","done"].includes(OB[S.ob.step]?.key)) render();
+}
+const rsClock=iso=>{ const d=new Date(iso); return isNaN(d)?"":String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); };
+function readBlock(){
+  const st=D.settings||{}, s=D.system||{};
+  const on=id=>st["want_"+id]||srcStatus(id,st,s)[0]==="ok";
+  if(!LIVE) return "";
+  loadReadstats();
+  const R=S.readstats, rows=(R&&R.sources||[]).filter(x=>on(x.kind)||x.count>0||x.last_read_at);
+  const connected=["feishu","wechat","slack",...DIRECT_SOURCES,"jira"].filter(on);
+  if(!connected.length) return "";
+  const line=x=>{ const detail=x.count>0?`${x.count} 条`:x.kind==="jira"&&x.last_read_at?`已连接，最近读取 ${rsClock(x.last_read_at)}`:"正在读取…";
+    return `<div class="rs-row">${brandIcon(x.kind,18)}<span>${esc(x.name||SRC_LABELS[x.kind]||x.kind)}</span><b>${detail}</b></div>`; };
+  const shown=connected.map(k=>rows.find(x=>x.kind===k)||{kind:k,name:SRC_LABELS[k]||k,count:0});
+  const total=R&&R.total>0?R.total:0;
+  return `<div class="rs-box" role="status"><div class="rs-h">${total?`读到了 ${total} 条最近消息`:"正在读取…"}</div>${shown.map(line).join("")}</div>`;
+}
 function wxProHint(){ toast("微信仅 Pro 可用，升级后即可接入"); S.cloudDlg={kind:"plans"}; render(); }
 const obTool=(key,on,done,name)=>{
   const id=key.replace(/^want_/,""), active=!!(done||on);
@@ -4220,7 +4243,7 @@ const OB=[
       const [tone,state]=srcStatus(id,st,s);
       return `<button class="ob-tool-card ${st["want_"+id]||tone==="ok"?"on":""}" onclick="obSource('${id}')"><span class="ob-tool-ic">${brandIcon(id,28)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${SRC_LABELS[id]}</span><span class="ob-tool-sub">${tone?esc(state):OB_TOOL_SUB[id]}</span></span><span aria-hidden="true">›</span></button>`;
     });
-    return `<div class="ob-tool-grid">${obTool("want_feishu",st.want_feishu,s.record?.feishu_ready,"飞书")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${direct.join("")}</div>`;
+    return `<div class="ob-tool-grid">${obTool("want_feishu",st.want_feishu,s.record?.feishu_ready,"飞书")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${direct.join("")}</div>${readBlock()}`;
   }},
   {key:"ai",title:"选择驱动小清的 AI",sub:"默认用你已登录的 AI 订阅套餐，自动检测本机已登录的账号。",body:st=>{
     const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&SUB_OK(sub)||apiReady(st);
@@ -4233,7 +4256,7 @@ const OB=[
       +`<p class="ob-tip ${done?"ok":""}">${done?"配置完成，可以开始使用。"+(list.some(x=>OB_BACKGROUND.includes(x.k)&&x.state!=="ok")?"小清将在后台继续完善你的画像，完成后可在「记忆」中查看。":"")
         :obWaiting(list).length?"等待完成："+obWaiting(list).map(x=>`${esc(x.name)}（${esc(x.text)}）`).join("；")
         :local?"已选定引擎。":"请选择已登录的账号，或添加供应商。"}</p>`; }},
-  {key:"done",title:"准备好了",sub:"从现在起，小清开始替你看消息、整理事项。",body:()=>`<div class="ob-done"><p>我已经在帮你看消息了。</p><p class="hint">有需要你拍板的事，我会在事项里等你。</p></div>`},
+  {key:"done",title:"准备好了",sub:"从现在起，小清开始替你看消息、整理事项。",body:()=>`<div class="ob-done"><p>我已经在帮你看消息了。</p><p class="hint">有需要你拍板的事，我会在事项里等你。</p></div>${readBlock()}`},
 ];
 async function obRole(text){
   text=String(text||"").replace(/\s+/g," ").trim().slice(0,60); if(!text) return;
