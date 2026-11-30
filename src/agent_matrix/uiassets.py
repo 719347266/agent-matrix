@@ -33,20 +33,16 @@ class Page:
 
 def snapshot(shell: Path):
     paths = [shell, *sorted(shell.with_name("ui").glob("*.js")), *sorted(shell.with_name("ui").glob("*.css"))]
-    signature = []
-    for path in paths:
-        stat = path.stat()
-        signature.append((path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
-    return _read(tuple(signature))
+    # On Windows a same-size rewrite can retain every file timestamp used for caching.
+    # Version exactly the bytes we will serve, even after such a rewrite.
+    return _read(tuple((path.name, path.read_bytes()) for path in paths))
 
 
 @lru_cache(maxsize=2)
-def _read(signature):
+def _read(files):
     digest = sha256()
-    content = {}
-    for path, *_ in signature:
-        data = path.read_bytes()
-        digest.update(path.name.encode() + b"\0" + sha256(data).digest())
-        content[path.name] = data
-    shell = content.pop(signature[0][0].name).decode("utf-8")
+    content = dict(files)
+    for name, data in files:
+        digest.update(name.encode() + b"\0" + sha256(data).digest())
+    shell = content.pop(files[0][0]).decode("utf-8")
     return Page(digest.hexdigest()[:12], shell, content)

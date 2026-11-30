@@ -290,8 +290,12 @@ class PageVersionTests(unittest.TestCase):
                     route = f"/ui/{old.version}/{name}"
                     self.assertEqual(old.asset(route)[0], b"first")
                     self.assertIn("javascript" if name.endswith(".js") else "css", old.asset(route)[1])
+                    previous_stat = file.stat()
                     file.write_text("other", encoding="utf-8")
-                    new = app.uiassets.snapshot(copy)
+                    actual_stat = Path.stat
+                    # Windows can report unchanged file metadata after a same-size edit.
+                    with patch.object(Path, "stat", lambda path, **kw: previous_stat if path == file else actual_stat(path, **kw)):
+                        new = app.uiassets.snapshot(copy)
                     self.assertNotEqual(new.version, old.version)
                     self.assertIsNone(new.asset(route))
                     self.assertIn("/ui/" + new.version + "/", new.html("token"))
