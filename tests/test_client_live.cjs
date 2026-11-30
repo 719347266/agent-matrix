@@ -407,5 +407,10 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   await guide.run("obDone()");
   const final=posts2.find(([u,b])=>u==="/api/settings"&&b.onboarded);
   assert.deepEqual([final[1].guide_version,final[1].run_mode],[7,"work"],"nothing chosen for the run time: 上班时间 by default");
+  // 「AI 提示词驱动」已停用：选过它的旧用户自动切回 AI 订阅套餐使用，一句话说明，不报错
+  const dropPosts=[];
+  const dropped=harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:true,guide_version:99,engine:"driver:Antigravity",engine_sort:"driver:Antigravity"}}); if(url==="/api/subs")return response({subs:[{name:"claude",installed:true,state:"订阅",label:"Claude Code"}]}); dropPosts.push([url,JSON.parse(opts.body)]); return response({ok:true}); });
+  await dropped.run("load()"); await new Promise(r=>setImmediate(r)); await new Promise(r=>setImmediate(r));
+  assert.deepEqual(dropPosts.find(([u])=>u==="/api/settings")[1],{engine:"claude",engine_sort:"claude"},"moved back to the signed-in subscription");
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

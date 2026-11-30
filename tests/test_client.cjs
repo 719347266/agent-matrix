@@ -544,18 +544,13 @@ function reset(item) {
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);
   let any = pane("ai");
-  for (const label of ["AI 订阅套餐使用","执行","小清","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","离线","setSetting('engine','driver:Antigravity')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
+  for (const label of ["AI 订阅套餐使用","执行","小清","自定义配置"]) assert.ok(any.includes(label), label);
+  for (const bad of ["AI 提示词驱动","copySetupPrompt","copyPart("]) assert.ok(!any.includes(bad), "gone from the AI page: "+bad);
   assert.ok(any.indexOf("AI 订阅套餐使用") < any.indexOf("任务分工") && any.indexOf("任务分工") < any.indexOf("自定义配置"), "subscriptions first, then who does what, then build your own");
   assert.doesNotMatch(any,/setSetting\('engine','driver:Claude Code'\)/);
   const ready=plain('availableRoleAis({cindy:{installed:true,ready:false},drivers:[{name:"登记在线",online:true},{name:"登记离线",online:false}],provider_setup:{profiles:[{id:"good",name:"可用账号",has_key:true,test:{ok:true}},{id:"bad",has_key:true,test:{ok:false}}]}}).map(x=>x[0])');
-  assert.ok(ready.includes("api:good")&&ready.includes("driver:登记在线"));
-  for(const value of ["api:bad","cindy","driver:登记离线"])assert.ok(!ready.includes(value));
-  evaluate('S.found={tools:[{id:"fixture",name:"本机检测应用"},{id:"codex",name:"Codex"}]}');
-  const outside=evaluate('externalPanel({drivers:[{name:"登记应用",online:false}]}, "claude")');
-  for(const label of ["本机检测应用","登记应用","逐步审批","无法统计","漏步","较慢","保持打开"])assert.ok(outside.includes(label),label);
-  assert.doesNotMatch(outside,/Cursor|Antigravity|Cindy|>Codex</);
-  evaluate('S.found=null');
-  assert.doesNotMatch(evaluate('externalPanel({}, "claude")'),/external-line/);
+  assert.ok(ready.includes("api:good"));
+  for(const value of ["api:bad","cindy","driver:登记离线","driver:登记在线"])assert.ok(!ready.includes(value),"external drivers are never offered");
   // several accounts of one AI: the one in use is ticked, another can be picked, added (official login) or removed
   evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",accounts:[
     {id:"",label:"默认账号",chosen:false,state:"订阅"},{id:"a2",label:"b@example.com",chosen:true,state:"订阅"},{id:"a3",label:"账号 3",chosen:false,state:"没登录"}]},
@@ -568,12 +563,8 @@ function reset(item) {
   assert.match(subs, /subLogin\('claude','a2'\)">重新登录/, "signing in again is for the account in use");
   assert.ok(!/subAccount\('remove_account','claude',''\)/.test(subs), "the usual one cannot be removed");
   evaluate("S.subs=null");
-  let guide = evaluate('S.ob={step:OB.findIndex(x=>x.key==="ai"),started:true}; obView()');
-  for (const label of ["AI 接管","Antigravity 在线","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
-  assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">Antigravity</);
-  assert.match(evaluate("checkList()"),/执行引擎：Antigravity/); assert.match(evaluate("checkList()"),/应用打开时可接收任务（gemini-3）/);
-  evaluate('D.settings.drivers[0].online=false');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/当前离线（上次在线：11-20 16:40）/);
+  // the external-driver (prompt) way is stopped: an old setup that chose it is moved back, once, with one sentence
+  assert.deepEqual(plain("isPromptDriver('driver:X')"),true); assert.deepEqual(plain("isPromptDriver('claude')"),false);
   evaluate('D.settings={engine:"codex",intake_mode:"manual",me:{name:""},engine_tests:{},drivers:[]}');
   assert.match(evaluate("checkList()"),/请在上方切换已安装的引擎，或配置 API Key/);
   // WeChat blocked by macOS: two buttons that stay; every click spelled out underneath, folded; 「已开启，检测」 restarts the background so the permission takes
@@ -883,7 +874,8 @@ function reset(item) {
   assert.match(evaluate("newsView()"),/重新引导/); evaluate("S.ob=null; S.news=false");
   // no subscription that works here: the guide offers the subscriptions it found, and the paste-a-prompt way for any other AI
   const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.findIndex(x=>x.key==="ai"),copied:true}; obView()`);
-  for (const label of ["选择驱动小清的 AI","等待将引导词发送给 AI","连接后继续","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","AI 提示词驱动","把提示词交给你电脑上的其他 AI 工具执行，适合无法使用上面方式时"]) assert.ok(last.includes(label), label);
+  for (const label of ["选择驱动小清的 AI","连接后继续","openSub('codex')","openSub('claude')"]) assert.ok(last.includes(label), label);
+  for (const gone of ["AI 提示词驱动","copySetupPrompt","等待将引导词发送给 AI","复制接入提示词"]) assert.ok(!last.includes(gone), "no prompt-driven way in the guide: "+gone);
   assert.match(evaluate('subDialog("codex")'), /subLogin\(/);
   assert.match(evaluate('subDialog("claude")'), /安装指南/);
   // Codex: one 「＋ 添加账号」 — it asks which kind (subscription sign-in, or an API address and key), done in the same place

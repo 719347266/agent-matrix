@@ -1504,6 +1504,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 /* ========== Modals, Superlist Flagship Onboarding, AppDialog & Toasts ========== */
 .form-err{margin:8px 2px 0;color:var(--red);font-size:13px}.chip .rec{margin-left:6px;font-size:11px;opacity:.7}
 .ob-done{text-align:center;padding:8px 0 4px}.ob-done p:first-child{font-size:20px;font-weight:600;margin:0 0 8px;color:var(--ink)}
+.first-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:56px 20px}.first-empty .fe-face img{width:84px;height:84px}.first-empty h2{margin:6px 0 0;font-size:20px}.first-empty p{margin:0;max-width:340px;color:var(--ink2);line-height:1.6}.fe-acts{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;justify-content:center}
 .ob-mask,.modal,.dlg-mask{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(14,15,20,.46);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);padding:24px;animation:fade-in .18s var(--ease)}
 .dlg-mask{z-index:60}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
@@ -1894,6 +1895,20 @@ const TOKEN = /*__TOKEN__*/"";
 const PAGE = /*__PAGE__*/"";   /* which version of this page is showing; a newer one on disk reloads it */
 const LIVE = !D;
 let TODAY = (D && D.today) || new Date().toISOString().slice(0,10);
+/* 「AI 提示词驱动」已停用：选过它的旧用户自动切回 AI 订阅套餐使用，一句话说明，不报错 */
+const isPromptDriver=v=>String(v||"").startsWith("driver:");
+async function dropPromptDriver(){
+  const st=D.settings||{};
+  if(!LIVE||S.driverDropped||!(isPromptDriver(st.engine)||isPromptDriver(st.engine_sort))) return;
+  S.driverDropped=true;
+  try{
+    if(!S.subs) await loadSubs();
+    const pick=(S.subs||[]).find(x=>SUB_OK(x)), to=pick?pick.name:"claude", body={};
+    if(isPromptDriver(st.engine)) body.engine=to;
+    if(isPromptDriver(st.engine_sort)) body.engine_sort=to;
+    await api("/api/settings",body); toast("这种接入方式已停用，已切回 AI 订阅套餐使用"); await load();
+  }catch(e){ S.driverDropped=false; }
+}
 async function api(path, body, ms=12000){
   const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),ms);
   try {
@@ -1912,7 +1927,7 @@ async function load(){
   const seq=++loadSequence;
   try{ const data=await api("/api/state"); if(seq!==loadSequence)return;
     if(PAGE&&data.page&&data.page!==PAGE&&!midEdit()){ location.reload(); return; }  // the page itself was updated
-    D=data; TODAY=D.today; failing=false; failWhy=null; if(!LIVE||D.gate?.allowed){syncCommands();announce();} }
+    D=data; TODAY=D.today; failing=false; failWhy=null; if(!LIVE||D.gate?.allowed){syncCommands();announce();dropPromptDriver();} }
   catch(e){ if(seq!==loadSequence)return; failing=true; failWhy=e&&e.status?{status:e.status,text:String(e.message||"")}:null;
     if(e&&e.status===403&&recoverToken()) return; }
   if(failing || LIVE&&!D?.gate?.allowed || !openFromHash()) render();  // a notification or the menu may ask for one item or the inbox
@@ -2817,7 +2832,6 @@ function switchTo(exclude){
   for(const x of S.subs||[]) if(SUB_OK(x)&&!down[x.name]&&x.name!==exclude) out.push([x.name,x.label]);
   const a=st.api||{}, t=(st.engine_tests||{}).api;
   if(a.key&&(a.target||[])[2]&&t&&t.ok&&!down.api&&exclude!=="api") out.push(["api",engName("api")]);
-  for(const d of st.drivers||[]) if(d.online&&"driver:"+d.name!==exclude) out.push(["driver:"+d.name,d.name]);
   return out;
 }
 function outageCard(inPanel){
@@ -3093,7 +3107,13 @@ function listGroups(items,group=listGroup()){
   const keys=fixed?fixed.filter(k=>buckets.has(k)):order;
   return keys.map(k=>buckets.get(k));
 }
+/* 第一次进来还没有任何事项：不留空白，说清小清在做什么、下一步可以做什么 */
+function firstRunEmpty(){
+  const srcs=(typeof obHasSource==="function"&&obHasSource());
+  return `<div class="first-empty"><div class="fe-face">${brandFace()}</div><h2>还没有事项</h2><p>${srcs?"小清正在读你的消息，有需要你处理的事会出现在这里。":"连上一个工作来源，小清就会把消息里的事整理成清单。"}</p><div class="fe-acts"><button class="btn pri" onclick="addOpen()">＋ 新建事项</button><button class="btn" onclick="S.setTab='tool';go('sys')">${srcs?"再连一个来源":"连接工作来源"}</button></div></div>`;
+}
 function listBody(items){
+  if(!items.length&&!(D.items||[]).length) return firstRunEmpty();
   if(!items.length) return emptyList(listSplit()==="need"?"暂无需要你处理的事项":"当前分栏暂无事项");
   return listGroups(items,listPerspective()==="people"?"contact":listGroup()).map(g=>{
     const pid=g.key.startsWith("project:")?Number(g.key.slice(8)):g.key==="daily"?0:null;
@@ -4148,7 +4168,7 @@ function setupSteps(){
       text:done?"已接入":doing?(doing.step||"正在配置")+(doing.said?`　需你操作：${doing.said}`:""):gave?`接入失败${gave.why?"："+gave.why:""}`:later?"未接入":"排队中"}); };
   const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&((S.subs&&SUB_OK(sub))||st.engine_tests?.[main]?.ok), viaApi=apiReady(st)||!!roleProvider(st)?.test?.ok;
   out.push({k:"driver",name:"AI 接管",state:d||local||viaApi?"ok":"wait",text:d?`${d.name} 在线`:local?`使用你的 ${(sub||{}).label||engName(main)}`
-    :viaApi?`使用你的 ${engName("api")}`:main==="api"?"API Key 尚未测试通过":"等待将引导词发送给 AI"});
+    :viaApi?`使用你的 ${engName("api")}`:main==="api"?"API Key 尚未测试通过":"等待连接 AI"});
   out.push({k:"listener",name:"后台服务",state:s.listener==="运行中"?"ok":"later",text:s.listener==="运行中"?"运行中":"后台暂未就绪，可完成配置后重试"});
   tool("feishu","飞书",!!r.feishu_ready); tool("slack","Slack",!!s.slack);
   const wxs=(s.wechat||{}).status||{}, wxBlocked=wxOn(s)&&wxs.ok===false;   // switched on is not connected: it has to read
@@ -4206,7 +4226,7 @@ const OB=[
     return mainAiCards(true)+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list):"")
       +`<p class="ob-tip ${done?"ok":""}">${done?"配置完成，可以开始使用。"+(list.some(x=>OB_BACKGROUND.includes(x.k)&&x.state!=="ok")?"小清将在后台继续完善你的画像，完成后可在「记忆」中查看。":"")
         :obWaiting(list).length?"等待完成："+obWaiting(list).map(x=>`${esc(x.name)}（${esc(x.text)}）`).join("；")
-        :local?"已选定引擎。":S.ob.copied?"请将引导词粘贴并发送给你的 AI，接入后会更新状态。":"请选择已登录的账号或添加供应商。两者均无法使用时，可查看「AI 提示词驱动」。"}</p>`; }},
+        :local?"已选定引擎。":"请选择已登录的账号，或添加供应商。"}</p>`; }},
   {key:"done",title:"准备好了",sub:"从现在起，小清开始替你看消息、整理事项。",body:()=>`<div class="ob-done"><p>我已经在帮你看消息了。</p><p class="hint">有需要你拍板的事，我会在事项里等你。</p></div>`},
 ];
 async function obRole(text){
@@ -5251,7 +5271,7 @@ function roleProvider(st,key="engine"){
   return value.startsWith("api:")?st.provider_setup?.profiles.find(p=>p.id===value.slice(4)):null;
 }
 function externalAis(st){
-  const rows=(st.drivers||[]).map(d=>({value:"driver:"+d.name,name:d.name,app:d.app,ready:!!d.online,state:d.online?"已接入":"离线"}));
+  const rows=[];
   const names=new Set(rows.flatMap(d=>[d.name,d.app].filter(Boolean).map(x=>x.toLowerCase())));
   if((st.cindy?.installed||st.cindy?.ready)&&(!names.has("cindy")||st.cindy.ready&&st.cindy.same_project)){
     const ready=!!(st.cindy.ready&&st.cindy.same_project);
@@ -5324,10 +5344,9 @@ function aiPage(st,s){
       setRow("小清","任务规划、意图识别、交付核对与日常对话。"+who(sort),"",roleChoice("engine_sort",roleValue(st,"engine_sort"),opts))
       +setRow("执行","按小清计划执行任务，并根据反馈修改交付物。"+who(work),"",roleChoice("engine",roleValue(st,"engine"),opts))
       +setRow("单事项覆盖","可在单个事项详情页的「更多」中单独指定执行引擎。",""));
-  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自定义配置：AI 提示词驱动与模型设置</summary>`+setSec("diy","","",
+  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自定义配置：模型设置</summary>`+setSec("diy","","",
       (useCindy?cindyRows(cindy,st):"")+(standby!==""||outside(work)||outside(sort)?fallbackRow(st,found):"")+used.map(e=>engineRow(e,st,found[e])).join("")
-      +setRow("AI 提示词驱动","把提示词交给你电脑上的其他 AI 工具执行，可分别指定规划或执行。",
-        `<button class="btn" onclick="copyPart('sort')">复制小清引导词</button><button class="btn" onclick="copyPart('work')">复制执行引导词</button>`))+`</details>`;
+      )+`</details>`;
   const adv=`<details class="more-set" ${S.aiAdvOpen?"open":""} ontoggle="S.aiAdvOpen=this.open"><summary>高级配置：多账号切换、拆分规划与执行引擎、自定义接入</summary>${subsSection()}${whoDoes}${diy}</details>`;
   return mainAiCards()+fix+adv
    +`<p class="hint" style="margin:10px 2px 0">开发模式（对外操作前等待审批）可在<a href="#" onclick="openWorkSettings();return false">「AI 执行」</a>中开启。</p>`;
@@ -5437,7 +5456,7 @@ function mainAiCards(guide=false){
   const legacy=(!a||(!a.profiles.length&&st.api?.key))?aiLine("api",st.api?.target?.[0]||"API Key","按量付费",[apiReady(st)?"ok":"","原有配置"],"openSub('legacy')","管理","openSub('legacy')"):"";
   const add=a?.catalog.length?`<button class="ai-add" onclick="providerEdit()"><span aria-hidden="true">＋</span>${guide?"填一个供应商的 Key":"添加供应商"}</button>`:"";
   const list=`<div class="ai-group"><h3>正在使用</h3>${activeAi(st,subs)}</div><div class="ai-group"><h3>AI 订阅套餐使用</h3><div class="ai-list">${rows}${providerRows()}${legacy}${add}</div></div>`;
-  const other=externalPanel(st,main);
+  const other="";   // 「AI 提示词驱动」已停用并隐藏
   const selectedWork=roleValue(st,"engine"),selectedSort=roleValue(st,"engine_sort");
   const split=selectedSort!==selectedWork?`<div class="sc-split">当前执行使用 ${esc(engName(selectedWork))}，规划与对话使用 ${esc(engName(selectedSort))}。<button class="btn" onclick="useMainAi(${esc(JSON.stringify(selectedWork))})">统一使用 ${esc(engName(selectedWork))}</button></div>`:"";
   return list+split+other;
@@ -5491,12 +5510,9 @@ function copyPart(part){
 }
 function advancedSection(st,s,w){
   const builtin=st.builtin_driver!==false, useCindy=st.engine==="cindy";
-  const seen=(w.drivers||[]).map(d=>`<div>${esc(d.driver)}：最近 ${esc(d.last)}，已完成 ${d.done||0} 项${d.open?`，处理中 ${d.open} 项`:""}</div>`).join("");
   return `<div class="list">`
     +setRow("本机 AI 执行", builtin?`本机 AI 将自动处理队列中的任务${useCindy?"（执行已交由 Cindy，本机仅负责整理）":"（最多并行 10 项）"}。`:"已关闭：本机暂停执行，仅等待外部 AI 领取任务。",toggle("builtin_driver",builtin))
     +setRow("允许本机 Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
-    +setRow("AI 提示词驱动","把提示词交给你电脑上的其他 AI 工具执行，适合无法使用「AI 订阅套餐使用」时（详见「AI 引擎」）。",`<button class="btn" onclick="copyGuide()">复制接入说明</button>`,
-      `<details><summary>查看接入说明${seen?"及近期接入记录":""}</summary><div class="guide" style="padding:10px 0 0"><pre id="guide">${esc(D.guide||"")}</pre>${seen?`<div class="hint" style="margin:0">${seen}</div>`:""}</div></details>`)
     +setRow("后台服务","负责消息同步、事项整理、提醒与数据备份。",`<span class="eng-state ${s.listener==="运行中"?"ok":"bad"}">${esc(s.listener||"未知")}</span>`)
     +`</div>`;
 }
@@ -7102,7 +7118,7 @@ function aiPickView(i){
     <div class="acts"><button class="btn pri" onclick="copyText(S.handoff.text,'已复制引导词')">复制引导词</button><button class="btn ghost" onclick="S.handoff=null;render()">完成</button></div></div>`;
   if(S.aiPick!==i.n) return "";
   const found=(D.system||{}).engines||{}, usual=st.engine||"codex", now=i.provider_for?"provider:"+i.provider_for:i.ai_for||"";
-  const opts=[["",`跟随默认设置（${engName(usual)}）`],...(st.drivers||[]).map(d=>["driver:"+d.name,d.name+(d.online?"":"（离线）")]),["cindy","Cindy"],
+  const opts=[["",`跟随默认设置（${engName(usual)}）`],["cindy","Cindy"],
     ...LOCAL_ENGINES.filter(e=>found[e]!==false&&(e!=="api"||!st.provider_setup?.profiles.length)).map(e=>[e,ENGINE_NAME[e]]),...((st.provider_setup||{}).profiles||[]).map(p=>["provider:"+p.id,p.name+(p.key_last4?" ····"+p.key_last4:"")]),[HANDOFF,"其他 AI…"]].filter(([v])=>v===""||v!==usual);
   return `<div class="chips" style="margin:12px 0 0;align-items:center"><span class="hint" style="margin:0 4px 0 0">仅调整当前事项，不影响默认配置：</span>${opts.map(([v,l])=>`<button class="chip ${v===now?"on":""}" data-v="${esc(v)}" onclick="handTo(${i.n},this.dataset.v)">${esc(l)}</button>`).join("")}</div>`;
 }
