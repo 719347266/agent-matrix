@@ -181,8 +181,8 @@ function harness({live=false,fetch,storage=new Map()}={}){
  layout.run('S.projectMenu=true;render()');assert.match(layout.run('projectTopMenu()'),/项目资料位置[\s\S]*重命名[\s\S]*删除项目[\s\S]*新建项目/);
  for(const fn of layout.events.get('keydown'))fn({key:'Escape'});assert.equal(layout.run('S.projectMenu'),false);assert(layout.elements.get('#project-menu-button').focused);
  assert.doesNotMatch(layout.run('listBar(contextItems())'),/class="late"|逾期/);assert.match(layout.run('allPage()'),/逾期 1 项/);
- layout.run('D.settings.run={mode:"urgent",state:{why:"after_hours",on:false,urgent:true,when:"明天 09:00",detail:"明天恢复"}};D.system.listener="运行中"');
- assert.match(layout.run('sideHTML()'),/已下班·关注紧急消息/);assert.doesNotMatch(layout.run('allPage()'),/class="offhours"/);
+ layout.run('D.settings.run={mode:"urgent",chosen:true,state:{why:"after_hours",on:false,urgent:true,when:"明天 09:00",detail:"明天恢复"}};D.system.listener="运行中"');
+ assert.match(layout.run('sideHTML()'),/<span class="ai-lbl">已下班<\/span>/);assert.doesNotMatch(layout.run('allPage()'),/class="duty"/);assert.match(layout.run('offHoursBar()'),/小清已下班[^]*只提醒急事[^]*明天 09:00 上班/);
  layout.run('S.aiOpen=true');assert.match(layout.run('sideHTML()'),/调整运行时段/);
  // One lightweight reminder button; one list, triggered first, matching the selected context.
  layout.run('openListHome();D.reminders=Array.from({length:8},(_,i)=>({id:100+i,status:i===0?"hit":"open",kind:"wait",n:i<3?3:2,person:i<3?"示例同事":"示例玻璃公司",wait_for:"虚构等待 "+i,days:2,hit:i===0?{quote:"已收到",where:"虚构邮件"}:null}))');

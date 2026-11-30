@@ -92,14 +92,16 @@ function reset(item) {
   // whether 小清 runs now: a line at the bottom left, a few words; the whole sentence on hover; nothing next to the title
   evaluate('D.system.listener="运行中"'); assert.match(evaluate("runLine()"),/class="run-line off" onclick="S.setTab='run';go\('sys'\)" title="下班了，已停；明天 08:30 开始[^"]*"><i><\/i><span>已停 · 明天 08:30 开始/);
   assert.match(evaluate("sideHTML()"),/run-line/); assert.doesNotMatch(evaluate("healthDot(0)")||"",/run/);
-  // 下班了：事项页最上面一句话；开了「盯着要紧事」说急事会通知，没开说不再收新事；你在用就先照常做；上班或一直运行时不出现
+  // 下班了：顶部栏一枚小标签，一句短话；开了「盯着要紧事」说只提醒急事，没开说暂停收新消息；你在用就照常做；上班或一直运行时不出现
   evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,why:"after_hours",when:"明天 08:30",text:"已停 · 明天 08:30 开始"}}`);
-  assert.match(evaluate("offHoursBar()"),/已下班，不再扫描新消息、不收新事项。明天 08:30 自动恢复/);
-  assert.doesNotMatch(evaluate('S.view="all"; S.listSplit="all"; allPage()'),/class="offhours"/);assert.match(evaluate("sideHTML()"),/已下班/);
+  assert.match(evaluate("offHoursBar()"),/class="duty" onclick="S\.setTab='run';go\('sys'\)" title="已下班，暂停扫描新消息、不收新事项；明天 08:30 自动恢复。[^"]*"><svg[^]*<b>小清已下班<\/b><span class="why">，暂停收新消息<\/span><span class="when"> · 明天 08:30 上班<\/span>/);
+  assert.doesNotMatch(evaluate('S.view="all"; S.listSplit="all"; allPage()'),/class="duty"/, "it is in the top bar, not in the list");
+  assert.match(evaluate("sideHTML()"),/<span class="ai-lbl">已下班<\/span>/, "bottom left: a word that fits");
   evaluate(`D.settings.run.mode="urgent"; D.settings.run.state={...D.settings.run.state,urgent:true}`);
-  assert.match(evaluate("offHoursBar()"),/已下班。有紧急消息（@你、私聊、催你的）我会通知你。明天 08:30/);
+  assert.match(evaluate("offHoursBar()"),/title="已下班。有紧急消息（@你、私聊、催你的）会通知你；明天 08:30 正常开始。[^]*<b>小清已下班<\/b><span class="why">，只提醒急事<\/span><span class="when"> · 明天 08:30 上班/);
+  assert.doesNotMatch(evaluate("sideHTML()"),/已下班·/, "the bottom left stays short");
   evaluate(`D.settings.run.state={on:true,why:"owner",when:"明天 08:30"}`);
-  assert.match(evaluate("offHoursBar()"),/现在是下班时间，你在用，小清先照常做；你离开后只盯紧急消息/);
+  assert.match(evaluate("offHoursBar()"),/title="下班时间，你在用，小清先照常做；你离开后只盯紧急消息[^]*<b>下班时间<\/b><span class="why">，你在用，小清照常做<\/span><span class="when"><\/span>/);
   evaluate(`D.settings.run.state={on:true,why:"",text:"运行中 · 18:30 下班"}`); assert.equal(evaluate("offHoursBar()"),"");
   evaluate(`D.settings.run.mode="always"; D.settings.run.state={on:true,why:""}`); assert.equal(evaluate("offHoursBar()"),""); evaluate(`D.settings.run.mode="work"`);
   evaluate(`D.settings.run.state={on:true,text:"运行中 · 18:30 下班",detail:"上班时间，正常运行"}`); assert.match(evaluate("runLine()"),/class="run-line on"[\s\S]*运行中 · 18:30 下班/);
@@ -1376,6 +1378,10 @@ function reset(item) {
   assert.match(evaluate('S.fdaCheck={error:"仍未获得权限"}; wxFdaRow("/x.app")'), /仍未获得权限/);
   evaluate('S.fdaCheck=null; S.fdaOpened=false');
   assert.ok(html.includes(".row>.acts .kid-link{flex:none;white-space:nowrap"), "AI 备材料的状态固定靠右，不折行");
+  // 不出现滚动条：全站隐藏，弹出框按内容和窗口伸缩
+  assert.ok(html.includes("*{scrollbar-width:none}") && html.includes("*::-webkit-scrollbar{display:none"), "no scroll bars anywhere");
+  assert.doesNotMatch(html, /scrollbar-width:thin|scrollbar-color:/, "no place brings a scroll bar back");
+  assert.match(html, /\.xc-menu\.right\{[^}]*width:max-content[^}]*max-height:calc\(100vh/, "the model menu is as wide as its contents and as tall as the window allows");
   const keepItems=evaluate("JSON.stringify(D.items)");
   assert.match(evaluate('D.items=[{n:301,title:"父",status:"未开始",who:"我"},{n:302,title:"子",status:"待验收",who:"AI",parent:301}]; row(byN(301))'),
     /<div class="acts"><button class="lnk kid-link"[^>]*openItem\(302\)[^>]*>AI 已备好材料，待验收 ›<\/button><button[^>]*>取消</, "on the same line as the row's buttons, not in the line under the title");
