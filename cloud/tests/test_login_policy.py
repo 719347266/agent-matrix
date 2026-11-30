@@ -67,6 +67,7 @@ def test_optional_absolute_cap_clamps_both_tokens(app, client, account, monkeypa
 
 
 def test_device_proof_and_entitlement_have_independent_deadlines(app, account):
+    app.state.settings.trial_days = 14   # 试用比 7 天离线凭证长时，凭证按 7 天；更短的试用由下面单独核对
     actor = account()
 
     def near_days(expiry, days):
@@ -218,3 +219,11 @@ def test_settings_can_override_all_policy_knobs(monkeypatch):
     assert all(
         getattr(settings, name.lower()) == value for name, value in overrides.items()
     )
+
+
+def test_entitlement_never_outlives_a_short_trial(app, account):
+    app.state.settings.trial_days = 3
+    actor = account()
+    result = actor.post("/v1/membership/entitlement").json()
+    end = datetime.fromisoformat(result["expires_at"]).astimezone(UTC).replace(tzinfo=None)
+    assert abs((end - now() - timedelta(days=3)).total_seconds()) < 5

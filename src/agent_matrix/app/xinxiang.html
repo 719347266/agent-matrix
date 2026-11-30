@@ -1977,7 +1977,7 @@ async function load(){
   if(data){
     if(PAGE&&data.page&&data.page!==PAGE&&!midEdit()){ location.reload(); return; }
     D=data; TODAY=D.today; failing=false; failWhy=null;
-    try{ if(!LIVE||D.gate?.allowed){syncCommands();announce();dropPromptDriver();} }
+    try{ if(!LIVE||D.gate?.allowed){syncCommands();announce();dropPromptDriver();trialNotice();} }
     catch{ failing=true; failWhy="response"; }
   }
   if(failing || LIVE&&!D?.gate?.allowed || !openFromHash()) render();  // a notification or the menu may ask for one item or the inbox
@@ -2159,7 +2159,7 @@ function renderDialog(){
   host.innerHTML=`<div class="dlg-mask" onclick="if(event.target===this)dialogCancel()"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title">
     <div class="dlg-head">${ic}<h3 class="dlg-title" id="dlg-title">${esc(d.title||"请确认")}</h3></div>
     ${d.body?`<p class="dlg-body">${esc(d.body)}</p>`:""}${input}
-    <div class="dlg-foot"><button type="button" class="btn" id="dlg-cancel" onclick="dialogCancel()">${esc(d.cancelText||"取消")}</button><button type="button" class="btn ${danger?"danger":"pri"}" id="dlg-ok" onclick="dialogSubmit()">${esc(d.confirmText||"确定")}</button></div>
+    <div class="dlg-foot">${d.alert?"":`<button type="button" class="btn" id="dlg-cancel" onclick="dialogCancel()">${esc(d.cancelText||"取消")}</button>`}<button type="button" class="btn ${danger?"danger":"pri"}" id="dlg-ok" onclick="dialogSubmit()">${esc(d.confirmText||"确定")}</button></div>
   </div></div>`;
   setTimeout(()=>{
     const target=d.kind==="prompt"?$("#dlg-input"):(danger?$("#dlg-cancel"):$("#dlg-ok"));
@@ -4733,6 +4733,13 @@ async function updateNow(){
 }
 /* 超级清单账号：登录（浏览器授权）、会员与额度、设备、手机扫码登录。页面只拿到是否登录、档位和用量，拿不到任何登录凭证 */
 const cloudSeen=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } };
+/* 新账号送的 Pro 试用：每个账号只在这台电脑上提示一次，说清送了几天、到期后怎样 */
+function trialNotice(){
+  const c=cloudView(); if(!c.logged_in||!c.trial||!(c.days_left>0)||S.dlg||S.ob) return;
+  const key="trial-notice:"+(c.user_tail||"")+":"+(c.device_id||"");
+  try{ if(localStorage.getItem(key)) return; localStorage.setItem(key,"1"); }catch{ return; }
+  openConfirm({alert:true,title:`送你 ${c.days_left} 天 Pro 试用`,body:`新账号已开通 Pro，试用期内可使用全部功能。到期后自动回到免费版，不会扣费。`,confirmText:"知道了"});
+}
 const cloudView=()=>(D.settings||{}).cloud||{servers:{},methods:{},usage:{wechat:{},meetings:{}},limits:{}};
 const CLOUD_ICON={google:"G",apple:"A"};
 function cloudIcon(p,size=26){ if(CLOUD_ICONS[p]) return `<span aria-hidden="true" class="ai-letter cloud-ic"><svg viewBox="0 0 24 24">${CLOUD_ICONS[p]}</svg></span>`; return brandIcon(p,size)||`<span aria-hidden="true" class="ai-letter">${esc(CLOUD_ICON[p]||String(p||"?").slice(0,1).toUpperCase())}</span>`; }

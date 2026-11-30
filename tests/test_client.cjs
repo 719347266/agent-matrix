@@ -410,6 +410,11 @@ function reset(item) {
   acct = pane("account");
   assert.match(acct,/<b>邮箱<\/b><small>用验证码登录<\/small>[\s\S]*S.emailLogin=\{region:'cn'\}/);
   evaluate('S.emailLogin={region:"cn"}'); acct = pane("account");
+  // 新账号送的 Pro 试用：弹一次「送你 N 天 Pro 试用」，只有「知道了」，同一账号同一台电脑不再弹
+  evaluate(`globalThis.localStorage=(()=>{const m={};return {getItem:k=>m[k]??null,setItem:(k,v)=>{m[k]=String(v)}};})(); var keepCloud=D.settings.cloud, keepOb=S.ob; S.ob=null; S.dlg=null; D.settings.cloud={...(keepCloud||{}),logged_in:true,trial:true,days_left:3,user_tail:"a1b2",device_id:"d1"}; trialNotice()`);
+  assert.equal(evaluate("S.dlg&&S.dlg.title"), "送你 3 天 Pro 试用"); assert.ok(evaluate("S.dlg.alert")); assert.equal(evaluate("S.dlg.confirmText"), "知道了"); assert.match(evaluate("renderDialog.toString()"), /d\.alert\?"":/, "an alert dialog has no 取消 button");
+  evaluate("S.dlg=null; trialNotice()"); assert.equal(evaluate("S.dlg"), null, "shown once per account on this computer");
+  evaluate("D.settings.cloud=keepCloud; S.ob=keepOb; S.dlg=null");
   assert.match(acct,/id="em-addr" type="email"[\s\S]*id="em-send"[^>]*>获取验证码</); assert.doesNotMatch(acct,/id="em-addr"[^>]*onkeydown/, "Enter in the email box never sends a code: only the button does"); assert.doesNotMatch(acct,/id="em-code"/, "the code box comes once a code was sent");
   evaluate('S.emailLogin={region:"cn",addr:"wang@example.com",sent:true,until:Date.now()+60000,msg:"验证码已发到 wang@example.com，5 分钟内有效"}'); acct = pane("account");
   assert.match(acct,/id="em-send"[^>]* disabled [^>]*>60 秒后重发</); assert.match(acct,/id="em-code"[^>]*maxlength="6"[\s\S]*cloudEmailLogin\(\)">登录/);

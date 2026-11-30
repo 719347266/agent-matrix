@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     otp_hour_limit: int | None = Field(default=5, ge=1)
     otp_attempts: int = Field(default=5, ge=1, le=10)
     cancellation_days: int = Field(default=7, ge=1, le=30)
-    trial_days: int = Field(default=14, ge=0)
+    trial_days: int = Field(default=3, ge=0)
     internal_api_key: str = ""
     billing_timezone: str = "UTC"
     plans_file: Path = Path(__file__).with_name("plans.json")
