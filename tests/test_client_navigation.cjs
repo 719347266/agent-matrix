@@ -17,9 +17,19 @@ function harness({live=false,fetch,storage=new Map()}={}){
 (async()=>{
  const legacy=new Map([['xinxiang.space','personal'],['xinxiang.dim','people'],['xinxiang.all','已结束'],['xinxiang.proj','2']]);
  const h=harness({storage:legacy});
- assert.equal(h.run('listSplit()'),'need');assert.equal(h.run('listGroup()'),'action');assert.equal(h.run('listPerspective()'),'project');assert.equal(h.run('S.listContext'),undefined);
- assert.deepEqual(h.plain('LIST_SPLITS.map(([k])=>[k,listItems().filter(i=>listMatches(i,k)).length])'),[['need',6],['due',7],['ai',3],['all',13],['done',2]]);
+ assert.equal(h.run('listSplit()'),'all');assert.equal(h.run('listGroup()'),'project');assert.equal(h.run('listPerspective()'),'project');assert.equal(h.run('S.listContext'),undefined);
+ assert.deepEqual(h.plain('LIST_SPLITS.map(([k])=>[k,listItems().filter(i=>listMatches(i,k)).length])'),[['all',13],['new',13],['need',6],['due',7],['ai',3],['done',2]]);
  assert.deepEqual(h.plain('listItems().map(i=>i.n)'),[1,2,3,4,5,6,7,8,9,10,13,14,15,16,17]);
+ {
+  const fresh=harness();
+  fresh.run('D.items.forEach(i=>i.created="2026-11-13"); Object.assign(byN(9),{created:TODAY+"T09:30:00",due:null});byN(2).created=TODAY+"T10:00:00";byN(3).created=addDays(TODAY,-2);byN(6).created=addDays(TODAY,-3);byN(7).created=addDays(TODAY,1);byN(13).created=TODAY;byN(1).updated=TODAY;pickListSplit("new")');
+  assert.deepEqual(fresh.plain('sortListRows(contextItems().filter(i=>listMatches(i,"new"))).map(i=>i.n)'),[2,9,3]);
+  assert.match(fresh.run('allPage()'),/示例产品周会/);
+  fresh.run('openListDirectory("meetings");pickListSplit("new")');
+  assert.match(fresh.run('allPage()'),/给示例同事开仓库权限/);
+  assert.doesNotMatch(fresh.run('allPage()'),/回复示例玻璃公司/);
+  fresh.run('byN(9).status="完成"');assert.match(fresh.run('allPage()'),/data-list-split="new"[^>]*>新任务<span class="n">0/);
+ }
  for(const [key] of h.plain('LIST_SPLITS')){
   h.run('pickListSplit('+JSON.stringify(key)+')');
   for(const [g] of h.plain('LIST_GROUPS')){
@@ -30,7 +40,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
  h.run('pickListSplit("need");setListGroup("source");pickListSplit("all");setListGroup("project");pickListSplit("need")');assert.equal(h.run('listGroup()'),'source');
  { // 项目总览：每个项目一个区块，随顶部分栏过滤；总数与顶部分栏同一口径
   const storage=new Map(),o=harness({storage}),count=(sel)=>(o.run('allPage()').match(sel)||[]);
-  o.run('openListContext({kind:"category",id:"project"})');assert.equal(o.run('S.listDirectory'),'projects');
+  o.run('pickListSplit("need");openListContext({kind:"category",id:"project"})');assert.equal(o.run('S.listDirectory'),'projects');
   const need=o.plain('contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,"need")).length');
   assert.match(o.run('allPage()'),new RegExp('data-list-split="need"[^>]*>等我处理<span class="n">'+need+'<'));
   const blocks=o.plain('D.projects.map(p=>contextItems({kind:"project",id:p.id},contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,"need"))).length)');
@@ -82,7 +92,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
   const wechatGroup=side.match(/data-channel="wechat"[\s\S]*?<\/section>/);
   assert.ok(!wechatGroup||!/企业微信联系人|ww_/.test(wechatGroup[0]),'not in the 微信 group');
  }
- const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'need');assert.equal(reload.run('listGroup()'),'source');
+ const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'all');reload.run('pickListSplit("need")');assert.equal(reload.run('listGroup()'),'source');
  h.run('pickListSplit("all");S.space="personal";S.who="旧联系人";S.ent="m:旧会议";openListContext({kind:"project",id:1})');
  assert.equal(h.run('S.who'),null);assert.equal(h.run('S.ent'),null);
  assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[3,7,8,17]);

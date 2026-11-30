@@ -2555,10 +2555,11 @@ function row(i, opts={}){
   const unread=unreadOf(i.n).length>0;
   const open = i.url && !opts.pick ? docLink(i.url) : "";
   const picked=opts.pick&&S.pick.has(i.n);
+  const origin=originOf(i), meeting=listSplit()==="new"&&origin.kind==="会议"&&origin.group&&origin.group!=="会议";
   const shut=["完成","取消"].includes(i.status);
   const acts=opts.noButtons||opts.pick?"":listButtons(i).map(b=>btn(i,b)).join("");
   return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="startItemDrag(event,${i.n})"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:doneCircle(i)}
-    <div class="row-main"><div class="t-line"><button type="button" class="t row-title" title="${esc(i.title)}" onclick="event.stopPropagation();${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${esc(i.title)}</button>${open}</div><div class="row-subline"><span class="home-tag" title="${esc(homeLabel(i))}">${esc(homeLabel(i))}</span>${rowSrc(i)}${rowDate(i)}${sub(i)}</div>${listPerspective()==="people"?`<div class="participant-line">${peopleFor(i).map(name=>`${esc(name)} · ${personRoles(i,name).join(" / ")}`).join("；")||"人物关系未设置"}</div>`:""}</div>
+    <div class="row-main"><div class="t-line"><button type="button" class="t row-title" title="${esc(i.title)}" onclick="event.stopPropagation();${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${esc(i.title)}</button>${open}</div><div class="row-subline"><span class="home-tag" title="${esc(homeLabel(i))}">${esc(homeLabel(i))}</span>${rowSrc(i)}${meeting?`<span class="home-tag" title="${esc(origin.group)}">${esc(origin.group)}</span>`:""}${rowDate(i)}${sub(i)}</div>${listPerspective()==="people"?`<div class="participant-line">${peopleFor(i).map(name=>`${esc(name)} · ${personRoles(i,name).join(" / ")}`).join("；")||"人物关系未设置"}</div>`:""}</div>
     <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
     <div class="acts">${acts}</div></div>${inlineForm(i)}`;
 }
@@ -2989,8 +2990,8 @@ function setSpace(k){ S.space=k; S.who=null; S.ent=null; try{ localStorage.setIt
 function setAllScope(k){ S.all=k; try{ localStorage.setItem("xinxiang.all",k); }catch(e){} render(); }
 function setProjSel(k){ k==="all"?openListHome():openListContext({kind:"project",id:k}); }
 /* The tabs, groups and sidebar share one collection. Legacy space/dim/all storage is ignored. */
-const LIST_SPLITS=[["need","等我处理","action"],["due","有截止","date"],["ai","AI 在做","progress"],["all","全部","project"],["done","已结束","finished"]];
-const LIST_GROUPS=[["action","按所需动作"],["date","按截止时间"],["progress","按进度"],["project","按项目"],["source","按来源"],["contact","按联系人"],["person","按分工"],["finished","按结束时间"]];
+const LIST_SPLITS=[["all","全部","project"],["new","新任务","received"],["need","等我处理","action"],["due","有截止","date"],["ai","AI 在做","progress"],["done","已结束","finished"]];
+const LIST_GROUPS=[["received","按收进日期"],["action","按所需动作"],["date","按截止时间"],["progress","按进度"],["project","按项目"],["source","按来源"],["contact","按联系人"],["person","按分工"],["finished","按结束时间"]];
 const LIST_PREF_KEY="xinxiang.list.v3";
 function listPrefs(){
   if(!S.listPrefs){
@@ -3002,7 +3003,7 @@ function listPrefs(){
   return S.listPrefs;
 }
 function saveListPrefs(){ try{ localStorage.setItem(LIST_PREF_KEY,JSON.stringify(listPrefs())); }catch{} }
-const listSplit=()=>LIST_SPLITS.some(([k])=>k===S.listSplit)?S.listSplit:"need";
+const listSplit=()=>LIST_SPLITS.some(([k])=>k===S.listSplit)?S.listSplit:"all";
 const listGroup=()=>listPrefs().groups[listSplit()]||LIST_SPLITS.find(([k])=>k===listSplit())[2];
 const listItems=()=>D.items.filter(i=>!i.hidden&&!i.archived&&topLevel(i));
 const listNeeds=i=>isOpen(i)&&(needsYou(i)||kidNeeds(i)||hinted(i));
@@ -3010,6 +3011,10 @@ const hasDeadline=i=>/^\d{4}-\d{2}-\d{2}$/.test(String(i.due||"").slice(0,10));
 function listMatches(i,key){
   if(key==="done") return !isOpen(i);
   if(!isOpen(i)) return false;
+  if(key==="new"){
+    const day=String(i.created||"").slice(0,10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(day)&&day>=addDays(TODAY,-2)&&day<=TODAY;
+  }
   return key==="need"?listNeeds(i):key==="due"?hasDeadline(i):key==="ai"?i.who==="AI"&&!listNeeds(i):true;
 }
 function contextItems(ctx=S.listContext,items=filteredListItems()){
@@ -3123,8 +3128,8 @@ function listBar(items){
   const key=listSplit();
   return `<div class="list-tabs"><div class="list-splits" role="group" aria-label="事项分栏">${LIST_SPLITS.map(([k,l])=>{
     const xs=items.filter(i=>listMatches(i,k));
-    if(listPrefs().hideEmpty&&!xs.length&&k!==key&&k!=="need"&&k!=="all") return "";
-    return `<button type="button" class="list-split ${key===k?"on":""} ${k==="done"?"ended":""}" aria-pressed="${key===k}" data-list-split="${k}" onkeydown="listSplitKey(event,this)" onclick="pickListSplit('${k}')">${l}<span class="n">${xs.length}</span></button>`;
+    if(listPrefs().hideEmpty&&!xs.length&&k!==key&&k!=="need"&&k!=="new"&&k!=="all") return "";
+    return `<button type="button" class="list-split ${key===k?"on":""} ${k==="done"?"ended":""}" aria-pressed="${key===k}" data-list-split="${k}" ${k==="new"?'title="最近三天收进的未结束事项"':""} onkeydown="listSplitKey(event,this)" onclick="pickListSplit('${k}')">${l}<span class="n">${xs.length}</span></button>`;
   }).join("")}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>`;
 }
 function listGroups(items,group=listGroup()){
@@ -3136,7 +3141,10 @@ function listGroups(items,group=listGroup()){
   const ended=["今天结束","近七天结束","更早结束","结束时间未记录","尚未结束"];
   for(const i of items){
     let key,label;
-    if(group==="action") key=label=planWaits(i)?actions[0]:blockedAI(i)?actions[1]:i.status==="待验收"&&!isWorking(i)?actions[2]:i.status==="待确认"?actions[3]:hinted(i)?actions[4]:kidNeeds(i)?actions[5]:actions[6];
+    if(group==="received"){
+      key=String(i.created||"").slice(0,10);
+      label=key===TODAY?"今天收进":key===addDays(TODAY,-1)?"昨天收进":key?key+" 收进":"收进时间未记录";
+    }else if(group==="action") key=label=planWaits(i)?actions[0]:blockedAI(i)?actions[1]:i.status==="待验收"&&!isWorking(i)?actions[2]:i.status==="待确认"?actions[3]:hinted(i)?actions[4]:kidNeeds(i)?actions[5]:actions[6];
     else if(group==="date"){
       const diff=hasDeadline(i)?Math.round((new Date(String(i.due).slice(0,10)+"T00:00:00Z")-new Date(TODAY+"T00:00:00Z"))/864e5):null;
       key=label=diff===null?dates[5]:diff<0?dates[0]:diff===0?dates[1]:diff===1?dates[2]:diff<=7?dates[3]:dates[4];
@@ -3152,7 +3160,7 @@ function listGroups(items,group=listGroup()){
     put(key||"all",label||"事项",i);
   }
   const fixed={action:actions,date:dates,progress,finished:ended}[group];
-  const keys=fixed?fixed.filter(k=>buckets.has(k)):order;
+  const keys=fixed?fixed.filter(k=>buckets.has(k)):group==="received"?order.sort((a,b)=>a==="all"?1:b==="all"?-1:b.localeCompare(a)):order;
   return keys.map(k=>buckets.get(k));
 }
 /* 第一次进来还没有任何事项：不留空白，说清小清在做什么、下一步可以做什么 */
@@ -3162,10 +3170,10 @@ function firstRunEmpty(){
 }
 function listBody(items){
   if(!items.length&&!(D.items||[]).length) return firstRunEmpty();
-  if(!items.length) return emptyList(listSplit()==="need"?"暂无需要你处理的事项":"当前分栏暂无事项");
-  return listGroups(items,listPerspective()==="people"?"contact":listGroup()).map(g=>{
+  if(!items.length) return emptyList(listSplit()==="new"?"最近三天没有新收进的待办":listSplit()==="need"?"暂无需要你处理的事项":"当前分栏暂无事项");
+  return listGroups(items,listPerspective()==="people"&&listSplit()!=="new"?"contact":listGroup()).map(g=>{
     const pid=g.key.startsWith("project:")?Number(g.key.slice(8)):g.key==="daily"?0:null;
-    const rows=g.items.slice().sort(listSplit()==="done"?(a,b)=>String(b.finished||b.updated||"").localeCompare(String(a.finished||a.updated||""))||b.n-a.n:byDue);
+    const rows=sortListRows(g.items);
     return `<section class="list-section" ${pid===null?"":listDrop(pid)}>${S.listContext&&g.label===contextTitle()?"":`<h2 class="sec-h ${g.label==="已逾期"?"late":""}">${g.label==="已逾期"?`逾期 ${g.items.length} 项`:`${esc(g.label)}<span class="n">${g.items.length}</span>`}</h2>`}<div class="list">${rows.map(i=>row(i,{drag:true,pick:!!S.picking})).join("")}</div></section>`;
   }).join("");
 }
@@ -3189,9 +3197,14 @@ function listProjectTools(){
   if(S.newProj)return `<div class="project-edit"><input id="proj-name" data-draft="proj-name" maxlength="20" placeholder="输入项目名称" aria-label="新项目名称" onkeydown="if(event.key==='Enter'&&!event.isComposing)newProject(null,'proj-name');if(event.key==='Escape'){S.newProj=false;render()}"><button class="btn pri" onclick="newProject(null,'proj-name')">创建项目</button><button class="btn ghost" onclick="S.newProj=false;render()">取消</button></div>`;
   return "";
 }
-const sortListRows=xs=>xs.slice().sort(listSplit()==="done"?(a,b)=>String(b.finished||b.updated||"").localeCompare(String(a.finished||a.updated||""))||b.n-a.n:byDue);
+function sortListRows(xs){
+  const split=listSplit();
+  if(split==="new") return xs.slice().sort((a,b)=>String(b.created).localeCompare(String(a.created))||b.n-a.n);
+  if(split==="done") return xs.slice().sort((a,b)=>String(b.finished||b.updated||"").localeCompare(String(a.finished||a.updated||""))||b.n-a.n);
+  return xs.slice().sort(byDue);
+}
 const PROJECT_BLOCK_ROWS=5;
-const projectEmptyText=()=>({need:"没有等你处理的事",due:"没有有截止的事项",ai:"AI 没有在做的事",all:"没有事项",done:"没有已结束的事项"})[listSplit()]||"没有事项";
+const projectEmptyText=()=>({new:"最近三天没有新任务",need:"没有等你处理的事",due:"没有有截止的事项",ai:"AI 没有在做的事",all:"没有事项",done:"没有已结束的事项"})[listSplit()]||"没有事项";
 function foldProjectBlock(id){ const b=listPrefs().folds.blocks; if(b[id])delete b[id]; else b[id]=true; saveListPrefs(); render(); }
 /* 点一级「项目」：每个项目一个区块，直接列出当前分栏下它的事项；总数与顶部分栏同一口径 */
 function projectsDirectory(){
@@ -3206,7 +3219,7 @@ function projectsDirectory(){
     return `<section class="list-section proj-block" data-project="${p.id}" ${listDrop(p.id)}><div class="proj-block-h group-actions"><button type="button" class="proj-block-toggle" data-nav-key="project-block-${p.id}" aria-label="${folded?"展开":"折叠"}${esc(p.name)}" aria-expanded="${!folded}" onclick="foldProjectBlock(${p.id})">${groupArrow}${projDot(p)}<b>${esc(p.name)}</b><span class="n">${xs.length}</span>${late?`<span class="late proj-late">逾期 ${late}</span>`:""}</button>${groupOpenButton("project-block-"+p.id,"打开项目 "+p.name,`openListContext(${ctx})`)}</div>${folded?"":`<div class="list">${xs.slice(0,PROJECT_BLOCK_ROWS).map(i=>row(i,{drag:true})).join("")}</div>${xs.length>PROJECT_BLOCK_ROWS?`<button type="button" class="proj-more" onclick="openListContext(${ctx})">查看全部 ${xs.length} 件</button>`:""}`}</section>`;
   }).join("")}</div>`;
 }
-function openListDirectory(kind){ S.listBack={directory:null,perspective:listPerspective(),split:listSplit()};S.projectMenu=false;clearListSelection(); S.listContext=null; S.listDirectory=kind; S.directoryQ=""; drafts.delete("directory-q"); go("all"); }
+function openListDirectory(kind){ S.listBack={directory:null,perspective:listPerspective(),split:listSplit()};S.projectMenu=false;clearListSelection(); S.listContext=null; S.listDirectory=kind; if(kind==="meetings") S.listSplit="all"; S.directoryQ=""; drafts.delete("directory-q"); go("all"); }
 function listDirectoryPage(){
   if(S.listDirectory==="projects") return projectsDirectory();
   const people=S.listDirectory==="people", q=String(S.directoryQ||"").trim();
@@ -3223,6 +3236,10 @@ function listDirectoryPage(){
 }
 function allPage(){
   listPrefs();
+  if(S.listDirectory==="meetings"){
+    const meetings=filteredListItems().filter(i=>originOf(i).kind==="会议");
+    return listBar(meetings)+(listSplit()==="all"?listDirectoryPage():listBody(meetings.filter(i=>listMatches(i,listSplit()))));
+  }
   if(S.listDirectory) return listBar(S.listDirectory==="projects"?contextItems({kind:"category",id:"project"}):contextItems())+listDirectoryPage();
   const ctx=S.listContext, all=contextItems(), shown=all.filter(i=>listMatches(i,listSplit()));
   S.pick=new Set([...S.pick].filter(n=>shown.some(i=>i.n===n)));
