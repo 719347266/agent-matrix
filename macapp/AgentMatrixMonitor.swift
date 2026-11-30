@@ -156,6 +156,8 @@ enum Runtime {
         if bundledPython != nil {
             env["PYTHONPATH"] = (Bundle.main.resourcePath ?? "") + "/site"
             env["PYTHONNOUSERSITE"] = "1"
+            // Bytecode caches created inside Resources invalidate the app's signature.
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
         }
         return env
     }
