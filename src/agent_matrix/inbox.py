@@ -234,7 +234,7 @@ def settle(root, now=None):
         if not meeting:
             continue
         topic, day, status = meeting
-        if status == "done" or any(t == topic and d == day and st == "done" for k, (t, d, st) in meetings.items() if k != found.group(1)):
+        if status in {"prepared", "done"} or any(t == topic and d == day and st == "done" for k, (t, d, st) in meetings.items() if k != found.group(1)):
             gone.append(mid)
     if gone:
         db = _db(root)

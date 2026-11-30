@@ -60,6 +60,21 @@ class MeetingWorkflowTests(unittest.TestCase):
         result=check(self.config,self.source,self.queue,self.now+timedelta(minutes=2))
         self.assertTrue(result["run_model"])
 
+    def test_recording_precedes_verbatim_doc(self):
+        self.config.transcripts_to_llm_allowed=True
+        self.config.llm_backend="cindy_current"
+        self.source.detail.return_value={**self.meta,"note_id":None,"minute_token":"another-recording"}
+        check(self.config,self.source,self.queue,self.now)
+        self.assertEqual(self.queue.get(MID)["status"],"waiting_transcript")
+        self.source.detail.return_value=self.meta
+        check(self.config,self.source,self.queue,self.now+timedelta(minutes=2))
+        calls=Mock(side_effect=[{"note":{"note_display_type":"normal","verbatim_doc_token":"original","note_doc_token":"summary"}},
+                                {"document":{"content":"00:01 发言人：这是会议原文"}}])
+        result=prepare(self.config,SimpleNamespace(root=self.root,_exec=calls),self.queue,MID)
+        self.assertEqual(Path(result["transcript_path"]).read_text(),"00:01 发言人：这是会议原文")
+        self.assertEqual([c.args[0][:2] for c in calls.call_args_list],[["note","+detail"],["docs","+fetch"]])
+        self.assertIn("original",calls.call_args.args[0])
+
     def test_no_record_after_24h_is_attention_not_fabricated_summary(self):
         self.source.detail.return_value={**self.meta,"note_id":None}
         check(self.config,self.source,self.queue,self.now+timedelta(days=1))
@@ -340,7 +355,7 @@ class ListenerMeetingCheckTests(unittest.TestCase):
         self.assertEqual(self.run_check(lambda q: None), [])  # still ready next minute: no second wake-up
         self.assertEqual(self.kicks, [True])
 
-    def test_a_meeting_the_owner_cannot_read_wakes_nobody_says_so_once_and_is_tried_again_in_minutes(self):
+    def test_pending_permission_retries_without_waking_or_alerting(self):
         from agent_matrix.feishu import FeishuError
         mid = "7000000000000000003"
         said = []
@@ -365,8 +380,7 @@ class ListenerMeetingCheckTests(unittest.TestCase):
             self.assertEqual(row["next_check"], (self.now + timedelta(minutes=5)).isoformat())
             MeetingQueue(self.state).update(mid, status="ready", next_check=self.now.isoformat())
             self.listener.meeting_check(config, Client(), self.state, self.now)
-        self.assertEqual(len(said), 1)                                         # told once, not every 5 minutes
-        self.assertIn("没有查看权限", said[0])
+        self.assertEqual(said, [])
 
     def test_a_meeting_still_waiting_for_its_transcript_does_not_wake_the_ai(self):
         mid = "7000000000000000002"

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 from .bitable import js, require_owned
@@ -17,6 +18,10 @@ from .models import MatrixError, MatrixBusy
 from .state import State, exclusive_lock
 
 TZ = ZoneInfo("Asia/Shanghai")
+
+
+class TranscriptPending(MatrixError):
+    """The meeting has ended but Feishu has not yet published its transcript."""
 
 
 def parse_time(value):
@@ -152,12 +157,12 @@ def ingest(config, source, queue, mid, now):
             return "not_ended"
         queue.put(meta, now)
     row = queue.get(mid)
-    if row["status"] in {"discovered", "waiting_transcript"}:
+    if row["status"] in {"discovered", "waiting_transcript", "needs_attention", "attention_sent"}:
         meta = source.detail(mid)
         meta["source_url"] = row["metadata"].get("source_url", "")
-        if meta.get("note_id") or meta.get("minute_token"):
+        if meta.get("note_id"):
             queue.update(mid, meta=meta, status="ready", next_check=now.isoformat())
-        else:
+        elif row["status"] in {"discovered", "waiting_transcript"}:
             queue.update(mid, meta=meta, status="waiting_transcript", next_check=now.isoformat())
     return queue.get(mid)["status"]
 
@@ -200,7 +205,7 @@ def check(config, source, queue, now):
             continue
         meta = source.detail(row["meeting_id"])
         meta["source_url"] = row["metadata"].get("source_url", "")
-        if meta.get("note_id") or meta.get("minute_token"):
+        if meta.get("note_id"):
             queue.update(row["meeting_id"],meta=meta,status="ready")
         elif now-parse_time(meta["end_time"]) >= timedelta(hours=24):
             queue.update(row["meeting_id"],meta=meta,status="needs_attention")
@@ -237,8 +242,7 @@ def defer(queue, mid, now):
 def fetch_ready(config, client, queue, now):
     """Fetch the transcript of every meeting that just became ready, in code, before any AI is woken: the AI is only
     called (Cindy's pre-run check, the built-in worker) for a meeting whose transcript is already here.
-    A meeting the owner cannot read (the minutes belong to someone else) is said once, right away, and tried again
-    every 5 minutes until access is given. Returns the meetings fetched in this round."""
+    While the meeting transcript is being generated, retries stay in the queue."""
     if not config.transcripts_to_llm_allowed or config.llm_backend != "cindy_current":
         return []
     fetched = []
@@ -252,32 +256,17 @@ def fetch_ready(config, client, queue, now):
             if getattr(exc, "code", None) == "meeting_quota":
                 continue   # waits as quota_wait: not a failure, nothing to say again
             defer(queue, mid, now)
-            if getattr(exc, "code", None) == "no_permission":
-                queue.update(mid, next_check=(now + timedelta(minutes=5)).isoformat())
-                _say_no_permission(client, queue, queue.get(mid) or {})
+            if isinstance(exc, TranscriptPending) or getattr(exc, "code", None) == "no_permission":
+                continue  # The existing 24-hour missing-transcript notice covers prolonged waits.
             said = f"meeting-fetch-error:{mid}:{getattr(exc, 'code', type(exc).__name__)}"
             if not queue.state.get(said):   # retried every few minutes: the same failure is logged once
                 queue.state.set(said, now.isoformat())
                 from . import activity
-                activity.log(client.root, "error", f"会议逐字稿没拿到：{row.get('topic') or mid}", detail=str(exc)[:300], status="failed")
+                activity.log(client.root, "error", f"会议逐字稿没拿到：{row.get('topic') or mid}", detail=str(exc)[:300], status="failed", ref=f"meeting-transcript:{mid}")
             continue
         queue.update(mid, next_check=now.isoformat())   # in hand: due now, so the pre-run check wakes the AI at once
         fetched.append(mid)
     return fetched
-
-
-def _say_no_permission(client, queue, row):
-    meta = row.get("metadata") or {}
-    topic, start = meta.get("topic") or "会议", meta.get("start_time") or ""
-    link = f"\n[打开会议]({meta['source_url']})" if str(meta.get("source_url") or "").startswith("https://") else ""
-    key = "meeting-no-permission-" + sha256(str(row.get("meeting_id")).encode()).hexdigest()[:24]
-    text = (f"【会议妙记看不了】{topic}（{start}）\n妙记属于别人，你的飞书账号没有查看权限，会上分给你的事还提不出来。"
-            f"\n在飞书里申请查看，或让主持人给你开权限；拿到后小清 5 分钟内自动接着提取。{link}")
-    try:
-        queue.state.once(key, lambda: client.send_self(text, key))
-    except MatrixError as exc:
-        from . import activity
-        activity.swallowed(client.root, "meeting_watch._say_no_permission", exc)
 
 
 def notify_missing(config,client,queue,mid):
@@ -312,41 +301,29 @@ def prepare(config, client, queue, mid):
     os.chmod(directory,0o700)
     path = directory/"transcript.md"
     meta = row["metadata"]
-    if meta.get("note_id"):
-        data = client._exec(["note","+detail","--note-id",meta["note_id"],"--as","user","--format","json"])
-        note = data.get("note",{})
-        display = note.get("note_display_type")
-        if display=="unified":
-            client._exec(["note","+transcript","--note-id",meta["note_id"],"--as","user","--output",path.relative_to(client.root).as_posix()])
-        elif display in {"normal","unknown"} and note.get("verbatim_doc_token"):
-            data = client._exec(["docs","+fetch","--doc",note["verbatim_doc_token"],"--doc-format","markdown","--as","user"])
-            # Explicit content fields only, never fall back to AI note text.
-            text = data.get("document",{}).get("content")
-            if not isinstance(text,str) or not text.strip():
-                raise MatrixError("逐字稿返回格式与已支持格式不符，需要核对；不会改用 AI 纪要。")
-            with path.open("x") as stream:
-                stream.write(text)
-            response=directory/"transcript-response.json"
-            response.write_text(js(data))
-            os.chmod(response,0o600)
+    if not meta.get("note_id"):
+        raise TranscriptPending("飞书还在准备这场会议的原文。")
+    data = client._exec(["note", "+detail", "--note-id", meta["note_id"], "--as", "user", "--format", "json"])
+    note = data.get("note", {})
+    with TemporaryDirectory(dir=directory) as staging:
+        pending = Path(staging)/"transcript.md"
+        if note.get("note_display_type") == "unified":
+            client._exec(["note", "+transcript", "--note-id", meta["note_id"], "--as", "user",
+                          "--output", pending.relative_to(client.root).as_posix()])
+        elif note.get("note_display_type") in {"normal", "unknown"} and note.get("verbatim_doc_token"):
+            data = client._exec(["docs", "+fetch", "--doc", note["verbatim_doc_token"], "--doc-format", "markdown", "--as", "user"])
+            text = data.get("document", {}).get("content")
+            if not isinstance(text, str):
+                raise MatrixError("飞书返回的逐字稿格式无法识别。")
+            pending.write_text(text)
         else:
-            raise MatrixError("逐字稿入口尚不明确，需稍后补查。")
-    else:
-        # Minutes output is file-based; only use the actual returned artifact path.
-        data = client._exec(["minutes","+detail","--minute-tokens",meta["minute_token"],"--transcript",
-                             "--output-dir",directory.relative_to(client.root).as_posix(),"--as","user"])
-        entries = data.get("minutes",[])
-        if len(entries)!=1 or entries[0].get("minute_token")!=meta["minute_token"]:
-            raise MatrixError("妙记逐字稿返回不完整，停止处理。")
-        source_path = Path(entries[0].get("artifacts",{}).get("transcript_file") or "")
-        source_path = source_path if source_path.is_absolute() else client.root/source_path
-        if not source_path.resolve().is_relative_to(directory.resolve()) or not source_path.is_file():
-            raise MatrixError("逐字稿文件路径不在本轮目录内，停止处理。")
-        with path.open("x") as stream:
-            stream.write(source_path.read_text())
-    if not path.is_file() or not path.read_text().strip():
-        raise MatrixError("逐字稿尚为空，未执行提取。")
-    os.chmod(path,0o600)
+            raise TranscriptPending("飞书还在准备这场会议的原文。")
+        if not pending.is_file() or not pending.read_text().strip():
+            raise TranscriptPending("飞书还在准备这场会议的原文。")
+        pending.chmod(0o600)
+        pending.replace(path)
+    from . import activity
+    activity.resolve(client.root, f"meeting-transcript:{mid}")
     digest = sha256(path.read_bytes()).hexdigest()
     queue.update(mid,status="prepared",transcript_path=str(path.relative_to(client.root)),transcript_sha256=digest,
                  next_check=(datetime.now(TZ)+timedelta(minutes=30)).isoformat())
