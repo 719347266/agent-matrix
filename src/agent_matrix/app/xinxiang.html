@@ -4806,7 +4806,7 @@ function cloudLoginRows(c,inGuide){
   const methodNotice=methodError?`<div class="ai-line"><span>${esc(methodError)}</span><button class="btn" onclick="delete S.cloudMethods['${region}'];delete S.cloudMethodsError['${region}'];render()">重试</button></div>`:M[region]===null?`<div class="hint">正在读取登录方式…</div>`:"";
   return `${seg}<div class="ai-list">${methodNotice}${rows}${emailRow(region,inGuide)}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}`;
 }
-/* 邮箱验证码登录：服务器说能发码才出现；填邮箱 → 发送验证码（60 秒后可重发）→ 填 6 位码 → 登录 */
+/* 邮箱验证码登录：服务器说能发码才出现；填邮箱 → 手动点「获取验证码」（回车不发码，避免补全邮箱时误发；60 秒后可重发）→ 填 6 位码 → 登录 */
 function emailOn(region){
   const M=S.cloudMethods||(S.cloudMethods={});
   if(LIVE&&!(region in M)){ M[region]=null; cloudCall({op:"methods",region}).then(r=>{ M[region]=r.methods||[]; if(S.cloudMethodsError)delete S.cloudMethodsError[region]; render(); }).catch(()=>{ M[region]=[]; (S.cloudMethodsError||={})[region]="账号服务暂时无法连接，请稍后重试"; render(); }); }
@@ -4822,8 +4822,7 @@ function emailRow(region,inGuide){
   if(!e) return `<div class="ai-line">${cloudIcon("mail")}<span class="ai-line-info" style="cursor:default"><span><b>邮箱</b><small>用验证码登录</small></span></span><button class="btn ${inGuide?"":"pri"}" ${busy?"disabled":""} onclick="S.emailLogin={region:'${region}'};render();setTimeout(()=>$('#em-addr')?.focus?.(),20)">登录</button></div>`;
   const left=emailLeft(e);
   return `<div class="email-login" role="group" aria-label="邮箱验证码登录">
-    ${region==="global" ? '<p class="hint">账号资料存储在新加坡。首次验证邮箱后会创建账号。</p>' : ""}
-    <div class="em-row"><input id="em-addr" type="email" data-draft="em-addr" autocomplete="email" placeholder="你的邮箱" aria-label="邮箱" value="${esc(e.addr||"")}" onkeydown="if(event.key==='Enter')cloudEmailCode()"><button id="em-send" class="btn" ${left||e.busy?"disabled":""} onclick="cloudEmailCode()">${left?`${left} 秒后重发`:e.sent?"重新发送":"发送验证码"}</button></div>
+    <div class="em-row"><input id="em-addr" type="email" data-draft="em-addr" autocomplete="email" placeholder="你的邮箱" aria-label="邮箱" value="${esc(e.addr||"")}"><button id="em-send" class="btn" ${left||e.busy?"disabled":""} onclick="cloudEmailCode()">${left?`${left} 秒后重发`:e.sent?"重新发送":"获取验证码"}</button></div>
     ${e.sent?`<div class="em-row"><input id="em-code" data-draft="em-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" aria-label="验证码" onkeydown="if(event.key==='Enter')cloudEmailLogin()"><button class="btn pri" ${e.busy?"disabled":""} onclick="cloudEmailLogin()">登录</button></div><div id="em-hint" class="hint" style="margin:2px 2px 0">${emailHint(left,e)}</div>`:""}
     <div class="em-foot"><span class="em-msg${e.bad?" bad":""}" role="status">${esc(e.msg||"")}</span><button class="lnk quiet" onclick="S.emailLogin=null;render()">取消</button></div></div>`;
 }

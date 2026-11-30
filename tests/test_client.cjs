@@ -410,7 +410,7 @@ function reset(item) {
   acct = pane("account");
   assert.match(acct,/<b>邮箱<\/b><small>用验证码登录<\/small>[\s\S]*S.emailLogin=\{region:'cn'\}/);
   evaluate('S.emailLogin={region:"cn"}'); acct = pane("account");
-  assert.match(acct,/id="em-addr" type="email"[\s\S]*id="em-send"[^>]*>发送验证码</); assert.doesNotMatch(acct,/id="em-code"/, "the code box comes once a code was sent");
+  assert.match(acct,/id="em-addr" type="email"[\s\S]*id="em-send"[^>]*>获取验证码</); assert.doesNotMatch(acct,/id="em-addr"[^>]*onkeydown/, "Enter in the email box never sends a code: only the button does"); assert.doesNotMatch(acct,/id="em-code"/, "the code box comes once a code was sent");
   evaluate('S.emailLogin={region:"cn",addr:"wang@example.com",sent:true,until:Date.now()+60000,msg:"验证码已发到 wang@example.com，5 分钟内有效"}'); acct = pane("account");
   assert.match(acct,/id="em-send"[^>]* disabled [^>]*>60 秒后重发</); assert.match(acct,/id="em-code"[^>]*maxlength="6"[\s\S]*cloudEmailLogin\(\)">登录/);
   assert.match(acct,/id="em-hint"[^>]*>没收到？看看垃圾邮件，或 \d+ 秒后重发</);
