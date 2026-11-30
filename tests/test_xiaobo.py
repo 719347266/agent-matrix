@@ -268,6 +268,18 @@ class PlanJobTests(unittest.TestCase):
         self.assertIn("还缺", inbox.messages(self.root)[0]["title"])
         self.assertFalse(xiaobo.needs(self.root, "r9", wanted[0][1]), "looked at: not again until the item changes")
 
+    def test_accepted_plan_can_require_a_single_short_line(self):
+        from agent_matrix.itemwork import _planned_problem
+        doc = self.root / "交付.md"
+        plan = {"done_when": ["只交一句开门提示"]}
+        result = {"summary": "开门提示", "done_when": [
+            {"item": "只交一句开门提示", "status": "做到", "where": "交付.md 第一行"}]}
+        doc.write_text("白桦书店每天九点开门", encoding="utf-8")
+        self.assertIsNone(_planned_problem(self.root, result, plan))
+        self.assertIsNotNone(_planned_problem(self.root, {"summary": "开门提示"}, plan))
+        doc.write_text("## ** **", encoding="utf-8")
+        self.assertIsNotNone(_planned_problem(self.root, result, plan))
+
     def test_the_planned_item_reads_the_plan_and_keeps_the_general_rules_in_a_file(self):
         from agent_matrix.itemwork import GUIDE_FILE, planned_prompt
         work = self.root / "w"

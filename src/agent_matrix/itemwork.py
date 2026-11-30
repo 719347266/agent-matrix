@@ -216,8 +216,10 @@ def _planned_problem(workdir, result, plan):
     found = [w for w in PLACEHOLDERS if w in doc]
     if found:
         return "交付.md 里还有占位文字：" + "、".join(found) + "。换成真实内容。"
-    if len(_plain(doc)) < 80:
-        return "交付.md 正文太短，像没做完。"
+    # For an approved plan, the agreed acceptance criteria determine the length.
+    # A short answer can be the entire deliverable; an empty Markdown shell cannot.
+    if not any(char.isalnum() for char in _plain(doc)):
+        return "交付.md 没有正文，请按已确认的方案填写。"
     return xiaobo.evidence_problem(plan, result)
 
 
