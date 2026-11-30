@@ -125,6 +125,9 @@ def kind_of(title, text=""):
 
 def add(root, key, content, *, kind=None):
     """Store one message (text or card JSON) once per key; returns a receipt like a sent message."""
+    if isinstance(content, str) and (kind == "system" or key.startswith(("job-failed:", "system:"))):
+        from .redact import user_text
+        content = user_text(content, root=root)
     if isinstance(content, dict):
         title, blocks, refs = from_card(content)
         flat = json.dumps(content, ensure_ascii=False)

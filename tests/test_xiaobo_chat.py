@@ -235,7 +235,7 @@ class ChatTests(unittest.TestCase):
         self.assertTrue(wait(lambda: (xiaobo_chat.live(self.root) or {}).get("blocks")))
         turn = xiaobo_chat.live(self.root)
         self.assertEqual(turn["answers"], [first["id"]])
-        self.assertEqual(turn["blocks"], [{"k": "step", "t": "运行 lark-cli docs +fetch abc"}, {"k": "text", "t": "先说一半"}])
+        self.assertEqual(turn["blocks"], [{"k": "step", "t": "执行一步操作"}, {"k": "text", "t": "先说一半"}])
         second = xiaobo_chat.ask(self.root, Config(), "52 呢", run=FakeRun)
         third = xiaobo_chat.ask(self.root, Config(), "算了这句不要", run=FakeRun)
         self.assertFalse(xiaobo_chat.withdraw(self.root, first["id"]), "the words being answered cannot be taken back")

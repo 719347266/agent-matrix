@@ -26,10 +26,10 @@ class LiveTests(unittest.TestCase):
 
     def test_codex_messages_and_commands(self):
         cmd = {"type": "item.started", "item": {"type": "command_execution", "command": "/bin/zsh -lc 'rg -n 118 计划'"}}
-        self.assertEqual(CodexRun.live(cmd), [("step", "运行 rg -n 118 计划")])
+        self.assertEqual(CodexRun.live(cmd), [("step", "执行一步操作")])
         spaced = {"type": "item.started", "item": {"type": "command_execution",
                                                    "command": '/Users/a/Application Support/rt/zsh -lc "sed -n \'2p\' note.md"'}}
-        self.assertEqual(CodexRun.live(spaced), [("step", "运行 sed -n '2p' note.md")])
+        self.assertEqual(CodexRun.live(spaced), [("step", "执行一步操作")])
         done = {"type": "item.completed", "item": {"type": "agent_message", "text": "好的。"}}
         self.assertEqual(CodexRun.live(done), [("text", "好的。")])
         files = {"type": "item.started", "item": {"type": "file_change", "changes": [{"path": "/a/动作.json"}]}}
@@ -43,7 +43,7 @@ class LiveTests(unittest.TestCase):
 
     def test_step_labels_read_like_a_person(self):
         self.assertEqual(step_label("WebFetch", {"url": "https://feishu.cn/docx/abc"}), "看网页 feishu.cn")
-        self.assertEqual(step_label("mcp__lark__docs_fetch", {}), "用 lark 的 docs_fetch")
+        self.assertEqual(step_label("mcp__lark__docs_fetch", {}), "调用工具")
         self.assertTrue(step_label("Bash", {"command": "x" * 200}).endswith("…"))
         self.assertEqual(step_label("Weird", None), "用 Weird")
 

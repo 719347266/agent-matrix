@@ -923,5 +923,6 @@ def apply(root, actions, submit=None, config=None, cid="", said=""):
                 xiaobo.write_dossier(root, a.get("name"), a.get("kind"), a.get("text"))
                 out.append({"ok": True, "text": f"更新了档案「{a.get('name')}」"})
         except Exception as exc:
-            out.append({"ok": False, "text": f"没办成（{kind}）：{str(exc)[:80]}"})
+            from .redact import user_text
+            out.append({"ok": False, "text": "没办成：" + user_text(str(exc)[:80], fallback="这一步出了点问题，稍后再试", root=root)})
     return out

@@ -378,7 +378,9 @@ def build_state(root):
             return fn()
         except Exception as exc:
             import traceback
-            broken[name] = f"{type(exc).__name__}: {exc}"[:240]
+            from .redact import debug
+            debug(f"page part {name}: {type(exc).__name__}: {exc}", root)
+            broken[name] = "这一部分暂时没能显示，详细情况已记在本机调试日志里"
             activity.swallowed(root, f"app.build_state.{name}", exc)
             print(f"超级清单页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
             return default
@@ -1251,6 +1253,25 @@ def _settling_chats(root):
     return settling
 
 
+WORDED = {"error", "reply", "message", "why", "problem", "hint", "detail", "error_text", "headline", "summary"}
+
+
+def _product_words(body, code=200, key=""):
+    """The text a person reads in an /api answer, in product words: a stack, a command line, a path, an internal name is
+    replaced (the original goes to logs/debug.log). A server error never shows its exception."""
+    from .redact import user_text, GENERIC, leaks
+    if isinstance(body, dict):
+        return {k: _product_words(v, code, k) for k, v in body.items()}
+    if isinstance(body, list):
+        return [_product_words(v, code, key) for v in body]
+    if isinstance(body, str) and key in WORDED:
+        if code >= 500 and key == "error":
+            user_text(body)   # kept in the debug log
+            return GENERIC
+        return user_text(body)
+    return body
+
+
 def chatlog(root, limit=500):
     """Every chat line read lately and what became of it, newest first: went to an item, folded into one, skipped by
     the AI (with its reason), dropped in code before the AI saw it (with the reason), settling, or still waiting."""
@@ -1328,6 +1349,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get("Host", "") in {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     def _send(self, code, body, kind="application/json; charset=utf-8", cache=False):
+        if isinstance(body, (dict, list)):
+            body = _product_words(body, code)   # nothing technical reaches the page: product words only, detail to logs/debug.log
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
         try:
             self.send_response(code)
@@ -1420,7 +1443,8 @@ class Handler(BaseHTTPRequestHandler):
                     data = f.read(200000)   # cap one response
                     offset = f.tell()
                 text = data.decode("utf-8", "replace")
-                lines = [ln for ln in text.split("\n") if ln.strip()]
+                from .redact import clean_lines   # the raw log has paths, commands and stacks: those stay in the file
+                lines = clean_lines([ln for ln in text.split("\n") if ln.strip()])
                 return self._send(200, {"ok": True, "offset": offset, "size": size, "lines": lines[-500:]})
             except FileNotFoundError:
                 return self._send(200, {"ok": True, "offset": 0, "size": 0, "lines": []})

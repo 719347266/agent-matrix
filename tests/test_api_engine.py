@@ -82,8 +82,8 @@ class ApiFormatTest(unittest.TestCase):
 
     def test_chat_completions_only_is_explained(self):
         text = failure_text("api", ["ERROR: unexpected status 404 Not Found: POST https://api.deepseek.com/v1/responses"])
-        self.assertIn("Responses", text)
-        self.assertIn("/anthropic", text)
+        self.assertIn("接口格式", text)
+        self.assertIn("Anthropic 格式", text)
 
 
 class ApiSetupInTerminalTest(unittest.TestCase):

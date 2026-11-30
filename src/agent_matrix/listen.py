@@ -866,6 +866,8 @@ class Listener:
         from .approval_push import slack_loop
         threading.Thread(target=slack_loop, args=(self.root, self.path, log, lambda p: self.inbox.put(("slack.item", p)),
                                                      lambda e: self.inbox.put(("slack.text", e))), daemon=True, name="xinxiang-slack-approval").start()
+        from . import redact
+        redact.set_root(self.root)   # technical detail goes to logs/debug.log
         log("listener started", self.root, "· 小清", f"http://127.0.0.1:{config.app_port}/" if served else "(port busy, served elsewhere)")
         while True:
             if account_allowed(self.root) and not self._consumers_started:

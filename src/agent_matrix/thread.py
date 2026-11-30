@@ -33,6 +33,9 @@ def add(root, record_id, sender, kind, text, *, url=None, driver=None, at=None, 
     text = str(text or "").strip()
     if not record_id or not text:
         return None
+    if sender != "me" and kind in ("step", "error", "system", "notice", "failed"):
+        from .redact import user_text   # what the AI is doing / what went wrong: product words, details to the debug log
+        text = user_text(text, root=root)
     db = _db(root)
     try:
         with db:
