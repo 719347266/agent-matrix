@@ -1124,6 +1124,9 @@ function reset(item) {
   assert.deepEqual(plain(`[...itemView({...byN(130),who:"AI"}).matchAll(/<summary>([^<]+)/g)].map(m=>m[1])`), ["AI 计划","AI 工作记录"], "records are folded at the end of the conversation");
   assert.doesNotMatch(dview, />更多</); assert.doesNotMatch(dview, />对话</); assert.doesNotMatch(dview, />AI 会话</, "one name for each thing");
   assert.match(evaluate("S.tab='talk'; itemView(byN(130))"), /class="d-body"/, "old tab names still land on the conversation"); evaluate("S.tab=null");
+  evaluate('D.threads[130]=[{from:"system",kind:"log",text:"收进事项",at:"11-30 09:00"}]; S.dmenu=130');
+  { const v=evaluate("itemView(byN(130))"); assert.doesNotMatch(v.replace(/<div class="d-menu"[^]*?<\/div>/,""), /操作记录/, "操作记录 is not in the conversation"); assert.match(v, /class="d-menu"[^]*操作记录（1）/, "it is in 「⋯」"); }
+  evaluate('act(130,"log_view"); S.dmenu=null'); assert.match(evaluate("logModal()"), /#130 操作记录[\s\S]*收进事项/); evaluate("S.logView=null; D.threads[130]=[]");
   evaluate("editTitle(130)"); assert.match(evaluate("itemView(byN(130))"), /id="d-title-in"[^>]*value="发报价给陈总"/);
   evaluate("document.querySelector('#d-title-in').value='周五前发报价给陈总'"); await evaluate("saveTitle(130)"); evaluate("document.querySelector('x').value=''");
   assert.equal(evaluate("byN(130).title"), "周五前发报价给陈总"); assert.equal(evaluate("CMD.rename(130,'x')"), "130 改名：x");

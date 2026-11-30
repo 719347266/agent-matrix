@@ -2487,6 +2487,7 @@ function itemModeSeg(i){
 function btn(i,[label,k,cls,ph]){ return `<button data-n="${i.n}" ${pendingFor(i.n)?"disabled aria-busy=\"true\"":""} class="btn ${cls||""}" onclick="event.stopPropagation();act(${i.n},'${k}',${ph?`'${ph}'`:"null"},this)">${label}</button>`; }
 function act(n,k,ph,el){
   if(k==="view_plan") return viewPlan(n);
+  if(k==="log_view"){ S.logView=n; return render(); }
   if(k==="focus"){ const it=byN(n); if(it&&it.plan&&it.status==="待验收") planFeedback(n,"revise"); if(S.item!==n) openItem(n); else render(); setTimeout(()=>$("#saybox")?.focus(),30); return; }
   if(pendingFor(n))return;
   if(k==="done") return quickDone(n);
@@ -6323,6 +6324,11 @@ function linkLabel(u){
 }
 function linkify(t){ return esc(t).replace(/https?:\/\/[^\s<>"'）)\]】」，。]+/g,u=>`<a href="${u}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(linkLabel(u.replace(/&amp;/g,"&")))} ↗</a>`); }
 /* 日志：开始处理、AI 每一步、系统记下的变化，按时间排；只看，不用操作 */
+/* 操作记录：「⋯」里打开的弹窗，不放在对话里 */
+function logModal(){
+  const i=byN(S.logView); if(!i){ S.logView=null; return ""; }
+  return `<div class="modal" onclick="if(event.target===this){S.logView=null;render()}"><div class="box" role="dialog" aria-modal="true" aria-label="操作记录" style="width:min(560px,100%)"><div class="mh"><b>#${i.n} 操作记录</b><span style="flex:1"></span><button class="d-close" aria-label="关闭" onclick="S.logView=null;render()">×</button></div><div class="mb">${logTab(i)}</div></div></div>`;
+}
 function logTab(i){
   const th=(D.threads[i.n]||[]).filter(m=>m.from==="system"||m.kind==="step");
   if(!th.length) return `<div class="hint" style="margin:0">暂无操作日志</div>`;
@@ -7244,7 +7250,8 @@ function headDone(i){
   return `<button class="d-done${shut?" shut":""}" ${pendingFor(i.n)?"disabled":""} onclick="quickDone(${i.n})">${shut?TERM.act.restore:`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.8 8.4l2.7 2.7 5.7-6"/></svg>${TERM.act.done}`}</button>`;
 }
 function headMore(i){
-  const list=baseButtons(i).filter(b=>b[1]!=="restore"); if(!list.length) return "";
+  const logs=(D.threads[i.n]||[]).filter(m=>m.from==="system"||m.kind==="step").length;
+  const list=[...baseButtons(i).filter(b=>b[1]!=="restore"),...(logs?[[`操作记录（${logs}）`,"log_view"]]:[])]; if(!list.length) return "";
   const open=S.dmenu===i.n;
   return `<span class="d-more-wrap"><button class="d-more-btn" aria-label="更多操作" aria-expanded="${open}" onclick="event.stopPropagation();S.dmenu=${open?"null":i.n};render()">⋯</button>${open?`<div class="d-menu" role="menu">${list.map(([l,k,,ph])=>`<button role="menuitem" class="${k==="cancel"?"danger":""}" onclick="S.dmenu=null;act(${i.n},'${k}',${ph?`'${ph}'`:"null"},this)">${l}</button>`).join("")}</div>`:""}</span>`;
 }
@@ -7323,10 +7330,9 @@ async function saveDesc(n){
 }
 /* 分页：进展（和 AI 的来回 + 折叠的操作记录）、AI 计划、来源、AI 工作记录 */
 function progressTab(i){
-  const th=D.threads[i.n]||[], logs=th.filter(m=>m.from==="system"||m.kind==="step").length;
   const fold=(key,label,html)=>{ const open=S.fold===key+i.n; return `<details class="log-fold"${open?" open":""} ontoggle="if(this.open!==(S.fold==='${key}${i.n}')){S.fold=this.open?'${key}${i.n}':null;render()}"><summary>${label}</summary>${open?html():""}</details>`; };   // drawn only when open
   const sess=(i.sessions||[]).length, live=!["完成","取消"].includes(i.status), plan=!planWaits(i)&&((live&&i.who!=="我")||!!(i.plan&&live)||!!(i.work||{}).outline);
-  const tail=[plan?fold("plan","AI 计划",()=>dvKind(i)+planTab(i)):"",fold("work",`AI 工作记录${sess?`（${sess}）`:""}`,()=>workTab(i)),logs?fold("log",`操作记录（${logs}）`,()=>logTab(i)):""].filter(Boolean).join("");
+  const tail=[plan?fold("plan","AI 计划",()=>dvKind(i)+planTab(i)):"",fold("work",`AI 工作记录${sess?`（${sess}）`:""}`,()=>workTab(i))].filter(Boolean).join("");   // 操作记录 is in 「⋯」, not in the conversation
   return itemChat(i)+planPending(i)+replyState(i)+`<div class="d-records">${tail}</div>`;   // what was said with the working AI is in the chat above (woven in by the server)
 }
 /* 事项里直接跟小清聊：每件事一段自己的对话（也在小清的对话列表里），小清带着这件事的全部背景回答、办事 */
@@ -7881,7 +7887,7 @@ function render(){
   const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
   changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
   const aiModal=S.providerEdit?providerDialog():S.aiDetail?subDialog(S.aiDetail):S.sourceDialog?sourceDialog():S.cloudDlg?cloudDialog():"";
-  changed=putHTML("#adder",aiModal|| (S.folderPanel?projectFolderPanel():S.adding?addView():S.moving?moveView():S.bugging?bugView():""))||changed;
+  changed=putHTML("#adder",aiModal|| (S.logView?logModal():S.folderPanel?projectFolderPanel():S.adding?addView():S.moving?moveView():S.bugging?bugView():""))||changed;
   if(changed&&scroller&&S._where===where&&scroller.scrollTop!==keepTop) scroller.scrollTop=keepTop;   // a refresh does not move the page
   S._where=where;
   if(changed) alignRows();
