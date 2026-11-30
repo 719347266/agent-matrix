@@ -30,7 +30,7 @@ def read(root, name):
     text = _raw(root, name)
     # Older per-user prompt overrides can still contain the original literal command.
     text = text.replace("~/.agent-matrix/bin/xinxiang ", "{xinxiang} ")
-    if "{xinxiang}" in text and name not in {"worker.md", "do.md"}:
+    if "{xinxiang}" in text and name != "worker.md":   # worker.md is a template, filled by itemwork.work_text
         from .instance_command import command
         text = text.replace("{xinxiang}", command(root))
     return text

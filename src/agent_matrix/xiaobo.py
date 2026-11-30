@@ -36,7 +36,10 @@ KINDS = ("项目", "客户", "例行")
 SURE = ("高", "中", "低")
 MAX_DONE_WHEN, MAX_STEPS, MAX_SKILLS, MAX_GAPS = 6, 8, 3, 5
 # 交给 AI 的事，有的 AI 能做完；有的要本人拿主意，AI 只先做几步（取齐背景、找同类、列 2–3 个方向），到交接点停下交给本人接着聊
-HANDOFF = ("AI 做完", "先做几步再交给你")
+HANDOFF = ("后台做完", "先做几步再交给你")   # 后台做完: the fixed kinds (a reply draft, minutes, a data check, a weekly report,
+#                                            a kind with a spec that has passed before); everything else goes the other way
+OLD_MODES = {"AI 做完": HANDOFF[0]}
+DEFAULT_STOP = "取齐背景、找到同类做法、列出 2–3 个方向后交给你"
 MAX_CHOICES = 3
 STATES = ("waiting", "ok", "skipped")
 
@@ -195,6 +198,26 @@ def approve(root, rid, revision=None, choice=None):
         return p
 
 
+def set_route(root, rid, mode):
+    """The owner says which way this item goes: done in the background, or a few steps and then handed to them."""
+    mode = OLD_MODES.get(mode, mode)
+    if mode not in HANDOFF:
+        raise ValueError("只能选：" + "、".join(HANDOFF) + "。")
+    with _plan_lock(root, rid):
+        p = plan_of(root, rid)
+        if not p or not isinstance(p.get("plan"), dict) or p["plan"].get("owner"):
+            raise ValueError("这件事还没有小清的计划。")
+        h = dict(p["plan"].get("handoff") or {})
+        if route_of(p["plan"]) == mode:
+            return False
+        h["mode"] = mode
+        h["stop_at"] = (h.get("stop_at") or DEFAULT_STOP) if mode == HANDOFF[1] else ""
+        h["why"] = h.get("why") or "本人选的" if mode == HANDOFF[1] else ""
+        p["plan"]["handoff"] = h
+        _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
+        return True
+
+
 def skip(root, rid, version, why):
     """Keep the failed version and its reason until the owner retries or changes the inputs."""
     with _plan_lock(root, rid):
@@ -279,13 +302,21 @@ def handoff_reasons(root, row):
     return out
 
 
+def route_of(plan):
+    """Which way an item goes: 后台做完 or 先做几步再交给你 (an older plan said 「AI 做完」; one without any went all the way)."""
+    h = (plan or {}).get("handoff") or {}
+    mode = OLD_MODES.get(h.get("mode"), h.get("mode"))
+    return mode if mode in HANDOFF else HANDOFF[0]
+
+
 def _handoff(data, must, problems):
     h = data.get("handoff") if isinstance(data.get("handoff"), dict) else {}
-    mode = h.get("mode") if h.get("mode") in HANDOFF else None
-    if mode is None and (h.get("mode") or must):
-        problems.append("handoff.mode 只能是：" + "、".join(HANDOFF) + "。要本人拿主意的（开脑洞、想玩法、定风格或文案、给特定的人讲明白、"
-                        "完成标准没写、被退回过两次以上）写「先做几步再交给你」。")
-    mode = mode or HANDOFF[0]
+    mode = OLD_MODES.get(h.get("mode"), h.get("mode"))
+    mode = mode if mode in HANDOFF else None
+    if mode is None:
+        problems.append("handoff.mode 只能是：" + "、".join(HANDOFF) + "。回复草稿、会议纪要整理、核对数据、周报、有交付规格且通过过的同类写「后台做完」；"
+                        "其余（尤其开脑洞、想玩法、定风格或文案、给特定的人讲明白、完成标准没写、被退回过两次以上）写「先做几步再交给你」。")
+    mode = mode or HANDOFF[1]
     if must and mode == HANDOFF[0]:
         problems.append("这件事要本人拿主意（" + "；".join(must) + "）：handoff.mode 写「先做几步再交给你」，steps 只写到交接那一步。")
     stop_at = _text(h.get("stop_at"), 80)
@@ -368,9 +399,13 @@ def validate(data, *, skills=(), folders_ok=None, owner=False, must_hand_off=())
     if dossier and len(dossier) > 6000:
         problems.append("dossier 太长：档案只写项目是什么、资料在哪、定过什么、读者是谁，6000 字以内。")
     handoff = _handoff(data, list(must_hand_off or ()), problems)
+    from .pastwork import WORK_KINDS
+    kind = data.get("kind") if data.get("kind") in WORK_KINDS else ""
+    if data.get("kind") and not kind:
+        problems.append("kind 只能是：" + "、".join(WORK_KINDS) + "（这件事是哪一类活：执行的 AI 只读这一类的做法）。")
     plan = {"brief": brief, "project": project, "tier": tier, "goal": goal, "reader": reader, "done_when": done_when[:MAX_DONE_WHEN],
             "basis": basis[:10], "assumptions": assumptions[:8], "steps": steps[:MAX_STEPS], "skills": chosen[:MAX_SKILLS],
-            "folders": folders[:6], "links": links[:10], "question": question, "handoff": handoff}
+            "folders": folders[:6], "links": links[:10], "question": question, "handoff": handoff, **({"kind": kind} if kind else {})}
     return plan, problems
 
 
@@ -379,49 +414,64 @@ def dossier_of(data):
 
 
 def render(plan, skills=()):
-    """The plan as Markdown: what the AI doing the item reads first, and what the page shows."""
+    """The one-page brief the AI doing the item starts from, written so the owner can read it too: what to do, why,
+    what is already known (each with where it comes from), what the owner decides; then when it is done and how.
+    The guessed background stays out: the AI fetches what it needs (背景.md, the context command)."""
     where = {s["name"]: s.get("path") for s in skills}
-    p, pj = plan, plan.get("project") or {}
-    out = brief_text(p.get("brief"))
+    p, b = plan, plan.get("brief") if isinstance(plan.get("brief"), dict) else {}
     if p.get("owner"):
-        return "\n".join(out)
-    out += [f"## 小清的计划（{p.get('tier')}）", "",
-           f"- **归属**：{pj.get('kind')}「{pj.get('name')}」（把握{pj.get('sure')}{'：' + pj['why'] if pj.get('why') else ''}）",
-           f"- **要做成什么**：{p.get('goal')}", f"- **给谁看**：{p.get('reader')}", "", "### 做到这些才算完（交之前逐条对）"]
-    out += [f"- [ ] {x}" for x in p.get("done_when") or []]
-    if p.get("basis"):
-        out += ["", "### 依据（照这些做，不另起炉灶）"] + [f"- {b['text']}（出处：{b['from']}）" for b in p["basis"]]
-    if p.get("assumptions"):
-        out += ["", "### 小清的假设（拿不准的先这样定；交付里照写，本人一眼能改）"] + [f"- {x}" for x in p["assumptions"]]
-    out += ["", "### 步骤"] + [f"{k + 1}. {x}" for k, x in enumerate(p.get("steps") or [])]
-    out += handoff_text(p)
-    if p.get("open"):
-        out += ["", "### 交付怎么写（这是开放性的事：想法、玩法、文案、讲解）",
-                "- 第一句话说清这次交什么。", "- 接着给 1–3 个想法，每个一段，像当面讲：是什么、为什么好、大概怎么做。",
-                "- 不套「推荐 / 选项对比 / 需要你拍板」这类小标题；正文不带 [1]、[1、5] 这样的引用编号。",
-                "- 用到的资料放在最后一节「来源」。"]
+        return "\n".join(brief_text(b))
+    out = [f"# 简报：{p.get('goal') or b.get('deliver') or ''}", "", "## 要做什么", str(b.get("deliver") or p.get("goal") or "")]
+    if p.get("reader"):
+        out[-1] += f"（给 {p['reader']}）"
+    out += [f"- 还缺：{g}" for g in b.get("gaps") or []]
+    if b.get("background"):
+        out += ["", "## 为什么", b["background"]]
+    known = [f"- 现在到哪：{b['status']}"] if b.get("status") else []
+    m = b.get("material") or {}
+    if m.get("url"):
+        place = b.get("place") or {}
+        how = "；接着在这份里写，不另起一份" if place.get("how") == "接着写" else "；新开一份" if place.get("how") else ""
+        known.append(f"- 要交的那份：[{m.get('title') or m['url']}]({m['url']})" + (f"（{m['who']}）" if m.get("who") else "") + how
+                     + (f"：{place['why']}" if place.get("why") else ""))
+    known += [f"- {x['text']}（出处：{x['from']}）" for x in p.get("basis") or []]
+    known += [f"- 相关：[{r['title']}]({r['url']})" + (f"（{r['who']}）" if r.get("who") else "") + (f"：{r['note']}" if r.get("note") else "")
+              for r in b.get("related") or []]
+    known += [f"- {u}" for u in p.get("links") or []]
+    if known:
+        out += ["", "## 已经知道什么", *known]
+    h = p.get("handoff") or {}
+    decide = [f"- {p['question']}（没定之前按下面的假设先做）"] if p.get("question") else []
+    if h.get("picked"):
+        decide.append(f"- 本人选了方向：{h['picked']}")
+    elif h.get("choices"):
+        decide.append("- 选哪个方向：" + "；".join(h["choices"]))
+    decide += [f"- 先这样假设（不对本人会说）：{x}" for x in p.get("assumptions") or []]
+    if decide:
+        out += ["", "## 要本人定什么", *decide]
+    out += ["", "## 做到这些才算完", *[f"- [ ] {x}" for x in p.get("done_when") or []]]
+    route = route_of(p)
+    out += ["", "## 怎么做", f"走哪条路：{route}" + (f"（{h.get('stop_at')}）" if route == HANDOFF[1] and h.get("stop_at") else "")]
+    out += [f"{k + 1}. {x}" for k, x in enumerate(p.get("steps") or [])]
     if p.get("folders"):
-        out += ["", "### 先看这些文件夹（只读；先读里面的 AGENTS.md / CLAUDE.md / README）"] + [f"- `{f}`" for f in p["folders"]]
+        out += ["先看这些文件夹（只读，先读里面的 AGENTS.md / CLAUDE.md / README）："] + [f"- `{f}`" for f in p["folders"]]
     if p.get("skills"):
-        out += ["", "### 用这些技能"] + [f"- {s}" + (f"：`{where[s]}`" if where.get(s) else "") for s in p["skills"]]
-    if p.get("links"):
-        out += ["", "### 相关链接"] + [f"- {u}" for u in p["links"]]
-    if p.get("question"):
-        out += ["", f"### 要本人定的一件事\n{p['question']}（没定之前，按小清的假设先做）"]
+        out += ["用这些技能："] + [f"- {s}" + (f"：`{where[s]}`" if where.get(s) else "") for s in p["skills"]]
+    out += handoff_text(p)
     return "\n".join(out)
 
 
 def handoff_text(plan):
     """For the AI doing it: where to stop and hand it to the owner, and what to write when it does."""
     h = plan.get("handoff") or {}
-    if h.get("mode") != HANDOFF[1]:
+    if route_of(plan) != HANDOFF[1]:
         return []
     back = plan.get("returned")
     if back:   # the owner talked it through and handed it back: this round finishes it
         return ["", "### 本人已经接着聊过，交回来了", f"交回时说：{back.get('summary') or '按聊定的接着做'}。",
                 "这一轮照聊定的方向把事做完，照常交 `done`；还要本人再拍板的，才再交 `handoff`。"]
     out = ["", "### 做到哪一步交给本人（不替本人做完）", f"这件事要本人拿主意：{h.get('why') or '方向要本人定'}。",
-           f"只做到：{h.get('stop_at')}。到这一步就停，`结果.json` 写 `outcome: handoff`（见「交什么」），本人会在这段对话里接着跟你聊。"]
+           f"只做到：{str(h.get('stop_at') or '').rstrip('。')}。到这一步就停，`结果.json` 写 `outcome: handoff`（见「交什么」），本人会在这段对话里接着跟你聊。"]
     if h.get("picked"):
         out.append(f"本人在计划里选了这个方向：{h['picked']}。照它做。")
     elif h.get("choices"):
@@ -439,7 +489,7 @@ def plan_said(plan, waiting):
     if plan.get("assumptions"):
         out += ["", "**先这样假设（不对就说）**"] + [f"- {bare(x)}" for x in plan["assumptions"]]
     h = plan.get("handoff") or {}
-    if h.get("mode") == HANDOFF[1]:
+    if route_of(plan) == HANDOFF[1]:
         out += ["", f"**做到这一步交给你**：{bare(h.get('stop_at') or '')}（{bare(h.get('why') or '方向要你拿主意')}）"]
     if h.get("choices"):
         out += ["", "**要你拍的方向**"] + [f"- {bare(x)}" for x in h["choices"]]

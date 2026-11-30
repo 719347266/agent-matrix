@@ -179,8 +179,26 @@ def by_item(root, recover=None):
     return out
 
 
+def engine_of(driver):
+    """Which AI a driver is, as far as its name says: gpt / claude / gemini / cindy, None when it does not say."""
+    name = str(driver or "")
+    if name in ENGINES:
+        return ENGINES[name]
+    low = name.casefold()
+    return "cindy" if "cindy" in low else "claude" if low in ("claude", "claude code") else "gpt" if "codex" in low else None
+
+
+def started(root, job):
+    """Said when a job starts, not guessed afterwards: which AI it is and so how the owner will open it. The
+    conversation's own id follows as soon as it is known (the built-in AI binds it before its first word when it
+    goes on in the item's conversation, at its first event otherwise; an outside AI with --session)."""
+    engine = engine_of(job.get("driver"))
+    if engine:
+        bind(root, job["id"], engine=engine)
+
+
 def bind(root, job_id, session=None, link=None, engine=None, *, only_open=False, driver=None):
-    """An outside AI tells which conversation it is working in (an id, or a link that opens it)."""
+    """Which conversation a job works in (an id, or a link that opens it), the AI it is, and so how it opens."""
     from .jobstore import _db
     value = str(session or "").strip()
     if conversation_link(value) and not link:
@@ -193,6 +211,10 @@ def bind(root, job_id, session=None, link=None, engine=None, *, only_open=False,
             db.execute("UPDATE jobs SET session=coalesce(?, session), link=coalesce(?, link), session_engine=coalesce(?,session_engine) "
                        "WHERE id=? AND (?=0 OR status='open') AND (? IS NULL OR driver=?)",
                        (value[:200] or None, link or None, engine, job_id, only_open, driver, driver))
+            row = db.execute("SELECT session, link, session_engine, driver FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if row:
+                way = open_with(row[2] or ENGINES.get(row[3] or "", "other"), row[0], row[1] or reported_link(row[3], row[0]))
+                db.execute("UPDATE jobs SET open_with=? WHERE id=?", (way or None, job_id))
     finally:
         db.close()
 

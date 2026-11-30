@@ -165,6 +165,9 @@ SCHEMAS = {
         "CREATE TABLE IF NOT EXISTS item_organization (record_id TEXT PRIMARY KEY, ownership TEXT, participants TEXT, revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS organization_receipts (request_id TEXT PRIMARY KEY, payload TEXT NOT NULL, result TEXT NOT NULL, created TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS organization_history (id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT, record_id TEXT NOT NULL, previous TEXT NOT NULL, current TEXT NOT NULL, created TEXT NOT NULL)",
+    ], [
+        # how the owner opens that conversation (chatgpt / claude / cindy / terminal / link), written when the job starts
+        _add_columns("jobs", "open_with TEXT"),
     ]],
     "inbox": [[
         """CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,

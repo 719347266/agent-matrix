@@ -40,6 +40,23 @@ def _words(row):
     return " ".join(_one((row or {}).get(k)) for k in ("标题", "下一步动作", "完成标准"))
 
 
+WORK_KINDS = ("文档", "回复", "代码", "调研", "想法")
+
+
+def work_kind(row):
+    """Which part of the instructions this item needs, by its words (小清's plan says it when there is one)."""
+    text = _words(row)
+    if is_open(row):
+        return "想法"
+    if re.search(r"代码|bug|Bug|BUG|修复|报错|PR\b|接口|脚本|上线|部署|仓库|前端|后端", text):
+        return "代码"
+    if re.search(r"回复|回信|答复|回一下|告诉|通知|转告|跟.{1,8}说|问一下|确认一下", text):
+        return "回复"
+    if re.search(r"调研|核对|核实|查一下|查清|对一下|统计|数据|排查|看看.{0,6}(是否|有没有)", text):
+        return "调研"
+    return "文档"
+
+
 def is_open(row):
     """An open-ended item (an idea, a way to play, copy, an explanation): by what it says, not by what an earlier round
     filed it under — a brainstorm handed in as a 「方案」 is still a brainstorm."""

@@ -139,10 +139,10 @@ class MailToolTests(unittest.TestCase):
 
     def test_the_prompts_tell_the_ai_to_use_this_and_nothing_else(self):
         prompts = Path(drive.__file__).parent / "prompts"
-        for name in ("worker.md", "do.md"):
-            text = (prompts / name).read_text().format(xinxiang="xinxiang", item="", templates="", plan="", n=1)
-            self.assertIn("xinxiang mail search", text)
-            self.assertIn("不要用别的邮件", text)
+        text = (prompts / "worker.md").read_text()   # the shared core every kind of work reads
+        text = text.format(xinxiang="xinxiang", item="", n=1)   # still a valid template
+        self.assertIn("xinxiang mail search", text)
+        self.assertIn("不要用别的邮件", text)
 
 
 class MailBackgroundTests(unittest.TestCase):

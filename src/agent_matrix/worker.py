@@ -33,7 +33,7 @@ from . import activity
 from .models import MatrixBusy, MatrixError
 from .workenv import (now, status_path, read_status, _STATUS_LOCK, write_status, _alive, is_running, _version_key, codex_binary, owner_codex_home, worker_codex_home, _env, work_base, scratch, provider_overrides, project, _cli, _check, claude_binary, kick)  # noqa: F401
 from .engines import (CodexRun, MCP_CACHE_SECONDS, MCP_DENY, mcp_servers, ClaudeRun, ENGINES, engine, item_engine, test_engine)  # noqa: F401
-from .itemwork import (SECTIONS_ALWAYS, TEMPLATE_HINT, _plain, _section_names, check_result, workdir_for, record_copy, _changes, _remember, first_prompt, resume_prompt, TRIAGE_LABEL, _pending_new, pick_next, Item)  # noqa: F401
+from .itemwork import (_plain, _section_names, check_result, workdir_for, record_copy, _changes, _remember, first_prompt, resume_prompt, TRIAGE_LABEL, _pending_new, pick_next, Item)  # noqa: F401
 from .state import State, exclusive_lock
 from .timeutil import TZ
 
@@ -199,6 +199,8 @@ def run_item_job(root, config, job):
             return
         if sid and session_engine:
             bind(root, job["id"], sid, engine=session_engine)
+    if thread and session_engine:   # going on in the item's own conversation: known before the first word, not guessed after
+        bind(root, job["id"], thread, engine=session_engine)
 
     from . import mailtool
     relay = mailtool.relay_dir(item.workdir)
@@ -300,8 +302,8 @@ def run_job(root, config, job):
     task = job.get("n") or job["id"]
     run = attach(Run(config, folder, effort=config.extract_effort, timeout_minutes=15),root,feature,task=task).run(job["instructions"])
     if run.thread:
-        from .sessions import bind
-        bind(root, job["id"], run.thread)
+        from .sessions import ENGINES as AI_OF, bind
+        bind(root, job["id"], run.thread, engine=AI_OF.get(Run.NAME))
     _check_ai(root, Run, run)
     if job["kind"] in {"chat", "meeting"}:
         drive._recover_review(folder, job)

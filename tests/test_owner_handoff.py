@@ -43,7 +43,7 @@ class PlanHandoffTests(unittest.TestCase):
 
     def test_a_plan_may_not_finish_alone_what_the_owner_must_decide(self):
         must = xiaobo.handoff_reasons(self.root, BRAINSTORM)
-        _, problems = xiaobo.validate(plan(handoff={"mode": "AI 做完"}), must_hand_off=must)
+        _, problems = xiaobo.validate(plan(handoff={"mode": "后台做完"}), must_hand_off=must)
         self.assertTrue(any("先做几步再交给你" in p for p in problems))
         _, problems = xiaobo.validate(plan(handoff={"mode": "先做几步再交给你"}), must_hand_off=must)
         self.assertTrue(any("handoff.stop_at" in p for p in problems))
@@ -55,8 +55,10 @@ class PlanHandoffTests(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(good["handoff"], {"mode": "先做几步再交给你", "why": "好不好玩要本人判断", "stop_at": "列出 3 个玩法后交给你",
                                            "choices": ["人生倒带", "平行人生"]})
-        older, problems = xiaobo.validate(plan())   # a plan without the field, for an item the AI can do: as before
-        self.assertEqual((problems, older["handoff"]["mode"]), ([], "AI 做完"))
+        _, problems = xiaobo.validate(plan())   # which way it goes is always said
+        self.assertTrue(any("handoff.mode" in p for p in problems))
+        older, problems = xiaobo.validate(plan(handoff={"mode": "AI 做完"}))   # the old name still reads
+        self.assertEqual((problems, older["handoff"]["mode"]), ([], "后台做完"))
 
     def test_the_ai_reads_where_to_stop_and_the_light_way_to_write_an_idea(self):
         p, _ = xiaobo.validate(plan(handoff={"mode": "先做几步再交给你", "stop_at": "列出 3 个玩法后交给你", "why": "开脑洞"}))
@@ -64,8 +66,9 @@ class PlanHandoffTests(unittest.TestCase):
         text = xiaobo.render(p)
         self.assertIn("### 做到哪一步交给本人（不替本人做完）", text)
         self.assertIn("只做到：列出 3 个玩法后交给你。到这一步就停，`结果.json` 写 `outcome: handoff`", text)
-        self.assertIn("不套「推荐 / 选项对比 / 需要你拍板」", text)
-        self.assertIn("正文不带 [1]、[1、5] 这样的引用编号", text)
+        idea = itemwork.work_text(self.root, {"编号": 118, "标题": "人生模拟器开脑洞"}, "想法")   # the light way of writing: its kind's part
+        self.assertIn("不套「推荐 / 选项对比 / 需要你拍板」", idea)
+        self.assertIn("正文不带 [1]、[1、5] 这样的引用编号", idea)
         back = xiaobo.render({**p, "returned": {"summary": "就做平行人生"}})
         self.assertIn("交回时说：就做平行人生。", back)
         self.assertNotIn("到这一步就停", back, "handed back: this round finishes it")
@@ -98,7 +101,7 @@ class ResultTests(unittest.TestCase):
             (self.work / "交付.md").write_text(doc, encoding="utf-8")
 
     def planned(self, **handoff):
-        p, _ = xiaobo.validate(plan(handoff=handoff or {"mode": "AI 做完"}))
+        p, _ = xiaobo.validate(plan(handoff=handoff or {"mode": "后台做完"}))
         p["open"] = True
         rec = xiaobo.save(self.root, "r118", "v1", p)
         xiaobo.approve(self.root, "r118", xiaobo.plan_revision(rec))
@@ -106,7 +109,7 @@ class ResultTests(unittest.TestCase):
     def test_handing_over_only_where_the_plan_says_and_saying_what_comes_next(self):
         self.planned()
         self.write({"outcome": "handoff", "done": "列了三个玩法", "next": "选一个"})
-        self.assertIn("计划是 AI 做完", itemwork.check_result(self.work, None, self.root)[1])
+        self.assertIn("计划是后台做完", itemwork.check_result(self.work, None, self.root)[1])
         self.planned(mode="先做几步再交给你", stop_at="列出 3 个玩法后交给你")
         self.write({"outcome": "handoff", "done": "", "next": "选一个"})
         self.assertIn("done", itemwork.check_result(self.work, None, self.root)[1])
@@ -115,7 +118,7 @@ class ResultTests(unittest.TestCase):
 
     def test_an_idea_is_told_not_filed(self):
         self.planned()
-        done = {"outcome": "done", "summary": "三个玩法", "sources": [], "done_when": [{"item": "列出 3 个玩法", "status": "做到", "where": "正文"}]}
+        done = {"outcome": "done", "summary": "三个玩法", "sources": ["11-26 例会"], "done_when": [{"item": "列出 3 个玩法", "status": "做到", "where": "正文"}]}
         self.write(done, "## 推荐\n人生倒带\n\n## 选项对比\n| A | B |\n\n## 需要你拍板\n选哪个")
         self.assertIn("不用「推荐 / 选项对比 / 需要你拍板」", itemwork.check_result(self.work, None, self.root)[1])
         self.write(done, "这次交三个玩法。\n\n人生倒带：从结局往回过 [1、5]。\n\n## 来源\n1. 例会")

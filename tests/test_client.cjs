@@ -1307,7 +1307,10 @@ function reset(item) {
   evaluate(`byN(118).plan={state:"waiting",revision:"r1",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"高"},goal:"想一个能讨论的玩法",reader:"本人",done_when:["讲清三件事"],steps:["读会议记录"],
     handoff:{mode:"先做几步再交给你",why:"开脑洞",stop_at:"列出 3 个玩法后交给你",choices:["人生倒带","平行人生"]}}; byN(118).status="未开始"; byN(118).who="AI"`);
   assert.match(evaluate("planPending(byN(118))"),/选一个方向开始[\s\S]*approvePlan\(118,this.dataset.c\)">人生倒带/);
-  assert.match(evaluate("planPending(byN(118))"),/做到这一步交给你<\/div>列出 3 个玩法后交给你[\s\S]*开脑洞/, "where the AI stops is read before saying go");
+  assert.match(evaluate("planPending(byN(118))"),/走哪条路[\s\S]*aria-checked="true"[^>]*>先做几步再交给你<[\s\S]*列出 3 个玩法后交给你[\s\S]*开脑洞/, "which way it goes, and where the AI stops, read before saying go");
+  assert.match(evaluate("planPending(byN(118))"),/setRoute\(118,'后台做完'\)">后台做完</, "the owner can change the way");
+  evaluate("byN(118).plan.handoff={mode:'AI 做完'}"); assert.match(evaluate("routeView(byN(118))"),/aria-checked="true"[^>]*>后台做完</, "an older plan went all the way");
+  evaluate("byN(118).plan.handoff={mode:'先做几步再交给你',why:'开脑洞',stop_at:'列出 3 个玩法后交给你',choices:['人生倒带','平行人生']}");
   evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,conv:{item:byN(118).rid},messages:[{id:"p1",from:"xiaobo",kind:"thread",current_plan:true,model:"小清",text:"计划写好了，等你看一眼：想一个能讨论的玩法。\\n\\n**步骤**\\n1. 读会议记录"}]}`);
   { const c=evaluate("xbChatCol(byN(118))"); assert.match(c,/计划写好了，等你看一眼[\s\S]*查看完整计划[\s\S]*approvePlan\(118,this.dataset.c\)">平行人生/); assert.doesNotMatch(c,/读会议记录/, "the whole plan stays under 查看计划"); }
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; byN(118).plan=null');

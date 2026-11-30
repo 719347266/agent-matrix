@@ -493,6 +493,20 @@ def publish_markdown(config, client, state, record_id, version, path, result, *,
     return _hand_over(config, client, state, record_id, version, url, rel, data, result, title)
 
 
+def publish_inline(config, client, state, record_id, version, path, result, *, title):
+    """A short result (a reply draft, an answer, a list) is read in the item's conversation, not filed as a document:
+    the item says 待验收 the same way, only without a document link."""
+    key = key_for(record_id, version)
+    old = state.get(key + ":published")
+    if old:
+        return old
+    if not WorkQueue(state).get(record_id, version):
+        raise MatrixError("该事项没有在 AI 员工的队列里。")
+    path = Path(path).resolve()
+    return _hand_over(config, client, state, record_id, version, "", path.relative_to(client.root.resolve()).as_posix(),
+                      path.read_bytes(), result, title)
+
+
 def _hand_over(config, client, state, record_id, version, url, rel, data, result, title):
     """The item says 待验收 and points at the deliverable; the write is confirmed by reading it back."""
     from .workflow import Gateway
@@ -500,8 +514,8 @@ def _hand_over(config, client, state, record_id, version, url, rel, data, result
     row = current(config, client, state, record_id, version, published=url)
     queue.prepared(record_id, version, rel, sha256(data).hexdigest(), datetime.now(TZ))
     gateway = Gateway(client, state)
-    patch = {"状态": ["待验收"], "AI草稿链接": url, "交付物链接": url, "预做结果摘要": str(result.get("summary"))[:40],
-             "预做凭据": version, "进度": "已交付", "卡点": None}
+    patch = {"状态": ["待验收"], "预做结果摘要": str(result.get("summary"))[:40], "预做凭据": version, "进度": "已交付", "卡点": None,
+             **({"AI草稿链接": url, "交付物链接": url} if url else {})}   # a result read in the conversation has no link
     gateway.update(row, patch, key + ":writeback-md", "worker:publish")
     release_parent(gateway, row)
     published = {"record_id": record_id, "input_version": version, "title": str(title), "url": url,

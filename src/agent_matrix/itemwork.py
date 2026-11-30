@@ -26,13 +26,8 @@ from .workenv import _check, now, project, read_status, scratch, write_status
 
 MAX_FIX_ROUNDS = 2
 
-SECTIONS_ALWAYS = ["用到的资料", "我做的假设"]
 from .prework import HANDED   # 进度 of an item the AI took as far as its plan said and handed to the owner to talk through
 CITATION = re.compile(r"\[\d+(?:\s*[、,，\-–]\s*\d+)*\]")   # [1] / [1、5] / [2-3]: how a report cites, not how an idea is told
-TEMPLATE_HINT = {"调研报告": "结论 / 调研的问题和范围 / 发现（每条带证据） / 建议 / 局限", "需求文档": "要解决什么问题（或背景） / 需求（按功能分节，每条规则写清条件和结果） / 待确认", "周报": "本周完成 / 进行中 / 下周计划 / 风险", "数据汇总": "结论 / 数据表 / 口径",
-                 "方案": "推荐 / 选项对比 / 需要你拍板", "会议材料": "议程 / 需要决策 / 背景数据",
-                 "回复草稿": "草稿 / 需要你确认",
-                 "其他": "按完成标准逐条覆盖；想法、玩法、文案、讲解这类开放性的事也用它：第一句说清交什么，再给 1–3 个想法各一段，正文不带引用编号，来源放最后"}
 TRIAGE_LABEL = {"ai": "AI 能独立做，已接手", "prep": "需要你来做，小清帮你看进度、补缺口", "me": "需要你自己来",
                 "skip": "不用做，已放下", "done": "你已经办完了，已关掉"}
 
@@ -45,25 +40,33 @@ def _section_names(markdown):
     return [re.sub(r"\s+", "", m.group(1)) for m in re.finditer(r"^#{1,6}\s*(.+?)\s*$", markdown, re.M)]
 
 
+OUTCOMES = {"done", "blocked", "handled", "outline", "handoff"}
+FORMS = ("对话", "文档")
+SHORT_RESULT = 1200   # characters of plain text: below this a result is read in the conversation, not filed as a document
+
+
 def check_result(workdir, row, root=None):
-    """(result, problem). problem is a short sentence the model can act on, or None when it passes."""
-    from .prework import PLACEHOLDERS, TEMPLATES
+    """(result, problem). Only what decides whether the work can be used: a readable 结果.json with a known outcome,
+    the sentence a handled item quotes, the question a blocked one asks, the sources of a done one, no placeholder
+    text, and each of 小清's 「做到这些才算完」 answered. The shape is not checked (no fixed headings, no minimum
+    length, memory optional): a long summary is cut, a missing one taken from the deliverable — not sent back."""
+    from .prework import PLACEHOLDERS
     try:
         result = json.loads((Path(workdir) / "结果.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None, "没有找到有效的 结果.json。按说明写好再结束。"
-    if not isinstance(result, dict) or result.get("outcome") not in {"done", "blocked", "handled", "outline", "handoff"}:
+    if not isinstance(result, dict) or result.get("outcome") not in OUTCOMES:
         return result, "结果.json 的 outcome 只能是 done、blocked、handled、outline 或 handoff。"
     problem = draft_problem(result, root) if root else None
     if problem:
         return result, problem
     if result["outcome"] == "handled":
-        if not str(result.get("evidence") or "").strip() or not str(result.get("reason") or "").strip():
-            return result, "handled 必须写 evidence（原样抄出说明已经办完或不用做的那一句）和 reason；抄不出那一句就不是 handled，接着做。"
+        if not str(result.get("evidence") or "").strip():
+            return result, "handled 必须写 evidence：原样抄出说明已经办完或不用做的那一句；抄不出那一句就不是 handled，接着做。"
         return result, None
     if result["outcome"] == "blocked":
-        if not str(result.get("question") or "").strip() or not str(result.get("tried") or "").strip():
-            return result, "卡住时必须写 question（问本人的一个具体问题）和 tried（已经试过哪些办法）。"
+        if not str(result.get("question") or "").strip():
+            return result, "卡住时要写 question：要本人定的那一件事。"
         return result, None
     if result["outcome"] == "handoff":
         return result, handoff_problem(root, workdir, result)
@@ -81,69 +84,36 @@ def check_result(workdir, row, root=None):
         return result, None
     if plan.get("outline"):
         return result, "这一轮只交提纲：写 提纲.md，结果.json 的 outcome 写 outline。"
-    planned = None
-    if root is not None:
-        from . import xiaobo
-        rec = xiaobo.plan_of(root, Path(workdir).name) or {}
-        planned = rec["plan"] if rec.get("state") == "ok" and isinstance(rec.get("plan"), dict) else None
-    if planned is not None:   # 小清's brief says what to hand in: no fixed headings, just a real deliverable and the plan answered
-        return result, _planned_problem(workdir, result, planned)
-    template = result.get("template")
-    own = []
-    if root is not None:
-        from . import specs
-        own = [k for k in specs.kinds(root) if k not in TEMPLATES]
-    if template not in TEMPLATES and template not in own:   # one of the owner's own kinds (我的交付物) will do too
-        return result, "template 只能是：" + "、".join([*own, *TEMPLATES]) + "。"
-    summary = str(result.get("summary") or "").strip()
-    if not summary or len(summary) > 40:
-        return result, "summary 要有，且不超过 40 字。"
     if result.get("reply") is not None and (not isinstance(result["reply"], str) or len(result["reply"]) > 2000):
         return result, "reply 是要发给对方的原话，文字，不超过 2000 字；不用回复就不写这一项。"
     notice = result.get("notify")
     if notice is not None and not (isinstance(notice, dict) and re.fullmatch(r"[CG][A-Z0-9]{6,}", str(notice.get("channel") or ""))
                                    and isinstance(notice.get("text"), str) and 0 < len(notice["text"].strip()) <= 2000):
         return result, 'notify 是群通知：{"channel": "Slack 频道 ID（C 开头）", "label": "#频道名", "text": "原话，不超过 2000 字"}；不用通知就不写这一项。'
-    if len(str(result.get("confirmation") or "")) > 30:
-        return result, "confirmation 不超过 30 字。"
-    if not result.get("sources"):
-        return result, "sources 要列出实际用到的资料。"
-    if not (isinstance(result.get("memory"), list) and all(isinstance(x, str) for x in result["memory"])):
-        return result, "memory 要写这一轮读了并照着做的经验（如 [\"发 PR 经验#先跑测试\"]）；一份都没用上就写 []。"
+    sources = result.get("sources")
+    if not (isinstance(sources, list) and any(str(x).strip() for x in sources)):
+        return result, "sources 要列出实际用到的资料（链接或出处）。"
     try:
         doc = (Path(workdir) / "交付.md").read_text(encoding="utf-8")
     except OSError:
         return result, "没有找到 交付.md。"
-    names = _section_names(doc)
-    open_item = root is not None and is_open_item(root, Path(workdir).name)
-    if open_item:   # an idea is told, not filed: its sources at the end, no 「我做的假设」 section asked for
-        if not any(w in n for n in names for w in ("用到的资料", "来源")):
-            return result, "交付.md 最后一节写「## 来源」：用到的链接或出处。"
-        problem = open_style_problem(doc)
-        if problem:
-            return result, problem
-    missing = [] if open_item else [s for s in SECTIONS_ALWAYS if not any(s in n for n in names)]
-    if missing:
-        return result, "交付.md 最后要有这两节小标题：" + "、".join(f"## {s}" for s in missing) + "。"
-    sections = TEMPLATES.get(template, [])   # an owner's own kind: its spec says the headings, nothing fixed here
-    missing = [s for s in sections if not any(alt in n for alt in s.split("|") for n in names)]
-    if missing:
-        return result, f"按「{template}」模板，交付.md 缺少这些小标题：" + "、".join(s.replace("|", "或") for s in missing) + "。"
     found = [w for w in PLACEHOLDERS if w in doc]
     if found:
         return result, "交付.md 里还有占位文字：" + "、".join(found) + "。换成真实内容。"
-    body = re.split(r"^#{1,6}\s*(?:用到的资料|来源)", doc, flags=re.M)[0]
-    length = len(_plain(body))
-    if length < 80:
-        return result, "交付.md 正文太短，像没做完。"
-    if root is not None:   # 小清's plan: each of its 「做到这些才算完」 is answered, with where in the deliverable
-        from . import xiaobo
+    if not any(char.isalnum() for char in _plain(doc)):
+        return result, "交付.md 没有正文。"
+    if root is not None:
+        if is_open_item(root, Path(workdir).name):   # an idea is told, not filed (#118)
+            problem = open_style_problem(doc)
+            if problem:
+                return result, problem
+        from . import xiaobo   # 小清's plan: each of its 「做到这些才算完」 answered, with where in the deliverable
         planned = xiaobo.plan_of(root, Path(workdir).name) or {}
         if planned.get("state") == "ok" and isinstance(planned.get("plan"), dict):
             problem = xiaobo.evidence_problem(planned["plan"], result)
             if problem:
                 return result, problem
-    if plan.get("review") or plan.get("check"):   # the review: a round of its own after the draft, or the list in the same round
+    if plan.get("review") or plan.get("check"):   # the owner's own spec for this kind asks for a review round
         try:
             review = (Path(workdir) / "自审.md").read_text(encoding="utf-8")
         except OSError:
@@ -151,7 +121,32 @@ def check_result(workdir, row, root=None):
         if "自审" not in "".join(_section_names(review)):
             return result, specs.review_request(plan) if plan.get("review") else \
                 "交之前对照检查清单逐条自查，结论写进 自审.md（## 自审，每条一行：「✓」或改了什么），再交。"
+    _tidy(workdir, result, doc, root)
     return result, None
+
+
+def _tidy(workdir, result, doc, root):
+    """What used to be sent back for its shape is set right here: the summary cut to 40 characters (or taken from
+    the deliverable), the kind of document one the table knows, memory a list of names, and where it is read —
+    a short result in the conversation, a real document as one. Written back, so later readers see the same."""
+    from .prework import TEMPLATES
+    first = next((ln.strip("# ").strip() for ln in doc.splitlines() if ln.strip("# ").strip()), "")
+    summary = " ".join(str(result.get("summary") or first).split())
+    result["summary"] = summary[:40] if len(summary) <= 40 else summary[:39] + "…"
+    own = []
+    if root is not None:
+        from . import specs
+        own = specs.kinds(root)
+    if result.get("template") not in TEMPLATES and result.get("template") not in own:
+        result["template"] = "其他"
+    result["memory"] = [x for x in result.get("memory") or [] if isinstance(x, str)] if isinstance(result.get("memory"), list) else []
+    result["confirmation"] = " ".join(str(result.get("confirmation") or "").split())[:30]
+    if result.get("form") not in FORMS:
+        result["form"] = "对话" if len(_plain(doc)) <= SHORT_RESULT else "文档"
+    try:
+        (Path(workdir) / "结果.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def handed_of(root, rid):
@@ -209,8 +204,8 @@ def handoff_problem(root, workdir, result):
     from . import xiaobo
     if root is not None:
         rec = xiaobo.plan_of(root, Path(workdir).name) or {}
-        if ((rec.get("plan") or {}).get("handoff") or {}).get("mode") != xiaobo.HANDOFF[1]:
-            return "这件事的计划是 AI 做完，不能 handoff；方向拿不准就交 blocked 问一句。"
+        if xiaobo.route_of(rec.get("plan")) != xiaobo.HANDOFF[1]:
+            return "这件事的计划是后台做完，不能 handoff；方向拿不准就交 blocked 问一句。"
     done, nxt = " ".join(str(result.get("done") or "").split()), " ".join(str(result.get("next") or "").split())
     if not done or not nxt:
         return "交给本人时写 done（做了什么，60 字内）和 next（接下来要本人定什么，40 字内）。"
@@ -273,70 +268,41 @@ def _remember(workdir, row):
                                                    ensure_ascii=False), encoding="utf-8")
 
 
-def first_prompt(root, row):
+# 说明书：一份共用的核心（worker.md），加这件事那一类的小份；经验草稿怎么提放在文件夹里，用到才读
+WORK_PARTS = {"文档": "worker_doc.md", "回复": "worker_reply.md", "代码": "worker_code.md", "调研": "worker_research.md", "想法": "worker_idea.md"}
+MEMORY_GUIDE = "经验草稿.md"
+
+
+def work_text(root, row, kind):
+    """What every AI doing an item reads after its brief: the shared core, then only the part for this kind of work
+    (the rules for code go with code, the ones for the web with research)."""
     from .background import _one
     from .promptfile import read as prompt_text
     from .instance_command import command
-    template = prompt_text(root, "worker.md")
-    hints = "；".join(f"{k}：{v}" for k, v in TEMPLATE_HINT.items())
-    return template.format(xinxiang=command(root), item=f"#{row.get('编号')} {_one(row.get('标题'))}", templates=hints)
+    core = prompt_text(root, "worker.md").format(xinxiang=command(root), item=f"#{row.get('编号')} {_one(row.get('标题'))}", n=row.get("编号"))
+    return core + "\n\n" + prompt_text(root, WORK_PARTS.get(kind) or WORK_PARTS["文档"])
 
 
-def _planned_problem(workdir, result, plan):
-    from .prework import PLACEHOLDERS
-    from . import xiaobo
-    summary = str(result.get("summary") or "").strip()
-    if not summary or len(summary) > 40:
-        return "summary 要有，且不超过 40 字。"
-    if result.get("reply") is not None and (not isinstance(result["reply"], str) or len(result["reply"]) > 2000):
-        return "reply 是要发给对方的原话，文字，不超过 2000 字；不用回复就不写这一项。"
-    try:
-        doc = (Path(workdir) / "交付.md").read_text(encoding="utf-8")
-    except OSError:
-        return "没有找到 交付.md。"
-    found = [w for w in PLACEHOLDERS if w in doc]
-    if found:
-        return "交付.md 里还有占位文字：" + "、".join(found) + "。换成真实内容。"
-    # For an approved plan, the agreed acceptance criteria determine the length.
-    # A short answer can be the entire deliverable; an empty Markdown shell cannot.
-    if not any(char.isalnum() for char in _plain(doc)):
-        return "交付.md 没有正文，请按已确认的方案填写。"
-    if plan.get("open"):
-        problem = open_style_problem(doc)
-        if problem:
-            return problem
-    return xiaobo.evidence_problem(plan, result)
-
-
-GUIDE_SECTIONS = ("工作方式", "改全与核实", "改代码时", "网页与联网调研", "发现值得补的经验")
-GUIDE_FILE = "做事须知.md"
-
-
-def _sections(text):
-    """[(heading, body)] of a prompt split at its 「## 」 headings; the part before the first one has heading ""."""
-    parts, head, body = [], "", []
-    for line in text.splitlines():
-        if line.startswith("## "):
-            parts.append((head, "\n".join(body)))
-            head, body = line[3:].strip(), [line]
-        else:
-            body.append(line)
-    parts.append((head, "\n".join(body)))
-    return parts
-
-
-def planned_prompt(root, row, plan_text, workdir):
-    """What the AI doing a planned item reads: 小清's brief and plan, how to work, what it must not do, what to hand in.
-    Short on purpose: the brief is what matters. The general ways of working (code, web research) wait in 做事须知.md."""
-    from .background import _one
+def write_guides(root, workdir):
+    """The files the AI opens only when it needs them."""
     from .promptfile import read as prompt_text
-    from .instance_command import command
-    guide = ["# 做事须知（和这件事有关的部分要照做）"]
-    template = prompt_text(root, "worker.md").format(xinxiang=command(root), item="", templates="")
-    guide += [body for head, body in _sections(template) if head.startswith(GUIDE_SECTIONS)]
-    (Path(workdir) / GUIDE_FILE).write_text("\n\n".join(guide), encoding="utf-8")
+    (Path(workdir) / MEMORY_GUIDE).write_text(prompt_text(root, "worker_memory.md"), encoding="utf-8")
+
+
+def first_prompt(root, row, kind=None):
+    """An item without 小清's plan: the core and the part for its kind (guessed from its words)."""
+    from .pastwork import work_kind
+    return work_text(root, row, kind or work_kind(row))
+
+
+def planned_prompt(root, row, plan_text, workdir, kind=None):
+    """What the AI doing a planned item reads: 小清's one-page brief first (what, why, what is known, what the owner
+    decides), then the core and the part for this kind of work. The guessed background is not pasted in: it waits in
+    背景.md and the context command, for the AI to fetch what it needs."""
+    from .pastwork import work_kind
     (Path(workdir) / "计划.md").write_text(plan_text, encoding="utf-8")
-    return prompt_text(root, "do.md").format(xinxiang=command(root), item=f"#{row.get('编号')} {_one(row.get('标题'))}", plan=plan_text, n=row.get("编号"))
+    write_guides(root, workdir)
+    return plan_text + "\n\n---\n\n" + work_text(root, row, kind or work_kind(row))
 
 
 def resume_prompt(changes, timed_out):
@@ -587,20 +553,25 @@ class Item:
         return keep
 
     def publish(self, result, tokens):
-        from .prework import add_note, notify, publish_markdown
-        self.show("交付中", "建飞书文档")
+        """A real document becomes the owner's Feishu document; a short result (form 对话: a reply draft, an answer,
+        a list) is said in the item's conversation instead. Either way the item then waits for the owner (待验收)."""
+        from .prework import add_note, notify, publish_inline, publish_markdown
+        inline = result.get("form") == "对话"
+        self.show("交付中", "写进对话" if inline else "建飞书文档")
         keep = self.keep_files()
         with project(self.root, self.config) as (client, state):
             self.require_active()
-            published = publish_markdown(self.config, client, state, self.rid, self.version,
-                                         keep / "交付.md", result, title=self.title)
+            published = (publish_inline if inline else publish_markdown)(self.config, client, state, self.rid, self.version,
+                                                                        keep / "交付.md", result, title=self.title)
             notify(self.config, client, state)
         from . import thread as conversation
         doc = (keep / "交付.md").read_text(encoding="utf-8")
         version = conversation.add_deliverable(
-            self.root, self.rid, summary=result.get("summary", ""), url=published["url"], confirm=result.get("confirmation", ""),
+            self.root, self.rid, summary=result.get("summary", ""), url=published["url"] or None, confirm=result.get("confirmation", ""),
             assumptions=conversation.assumptions_of(doc), sources=[x for x in result.get("sources", []) if str(x).startswith("http")])
-        add_note(self.root, self.rid, f"已交付 v{version}：{published['url']}；{result.get('note', '')}")
+        if inline:   # the result itself, in the conversation where the owner reads everything about the item
+            conversation.add(self.root, self.rid, "ai", "deliver", doc.strip(), driver=os.environ.get("XINXIANG_DRIVER"))
+        add_note(self.root, self.rid, f"已交付 v{version}：{published['url'] or '内容在对话里'}；{result.get('note', '')}")
         left = " ".join(str(result.get("left") or "").split())[:60]
         if left:   # an action the AI could not do: what it prepared is above, what is left says so plainly
             conversation.add(self.root, self.rid, "ai", "say", f"还差：{left}", driver=os.environ.get("XINXIANG_DRIVER"))

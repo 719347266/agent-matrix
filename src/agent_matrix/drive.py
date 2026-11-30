@@ -1118,7 +1118,7 @@ def _prepare_plan(root, config, driver):
     n = row.get("编号")
     what = "看进度" if owner else "写简报和计划"
     must = [] if owner else xiaobo.handoff_reasons(root, row)   # the owner has to make up their mind: the plan stops part way
-    told = ("\n\n## 这件事要先做几步再交给本人（代码判断的，不能改成 AI 做完）\n" + "\n".join(f"- {x}" for x in must)) if must else ""
+    told = ("\n\n## 这件事要先做几步再交给本人（代码判断的，不能改成后台做完）\n" + "\n".join(f"- {x}" for x in must)) if must else ""
     return {"id": f"plan-{rid}-{str(version)[:8]}", "kind": "plan", "title": f"小清给 #{n} {_one(row.get('标题'))[:20]} {what}",
             "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder),
             "ref": {"record_id": rid, "version": version, **({"owner": True} if owner else {"must_hand_off": must, "open": is_open(row)})},
@@ -1175,7 +1175,7 @@ def _submit_plan(root, config, job):
         inbox.add(root, f"plan-{rid}-{str(version)[:8]}", f"小清 · #{n} 的计划写好了，等你看一眼\n{plan['goal']}{ask}", kind="plan")
     else:
         conversation.add(root, rid, "ai", "say", xiaobo.plan_said(plan, False), driver=xiaobo.NAME)
-    hand = "，做到一步交给你" if (plan.get("handoff") or {}).get("mode") == xiaobo.HANDOFF[1] else ""
+    hand = "，做到一步交给你" if xiaobo.route_of(plan) == xiaobo.HANDOFF[1] else "，后台做完"
     activity.log(root, "detect", f"小清给 #{n} 写了计划（{plan['tier']}{hand}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
     _close(root, job, "done")
     if saved["state"] == "ok":
@@ -1321,7 +1321,8 @@ def _prepare_item(root, config, driver, skip=(), allow=None, name_for=None):
 
 
 def _item_job(root, config, driver, item, client, rows, row, notes):
-    from .itemwork import _changes, first_prompt, planned_prompt, resume_prompt
+    from .itemwork import _changes, first_prompt, planned_prompt, resume_prompt, write_guides
+    from .pastwork import WORK_KINDS, work_kind
     from . import xiaobo
     from .workenv import project
     from .prework import add_note
@@ -1355,9 +1356,11 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         specs.keep_plan(item.workdir, {"planned": True, "workdir": str(item.workdir)})
         stage = ""
         shown = {**plan["plan"], "returned": returned} if returned else plan["plan"]
-        base = planned_prompt(root, row, xiaobo.render(shown, xiaobo.installed_skills()), item.workdir)
+        kind = "想法" if plan["plan"].get("open") else plan["plan"].get("kind") if plan["plan"].get("kind") in WORK_KINDS else work_kind(row)
+        base = planned_prompt(root, row, xiaobo.render(shown, xiaobo.installed_skills()), item.workdir, kind)
     else:
         stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
+        write_guides(root, item.workdir)
         base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
     extra = []
     if history:
@@ -1614,6 +1617,11 @@ def _open(root, job, driver):
         job["instructions"] = cindy_header(root, job) + job["instructions"]
     job.update(driver=driver, status="open", rounds=0, step="领到了")
     _save(root, job)
+    try:
+        from .sessions import started
+        started(root, job)   # which AI and conversation, written now rather than guessed afterwards
+    except Exception as exc:
+        activity.swallowed(root, "drive._open.session", exc)
     keep_prompt(root, job)
     return job
 

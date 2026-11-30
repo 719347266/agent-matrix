@@ -1856,6 +1856,10 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from .config import load as load_config
                     from .workenv import kick
+                    if body.get("op") == "route":   # the owner says which way it goes: 后台做完 / 先做几步再交给你
+                        if xiaobo.set_route(root, rid, str(body.get("mode") or "")):
+                            thread.add(root, rid, "me", "feedback", f"改成：{xiaobo.route_of(xiaobo.plan_of(root, rid)['plan'])}")
+                        return self._send(200, {"ok": True})
                     if body.get("op") == "reference":
                         xiaobo.change_reference(root, rid, body.get("revision"), body.get("url"))
                         return self._send(200, {"ok": True})
