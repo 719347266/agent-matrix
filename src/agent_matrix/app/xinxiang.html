@@ -589,7 +589,7 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .row .s,.judge{font-size:14px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;line-height:1.48}
 .row .s.wrap{white-space:normal}
 .row .s b,.judge b{color:var(--ink3);font-weight:450}
-.row .s.kid{white-space:normal}.row .s .src{color:var(--ink3)}
+.row .s .src{color:var(--ink3)}
 .late{color:var(--red);font-weight:500}
 .doc-link{font-size:12.5px;font-weight:480;color:var(--ink3);white-space:nowrap;padding:1px 6px;border-radius:4px;background:var(--subtle);transition:all .13s var(--ease);flex:none}
 .doc-link:hover{background:var(--brand-soft);color:var(--brand);text-decoration:none}
@@ -827,11 +827,15 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .d-strip{display:flex;flex-direction:column;gap:6px}
 .chain-x{border:0;background:none;color:var(--ink3);cursor:pointer;font-size:14px;line-height:1;padding:0 2px;margin-left:2px}.chain-x:hover{color:var(--ink)}
 .related-docs{display:grid;gap:12px}.related-docs a{overflow-wrap:anywhere}
-.d-chat{padding-bottom:0}
+.d-body.d-chat{padding-bottom:0}
 .d-chat .xc-scroll{overflow:visible;flex:none;display:block}
 .d-chat .xc{padding:4px 0 12px;max-width:none;justify-content:flex-start}
-.d-chat .xc-foot{position:sticky;bottom:0;padding:0 0 12px;margin:0 -26px;padding-left:26px;padding-right:26px;background:var(--inspector)}
-.d-chat .xc-wrap{max-width:none}
+/* 事项里的输入框直接放在详情面板里：内容少时贴在面板底部，展开再长的资料、往上翻多远都钉在底部，和小清对话页一样 */
+.d-foot{position:sticky;bottom:0;margin-top:auto;padding:0 26px 12px;background:var(--inspector);z-index:5}
+.d-foot .xc-wrap{max-width:none}
+.solo .d-foot{padding:0 0 12px;background:var(--sheet)}
+.app[data-view="detail"] .content{flex:1;display:flex;flex-direction:column;padding-bottom:0}
+.app[data-view="detail"] .solo{flex:1}
 .xc-item-foot{display:flex;gap:16px;justify-content:flex-end;font-size:12.5px;margin:6px 2px 0}
 .stage{display:flex;align-items:center;gap:12px;margin:10px 0 2px;font-size:12px;color:var(--ink3)}
 .st-steps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
@@ -1712,7 +1716,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .row-subline{display:flex;gap:7px;align-items:center;min-width:0;flex-wrap:nowrap;overflow:hidden;margin-top:3px}
 .row-subline .s,.row-subline .judge{margin-top:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
 .row-subline .s.wrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-subline .s.kid{flex:none;margin-left:auto;text-align:right;white-space:nowrap}   /* AI 备的材料：固定靠右，绝不折行 */
+.row>.acts .kid-link{flex:none;white-space:nowrap;margin-right:6px}   /* AI 备的材料：和按钮在同一条线上，固定靠右，绝不折行 */
 .row-date{font-size:13.5px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
 .row-date.overdue{color:var(--amber)}
 .cal-head,.cal-tools,.cal-agenda-head{display:flex;gap:8px;align-items:center}
@@ -1766,6 +1770,9 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .ai-line-info,.ai-add{border:0;background:transparent;display:flex;align-items:center;gap:12px}
 .ai-line-info{flex:1;min-width:0;padding:0;align-self:stretch}
 .ai-line-info small{font-size:12px;color:var(--ink3);margin-top:2px}
+.task-k{flex:1;min-width:0}.task-k b{display:block;font-size:14px;font-weight:600}
+.task-k small{display:block;font-size:12px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-split select{flex:none;width:min(300px,56%);height:32px;background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:0 7px;font:inherit;font-size:13px;text-overflow:ellipsis}
 .ai-letter{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:7px;background:var(--subtle);color:var(--ink2);font-size:15px;font-weight:650}
 .ai-line .btn{min-width:52px;white-space:nowrap}
 .ai-add{border-top:1px solid var(--line2);width:100%;height:44px;font-size:14px;font-weight:550;color:var(--brand);padding:0 14px}
@@ -2599,7 +2606,7 @@ function sub(i,showOrigin=true){
   if(isWorking(i)){ const c=jobOf(i), pct=Math.max(15,Math.min(100,stepIndex(c)*25)), dash=28.27, off=(dash*(1-pct/100)).toFixed(1);
     return `<div class="s work-row"><svg class="ring" viewBox="0 0 12 12" aria-hidden="true"><circle class="rt" cx="6" cy="6" r="4.5"/><circle class="rp" cx="6" cy="6" r="4.5" stroke-dasharray="${dash}" stroke-dashoffset="${off}"/></svg><span><b>${esc(c.driver||"AI")}</b> 处理中：${esc(String(c.step||"").replace(/^\d\/4\s*/,""))}，已耗时 ${c.minutes} 分钟</span></div>`; }
   if(blockedAI(i)) return `<div class="s wrap"><b>${TERM.status.reply}：</b>${esc(i.blocker)}</div>`;
-  if(i.status==="卡住"&&i.blocker) return `<div class="s wrap"><b>${TERM.status.blocked}：</b>${esc(i.blocker)}</div>`+kidLine(i);
+  if(i.status==="卡住"&&i.blocker) return `<div class="s wrap"><b>${TERM.status.blocked}：</b>${esc(i.blocker)}</div>`;
   if(planWaits(i)) return `<div class="judge"><b>计划已生成，待确认</b>　${esc(i.plan.question?"待决策："+i.plan.question:i.plan.goal||"")}</div>`;
   const j = D.judgments && D.judgments[i.n];
   if(j && i.status==="待确认" && j.decision==="ask") return `<div class="judge"><b>待确认接入</b>　${esc(String(j.reason||"").replace(/[，,]?\s*等你确认接不接$/,"").replace(/^别人/,"他人").replace(/分给你的$/,"分配给你"))}</div>`;
@@ -2607,7 +2614,7 @@ function sub(i,showOrigin=true){
   if(i.done_hint&&!["完成","取消"].includes(i.status)) return `<div class="s wrap"><b>依据：</b>${esc(i.done_hint.evidence)}${i.done_hint.where?`<span class="src">　${esc(i.done_hint.where)}</span>`:""}</div>`;
   const dv=(D.deliverables[i.n]||[]).length;
   const parts=[showOrigin?esc(why(i)):"", dv&&["完成","待验收"].includes(i.status)?`AI 交付 v${dv}`:"", i.rejected&&i.status==="进行中"?"按反馈修改中":""].filter(Boolean);
-  return (parts.length?`<div class="s">${parts.join("　")}</div>`:"")+kidLine(i);
+  return parts.length?`<div class="s">${parts.join("　")}</div>`:"";
 }
 /* ---------- 为什么在这：到期、谁在哪说的，原话一小段 ---------- */
 function saidText(i){
@@ -2627,7 +2634,7 @@ const topLevel = i => !childOf(i);
 function kidLine(i){
   const k=kidsOf(i)[0]; if(!k) return "";
   const s=blockedAI(k)?`AI 准备材料：${TERM.status.reply}`:k.status==="待验收"?`AI 已备好材料，${TERM.status.review}`:k.status==="完成"?"AI 已备好材料":isWorking(k)?"AI 准备材料中":"AI 待准备材料";
-  return `<div class="s kid"><button class="lnk" onclick="event.stopPropagation();openItem(${k.n})">${s} ›</button></div>`;
+  return `<button class="lnk kid-link" onclick="event.stopPropagation();openItem(${k.n})">${s} ›</button>`;   // beside the row's buttons, on their line
 }
 /* the deliverable, one tap from any list: next to the title, never hidden on a narrow screen */
 const docLink = url => `<a class="doc-link" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="打开交付文档">文档 ↗</a>`;
@@ -2641,7 +2648,7 @@ function row(i, opts={}){
   return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="startItemDrag(event,${i.n})"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:doneCircle(i)}
     <div class="row-main"><div class="t-line"><button type="button" class="t row-title" title="${esc(i.title)}" onclick="event.stopPropagation();${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${esc(i.title)}</button>${open}</div><div class="row-subline"><span class="home-tag" title="${esc(homeLabel(i))}">${esc(homeLabel(i))}</span>${rowSrc(i)}${meeting?`<span class="home-tag" title="${esc(origin.group)}">${esc(origin.group)}</span>`:""}${rowDate(i)}${sub(i,!meeting)}</div>${listPerspective()==="people"?`<div class="participant-line">${peopleFor(i).map(name=>`${esc(name)} · ${personRoles(i,name).join(" / ")}`).join("；")||"人物关系未设置"}</div>`:""}</div>
     <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
-    <div class="acts">${acts}</div></div>${inlineForm(i)}`;
+    <div class="acts">${kidLine(i)}${acts}</div></div>${inlineForm(i)}`;
 }
 const section=(title,items,extra="")=>(items=items.filter(topLevel)).length?`<div class="sec-h">${title}<span class="n">${items.length}</span>${extra}</div><div class="list">${items.map(i=>row(i)).join("")}</div>`:"";
 /* 事项列表的排序：进行中的在最上面（AI 正在做的最前），其余照原来的顺序 */
@@ -5564,12 +5571,15 @@ async function saveTaskModel(body,control){
   }finally{if(control)control.disabled=false;}
 }
 function chooseTaskModel(role,select,n){return saveTaskModel({role,choice:select.value?JSON.parse(select.value):null,...(n?{rid:byN(n).rid}:{})},select);}
+/* 任务分工：和「正在使用」「AI 订阅套餐使用」同一种卡片——左边一行名字（必要时一行小字），右边一个同宽的下拉框 */
 function taskModelSection(st){
   const t=st.task_models||{};
-  return setSec("task-models","任务分工","",
-    setRow("交给 AI 后","",`<select aria-label="执行方式" onchange="saveTaskModel({mode:this.value},this)"><option value="confirm" ${t.mode!=="direct"?"selected":""}>先出方案，确认后执行</option><option value="direct" ${t.mode==="direct"?"selected":""}>直接执行</option></select>`)
-    +setRow("规划用","选择擅长分析和制定方案的模型。",taskModelPicker("plan"))
-    +setRow("执行用","可选更省的模型，按确认的方案完成事项。",taskModelPicker("execute")));
+  const line=(name,note,ctl)=>`<div class="ai-line task-line"><span class="task-k"><b>${name}</b>${note?`<small>${note}</small>`:""}</span>${ctl}</div>`;
+  return `<div class="ai-group task-split" id="set-task-models"><h3>任务分工</h3><div class="ai-list">`
+    +line("交给 AI 后","",`<select aria-label="执行方式" onchange="saveTaskModel({mode:this.value},this)"><option value="confirm" ${t.mode!=="direct"?"selected":""}>先出方案，确认后执行</option><option value="direct" ${t.mode==="direct"?"selected":""}>直接执行</option></select>`)
+    +line("规划用","分析事项、写方案",taskModelPicker("plan"))
+    +line("执行用","按确认的方案完成，可选更省的模型",taskModelPicker("execute"))
+    +`</div></div>`;
 }
 async function retryTaskPlan(n){
   try{await api("/api/plan",{rid:byN(n).rid,op:"retry"});await load();}
@@ -6581,7 +6591,7 @@ async function loadChat(){
   }
   const near=xbNearEnd();
   if(redraw||!$("#xc-live")) render(); else putHTML("#xc-live",xbLiveInner());   // while it talks only its words change: the box keeps focus and IME
-  if((near||first)&&(!S.item||!XB_CHAT.item||hadMessages&&near)&&!S.viewingPlan&&!(S.item&&S.detailInfo?.n===S.item)) xbToEnd();
+  if((near||first)&&(!S.item||!XB_CHAT.item||hadMessages&&near)&&!S.viewingPlan&&!(S.item&&S.detailInfo?.n===S.item&&S.detailInfo.key)) xbToEnd();   // a panel the owner just opened stays in view; the default one does not stop the chat following
   clearTimeout(loadChat.h); if(XB_CHAT.thinking&&(S.view==="xiaobo"||XB_CHAT.item&&S.item)) loadChat.h=setTimeout(loadChat,700);
 }
 const xbReq=()=>XB_CHAT.cid!=null?{cid:XB_CHAT.cid}:XB_CHAT.item?{item:XB_CHAT.item,n:XB_CHAT.n,title:XB_CHAT.title}:{};
@@ -6992,8 +7002,10 @@ function xbChatCol(i=null){
   const ph=i||XB_CHAT.conv?.item?"和小清聊这件事…":ms.length?"继续对话…":"向小清提问或下达指令（输入 #编号 或 @ 关联事项）";
   const empty=!ms.length&&!XB_CHAT.thinking;
   const tail=(cardAt?"":pending)+(i?replyState(i):"");
-  return `<div class="xc-scroll"><div class="xc${empty&&!i?" empty-chat":" has-msg"}">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):(i||XB_CHAT.conv?.item?"":hello)+liveRow}${tail}</div></div>
-    <div class="xc-foot">${paused}${i?"":xbJobs(ms)}<div class="xc-wrap">${menu}
+  const scroll=`<div class="xc-scroll"><div class="xc${empty&&!i?" empty-chat":" has-msg"}">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):(i||XB_CHAT.conv?.item?"":hello)+liveRow}${tail}</div></div>`;
+  // in an item the box sits outside the messages, straight in the pane: it stays at the bottom however long the item's details above get
+  return (i?`<div class="d-body d-chat">${scroll}</div>`:scroll)+`
+    <div class="xc-foot${i?" d-foot":""}">${paused}${i?"":xbJobs(ms)}<div class="xc-wrap">${menu}
       <div class="xc-card${XB_CHAT.thinking?" busy":""}${S.xbEdit?" editing":""}" ondragenter="xbDrag(event,1)" ondragover="event.preventDefault()" ondragleave="xbDrag(event,-1)" ondrop="xbDropFiles(event)" onclick="xbBlank(event)">
         ${files}<textarea id="xbbox" data-draft="${xbDK()}" rows="1" placeholder="${esc(ph)}" oninput="xbInput(this)" onkeydown="xbKey(event)" onpaste="xbPaste(event)"></textarea>
         <div class="xc-tools"><div class="l"><button class="xc-plus${S.xbMenu&&!S.xbMenu.at?" on":""}" onmousedown="event.preventDefault()" onclick="xbMenuToggle()" title="更多操作" aria-label="操作菜单">${XI.plus}</button></div>
@@ -7220,20 +7232,22 @@ function itemView(i){
   return `<div class="d-head">${detailTop(i)}${titleView(i)}${metaChips(i)}${stageBar(i)}</div>
     <div class="d-main">${itemDescription(i)}${decisionCard(i)}${xbJobRow(i,false)}${(i.work||{}).waiting_outline?outlineCard(i):""}${replyView(i)}${noticeView(i)}${itemInfo(i)}</div>
     ${S.view==="xiaobo"&&wide()?`<div class="d-body"><div class="xc-item-foot"><button class="btn" onclick="itemXbOpen(${i.n})">在左边的对话里聊这件事</button></div></div>`
-      :(xbForItem(i),`<div class="d-body d-chat">${xbChatCol(i)}</div>`)}`;
+      :(xbForItem(i),xbChatCol(i))}`;
 }
+/* 打开事项默认展开「背景与要求」（没有内容就不展开）；本人点过之后按本人选的来，再点一次收起 */
+function infoKey(i){ return S.detailInfo?.n===i.n?S.detailInfo.key:backgroundPanel(i)?"background":null; }
 function toggleItemInfo(n,key){
-  S.viewingPlan=null;
-  S.detailInfo=S.detailInfo?.n===n&&S.detailInfo.key===key?null:{n,key};
+  const i=byN(n); S.viewingPlan=null;
+  S.detailInfo={n,key:i&&infoKey(i)===key?null:key};
   S.chip=null; render();
 }
 function itemInfo(i){
-  const key=S.detailInfo?.n===i.n?S.detailInfo.key:"", list=D.deliverables[i.n]||[], brief=i.plan?.brief||{};
+  const key=infoKey(i), list=D.deliverables[i.n]||[];
   const sections=[["background","背景与要求"],["ai","AI 判断"],["result","任务结果"]];
   if(list.length||S.dvEdit?.n===i.n) sections.push(["versions","全部版本"]);
   let body="";
   if(key==="source") body=sourceLine(i)+sourceQuote(i)+pastOf(i)+(i.sessions?.length?sessionsTab(i):"");
-  if(key==="background") body=backgroundPanel(i,brief);
+  if(key==="background") body=backgroundPanel(i)||'<p class="hint">暂无背景与要求</p>';
   if(key==="ai"){
     const notes=(D.threads[i.n]||[]).filter(m=>m.from==="ai"&&/^判断：/.test(m.text));
     const judgment=notes.map(m=>`<p class="judgment-note">${linkify(m.text.slice(3))}</p>`).join("");
@@ -7333,11 +7347,11 @@ function sourceQuote(i){
   const quote=q?`<div class="cz-sec"><div class="cz-k">原话</div><blockquote class="cz-quote${long&&!open?" clamp":""}">${esc(open?q:q.slice(0,400))}</blockquote>${long?`<button class="lnk cz-more" onclick="S.quoteOpen=${open?"null":n};render()">${open?"收起":"展开"}</button>`:""}</div>`:"";
   return quote;
 }
-function backgroundPanel(i,brief){
+function backgroundPanel(i){   // "" when there is nothing: the default view then stays closed
+  const brief=i.plan?.brief||{};
   const criterion=i.criterion?`<div class="cz-sec"><div class="cz-k">验收标准</div>${esc(i.criterion)}</div>`:"";
   const briefText=brief.background?`<div class="cz-sec">${richText(brief.background)}</div>`:"";
-  const content=criterion+itemBackground(i)+briefText+documentRow(i,true)+aboutWait(i)+peopleLine(i)+chainLine(i);
-  return content||'<p class="hint">暂无背景与要求</p>';
+  return criterion+itemBackground(i)+briefText+documentRow(i,true)+aboutWait(i)+peopleLine(i)+chainLine(i);
 }
 function peopleLine(i){
   if(S.peopleEdit===i.n) return participantEditor(i);

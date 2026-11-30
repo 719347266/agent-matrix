@@ -1018,7 +1018,7 @@ function reset(item) {
   evaluate(`D.items=[{n:1,title:"标签调研",status:"完成",who:"AI",created:"2026-11-10",after:[2],before:[],related:[]},
     {n:2,title:"标签需求文档",status:"待验收",who:"AI",created:"2026-11-12",before:[1],after:[],related:[3],url:"https://x/docx/OLD"},
     {n:3,title:"标签上线排期",status:"未开始",who:"我",created:"2026-11-14",before:[],after:[],related:[2]}]; S.item=2; S.linking=null;`);
-  let view=evaluate("toggleItemInfo(2,'background'); itemView(byN(2))");
+  let view=evaluate("S.detailInfo=null; itemView(byN(2))");   // 背景与要求 is open when the item opens
   assert.match(view,/前置事项[\s\S]*#1 标签调研/); assert.match(view,/可能相关[\s\S]*#3 标签上线排期[\s\S]*关联/); assert.match(view,/class="ds-file"[^>]*href="https:\/\/x\/docx\/OLD"[\s\S]*?更换文档/, "the deliverable is one file strip, replaceable right there");
   assert.match(evaluate('S.chip={n:3,kind:"add"}; itemView(byN(3))'),/dvOpen\(3,0\)">交付链接/); evaluate("S.chip=null");
   assert.match(view,/maybeHide\(2,3\)/);
@@ -1126,11 +1126,13 @@ function reset(item) {
   evaluate(`D.items.push({n:130,rid:"rec130",title:"发报价给陈总",status:"未开始",who:"我",due:"2026-12-04",next:"先确认折扣再发",quote:"陈总：周五前把报价发我",source:"微信",criterion:"陈总回复收到"})`);
   let dview = evaluate("S.tab=null; S.chip=null; itemView(byN(130))");
   assert.match(dview, /class="d-title editable"[^>]*onclick="editTitle\(130\)"/);
-  assert.match(dview,/先确认折扣再发/); assert.doesNotMatch(dview,/陈总：周五前把报价发我|陈总回复收到|class="info-pane"|AI 工作记录/);
+  assert.match(dview,/先确认折扣再发/); assert.doesNotMatch(dview,/陈总：周五前把报价发我|AI 工作记录/);
+  assert.match(dview,/aria-expanded="true"[^>]*>背景与要求<[\s\S]*class="info-pane" aria-label="背景与要求"[\s\S]*验收标准[\s\S]*陈总回复收到/, "背景与要求 is open by default");
+  assert.doesNotMatch(evaluate('itemView({...byN(130),n:131,criterion:"",next:""})'), /class="info-pane"|暂无背景与要求/, "nothing to show: it stays closed");
   assert.match(dview,/AI 判断<\/button>/);
   assert.ok(dview.indexOf('class="dm source-chip"')<dview.indexOf('class="stage"') && dview.indexOf('class="info-tabs"')<dview.indexOf('class="d-body'));
   assert.match(evaluate("toggleItemInfo(130,'source'); itemView(byN(130))"), /原话[\s\S]*陈总：周五前把报价发我/);
-  const bg=evaluate("toggleItemInfo(130,'background'); itemView(byN(130))");
+  const bg=evaluate("toggleItemInfo(130,'background'); itemView(byN(130))");   // from 来源 back to 背景与要求
   assert.match(bg,/验收标准[\s\S]*陈总回复收到/); assert.doesNotMatch(bg,/陈总：周五前把报价发我/);
   assert.doesNotMatch(evaluate("toggleItemInfo(130,'background'); itemView(byN(130))"), /class="info-pane"/);
   assert.doesNotMatch(dview, />更多</); assert.doesNotMatch(dview, />对话</); assert.doesNotMatch(dview, />AI 会话</, "one name for each thing");
@@ -1345,6 +1347,7 @@ function reset(item) {
     evaluate(`D.settings.task_models={mode:"confirm",plan:{engine:"claude",account:"",model:"opus"},execute:{engine:"codex",account:"a",model:"mini"},choices:[{engine:"claude",account:"",model:"opus",label:"Claude Opus"},{engine:"codex",account:"a",model:"mini",label:"ChatGPT Mini",available:false}]}`);
     const panel=evaluate('taskModelSection(D.settings)');
     assert.match(panel,/先出方案，确认后执行/);
+    assert.match(panel,/class="ai-group task-split" id="set-task-models"><h3>任务分工<\/h3><div class="ai-list">/, "the same card as the AI lists above it");
     for(const role of ['规划用','执行用'])assert.ok(panel.includes('aria-label="'+role+'"'));
     assert.match(panel,/ChatGPT Mini · 推荐 · 暂不可用/);
     assert.match(evaluate('planTab({...byN(118),who:"AI",status:"进行中"})'),/此事项改用规划模型/);
@@ -1372,7 +1375,11 @@ function reset(item) {
   }
   assert.match(evaluate('S.fdaCheck={error:"仍未获得权限"}; wxFdaRow("/x.app")'), /仍未获得权限/);
   evaluate('S.fdaCheck=null; S.fdaOpened=false');
-  assert.ok(html.includes(".row-subline .s.kid{flex:none;margin-left:auto"), "AI 备材料的状态固定靠右");
+  assert.ok(html.includes(".row>.acts .kid-link{flex:none;white-space:nowrap"), "AI 备材料的状态固定靠右，不折行");
+  const keepItems=evaluate("JSON.stringify(D.items)");
+  assert.match(evaluate('D.items=[{n:301,title:"父",status:"未开始",who:"我"},{n:302,title:"子",status:"待验收",who:"AI",parent:301}]; row(byN(301))'),
+    /<div class="acts"><button class="lnk kid-link"[^>]*openItem\(302\)[^>]*>AI 已备好材料，待验收 ›<\/button><button[^>]*>取消</, "on the same line as the row's buttons, not in the line under the title");
+  evaluate("D.items="+keepItems);
   // 立即同步：顶栏常驻一个按钮；同步中按钮转圈、不能重复点
   assert.ok(html.includes('id="sync-btn" onclick="syncNow()"'), "立即同步 is in the top bar");
   assert.ok(/<span>立即同步<\/span>/.test(html));
