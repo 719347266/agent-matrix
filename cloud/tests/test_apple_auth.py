@@ -110,6 +110,22 @@ def test_cancel_expiry_cross_modes_and_duplicate_form(app,client,apple):
     assert r.status_code==422
     assert complete(client,f,apple.token(f),'code').status_code==422
 
+def test_flow_lock_refreshes_consumption_from_another_transaction(app, client, apple):
+    from fastapi import HTTPException
+    from superlist_cloud.federated_routes import get_flow
+
+    state = start(client)["state"]
+    with app.state.sessions() as reader:
+        cached = get_flow(reader, state, "apple")
+        reader.commit()
+        with app.state.sessions.begin() as writer:
+            writer.get(AuthFlow, state).consumed = True
+        assert not cached.consumed
+        with pytest.raises(HTTPException) as expired:
+            get_flow(reader, state, "apple")
+        assert expired.value.status_code == 400
+
+
 def test_native_tokens_must_agree_and_code_one_use(app,client,apple):
     f=start(client);token=prepare(apple,f,'mismatch',sub='another-subject')
     assert complete(client,f,apple.token(f),'mismatch').status_code==401

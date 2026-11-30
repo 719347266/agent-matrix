@@ -103,6 +103,8 @@ def get_flow(db, state, provider):
         select(AuthFlow)
         .where(AuthFlow.id == state, AuthFlow.provider == provider)
         .with_for_update()
+        # The session retains objects after commit. Re-read the locked row on redemption.
+        .execution_options(populate_existing=True)
     )
     if not flow or flow.consumed or flow.expires_at <= now():
         fail(400, "LOGIN_FLOW_EXPIRED", "登录请求已过期或已使用，请重新发起授权")
