@@ -779,6 +779,65 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .cm-opt:hover{background:var(--hover)}.cm-opt.on{background:var(--brand-soft);color:var(--brand);font-weight:560}
 .cm-date{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink3);padding:0 4px}
 .cm-date input{height:28px;font-size:13px}
+/* 事项详情（新规矩）：顶栏「身份｜操作」，× 在最右；一行灰字属性；只有要你决定时才有卡片；内容不套卡片 */
+.d-head .d-close{margin-left:2px}
+.d-head .d-title{font-size:19px;font-weight:620;margin:10px 0 4px}
+.dmeta{gap:0;margin-top:0}
+.dm{border:0;background:none;height:24px;padding:0 6px;border-radius:6px;color:var(--ink2);font:inherit;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap}
+.dm:hover,.dm.on{background:var(--subtle);color:var(--ink)}
+.dm.flat{cursor:default}.dm.flat:hover{background:none;color:var(--ink2)}
+.dm.late{color:var(--red)}.dm a{color:inherit;text-decoration:none}.dm a:hover{text-decoration:underline}
+.dm em{font-style:normal;color:var(--ink3);font-size:11.5px}
+.dm .av,.dm img{width:16px;height:16px}
+.dm-sep{color:var(--ink3);opacity:.5;margin:0 1px}
+.dm.add{width:22px;height:22px;justify-content:center;padding:0;margin-left:8px;border:1px solid var(--line);border-radius:99px;color:var(--ink3);font-size:13px}
+.dm.add:hover,.dm.add.on{border-color:var(--line-strong,var(--line));color:var(--ink)}
+.d-head .chip-menu.add-menu{position:absolute;right:24px;top:calc(100% - 6px);z-index:6;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:180px;padding:6px;border-radius:12px;background:var(--sheet);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.14)}
+.d-head .chip-menu.add-menu .cm-opt{justify-content:flex-start;text-align:left;border:0;border-radius:8px;height:32px;padding:0 10px}
+.d-main>.cz:first-child{border-top:0;padding-top:0}
+.d-main{display:flex;flex-direction:column;gap:14px;padding:16px 24px 6px;flex-shrink:0}
+.d-main>*{margin:0}
+.d-now{font-size:13px;color:var(--ink2);display:flex;gap:8px;align-items:center}
+.d-now:before{content:"";width:6px;height:6px;border-radius:99px;background:var(--ink3);flex:none}
+.d-now.blue:before{background:var(--blue-dot)}.d-now.red:before{background:var(--red-dot)}.d-now.amber:before{background:var(--amber-dot)}.d-now.violet:before{background:var(--violet-dot)}
+.d-decide{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--sheet);display:flex;flex-direction:column;gap:10px}
+.d-decide.violet{background:var(--violet-soft);border-color:color-mix(in srgb,var(--violet) 22%,transparent)}
+.d-decide.red{background:var(--red-soft);border-color:color-mix(in srgb,var(--red) 22%,transparent)}
+.d-decide.amber{background:var(--amber-soft);border-color:color-mix(in srgb,var(--amber) 24%,transparent)}
+.d-decide.blue{background:var(--blue-soft);border-color:color-mix(in srgb,var(--blue) 20%,transparent)}
+.dd-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dd-what{flex:1;min-width:180px;font-size:13.5px;line-height:1.55;color:var(--ink)}
+.dd-acts{display:flex;gap:8px;flex-wrap:wrap}
+.dd-acts .btn{height:30px;padding:0 14px;border-radius:99px;font-size:13px;font-weight:560}
+.d-strip{display:flex;flex-direction:column;gap:6px}
+.ds-file{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sheet);color:var(--ink);text-decoration:none;min-width:0}
+.ds-file:hover{border-color:var(--brand-line);background:var(--brand-soft)}
+.ds-ic svg{width:16px;height:16px;fill:none;stroke:var(--ink2);stroke-width:1.4;display:block}
+.ds-t{flex:1;min-width:0;font-size:13.5px;font-weight:520;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds-v{font-size:11px;font-weight:650;color:var(--ink2);background:var(--subtle);border-radius:5px;padding:1px 6px;flex:none}
+.ds-go{color:var(--ink3);flex:none;font-size:12px}
+.d-decide .ds-file{background:var(--sheet)}
+.ds-links{display:flex;gap:14px;align-items:center;font-size:12.5px}
+.ds-links .lnk,.ds-links .btn{font-size:12.5px;color:var(--ink3);background:none;border:0;padding:0;height:auto}
+.ds-links .lnk:hover{color:var(--ink)}
+.cz{display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line2);padding-top:14px}
+.cz-sec{display:flex;flex-direction:column;gap:5px}
+.cz-k{font-size:12px;color:var(--ink3);font-weight:500}
+.cz-desc{font-size:14px;line-height:1.65;color:var(--ink);cursor:text;border-radius:6px;margin:0 -4px;padding:2px 4px}
+.cz-desc:hover{background:var(--subtle)}
+.cz-txt{font-size:13.5px;line-height:1.6;color:var(--ink)}
+.cz-quote{margin:0;padding:0 0 0 10px;border-left:2px solid var(--line);font-size:13px;line-height:1.65;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.cz-quote.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cz-more{align-self:flex-start;font-size:12px;color:var(--ink3)}
+.cz-fold summary{font-size:12.5px;color:var(--ink3);cursor:pointer}
+.cz-line{display:flex;align-items:baseline;gap:10px;font-size:13px;cursor:pointer;border-radius:6px;margin:0 -4px;padding:2px 4px}
+.cz-line:hover{background:var(--subtle)}
+.cz-people{color:var(--ink);display:flex;flex-wrap:wrap;gap:4px 0}
+.cz-people em{font-style:normal;color:var(--ink3);margin-right:4px}
+.cz-people i{font-style:normal;color:var(--ink3);margin:0 8px}
+.cz-chain .chain{margin:0}
+.src-evi{margin-top:10px;font-size:13px}.src-evi .k{color:var(--ink3);margin-right:8px}
+.composer{box-shadow:0 -10px 16px -12px rgba(0,0,0,.12)}
 .about{margin:14px 26px 0;padding:14px 16px 12px;border:1px solid var(--line2);border-radius:14px;background:var(--sheet)}
 .about-h{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--ink3);margin-bottom:6px}
 .about-desc{font-size:14.5px;line-height:1.65;color:var(--ink);white-space:pre-wrap;border-radius:8px;margin:0 -6px;padding:2px 6px;cursor:text;transition:background .12s var(--ease)}
@@ -1443,6 +1502,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .cmd .btn{height:24px;padding:0 9px;font-size:13px;flex:none}
 
 /* ========== Modals, Superlist Flagship Onboarding, AppDialog & Toasts ========== */
+.form-err{margin:8px 2px 0;color:var(--red);font-size:13px}.chip .rec{margin-left:6px;font-size:11px;opacity:.7}
 .ob-mask,.modal,.dlg-mask{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(14,15,20,.46);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);padding:24px;animation:fade-in .18s var(--ease)}
 .dlg-mask{z-index:60}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
@@ -1541,7 +1601,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .tr-at{font-size:12.5px;color:var(--ink3);margin-bottom:3px;font-family:var(--mono)}
 
 /* Unified Bottom-Right Frosted Notification Dock (#actions + Toast Stack) */
-.notify-dock{position:fixed;right:20px;bottom:20px;z-index:48;display:flex;flex-direction:column;align-items:flex-end;gap:8px;width:min(368px,calc(100vw - 32px));pointer-events:none}
+.notify-dock{position:fixed;right:20px;bottom:20px;z-index:90;display:flex;flex-direction:column;align-items:flex-end;gap:8px;width:min(368px,calc(100vw - 32px));pointer-events:none}
 #actions,.toast-stack{display:flex;flex-direction:column;gap:8px;width:100%;pointer-events:none}
 #actions:empty,.toast-stack:empty{display:none}
 .command-result,.toast-item{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:11px 12px 11px 13px;background:color-mix(in srgb,var(--sheet) 88%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--shadow);font-size:14px;line-height:1.5;color:var(--ink)}
@@ -1667,6 +1727,17 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .usage-val{font-size:13px;color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:56px;text-align:right}.usage-val.warn{color:var(--orange,#ff9500);font-weight:600}
 .usage-line .ai-line-info small:not(:empty){color:var(--ink3)}
 .ai-line .warn{color:var(--orange,#ff9500)}
+.mb-compare{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px;margin-bottom:10px}
+.mb-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;padding:9px 14px;border-top:1px solid var(--line2);color:var(--ink2)}.mb-row:first-child{border-top:0}
+.mb-row span:nth-child(3){color:var(--ink);font-weight:550}.mb-row.head{background:var(--subtle);color:var(--ink3);font-size:12.5px}.mb-row.head span:nth-child(3){color:var(--brand)}
+.mb-prices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.mb-price{position:relative;display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}.mb-price b{font-size:15px;color:var(--ink)}.mb-price span{font-size:12.5px;color:var(--ink3)}
+.mb-price.rec{border-color:var(--brand);background:var(--brand-soft)}.mb-price em{position:absolute;top:-9px;right:12px;font-style:normal;font-size:11.5px;padding:1px 8px;border-radius:99px;background:var(--brand);color:#fff}
+.mb-pay{display:flex;gap:16px;align-items:center;margin:4px 0 12px}.mb-pay-tx{min-width:0;flex:1}.mb-pay-tx b{font-size:15px;color:var(--ink)}.mb-pay-tx .cmd{flex-wrap:wrap}.mb-pay-tx .cmd code{overflow-wrap:anywhere;font-size:12px}
+.mb-qr{flex:none;background:#fff;padding:8px;border-radius:14px;border:1px solid var(--line)}.mb-qr img{display:block;width:168px;height:auto}.mb-wid{margin:6px 0 0;font-size:13.5px;color:var(--ink2)}
+.mb-id{font-family:var(--mono);overflow-wrap:anywhere;font-size:12px}
+.mb-note{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:0 0 10px;padding:7px 12px;border-radius:10px;background:var(--subtle);color:var(--ink2);font-size:13px}
+@media(max-width:560px){.mb-pay{flex-direction:column;align-items:stretch}.mb-qr{align-self:center}.mb-prices{grid-template-columns:1fr}}
 .plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .plan-card{display:grid;gap:4px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;color:var(--ink2);min-width:0}
 .plan-card b{color:var(--ink);font-size:14px}.plan-card em{font-style:normal;color:var(--ink);margin-top:4px}.plan-card.on{border-color:var(--brand)}
@@ -1731,7 +1802,15 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 
 
 .app[data-auth="checking"] .side,.app[data-auth="checking"] .topbar,.app[data-auth="checking"] .content{visibility:hidden}
-.app[data-auth="locked"]{grid-template-columns:1fr}.app[data-auth="locked"] .side,.app[data-auth="locked"] .detail,.app[data-auth="locked"] .topbar,.app[data-auth="locked"] #demo,.app[data-auth="locked"] #actions{display:none}.app[data-auth="locked"] .main{margin:0;min-height:100vh;border-radius:0}.app[data-auth="locked"] .content{max-width:none;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:32px 20px}.login-page{width:100%;max-width:460px}.login-page h1{font-size:26px;margin:16px 0 8px}.login-page>p{color:var(--ink2);line-height:1.65;margin:0 0 24px}.login-brand{font-size:18px;font-weight:700}.login-brand span{display:block;font-size:12px;color:var(--brand);letter-spacing:.04em}.login-page>.btn{margin:8px 8px 0 0}.login-page .ai-line{padding:14px}.login-page .legal-line{margin-top:20px}
+.app[data-auth="locked"]{grid-template-columns:1fr}.app[data-auth="locked"] .side,.app[data-auth="locked"] .detail,.app[data-auth="locked"] .topbar,.app[data-auth="locked"] #demo,.app[data-auth="locked"] #actions{display:none}.app[data-auth="locked"] .main{margin:0;min-height:100vh;border-radius:0}.app[data-auth="locked"] .content{max-width:none;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:32px 20px}.login-page{width:100%;max-width:400px}.login-hero{display:flex;align-items:center;gap:14px;margin-bottom:8px}.login-hero .xb-live{width:56px;height:56px}
+.login-methods{display:grid;gap:10px}.login-methods .email-login{border:1px solid var(--line);border-radius:12px;background:var(--sheet);padding:14px}
+.apple-btn{display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border-radius:10px;border:1px solid #000;background:#000;color:#fff;font:600 16px/1 -apple-system,"SF Pro Text","PingFang SC",sans-serif;cursor:pointer;width:100%}
+.apple-btn svg{width:15px;height:19px}.apple-btn:hover:not(:disabled){opacity:.88}.apple-btn:focus-visible,.login-alt:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.apple-btn:disabled,.login-alt:disabled{opacity:.5;cursor:default}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .apple-btn{background:#fff;color:#000;border-color:#fff}}:root[data-theme=dark] .apple-btn{background:#fff;color:#000;border-color:#fff}
+.login-alt{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border-radius:10px;border:1px solid var(--line-strong,var(--line));background:var(--sheet);color:var(--ink);font-size:15px;font-weight:520;cursor:pointer;width:100%}.login-alt:hover:not(:disabled){background:var(--hover)}
+.login-or{display:flex;align-items:center;gap:12px;color:var(--ink3);font-size:12.5px}.login-or:before,.login-or:after{content:"";flex:1;height:1px;background:var(--line2)}
+.login-wait-row{display:flex;align-items:center;justify-content:center;gap:12px;height:46px;color:var(--ink2);font-size:14px}.login-wait,.login-none{color:var(--ink3)}
+.login-page{width:100%;max-width:400px}.login-page h1{font-size:26px;margin:16px 0 8px}.login-page>p{color:var(--ink2);line-height:1.65;margin:0 0 24px}.login-brand{font-size:18px;font-weight:700}.login-brand span{display:block;font-size:12px;color:var(--brand);letter-spacing:.04em}.login-page>.btn{margin:8px 8px 0 0}.login-page .ai-line{padding:14px}.login-page .legal-line{margin-top:20px}
 
 
 /* Primary navigation is stronger than its children; actions live in the right-hand project page. */
@@ -1820,6 +1899,7 @@ async function api(path, body, ms=12000){
     const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Xinxiang-Token":TOKEN},
       ...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
     const data=await r.json();
+    if(!r.ok&&data.upgrade&&LIVE) setTimeout(()=>{ S.cloudDlg={kind:"plans"}; render(); },0);   // 免费版的来源上限 / 微信仅 Pro：直接带去升级说明
     if(!r.ok){ const e=new Error(data.reply||data.error||("服务返回 "+r.status)); e.confirmed=r.status===400; e.status=r.status; throw e; }
     return data;
   } finally { clearTimeout(timer); }
@@ -2636,7 +2716,11 @@ function typeView(list,pick){
 }
 /* 待分配：按来源分组，可批量分配 */
 const ORIGIN_NONE={kind:"手动",group:"手动",person:null,client:false,at:""};
-const originOf = i => i.origin||{...ORIGIN_NONE,kind:i.source||"手动",group:i.source||"手动"};
+/* 企业微信外部联系人在微信库里是 ww_… / …@qy_u 这样的原始 ID：永远不当显示名，也不算微信 */
+const WECOM_ID=/(^|[\s·\[「])ww_\w+|@qy_u\b/;
+const isWecomId=n=>/^ww_\w+$|@qy_u$/.test(String(n||"").trim());
+const wecomShown=n=>isWecomId(n)?"企业微信联系人 "+String(n).replace(/@qy_u$/,"").replace(/[^0-9A-Za-z]/g,"").slice(-4):n;
+const originOf = i => { const o=i.origin||{...ORIGIN_NONE,kind:i.source||"手动",group:i.source||"手动"}; return isWecomId(o.person)?{...o,person:wecomShown(o.person)}:o; };
 function groupOf(i){
   const o=originOf(i), at=String(o.at||"");
   if(o.kind==="会议") return {key:"会议|"+o.group, label:o.group!=="会议"?o.group:"会议", tag:"会议", when:at.slice(5,10).replace("-","/")};
@@ -2701,22 +2785,28 @@ function runLine(){   // bottom-left, above the AI sessions: running or stopped,
   return `<button class="run-line ${cls}" onclick="S.setTab='run';go('sys')" title="${esc(tip||text||"")}"><i></i><span>${esc(text||"")}</span></button>`;
 }
 function runChooser(st,inGuide){
-  const r=st.run||{}, x=r.state||{}, work=r.chosen&&r.mode!=="always", urgent=r.mode==="urgent";
+  const r=st.run||{}, x=r.state||{}, picked=!!r.chosen, work=!picked||r.mode!=="always", urgent=picked&&r.mode==="urgent";
   const chip=(on,call,label)=>`<button class="chip ${on?"on":""}" onclick="${call}">${label}</button>`;
-  const way=`<div class="chips">${chip(work,`saveRun({run_mode:'${urgent?"urgent":"work"}'})`,"上班时间")}${chip(r.chosen&&r.mode==="always","saveRun({run_mode:'always'})","一直运行")}</div>`;
-  const wayText=work?"仅在工作时段同步消息并执行任务，上班前同步夜间消息。":r.mode==="always"&&r.chosen?"24 小时持续同步消息并执行任务，额度消耗最高。"
+  const way=`<div class="chips">${chip(work,`saveRun({run_mode:'${urgent?"urgent":"work"}'})`,"上班时间"+(picked?"":'<small class="rec">推荐</small>'))}${chip(r.chosen&&r.mode==="always","saveRun({run_mode:'always'})","一直运行")}</div>`;
+  const wayText=work&&picked?"仅在工作时段同步消息并执行任务，上班前同步夜间消息。":r.mode==="always"&&r.chosen?"24 小时持续同步消息并执行任务，额度消耗最高。"
     :"推荐「上班时间」：非工作时段不打扰，并节省额度。";
   const rows=(inGuide?"":setRow("当前状态","",`<span class="eng-state ${x.on?"ok":x.urgent?"warn":""}">${esc(x.detail||x.text||"")}</span>`))
     +setRow("运行方式",wayText,way)
-    +(work?setRow("工作日","",`<div class="chips">${"一二三四五六日".split("").map((c,i)=>chip((r.days||[]).includes(i),`toggleRunDay(${i})`,"周"+c)).join("")}</div>`)
+    +(work&&picked?setRow("工作日","",`<div class="chips">${"一二三四五六日".split("").map((c,i)=>chip((r.days||[]).includes(i),`toggleRunDay(${i})`,"周"+c)).join("")}</div>`)
       +setRow("工作时段","",`<div class="run-times"><input type="time" data-draft="run-start:${esc(r.start)}" value="${esc(r.start)}" onchange="saveRun({run_start:this.value})"><span>至</span><input type="time" data-draft="run-end:${esc(r.end)}" value="${esc(r.end)}" onchange="saveRun({run_end:this.value})"></div>`)
       +setRow("提前开始","工作开始前提前同步并整理夜间消息",`<div class="chips">${[0,15,30,60].map(m=>chip(r.lead===m,`saveRun({run_lead:${m}})`,m?m+" 分钟":"不提前")).join("")}</div>`)
       +setRow("下班后盯着要紧事","非工作时段仅处理 @你、私聊及催办消息，其余延至下次上班时处理",switchCtl(urgent,`saveRun({run_mode:'${urgent?"work":"urgent"}'})`)):"");
-  return setSec("run","","",rows)+`<p class="hint" style="margin:10px 2px 0">只要你主动发起对话或指派任务，非工作时段仍会即时响应。${inGuide?"后续可在「设置 → 运行时间」中随时调整。":""}</p>`;
+  const err=S.runErr?`<p class="form-err" role="alert">${esc(S.runErr)}</p>`:"";
+  return setSec("run","","",rows)+err+`<p class="hint" style="margin:10px 2px 0">只要你主动发起对话或指派任务，非工作时段仍会即时响应。${inGuide?"后续可在「设置 → 运行时间」中随时调整。":""}</p>`;
 }
 async function saveRun(body){
   if(!LIVE){ const r=D.settings.run||{}; D.settings.run={...r,chosen:true,mode:body.run_mode||r.mode,start:body.run_start||r.start,end:body.run_end||r.end,lead:body.run_lead??r.lead,days:body.run_days||r.days}; return render(); }
-  try{ await api("/api/settings",body); }catch(e){ return toast(e.message||"保存失败"); }
+  // 先选中再保存：点了立刻看到结果；保存失败就退回并把原因写在这个界面里（不只靠全局提示）
+  const before=D.settings.run, r=before||{};
+  D.settings.run={...r,chosen:true,mode:body.run_mode||r.mode||"work",start:body.run_start||r.start,end:body.run_end||r.end,lead:body.run_lead??r.lead,days:body.run_days||r.days};
+  S.runErr=""; render();
+  try{ await api("/api/settings",body); }
+  catch(e){ D.settings.run=before; S.runErr=e.status===401||/LOGIN|登录/.test(String(e.message))?"账号服务暂时没有连上，设置没有保存。请稍后重试。":"没有保存成功："+(e.message||"请稍后重试"); render(); toast(S.runErr); return; }
   await load();
 }
 function toggleRunDay(i){ const r=(D.settings||{}).run||{}, d=new Set(r.days||[]); d.has(i)?d.delete(i):d.add(i); saveRun({run_days:[...d].sort()}); }
@@ -2820,7 +2910,7 @@ function homeOf(i){
   return projOf(i.project)?{kind:"project",project_id:i.project,by:i.project_by}:{kind:"daily"};
 }
 const homeLabel=i=>{ const h=homeOf(i); return h.kind==="project"?(projOf(h.project_id)?.name||"日常工作"):h.kind==="client"?`客户 · ${h.client}`:h.kind==="personal"?"个人生活":"日常工作"; };
-const participantsOf=i=>({initiator:null,executor:i.owner_name||null,feedback:null,related:[],...(i.participants||{})});
+const participantsOf=i=>{ const p={initiator:null,executor:i.owner_name||null,feedback:null,related:[],...(i.participants||{})}; for(const k of ["initiator","executor","feedback"]) p[k]=wecomShown(p[k]); p.related=(p.related||[]).map(wecomShown); return p; };
 function personRoles(i,name){ const p=participantsOf(i),roles=PARTICIPANT_ROLES.filter(([k])=>k==="related"?(p.related||[]).includes(name):p[k]===name).map(([,l])=>l);if(originOf(i).person===name&&!roles.length)roles.push("来源关联");return roles; }
 function peopleFor(i,role=S.listRole||"all"){
   const p=participantsOf(i), keys=role==="all"?PARTICIPANT_ROLES.map(([k])=>k):[role];
@@ -3264,6 +3354,7 @@ const entTag = e => e.kind===e.name||e.kind==="自己"?"":`<span class="pill ${T
 const SRC_LABELS={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",mail:"邮箱",jira:"Jira"};
 function itemChannel(i){
   const q=String(i.quote||""), l=String(i.link||""), s=String(i.source||""), o=originOf(i), g=String(o.group||"");
+  if(WECOM_ID.test(q.slice(0,160))||WECOM_ID.test(g)||String(o.person||"").startsWith("企业微信联系人")) return "wecom";
   if(/^\[微信\s*·/.test(q)||g.startsWith("微信")||o.friend) return "wechat";
   if(/^\[企业微信\s*·/.test(q)||g.startsWith("企业微信")||String(o.meeting||"").startsWith("wecom-")) return "wecom";
   if(/^\[钉钉\s*·/.test(q)||g.startsWith("钉钉")||String(o.meeting||"").startsWith("dingtalk-")) return "dingtalk";
@@ -3309,7 +3400,7 @@ function entityFromKey(key){   // an entry with nothing in this tab (a meeting o
 }
 /* 通讯录 */
 function contactsOf(shown){
-  const by=new Map((D.people||[]).map(p=>[contactKey(p),{...p,items:[]}])) ,loose=[];
+  const by=new Map((D.people||[]).map(p=>isWecomId(p.name)?{...p,name:wecomShown(p.name),sources:["wecom"]}:p).map(p=>[contactKey(p),{...p,items:[]}])) ,loose=[];
   for(const i of shown){
     const names=peopleFor(i,"all"),o=originOf(i);let attached=false;
     for(const name of names){
@@ -3507,7 +3598,7 @@ function saveOwnership(ns,ownership){return saveOrganization(ns,{ownership});}
 function moveItems(ns,pid){return saveOwnership(ns,{kind:pid?"project":"daily",project_id:pid||null});}
 function participantEditor(i){
   const p=participantsOf(i), editing=S.peopleEdit===i.n;
-  if(editing) return `<section class="item-people"><h3>人物关系</h3>${PARTICIPANT_ROLES.map(([k,l])=>`<label>${l}<input id="people-${k}" data-draft="people-${i.n}-${k}" aria-label="${l}" value="${esc(k==="related"?(p.related||[]).join("、"):p[k]||"")}" placeholder="${k==="related"?"多位姓名用顿号分隔":"未知可留空"}"></label>`).join("")}<div class="acts"><button class="btn" onclick="S.peopleEdit=null;render()">取消</button><button class="btn pri" ${S.organizationBusy?"disabled":""} onclick="saveParticipants(${i.n})">保存关系</button></div>${S.organizationError?`<p role="alert">${esc(S.organizationError)}</p>`:""}</section>`;
+  if(editing) return `<section class="item-people cz-sec"><div class="cz-k">人物关系</div>${PARTICIPANT_ROLES.map(([k,l])=>`<label>${l}<input id="people-${k}" data-draft="people-${i.n}-${k}" aria-label="${l}" value="${esc(k==="related"?(p.related||[]).join("、"):p[k]||"")}" placeholder="${k==="related"?"多位姓名用顿号分隔":"未知可留空"}"></label>`).join("")}<div class="acts"><button class="btn" onclick="S.peopleEdit=null;render()">取消</button><button class="btn pri" ${S.organizationBusy?"disabled":""} onclick="saveParticipants(${i.n})">保存关系</button></div>${S.organizationError?`<p role="alert">${esc(S.organizationError)}</p>`:""}</section>`;
   const evidence=i.association_evidence||{},source=evidence.source_person||originOf(i).person;
   return `<section class="item-people"><div class="pc-h"><h3>人物关系</h3><button class="btn ghost" onclick="S.peopleEdit=${i.n};S.organizationError='';render()">编辑关系</button></div><dl>${PARTICIPANT_ROLES.map(([k,l])=>`<div><dt>${l}</dt><dd>${esc(k==="related"?(p.related||[]).join("、")||"未设置":p[k]||"未设置")}</dd></div>`).join("")}</dl>${source||evidence.legacy_project?`<details><summary>来源与历史关联</summary>${source?`<p>原消息发送者：${esc(source)}</p>`:""}${evidence.legacy_project?`<p>历史项目关联：${esc(projOf(evidence.legacy_project)?.name||"#"+evidence.legacy_project)}</p>`:""}<p>来源关联不代表发起或执行关系。</p></details>`:""}</section>`;
 }
@@ -4125,7 +4216,7 @@ const OB=[
     return mainAiCards(true)+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list):"")
       +`<p class="ob-tip ${done?"ok":""}">${done?"配置完成，可以开始使用。"+(list.some(x=>OB_BACKGROUND.includes(x.k)&&x.state!=="ok")?"小清将在后台继续完善你的画像，完成后可在「记忆」中查看。":"")
         :obWaiting(list).length?"等待完成："+obWaiting(list).map(x=>`${esc(x.name)}（${esc(x.text)}）`).join("；")
-        :local?"已选定引擎。":S.ob.copied?"请将引导词粘贴并发送给你的 AI，接入后会更新状态。":"请选择已登录的账号或添加供应商。两者均无法使用时，可查看外部 AI 接入说明。"}</p>`; }},
+        :local?"已选定引擎。":S.ob.copied?"请将引导词粘贴并发送给你的 AI，接入后会更新状态。":"请选择已登录的账号或添加供应商。两者均无法使用时，可查看「AI 提示词驱动」。"}</p>`; }},
 ];
 async function obRole(text){
   text=String(text||"").replace(/\s+/g," ").trim().slice(0,60); if(!text) return;
@@ -4199,7 +4290,7 @@ function setMenu(st,s){ const r=s.record||{};
   const probs=setupProblems(), left=probs.filter(x=>x.tab==="ai").length, toolLeft=probs.filter(x=>x.tab==="tool").length, upd=s.update||{}, waiting=(D.bugs||[]).filter(b=>b.status==="open").length;
   const tools=Object.keys(SRC_LABELS).filter(k=>srcStatus(k,st,s)[0]).map(k=>SRC_LABELS[k]+(srcStatus(k,st,s)[0]==="bad"?"（无法读取）":"")).join("、");
   const c=cloudView(), acct=c.logged_in?(c.offline?"暂时连不上":c.label||"已登录"):"未登录";
-  return [["",[["account","user","#007aff","账号",acct],["member","star",c.wechat_held||c.selection_required?"#ff3b30":"#ff9500","我的会员",(c.logged_in?c.plan_name||c.limits?.name:"免费版")+(c.wechat_held||c.selection_required?" · 微信超出额度":"")],["devices","device","#34c759","设备",c.logged_in?`${(c.devices||[]).filter(d=>!d.revoked_at).length} 台`:""]]],
+  return [["",[["account","user","#007aff","账号",acct],["member","star",c.wechat_held||c.selection_required||mbOf().sources?.selection_required?"#ff3b30":"#ff9500","我的会员",(c.logged_in?c.plan_name||c.limits?.name:"免费版")+(c.wechat_held||c.selection_required?" · 微信超出额度":mbOf().sources?.selection_required?" · 来源超出免费版":"")],["devices","device","#34c759","设备",c.logged_in?`${(c.devices||[]).filter(d=>!d.revoked_at).length} 台`:""]]],
     ["",[["ai","ai",left?"#ff3b30":"#5856d6","AI 引擎",[...new Set([engName(st.engine||"codex"),engName(st.engine_sort||st.engine||"codex")])].join(" / ")+(left?` · 待配置 ${left} 项`:"")],
       ["tool","tool",toolLeft?"#ff3b30":"#007aff","数据接入",(tools||"未接入")+(toolLeft?` · 待配置 ${toolLeft} 项`:"")],
       ["run","clock","#34c759","运行时间",runSummary(st.run)],
@@ -4493,6 +4584,39 @@ const cloudView=()=>(D.settings||{}).cloud||{servers:{},methods:{},usage:{wechat
 const CLOUD_ICON={google:"G",apple:"A"};
 function cloudIcon(p,size=26){ if(CLOUD_ICONS[p]) return `<span aria-hidden="true" class="ai-letter cloud-ic"><svg viewBox="0 0 24 24">${CLOUD_ICONS[p]}</svg></span>`; return brandIcon(p,size)||`<span aria-hidden="true" class="ai-letter">${esc(CLOUD_ICON[p]||String(p||"?").slice(0,1).toUpperCase())}</span>`; }
 function cloudRegion(c){ const have=Object.keys(c.servers||{}); return have.includes(S.cloudRegion)?S.cloudRegion:have.includes(c.region)?c.region:have[0]||"cn"; }
+const APPLE_LOGO='<svg viewBox="0 0 16 20" aria-hidden="true"><path fill="currentColor" d="M13.2 10.6c0-2.4 2-3.5 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1.9-4 2.4-1.7 2.9-.4 7.3 1.2 9.7.8 1.2 1.800 2.500 3.100 2.500 1.200 0 1.700-.8 3.200-.8 1.500 0 1.900.8 3.200.8 1.300 0 2.200-1.200 3-2.400.9-1.400 1.300-2.700 1.300-2.800 0 0-2.500-1-2.500-4zM10.800 3.500c.7-.8 1.100-1.900 1-3-1 0-2.100.7-2.800 1.500-.6.700-1.200 1.800-1 2.900 1.100.1 2.100-.6 2.800-1.400z"/></svg>';
+function loginMethods(region){
+  const c=cloudView(), wait=S.cloudLogin, M=S.cloudMethods||(S.cloudMethods={});
+  return (M[region]||[]).filter(m=>m.provider!=="email").map(m=>{
+    const native=m.provider==="apple"&&window.superlistApple?.available&&m.native&&(m.client_ids||[]).includes(window.superlistApple.bundleID);
+    const usable=m.configured&&(m.provider!=="apple"||native||m.browser);
+    return usable?{...m,native,busy:!!(wait&&wait.provider===m.provider)}:null;
+  }).filter(Boolean);
+}
+/* 专用登录页：品牌 + 小清；可用的登录方式才出现（没开通的整行不出现）；Apple 按官方样式；邮箱验证码展开成表单 */
+function loginCard(c){
+  const have=Object.keys(c.servers||{}), region=cloudRegion(c), wait=S.cloudLogin, M=S.cloudMethods||(S.cloudMethods={});
+  const head=`<div class="login-hero">${brandFace()}<div class="login-brand">超级清单<span>Hyper List</span></div></div>`;
+  const L=c.legal||{}, legal=L.terms&&L.privacy?`<p class="legal-line">登录即表示你同意<a href="${esc(L.terms)}" target="_blank" rel="noopener">《用户协议》</a>和<a href="${esc(L.privacy)}" target="_blank" rel="noopener">《隐私政策》</a></p>`:"";
+  if(!have.length) return `<section class="login-page">${head}<h1>账号服务暂时不可用</h1><p>请稍后重试。</p><button class="btn pri" onclick="load()">重试</button></section>`;
+  if(LIVE&&!(region in M)) emailOn(region);
+  const err=S.cloudMethodsError?.[region];
+  if(err) return `<section class="login-page">${head}<h1>暂时连不上账号服务</h1><p>${esc(err)}</p><button class="btn pri" onclick="delete S.cloudMethods['${region}'];delete S.cloudMethodsError['${region}'];render()">重试</button></section>`;
+  if(M[region]===null||M[region]===undefined) return `<section class="login-page">${head}<h1>登录超级清单</h1><p class="login-wait" role="status">正在连接账号服务…</p></section>`;
+  const seg=have.length>1?`<div class="vendor-segments cloud-regions" role="group" aria-label="地区">${have.map(r=>`<button aria-pressed="${r===region}" onclick="S.cloudRegion='${r}';render()">${esc((c.regions||{})[r]||r)}</button>`).join("")}</div>`:"";
+  const ms=loginMethods(region), email=emailOn(region);
+  const act=m=>m.native?`cloudAppleNative('${region}')`:`cloudLogin('${region}','${m.provider}')`;
+  const apple=ms.find(m=>m.provider==="apple"), others=ms.filter(m=>m.provider!=="apple");
+  const appleBtn=apple?(apple.busy?`<div class="login-wait-row" role="status"><span>${apple.native?"等待 Apple 授权…":"等待浏览器授权…"}</span><button class="lnk quiet" onclick="cloudCancel()">取消</button></div>`
+    :`<button type="button" class="apple-btn" ${wait?"disabled":""} onclick="${act(apple)}">${APPLE_LOGO}<span>通过 Apple 登录</span></button>`):"";
+  const otherBtns=others.map(m=>m.busy?`<div class="login-wait-row" role="status"><span>等待浏览器授权…</span><button class="lnk quiet" onclick="cloudCancel()">取消</button></div>`
+    :`<button type="button" class="login-alt" ${wait?"disabled":""} onclick="${act(m)}">${cloudIcon(m.provider,20)}<span>通过${esc(m.name)}登录</span></button>`).join("");
+  const e=S.emailLogin&&S.emailLogin.region===region?S.emailLogin:null;
+  const emailBlock=!email?"":e?emailRow(region,true):`<button type="button" class="login-alt" ${wait?"disabled":""} onclick="S.emailLogin={region:'${region}'};render();setTimeout(()=>$('#em-addr')?.focus?.(),20)">${cloudIcon("mail",20)}<span>使用邮箱验证码登录</span></button>`;
+  const none=!ms.length&&!email?`<p class="login-none">暂时没有可用的登录方式，请稍后重试。</p><button class="btn pri" onclick="delete S.cloudMethods['${region}'];render()">重试</button>`:"";
+  const divider=(appleBtn||otherBtns)&&emailBlock?`<div class="login-or" aria-hidden="true"><span>或</span></div>`:"";
+  return `<section class="login-page">${head}<h1>登录超级清单</h1><p>登录后开始使用，先连上你的工作来源。</p>${seg}<div class="login-methods">${appleBtn}${otherBtns}${divider}${emailBlock}${none}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}</section>`;
+}
 function cloudLoginRows(c,inGuide){
   const have=Object.keys(c.servers||{});
   if(!have.length) return `<div class="ai-list"><div class="ai-line">${cloudIcon("cloud")}<span class="ai-line-info" style="cursor:default"><span><b>账号服务尚未开通</b><small>按免费版在本机运行</small></span></span></div></div>`;
@@ -4503,7 +4627,8 @@ function cloudLoginRows(c,inGuide){
   const rows=(M[region]||[]).filter(m=>m.provider!=="email").map(m=>{
     const busy=wait&&wait.provider===m.provider, native=m.provider==="apple"&&window.superlistApple?.available&&m.native&&(m.client_ids||[]).includes(window.superlistApple.bundleID);
     const enabled=m.configured&&(m.provider!=="apple"||native||m.browser);
-    const note=!enabled?"暂未开通，可使用邮箱验证码":busy?(native?"等待 Apple 授权…":"等待浏览器授权…"):native?"使用这台 Mac 的 Apple 账户":"在浏览器中授权";
+    if(!enabled) return "";   // 没开通的登录方式整行不出现
+    const note=busy?(native?"等待 Apple 授权…":"等待浏览器授权…"):native?"使用这台 Mac 的 Apple 账户":"在浏览器中授权";
     return `<div class="ai-line">${cloudIcon(m.provider)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(m.name)}</b><small>${note}</small></span></span>${busy?`<button class="btn" onclick="cloudCancel()">取消</button>`:`<button class="btn ${inGuide?"":"pri"}" ${wait||!enabled?"disabled":""} onclick="${native?`cloudAppleNative('${region}')`:`cloudLogin('${region}','${m.provider}')`}">${m.provider==="apple"?"通过 Apple 登录":"登录"}</button>`}</div>`;}).join("");
   const L=c.legal||{}, legal=L.terms&&L.privacy?`<p class="legal-line">登录即表示你同意<a href="${esc(L.terms)}" target="_blank" rel="noopener">《用户协议》</a>和<a href="${esc(L.privacy)}" target="_blank" rel="noopener">《隐私政策》</a></p>`:"";
   const methodError=S.cloudMethodsError?.[region];
@@ -4568,6 +4693,7 @@ function accountPage(){
   if(!c.logged_in) return `${c.notice?`<div class="cloud-note">${esc(c.notice)}</div>`:""}<div class="ai-group"><h3>登录</h3>${cloudLoginRows(c)}</div><p class="hint" style="margin:-8px 3px 0">登录后可使用超级清单，本机资料不会自动上传。</p>`;
   const where=[c.provider_name,(c.regions||{})[c.region]].filter(Boolean).join(" · ");
   return `${cloudOffline(c)}<div class="ai-group"><div class="ai-current">${cloudIcon(c.provider)}<b title="${esc(c.label)}">${esc(c.label)}</b><span class="ai-current-state"><span class="ai-dot ${c.offline?"bad":"ok"}"></span>${esc(where)}</span></div></div>
+    ${mbOf().account_id?`<div class="ai-group"><h3>账号 ID</h3><div class="ai-list"><div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>用于开通会员</b><small class="mb-id">${esc(mbOf().account_id)}</small></span></span><button class="btn" data-cmd="${esc(mbOf().account_id)}" onclick="copyText(this.dataset.cmd,'已复制账号 ID')">复制</button></div></div></div>`:""}
     <div class="ai-group"><h3>手机</h3><div class="ai-list"><div class="ai-line">${cloudIcon("phone")}<span class="ai-line-info" style="cursor:default"><span><b>手机扫码登录</b><small>用手机扫描电脑上的二维码</small></span></span><button class="btn" ${c.offline?"disabled":""} onclick="cloudQr()">显示二维码</button></div></div></div>
     ${S.cloudDeletion?`<p class="vendor-note">${esc(S.cloudDeletion.message)}</p>${S.cloudDeletion.manual_revoke_url?`<a href="https://account.apple.com/" target="_blank" rel="noopener">前往 Apple 账户撤销授权</a>`:""}`:""}<div class="vendor-actions"><button class="btn ghost" onclick="cloudDeleteAccount()">注销账号</button>${c.deletion_at||S.cloudDeletion?.deletion_at?`<button class="btn ghost" onclick="cloudUndoDeletion()">撤销注销</button>`:""}<button class="btn" onclick="cloudLogout()">退出登录</button></div>`;
 }
@@ -4577,16 +4703,51 @@ function usageLine(name,u,l,extra="",shown=""){
   const val=shown||(l==null?`${u} · 不限`:`${u} / ${l}`);
   return `<div class="ai-line usage-line"><span class="ai-line-info" style="cursor:default"><span><b>${esc(name)}</b><small>${warn?(u>=l?"已用完":"已用 80%"):extra||"&nbsp;"}</small></span></span><span class="usage-meter${warn?" warn":""}" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="usage-val${warn?" warn":""}">${esc(val)}</span></div>`;
 }
+const mbOf=()=>cloudView().membership||{};
+const mbMoney=n=>Number.isInteger(n)?String(n):(Math.round(n*10)/10).toFixed(1);
+function mbPrices(p){
+  if(!p||p.monthly_cny==null||p.yearly_cny==null) return "";
+  return `<div class="mb-prices"><div class="mb-price"><b>月付 ¥${mbMoney(p.monthly_cny)}</b><span>按月，随时停</span></div><div class="mb-price rec"><em>推荐</em><b>年付 ¥${mbMoney(p.yearly_cny)}</b><span>约 ¥${mbMoney(p.yearly_cny/12)}/月</span></div></div>`;
+}
+function mbCompare(){
+  const rows=[["接入来源","2 种","不限"],["微信","—","可用"],["每月自动收进","30 件","不限"],["AI","不限","不限"],["手机 App","（开发中）","（开发中）"]];
+  return `<div class="mb-compare" role="table" aria-label="免费版与 Pro 对比"><div class="mb-row head" role="row"><span></span><span>免费</span><span>Pro</span></div>${rows.map(([n,a,b])=>`<div class="mb-row" role="row"><span>${n}</span><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
+}
 function memberPage(){
-  const c=cloudView(); cloudFresh(c); const u=c.usage||{}, w=u.wechat||{}, m=u.meetings||{};
-  const plan=c.logged_in?c.plan_name||c.limits.name:"免费版";
-  const left=!c.logged_in?"未登录":c.trial&&c.days_left!=null?`试用剩余 ${c.days_left} 天`:c.days_left!=null?`剩余 ${c.days_left} 天`:c.plan==="free"?"":"长期有效";
+  const c=cloudView(); cloudFresh(c); const mb=mbOf(), pro=(mb.plan||c.plan)&&(mb.plan||c.plan)!=="free"&&c.logged_in;
+  const plan=c.logged_in?(pro?"Pro":"免费版"):"免费版";
+  const left=!c.logged_in?"未登录":!pro?"":c.trial&&c.days_left!=null?`试用剩余 ${c.days_left} 天`:c.days_left!=null?`剩余 ${c.days_left} 天`:"长期有效";
+  const src=mb.sources||{}, ink=mb.intake||{}, conn=src.connected||[];
+  const sources=usageLine("接入来源",conn.length,pro?null:mb.max_sources??2,pro?"按种类计，不限":"按来源种类计，同一来源多个账号算 1 个",pro?`${conn.length} 种 · 不限`:"");
+  const intake=usageLine("本月自动收进",ink.used||0,pro?null:ink.limit??30,pro?"不限":"手动新建、合并进已有事项不计",pro?`${ink.used||0} 件 · 不限`:"");
+  const pick=src.selection_required?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>来源超出免费版</b><small>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="mbPickSources()">选择</button></div>`:"";
+  const wx=src.wechat_locked?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>微信仅 Pro 可用</b><small>已暂停读取，数据和授权保留，升级后继续</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
+  const full=ink.full&&!pro?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>本月自动收进已满 ${ink.limit} 件</b><small>已读到的消息会保留，升级后自动补上；手动新建不受限</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
   const held=c.selection_required||c.wechat_held?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>${c.selection_required?"微信会话超出额度":`${c.wechat_held} 个会话暂不读取`}</b><small>选择要保留的会话</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="cloudWechat()">选择</button></div>`:"";
   const waiting=c.meetings_waiting?`<div class="ai-line">${cloudIcon("meeting")}<span class="ai-line-info" style="cursor:default"><span><b>${c.meetings_waiting} 场会议等待额度</b><small>额度恢复后自动整理</small></span></span></div>`:"";
-  const cr=c.credits||{}, credits=!c.logged_in?"":cr.limit>0?usageLine("AI 点数",cr.used??0,cr.limit,`余额 ${cr.remaining??0}`):usageLine("AI 点数",0,null,"自带 AI 不消耗点数",`余额 ${cr.remaining??0}`);
-  return `${c.logged_in?cloudOffline(c):""}<div class="ai-group"><h3>当前档位</h3><div class="ai-current">${cloudIcon("member")}<b>${esc(plan)}</b><span class="ai-current-state">${esc(left)}</span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级</button></div></div>
-    <div class="ai-group"><h3>本月用量</h3><div class="ai-list">${usageLine("微信会话",w.used||0,w.limit)}${usageLine("会议（本月）",m.used||0,m.limit)}${credits}${held}${waiting}</div></div>
+  const cr=c.credits||{}, credits=!c.logged_in?"":cr.limit>0?usageLine("AI 点数",cr.used??0,cr.limit,`余额 ${cr.remaining??0}`):"";
+  return `${c.logged_in?cloudOffline(c):""}<div class="ai-group"><h3>当前档位</h3><div class="ai-current">${cloudIcon("member")}<b>${esc(plan)}</b><span class="ai-current-state">${esc(left)}</span>${pro?"":`<button class="btn pri" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button>`}</div></div>
+    <div class="ai-group"><h3>本月用量</h3><div class="ai-list">${sources}${intake}${credits}${pick}${wx}${full}${held}${waiting}</div></div>
+    ${pro?"":`<div class="ai-group"><h3>免费版与 Pro</h3>${mbCompare()}${mbPrices(mb.prices)}</div>`}
     ${!c.logged_in?`<div class="vendor-actions"><button class="btn" onclick="S.setTab='account';render()">登录账号</button></div>`:""}`;
+}
+function mbPickSources(){
+  const mb=mbOf(), conn=(mb.sources?.connected||[]).filter(x=>x.kind!=="wechat");
+  S.cloudDlg={kind:"sources",keep:conn.filter(x=>x.allowed).map(x=>x.kind).slice(0,mb.max_sources||2)}; render();
+}
+function mbToggle(kind){ const d=S.cloudDlg, lim=mbOf().max_sources||2, i=d.keep.indexOf(kind); if(i>=0) d.keep.splice(i,1); else if(d.keep.length<lim) d.keep.push(kind); render(); }
+async function mbSaveSources(){
+  const d=S.cloudDlg; d.busy=true; render();
+  try{ await cloudCall({op:"sources_keep",keep:d.keep}); S.cloudDlg=null; toast("已保存，未选的来源暂停读取，授权和数据都保留"); await load(); }
+  catch(e){ d.busy=false; toast(e.message||"保存失败"); render(); }
+}
+function upgradeDialog(){
+  const c=cloudView(), mb=mbOf(), up=mb.upgrade||{}, id=mb.account_id||"";
+  const qr=up.qr?`<div class="mb-qr"><img src="${esc(up.qr)}" alt="微信二维码" width="168" height="154"></div>`:"";
+  const wid=up.wechat_id?`<p class="mb-wid">微信号 <b>${esc(up.wechat_id)}</b></p>`:"";
+  const none=!up.qr&&!up.wechat_id?`<p class="vendor-note">联系方式即将提供。</p>`:"";
+  return aiDialog("升级 Pro",`${mbCompare()}${mbPrices(mb.prices)}<div class="mb-pay">${qr}<div class="mb-pay-tx"><b>扫码加我微信，付款后开通</b>${wid}${none}<p class="vendor-note" style="margin:6px 0 8px">添加时发送你的账号 ID</p>${id?`<div class="cmd"><code>${esc(id)}</code><button class="btn" data-cmd="${esc(id)}" onclick="copyText(this.dataset.cmd,'已复制账号 ID')">复制账号 ID</button></div>`:""}</div></div>
+    <div class="vendor-actions"><button class="btn pri" onclick="closeAiDialog()">知道了</button></div>`);
 }
 function devicesPage(){
   const c=cloudView(); cloudFresh(c);
@@ -4600,7 +4761,10 @@ function fmtSeen(iso){ const d=new Date(iso); if(isNaN(d)) return ""; const p=n=
 const CLOUD_ICONS={mail:'<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',phone:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',desktop:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',member:'<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/>',meeting:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',cloud:'<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>'};
 function cloudDialog(){
   const d=S.cloudDlg, c=cloudView();
-  if(d.kind==="plans") return aiDialog("会员档位",`<div class="plan-grid">${[["免费版","5 个","10 场","免费"],["基础会员","50 个","60 场","¥9.9 / 月"],["高级会员","不限","不限","¥29 / 月"]].map(([n,w,m,p])=>`<div class="plan-card${(c.plan_name||"免费版")===n?" on":""}"><b>${n}</b><span>微信会话 ${w}</span><span>会议 ${m} / 月</span><em>${p}</em></div>`).join("")}</div><p class="vendor-note">在线购买尚未开通。需要升级请联系我们开通。</p><div class="vendor-actions"><button class="btn pri" onclick="closeAiDialog()">知道了</button></div>`);
+  if(d.kind==="plans") return upgradeDialog();
+  if(d.kind==="sources"){ const mb=mbOf(), conn=(mb.sources?.connected||[]).filter(x=>x.kind!=="wechat"), lim=mb.max_sources||2, n=d.keep.length;
+    const rows=conn.map(x=>`<label class="wx-pick"><input type="checkbox" ${d.keep.includes(x.kind)?"checked":""} ${n>=lim&&!d.keep.includes(x.kind)?"disabled":""} onchange="mbToggle('${x.kind}')"><span>${brandIcon(x.kind,18)} ${esc(x.name)}</span><small>${x.allowed?"正在读取":"暂停"}</small></label>`).join("");
+    return aiDialog("选择继续读取的来源",`<p class="vendor-note">免费版最多读取 ${lim} 种来源。未选的暂停读取，授权和已有数据都保留，升级 Pro 后恢复。</p><div class="wx-list">${rows}</div><div class="vendor-actions"><span class="hint" style="margin:0 auto 0 0">已选 ${n} / ${lim}</span><button class="btn" onclick="closeAiDialog()">取消</button><button class="btn pri" ${d.busy||n<1?"disabled":""} onclick="mbSaveSources()">保存</button></div>`); }
   if(d.kind==="device"){ const x=(c.devices||[]).find(v=>v.id===d.id)||{}, me=x.id===c.device_id;
     return aiDialog(x.name||"设备",`<div class="vendor-form"><label class="v-field">名称<input id="cloud-dev-name" data-draft="cloud-dev-${esc(d.id)}" maxlength="80" value="${esc(x.name||"")}"></label>
       <div class="vendor-actions"><button class="lnk quiet" style="color:var(--red)" ${d.busy?"disabled":""} onclick="cloudRemove('${esc(d.id)}',${me})">${me?"让这台电脑下线":"下线"}</button><button class="btn" onclick="closeAiDialog()">取消</button><button class="btn pri" ${d.busy?"disabled":""} onclick="cloudRename('${esc(d.id)}')">保存</button></div></div>`); }
@@ -4719,7 +4883,10 @@ async function cloudWxSave(){
 }
 /* 微信会话超出额度：弹出一次让用户自己挑，之后在顶部留一条提示 */
 function quotaCard(){
-  const c=cloudView(); if(!(c.selection_required||c.wechat_held)) return "";
+  const c=cloudView(), mb=mbOf(), ink=mb.intake||{};
+  if(mb.sources?.selection_required) return `<div class="sum bad quota-card"><div><b>来源超出免费版</b><br><span>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留。</span></div><button class="btn pri" onclick="mbPickSources()">选择</button></div>`;
+  if(mb.plan==="free"&&ink.full) return `<div class="mb-note" role="status"><span>本月自动收进已满 ${ink.limit} 件，升级 Pro 继续；已读到的消息会在升级后自动补上</span><button class="lnk quiet" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`;
+  if(!(c.selection_required||c.wechat_held)) return "";
   const key=`${c.selection_required?"s":""}${c.wechat_held}`;
   if(LIVE&&!S.cloudDlg&&!S.ob&&cloudSeen("xx.wxHeldSeen")!==key){ cloudSeen("xx.wxHeldSeen",key); setTimeout(cloudWechat,0); }
   return `<div class="sum bad quota-card"><div><b>${c.selection_required?"微信会话超出额度":`${c.wechat_held} 个微信会话超出额度，暂不读取`}</b><br><span>选择要保留的会话，未选的不再读取。</span></div><button class="btn pri" onclick="cloudWechat()">选择</button></div>`;
@@ -4740,7 +4907,7 @@ const SET_PAGES={
   runlog:(st,s,w)=>["运行日志","后台每一步的实时记录：定时任务、AI 执行、各来源同步与系统错误，便于定位问题。",runlogPage()],
   update:(st,s,w)=>["版本与更新","",updatePage(s.update||{})],
   more:(st,s,w)=>["更多","",setSec("all","配置检查","",`<details ${S.checkOpen?"open":""} ontoggle="S.checkOpen=this.open"><summary class="set-sum">各项服务运行与配置状态${setupProblems().length?`<span class="eng-state bad" style="margin-left:8px">待配置 ${setupProblems().length} 项</span>`:`<span class="eng-state ok" style="margin-left:8px">配置完成</span>`}</summary><div style="padding:12px 14px">${checkList()}</div></details>`)+setSec("look","","",setRow("外观","",`<div class="chips">${Object.entries(THEME_NAME).map(([k,l])=>`<button class="chip ${savedTheme()===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}</div>`)
-      +setRow("新手引导","配置工作来源、AI 订阅与供应商。",`<button class="btn" onclick="obOpen()">打开引导</button><button class="btn ghost" onclick="obOpen(true,'tools')">工作来源</button><button class="btn ghost" onclick="obOpen(true,'ai')">连接 AI</button>`)
+      +setRow("新手引导","配置工作来源和驱动小清的 AI。",`<button class="btn" onclick="obOpen()">打开引导</button><button class="btn ghost" onclick="obOpen(true,'tools')">工作来源</button><button class="btn ghost" onclick="obOpen(true,'ai')">连接 AI</button>`)
       +problemRows("more")
       +setRow("小清访问权限",xbAllowed()?"全部只读：本机项目目录及其他 AI 对话记录。":"未授权：仅读取已接入的会议、聊天与文档。",
         xbAllowed()?`<button class="btn ghost" onclick="confirmRevokeXb()">收回权限</button>`:`<button class="btn pri" onclick="xbAllow(true)">全部授权</button>`))
@@ -4855,7 +5022,7 @@ async function checkModels(name){
 function apiRow(st,found){   // in DIY: only how it is doing; it is filled in on the 「API Key」 card above
   const t=(st.engine_tests||{}).api, [pname,,model]=(st.api||{}).target||[];
   return setRow(`API Key<span class="hint" style="margin:0 0 0 8px;font-weight:400">${esc(pname||"")}${model?` · ${esc(model)}`:""}</span>`,
-    "可在「可用的 AI」中管理账号。", !t?`<span class="eng-state">未测试</span>`:t.ok?`<span class="eng-state ok">可用</span>`:`<span class="eng-state bad">连接失败</span>`);
+    "可在「AI 订阅套餐使用」中管理账号。", !t?`<span class="eng-state">未测试</span>`:t.ok?`<span class="eng-state ok">可用</span>`:`<span class="eng-state bad">连接失败</span>`);
 }
 /* API Key：服务商、接口格式、地址、Key → 保存后向服务商拉取它有的模型 → 选一个 → 自动测一次 */
 function legacyApiCard(){
@@ -5106,7 +5273,7 @@ function externalAis(st){
 }
 function externalPanel(st,main){
   const rows=externalAis(st).map(x=>`<div class="ai-line external-line">${aiIcon(x.name)}<b>${esc(x.name)}</b><small>${esc(x.state)}</small>${x.ready&&x.value!==main?`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(x.value))})">使用</button>`:""}</div>`).join("");
-  return `<details class="sub-other" ${S.otherAiOpen?"open":""} ontoggle="S.otherAiOpen=this.open;if(this.open&&!S.found)loadFound()"><summary>外部 AI 接入（不推荐）</summary><div class="external-body"><p>将提示词发给本机其他 AI 应用，由它执行任务。仅适合无法使用订阅或 API Key 的用户。</p>
+  return `<details class="sub-other" ${S.otherAiOpen?"open":""} ontoggle="S.otherAiOpen=this.open;if(this.open&&!S.found)loadFound()"><summary>AI 提示词驱动</summary><div class="external-body"><p>把提示词交给你电脑上的其他 AI 工具执行，适合无法使用上面方式时。</p>
     <ul><li>应用需保持打开，关闭后无法在后台自动执行。</li><li>不支持开发模式的逐步审批。</li><li>无法统计模型用量。</li><li>结果格式不稳定，可能出错或漏步。</li><li>执行速度较慢。</li></ul>
     ${rows?`<div class="ai-list">${rows}</div>`:""}<button class="btn" onclick="copySetupPrompt()">复制接入提示词</button></div></details>`;
 }
@@ -5165,9 +5332,9 @@ function aiPage(st,s){
       setRow("小清","任务规划、意图识别、交付核对与日常对话。"+who(sort),"",roleChoice("engine_sort",roleValue(st,"engine_sort"),opts))
       +setRow("执行","按小清计划执行任务，并根据反馈修改交付物。"+who(work),"",roleChoice("engine",roleValue(st,"engine"),opts))
       +setRow("单事项覆盖","可在单个事项详情页的「更多」中单独指定执行引擎。",""));
-  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自定义配置：外部 AI 与模型设置</summary>`+setSec("diy","","",
+  const diy=`<details class="more-set diy" ${S.diyOpen?"open":""} ontoggle="S.diyOpen=this.open"><summary>自定义配置：AI 提示词驱动与模型设置</summary>`+setSec("diy","","",
       (useCindy?cindyRows(cindy,st):"")+(standby!==""||outside(work)||outside(sort)?fallbackRow(st,found):"")+used.map(e=>engineRow(e,st,found[e])).join("")
-      +setRow("接入外部 AI","将对应的接入提示词发送给外部 AI，可分别指定规划或执行。",
+      +setRow("AI 提示词驱动","把提示词交给你电脑上的其他 AI 工具执行，可分别指定规划或执行。",
         `<button class="btn" onclick="copyPart('sort')">复制小清引导词</button><button class="btn" onclick="copyPart('work')">复制执行引导词</button>`))+`</details>`;
   const adv=`<details class="more-set" ${S.aiAdvOpen?"open":""} ontoggle="S.aiAdvOpen=this.open"><summary>高级配置：多账号切换、拆分规划与执行引擎、自定义接入</summary>${subsSection()}${whoDoes}${diy}</details>`;
   return mainAiCards()+fix+adv
@@ -5275,9 +5442,9 @@ function mainAiCards(guide=false){
     return aiLine(x.name,SUB_LABEL[x.name],subSubtitle(x),status,manage,use?"使用":ready?"管理":"连接",use?`useMainAi('${x.name}')`:manage);
   }).join("");
   const a=st.provider_setup;
-  const legacy=(!a||(!a.profiles.length&&st.api?.key))?aiLine("api",st.api?.target?.[0]||"API Key","按量 · API Key",[apiReady(st)?"ok":"","原有配置"],"openSub('legacy')","管理","openSub('legacy')"):"";
+  const legacy=(!a||(!a.profiles.length&&st.api?.key))?aiLine("api",st.api?.target?.[0]||"API Key","按量付费",[apiReady(st)?"ok":"","原有配置"],"openSub('legacy')","管理","openSub('legacy')"):"";
   const add=a?.catalog.length?`<button class="ai-add" onclick="providerEdit()"><span aria-hidden="true">＋</span>${guide?"填一个供应商的 Key":"添加供应商"}</button>`:"";
-  const list=`<div class="ai-group"><h3>正在使用</h3>${activeAi(st,subs)}</div><div class="ai-group"><h3>${guide?"用已登录的订阅":"可用的 AI"}</h3><div class="ai-list">${rows}${providerRows()}${legacy}${add}</div></div>`;
+  const list=`<div class="ai-group"><h3>正在使用</h3>${activeAi(st,subs)}</div><div class="ai-group"><h3>AI 订阅套餐使用</h3><div class="ai-list">${rows}${providerRows()}${legacy}${add}</div></div>`;
   const other=externalPanel(st,main);
   const selectedWork=roleValue(st,"engine"),selectedSort=roleValue(st,"engine_sort");
   const split=selectedSort!==selectedWork?`<div class="sc-split">当前执行使用 ${esc(engName(selectedWork))}，规划与对话使用 ${esc(engName(selectedSort))}。<button class="btn" onclick="useMainAi(${esc(JSON.stringify(selectedWork))})">统一使用 ${esc(engName(selectedWork))}</button></div>`:"";
@@ -5302,13 +5469,13 @@ async function loadSubs(){
 }
 function subsSection(){
   const X=S.subs;
-  if(!X){ if(!S.subsLoading){ S.subsLoading=true; setTimeout(loadSubs,0); } return setSec("subs","已登录订阅（推荐）","",`<div class="set-row"><div><div class="d">正在检测本机已安装的 AI 与登录状态…</div></div></div>`); }
+  if(!X){ if(!S.subsLoading){ S.subsLoading=true; setTimeout(loadSubs,0); } return setSec("subs","AI 订阅套餐使用","",`<div class="set-row"><div><div class="d">正在检测本机已安装的 AI 与登录状态…</div></div></div>`); }
   const ok=x=>["订阅","API Key","第三方中转"].includes(x.state), tested=t=>t?(t.ok?`<span class="eng-state ok">测试通过</span>`:`<span class="eng-state bad">测试失败</span>`):"";
   // several accounts of one AI: pick the one to use now; another one signs in through the official login
   const row=x=>setRow(`<span class="brand-ttl">${brandIcon(x.name,20)}<span>${esc(x.label)}</span></span>`,esc(x.detail)+subAccounts(x),
     `<span class="eng-state ${ok(x)?"ok":x.installed?"bad":""}">${esc(x.state==="第三方中转"?"API":subStateText(x.state))}</span>${tested(((D.settings||{}).engine_tests||{})[x.name])}`
     +(x.installed?`<button class="btn" onclick="subLogin('${x.name}','${esc(((x.accounts||[]).find(a=>a.chosen)||{}).id||"")}')">${x.state==="没登录"?"登录":"重新登录"}</button><button class="btn ghost" ${(S.testing||{})[x.name]?"disabled":""} onclick="testEngine('${x.name}')">${(S.testing||{})[x.name]?"测试中…":"测试"}</button>`:""));
-  return setSec("subs","已登录订阅（推荐）","管理已登录的账号，可在同一服务的多个账号之间切换。",
+  return setSec("subs","AI 订阅套餐使用","管理已登录的账号，可在同一服务的多个账号之间切换。",
     X.filter(x=>x.name in SUB_LABEL&&(ok(x)||x.name===D.settings.engine||x.name===D.settings.engine_sort)).map(row).join("")+`<div class="set-row"><div><div class="d"><a href="#" onclick="refreshSubs();return false">刷新状态</a></div></div></div>`);
 }
 async function subLogin(name,account){
@@ -5336,7 +5503,7 @@ function advancedSection(st,s,w){
   return `<div class="list">`
     +setRow("本机 AI 执行", builtin?`本机 AI 将自动处理队列中的任务${useCindy?"（执行已交由 Cindy，本机仅负责整理）":"（最多并行 10 项）"}。`:"已关闭：本机暂停执行，仅等待外部 AI 领取任务。",toggle("builtin_driver",builtin))
     +setRow("允许本机 Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
-    +setRow("接入外部 AI","其他 AI 应用可通过提示词接入协作（不推荐，详见「AI 引擎」中的外部 AI 接入）。",`<button class="btn" onclick="copyGuide()">复制接入说明</button>`,
+    +setRow("AI 提示词驱动","把提示词交给你电脑上的其他 AI 工具执行，适合无法使用「AI 订阅套餐使用」时（详见「AI 引擎」）。",`<button class="btn" onclick="copyGuide()">复制接入说明</button>`,
       `<details><summary>查看接入说明${seen?"及近期接入记录":""}</summary><div class="guide" style="padding:10px 0 0"><pre id="guide">${esc(D.guide||"")}</pre>${seen?`<div class="hint" style="margin:0">${seen}</div>`:""}</div></details>`)
     +setRow("后台服务","负责消息同步、事项整理、提醒与数据备份。",`<span class="eng-state ${s.listener==="运行中"?"ok":"bad"}">${esc(s.listener||"未知")}</span>`)
     +`</div>`;
@@ -6057,6 +6224,8 @@ function moreView(i){
     ["更新",esc(ago(i.updated))]];
   return `<div class="d-more">${rows.map(([k,v])=>`<div class="mr"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}${chainView(i)}</div>`;
 }
+function dvKind(i){ const w=i.work||{}; const t=[w.kind&&esc(w.kind),w.spec&&`规格：${esc(w.spec)}`,w.mode&&`策略：${esc(modeName(w.mode))}`].filter(Boolean).join(" · "); return t?`<div class="nc-tags">${t}</div>`:""; }
+function dvReview(i){ const w=i.work||{}, rv=w.review||[]; return rv.length?`<details class="nc-review"><summary>自审 ${rv.length} 项${w.fixed?`，已修正 ${w.fixed} 处`:"，全部通过"}</summary><div class="prof-text">${rv.map(esc).join("<br>")}</div></details>`:""; }
 function dvTags(i){
   const w=i.work||{}, rv=w.review||[];
   const tags=[w.kind&&esc(w.kind),w.spec&&`规格：${esc(w.spec)}`,w.mode&&`策略：${esc(modeName(w.mode))}`].filter(Boolean).join(" · ");
@@ -6704,15 +6873,74 @@ function itemView(i){
   const live=!["完成","取消"].includes(i.status), hasPlan=(live&&i.who!=="我")||!!(i.plan&&live)||!!(i.work||{}).outline;
   const tabs=[["progress","进展",0],...(hasPlan?[["plan","AI 计划",0]]:[]),["source","来源",0],["work","AI 工作记录",sess]];
   const cur=tabs.some(([k])=>k===want)?want:"progress";
-  const body=cur==="plan"?planTab(i):cur==="source"?sourceTab(i):cur==="work"?workTab(i):progressTab(i);
-  return `<div class="d-head"><div class="d-top">${wide()?`<button class="d-close" onclick="closeItem()" aria-label="关闭详情" title="关闭 (Esc)">×</button>`:`<button class="btn ghost" onclick="closeItem()" aria-label="关闭详情">← 返回</button>`}<span class="d-no">#${i.n}</span>${pill(i)}<span style="flex:1"></span>
-      ${headDone(i)}${headMore(i)}<button class="d-ask-btn" onclick="askXiaobo(${i.n})" title="带着这条事项去和小清聊">问小清</button></div>
-    ${titleView(i)}${metaChips(i)}
+  const body=cur==="plan"?dvKind(i)+planTab(i):cur==="source"?sourceTab(i)+sourceEvidence(i):cur==="work"?workTab(i):progressTab(i);
+  return `<div class="d-head">${detailTop(i)}${titleView(i)}${metaChips(i)}
     <div class="d-quick acts">${quickDoc(i)}${stepButtons(i).map(b=>btn(i,b)).join("")}</div></div>
-    ${aiPickView(i)}${aboutCard(i)}${opPanel(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${replyView(i)}${noticeView(i)}
+    <div class="d-main">${aiPickView(i)}${decisionCard(i)}${deliverStrip(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${contextZone(i)}${replyView(i)}${noticeView(i)}</div>
     <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
     <div class="d-body">${body}</div><div class="spacer"></div>
     ${cur==="progress"?itemComposer(i):""}`;
+}
+/* 事项详情的规矩：
+   顶栏左边是「这是哪件事」（编号、状态），右边是操作（完成、⋯、×），× 永远在最右；
+   标题下一行灰字属性（负责 · 截止 · 归属 · 来源），末尾一个「＋」补充没填的东西——没填的字段一律不显示；
+   AI 等你拍板时才出现一张决策卡；有交付时一条文件条；下面是这件事本身（说明、原话、背景、在等、人物、关联），不套大卡片。 */
+function detailTop(i){
+  const w=wide();
+  return `<div class="d-top">${w?"":`<button class="btn ghost" onclick="closeItem()" aria-label="关闭详情">← 返回</button>`}<span class="d-no">#${i.n}</span>${pill(i)}<span style="flex:1"></span>
+      ${headDone(i)}${headMore(i)}${w?`<button class="d-close" onclick="closeItem()" aria-label="关闭详情" title="关闭 (Esc)">×</button>`:""}</div>`;
+}
+function decisionCard(i){
+  const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1], step=stepButtons(i);
+  const extra=checkView(i)+reachLine(i)+lessonLine(i)+(last&&last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:"");
+  const form=inlineForm(i);
+  if(!step.length&&!extra&&!form) return tone&&what?`<div class="d-now ${tone}">${what}</div>`:"";   // nothing to decide: one quiet line says where it stands
+  const doc=docInDecision(i)?docFile(i)+dvReview(i):"";   // in review: look at the document, then decide
+  return `<section class="d-decide ${tone}">${doc}<div class="dd-row"><div class="dd-what">${what}</div>${step.length?`<div class="dd-acts">${step.map(b=>btn(i,b)).join("")}</div>`:""}</div>${extra}${form}</section>`;
+}
+const DOC_IC='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 14h6a1.5 1.5 0 0 0 1.5-1.5V5.5Z"/><path d="M9 2v3.5h3.5"/></svg>';
+function docFile(i){
+  const w=workDocInfo(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
+  if(!w.doc) return "";
+  const fromDv=last&&last.url===w.doc.url, title=fromDv?String(last.summary||"交付"):w.doc.title;
+  return `<a class="ds-file" href="${esc(w.doc.url)}" target="_blank" rel="noopener" title="${esc(w.doc.url)}"><span class="ds-ic">${DOC_IC}</span><span class="ds-t">${esc(title)}</span><span class="ds-v">${fromDv?`v${last.v}`:esc(w.doc.how)}</span><span class="ds-go">打开文档 ↗</span></a>`;
+}
+const docInDecision = i => i.status==="待验收"&&!!workDocInfo(i).doc;
+function deliverStrip(i){
+  const w=workDocInfo(i), list=D.deliverables[i.n]||[];
+  const chats=(i.sessions||[]).filter(s=>s.can_open);
+  const talk=chats.length===1?sessionControl(chats[0],"lnk","继续原对话",true):chats.length?`<button class="lnk" onclick="S.tab='work';render()">原对话（${chats.length}）</button>`:"";
+  if(!w.doc&&!w.vers&&!w.rel&&!w.why) return talk?`<div class="ds-links">${talk}</div>`:"";
+  const doc=docInDecision(i)?"":docFile(i);
+  return `<section class="d-strip">${doc}${w.why}${doc?dvReview(i):""}<div class="ds-links">${talk}<button class="lnk" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">${w.doc?"更换文档":"关联文档"}</button></div>${w.rel}${w.vers}</section>`;
+}
+/* 这件事本身：只显示有内容的部分，统一用「小标题在上、正文在下」，不套卡片 */
+function contextZone(i){
+  const n=i.n, said=String(i.next||"").trim(), text=said===String(i.title||"").trim()?"":said, editing=S.editDesc===n;   // the same words as the title add nothing
+  const desc=editing?`<div class="cz-sec"><div class="cz-k">说明</div><textarea id="d-desc-in" class="about-in" rows="${Math.min(8,Math.max(3,fitRows(text)))}" aria-label="这件事要做什么" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey))saveDesc(${n});if(event.key==='Escape'){S.editDesc=null;render()}">${esc(text)}</textarea>
+      <div class="acts about-acts"><button class="btn pri" onclick="saveDesc(${n})">保存</button><button class="btn ghost" onclick="S.editDesc=null;render()">取消</button></div></div>`
+    :text?`<div class="cz-sec"><div class="cz-desc" role="button" tabindex="0" title="点击修改" onclick="editDesc(${n})" onkeydown="if(event.key==='Enter')editDesc(${n})">${linkify(text)}</div></div>`:"";
+  const q=String(i.quote||"").split("\n").map(l=>l.trim()).filter(Boolean).join("\n"), open=S.quoteOpen===n, long=q.length>160||q.split("\n").length>3;
+  const quote=q?`<div class="cz-sec"><div class="cz-k">原话</div><blockquote class="cz-quote${long&&!open?" clamp":""}">${esc(q.slice(0,open?3000:400))}</blockquote>${long?`<button class="lnk cz-more" onclick="S.quoteOpen=${open?"null":n};render()">${open?"收起":"展开"}</button>`:""}</div>`:"";
+  const done=i.criterion?`<div class="cz-sec"><div class="cz-k">做到什么算完</div><div class="cz-txt">${esc(i.criterion)}</div></div>`:"";
+  const bg=String(i.extra||"").trim()?`<details class="cz-fold"${S.bgOpen===n?" open":""} ontoggle="S.bgOpen=this.open?${n}:null"><summary>背景与要求</summary>${itemBackground(i)}</details>`:"";
+  const parts=[desc,quote,done,bg,aboutWait(i),peopleLine(i),chainLine(i)].filter(Boolean);
+  return parts.length?`<section class="cz">${parts.join("")}</section>`:"";
+}
+function peopleLine(i){
+  if(S.peopleEdit===i.n) return participantEditor(i);
+  const p=participantsOf(i), bits=PARTICIPANT_ROLES.map(([k,l])=>{ const v=k==="related"?(p.related||[]).join("、"):p[k]; return v?`<span><em>${l.replace(/人$/,"")}</em>${esc(v)}</span>`:""; }).filter(Boolean);
+  if(!bits.length) return "";
+  return `<div class="cz-line" role="button" tabindex="0" title="点击修改人物关系" onclick="S.peopleEdit=${i.n};S.organizationError='';render()"><span class="cz-k">人物</span><span class="cz-people">${bits.join('<i>·</i>')}</span></div>`;
+}
+function chainLine(i){
+  const has=(i.before||[]).length||(i.after||[]).length||(i.related||[]).some(n=>byN(n))||S.linking===i.n;
+  return has?`<div class="cz-chain">${chainView(i,true)}</div>`:"";
+}
+function sourceEvidence(i){
+  const evidence=i.association_evidence||{}, source=evidence.source_person||originOf(i).person;
+  if(!source&&!evidence.legacy_project) return "";
+  return `<div class="src-evi">${source?`<div><span class="k">原消息发送者</span>${esc(source)}</div>`:""}${evidence.legacy_project?`<div><span class="k">历史项目关联</span>${esc(projOf(evidence.legacy_project)?.name||"#"+evidence.legacy_project)}</div>`:""}<p class="hint" style="margin:4px 0 0">来源关联不代表发起或执行关系。</p></div>`;
 }
 /* 右上角：「完成」一直在（已结束的是「恢复」）；「⋯」里是等某件事、取消事项 */
 function headDone(i){
@@ -6740,21 +6968,33 @@ async function saveTitle(n){
 /* 负责、截止、项目：每个都是一个可点的小标签，点开就地改 */
 function metaChips(i){
   const d=due(i), pj=projOf(i.project), open=!["完成","取消"].includes(i.status), on=k=>S.chip&&S.chip.n===i.n&&S.chip.kind===k;
-  const chip=(k,html,cls="")=>`<button class="mchip ${cls}${on(k)?" on":""}" aria-expanded="${on(k)}" onclick="toggleChip(${i.n},'${k}')">${html}</button>`;
+  const item=(k,html,cls="",call="")=>`<button class="dm${cls?" "+cls:""}${on(k)?" on":""}" aria-expanded="${on(k)}" onclick="${call||`toggleChip(${i.n},'${k}')`}">${html}</button>`;
   const parts=[
-    open?chip("who",`${avatar(i)}${esc(whoText(i)||"待定负责")}`):`<span class="mchip flat">${avatar(i)}${esc(whoText(i))}</span>`,
-    open?chip("due",d?esc(d):"截止日",late(i)?"late":d?"":"muted"):"",
-    `<button class="mchip" onclick="S.moving=[${i.n}];S.organizationError='';render()" title="修改归属">${homeOf(i).kind==="project"?projDot(pj):""}${esc(homeLabel(i))}${pj&&i.project_by==="猜"?`<em>AI 推测</em>`:""}</button>`,
-    i.version?`<span class="mchip flat">${esc(i.version.name)}</span>`:"",
-    (i.source||i.source_url)?`<span class="mchip flat">${i.source_url?`<a href="${esc(i.source_url)}" target="_blank" rel="noopener">来自${esc(i.source||"来源")} ↗</a>`:`来自${esc(i.source)}`}</span>`:"",
-    closedText(i)?`<span class="mchip flat">${closedText(i)}</span>`:""].filter(Boolean).join("");
-  return `<div class="d-chips">${parts}</div>${chipMenu(i)}`;
+    open?item("who",`${avatar(i)}${esc(whoText(i)||"待定负责")}`):`<span class="dm flat">${avatar(i)}${esc(whoText(i))}</span>`,
+    open&&d?item("due",esc(d),late(i)?"late":""):"",
+    item("home",`${homeOf(i).kind==="project"?projDot(pj):""}${esc(homeLabel(i))}${pj&&i.project_by==="猜"?`<em>AI 推测</em>`:""}`,"",`S.moving=[${i.n}];S.organizationError='';render()`),
+    i.version?`<span class="dm flat">${esc(i.version.name)}</span>`:"",
+    (i.source||i.source_url)?`<span class="dm flat">${i.source_url?`<a href="${esc(i.source_url)}" target="_blank" rel="noopener">来自${esc(i.source||"来源")} ↗</a>`:`来自${esc(i.source)}`}</span>`:"",
+    closedText(i)?`<span class="dm flat">${closedText(i)}</span>`:""].filter(Boolean);
+  return `<div class="d-chips dmeta">${parts.join('<span class="dm-sep" aria-hidden="true">·</span>')}${item("add","＋","add")}</div>${chipMenu(i)}`;
 }
 function toggleChip(n,kind){ S.chip=S.chip&&S.chip.n===n&&S.chip.kind===kind?null:{n,kind}; render(); }
 function chipMenu(i){
   if(!S.chip||S.chip.n!==i.n) return "";
   const n=i.n, opt=(label,call,cur=false)=>`<button class="cm-opt${cur?" on":""}" onclick="S.chip=null;${call}">${label}</button>`;
   if(S.chip.kind==="who") return `<div class="chip-menu" role="menu">${opt("我负责",`apply(${n},'me')`,i.who==="我")}${opt("交给 AI",`apply(${n},'ai')`,i.who==="AI")}${opt("交给别人…",`delegateTo(${n})`,i.who==="别人")}</div>`;
+  if(S.chip.kind==="add"){
+    const live=!["完成","取消"].includes(i.status), said=String(i.next||"").trim(), p=participantsOf(i), w=workDocInfo(i);
+    const hasPeople=PARTICIPANT_ROLES.some(([k])=>k==="related"?(p.related||[]).length:p[k]);
+    const rows=[
+      !said||said===String(i.title||"").trim()?opt("说明",`editDesc(${n})`):"",
+      live&&!i.due?opt("截止日",`toggleChip(${n},'due')`):"",
+      opt(hasPeople?"修改人物":"人物",`S.peopleEdit=${n};S.organizationError='';render()`),
+      live?opt("等某件事后提醒我",`S.remAdd={n:${n}};render()`):"",
+      opt("关联其他事项",`S.linking=${n};render();setTimeout(()=>$('#link-pick')?.focus(),30)`),
+      i.status!=="取消"&&!w.doc?opt("交付链接",`dvOpen(${n},0)`):""].filter(Boolean).join("");
+    return `<div class="chip-menu add-menu" role="menu">${rows}</div>`;
+  }
   if(S.chip.kind==="due") return `<div class="chip-menu" role="menu">${["今天","明天","周五","下周一"].map(t=>opt(t,`apply(${n},'date','${t}')`)).join("")}
     <label class="cm-date">选日期<input type="date" value="${esc(i.due||"")}" onchange="S.chip=null;apply(${n},'date',this.value)"></label>${i.due?opt("清除",`apply(${n},'undate')`):""}</div>`;
   return "";
@@ -6876,7 +7116,7 @@ function aiPickView(i){
 }
 async function handTo(n,to){
   S.aiPick=null;
-  if(!LIVE){ const i=byN(n); i.provider_for=to.startsWith("provider:")?to.slice(9):null; i.ai_for=i.provider_for?"api":to||null; if(to===HANDOFF) S.handoff={n,text:"（演示模式）外部 AI 接入引导词",to:""}; render(); return; }
+  if(!LIVE){ const i=byN(n); i.provider_for=to.startsWith("provider:")?to.slice(9):null; i.ai_for=i.provider_for?"api":to||null; if(to===HANDOFF) S.handoff={n,text:"（演示模式）AI 提示词驱动引导词",to:""}; render(); return; }
   try{ const r=await api("/api/item/ai",{n,to},30000);
     if(r.message){ S.handoff={n,text:r.message,to:to===HANDOFF?"":r.to}; if(r.note) toast(r.note); }
     else toast(r.note||(to?`#${n} 已指派给 ${r.to}`:`#${n} 已恢复由 ${r.to} 处理`));
@@ -6961,7 +7201,7 @@ function dvSave(n,v){
 }
 function dvRemove(n,v){ return dvSend(n,{op:"remove",v},"已删除"); }
 /* ---------- 串起来的事：这件事前面接着哪件、后面还有哪件 ---------- */
-function chainView(i){
+function chainView(i,compact=false){   // compact: the 「＋」 in the detail head adds a link; no extra link here
   const tag=(n,dir)=>{ const x=byN(n); if(!x) return ""; const [e,l]=dir==="before"?[n,i.n]:[i.n,n];
     const ai=(i.ai_linked||[]).includes(n);  /* AI 加的关系：标出来，一键去掉 */
     return `<span class="chain-item${ai?" maybe":""}"><a href="#" onclick="openItem(${n});return false">#${n} ${esc(x.title)}</a><em>${esc(statusOf(x)[0])}${ai?" · AI 关联":""}</em>${ai?`<button class="btn link" title="移除 AI 自动关联" aria-label="移除与 #${n} 的关联" onclick="setLink(${e},${l},false)">移除</button>`:`<button class="x" title="解除关联" aria-label="解除与 #${n} 的关联" onclick="setLink(${e},${l},false)">×</button>`}</span>`; };
@@ -6975,7 +7215,7 @@ function chainView(i){
   return `<div class="chain">
     ${before?`<div><span class="k">前置事项</span>${before}</div>`:""}${after?`<div><span class="k">后续事项</span>${after}</div>`:""}
     ${maybe.length&&!picking?`<div><span class="k">可能相关</span>${maybe.map(x=>`<span class="chain-item maybe"><a href="#" onclick="openItem(${x.n});return false">#${x.n} ${esc(x.title)}</a><button class="btn link" onclick="linkByAge(${i.n},${x.n})">关联</button></span>`).join("")}</div>`:""}
-    ${picking?pick:`<div><a href="#" class="quiet-link" style="margin:0" onclick="S.linking=${i.n};render();setTimeout(()=>$('#link-pick')?.focus(),30);return false">${before||after?"继续关联":"关联其他事项"}</a></div>`}</div>`;
+    ${picking?pick:compact?"":`<div><a href="#" class="quiet-link" style="margin:0" onclick="S.linking=${i.n};render();setTimeout(()=>$('#link-pick')?.focus(),30);return false">${before||after?"继续关联":"关联其他事项"}</a></div>`}</div>`;
 }
 async function setLink(earlier,later,on){
   if(!LIVE){ const a=byN(earlier), b=byN(later); if(!a||!b) return;
@@ -7269,7 +7509,7 @@ function loginGatePage(){
   if(!D) return `<section class="login-page"><h1>超级清单</h1><p>${failing?"无法连接本机服务，请重试":"正在检查登录状态…"}</p>${failing?'<button class="btn" onclick="load()">重试</button>':""}</section>`;
   if(g?.state==="claim")return `<section class="login-page"><h1>确认本机资料归属</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="claimLocalData()">这些资料属于我，保留并继续</button><button class="btn" onclick="cloudLogout()">换个账号登录</button></section>`;
   if(g?.state==="different_account"||g?.state==="offline")return `<section class="login-page"><h1>${g.state==="offline"?"暂时无法验证登录":"请使用资料所属账号"}</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="load()">重试</button><button class="btn" onclick="cloudLogout()">退出登录</button></section>`;
-  return `<section class="login-page"><div class="login-brand">超级清单<span>Hyper List</span></div><h1>登录超级清单</h1><p>使用 Apple 账户或邮箱验证码登录</p>${cloudLoginRows(c,true)}</section>`;
+  return loginCard(c);
 }
 async function claimLocalData(){
   if(!(await openConfirm({title:"确认本机资料归属",body:"确认后会先备份已有本机数据，再将这个工作空间关联到当前账号。不会上传事项或记忆。",confirmText:"确认并继续"})))return;
@@ -7305,7 +7545,7 @@ function render(){
   if(!D){ $("#demo").className="demo"; $("#demo").innerHTML=failing?demoBar():"读取中…"; return; }
   $("#demo").className=(D.demo||failing||brokenText())?"demo":""; $("#demo").innerHTML=demoBar();
   if(!S.view) S.view="all";
-  if(S.ob===undefined&&D.settings){ const g=guideFor(D.settings,(D.memory||{}).profile); S.ob=LIVE&&g.ob?{step:0,again:!!D.settings.onboarded}:null; S.news=LIVE&&g.news; }   // decided once the settings are read
+  if(S.ob===undefined&&D.settings&&(!LIVE||D.gate?.allowed===true)){ const g=guideFor(D.settings,(D.memory||{}).profile); S.ob=LIVE&&g.ob?{step:0,again:!!D.settings.onboarded}:null; S.news=LIVE&&g.news; }   // decided once the settings are read
   if(S.item&&!byN(S.item)) S.item=null;
   if(S.item!==S._lastItem){ S._lastItem=S.item; if(S.item) S.aiOpen=false; }
   const item=S.item&&byN(S.item), split=!!item&&wide(), solo=!!item&&!split;

@@ -50,11 +50,27 @@ CLOUD_TEST_DATABASE_URL='postgresql+psycopg://tester@127.0.0.1:55439/postgres' .
 
 ## 业务数据与权益
 
-| 档位 | 微信会话 | 会议 / 自然月 | 参考月价 / 年价 |
-|---|---:|---:|---|
-| free | 5 | 10 | 免费 |
-| basic | 50 | 60 | ¥9.9 / ¥99 |
-| premium | 不限 | 不限 | ¥29 / ¥299 |
+| 档位 | 接入来源 | 微信 | 每月自动收进 | 价格（plans.json 可配，界面从服务器读取） |
+|---|---|---|---|---|
+| free | 2 种 | 不可用 | 30 件 | 免费 |
+| pro | 不限 | 可用 | 不限 | 月付 ¥29 / 年付 ¥199 |
+
+AI 不限，不按 AI 计量；手机 App 开发中。来源按「种类」计（飞书聊天/任务/会议合起来算 1 个，邮箱、Jira、钉钉、企业微信、Slack、电报各算 1 个，同一来源接多个账号也只算 1 个）。自动收进只计 AI 从来源收进来的新事项（按自然月、所有来源合计），手动新建、并入已有事项、AI 判断已办完不建的都不计。旧的 basic / premium 订阅并入 Pro（到期日不变），迁移见 `migrations/versions/0006_two_plans_and_ledger.py`，每个被并入的账号会在 `membership_ledger` 里留一条 `migrate` 记录；迁移幂等。
+
+## 人工开通（服务端命令，没有 HTTP 接口）
+
+收款在线下完成（微信），在服务器上用命令开通。默认只演练，加 `--yes` 才落库；账号按「账号 ID / 登录邮箱 / Apple 隐藏邮箱」查找，匹配到多个会列出候选并拒绝。
+
+    python -m superlist_cloud.cli show  <账号ID|邮箱>            # 档位、到期、来源数、本月计数、最近 10 条开通记录
+    python -m superlist_cloud.cli grant <账号ID|邮箱> --months 1  --note "月付 ¥29 微信收款"  [--yes]   # 月付
+    python -m superlist_cloud.cli grant <账号ID|邮箱> --months 12 --note "年付 ¥199 微信收款" [--yes]   # 年付（或 --days 365）
+    python -m superlist_cloud.cli grant <账号ID|邮箱> --until 2027-12-31 --note "..." [--yes]
+    python -m superlist_cloud.cli revoke <账号ID|邮箱> --note "退款" [--yes]                            # 立即降为免费
+    python -m superlist_cloud.cli list [--limit 20]                                                 # 最近开通记录
+
+已有未到期的 Pro 会在原到期日上顺延；`--until` 不会缩短现有到期日（要提前结束用 revoke）。每次落库追加一条 `membership_ledger` 记录（时间、账号、操作、档位、起止、备注、执行者），该表只追加，不可改、不可删（ORM 与数据库触发器双重拦截）。对方客户端下次同步会员即拿到新的签名权益：电脑在运行时约 5 分钟内生效（完整同步每 5 分钟一次）。
+
+本机账号服务（`127.0.0.1:48020`）上运行同一套命令，见 [LOCAL-ACCOUNT.md](LOCAL-ACCOUNT.md)。
 
 新用户 14 天高级试用。默认三档均不限设备，自带 AI 不扣点。平台 AI 点数包独立发放、可叠加，用尽只影响平台 AI。配置文件 `superlist_cloud/plans.json` 管理功能、设备、额度、价格和操作单价。月度赠额默认 0，按计费时区月初重置；点数包按各自到期日处理。默认读写端侧清单都由电脑执行。支付和自动续费尚未接入。
 

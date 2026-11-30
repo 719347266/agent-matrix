@@ -189,6 +189,14 @@ def integrity(root):
     return ca.credential_state(root)[1] if ca.account(root) else ""
 
 
+def upgrade_info(config):
+    """What the upgrade dialog shows for 开通 (no online payment): the WeChat id if one is set, and the shipped QR image."""
+    from pathlib import Path
+    qr = Path(__file__).resolve().parent / "app/upgrade/wechat-qr.jpg"
+    return {"wechat_id": (os.environ.get("UPGRADE_WECHAT_ID") or getattr(config, "upgrade_wechat_id", "") or "").strip(),
+            "qr": "/upgrade/wechat-qr.jpg" if qr.is_file() else ""}
+
+
 def summary(root, config):
     lim = limits(root)
     sel = selection(root, config, lim)
@@ -198,4 +206,5 @@ def summary(root, config):
                         "limit": sel["limit"], "selection_required": sel["selection_required"],
                         "wechat_locked": sel["wechat_locked"], "full": bool(sel["limit"] is not None and not sel["selection_required"]
                                                                           and len([k for k in sel["allowed"]]) >= sel["limit"])},
-            "intake": st}
+            "intake": st, "upgrade": upgrade_info(config), "account_id": _uid(root),
+            "prices": ((ca._read(root, "cache.json", {}) or {}).get("membership") or {}).get("prices") or None}

@@ -329,13 +329,16 @@ def cloud_action(root, body):
             return 200, {"ok": True, **ca.phone_qr_cancel(root, str(body.get("id") or ""))}
         elif op == "wechat":
             return 200, {"ok": True, **ca.wechat_choices(root)}
+        elif op == "sources_keep":   # 降级后超过免费版的来源种类：用户选要继续读的，其余停读（授权和数据不动）
+            from . import membership
+            membership.choose(root, config, list(body.get("keep") or []))
         elif op == "wechat_keep":
             return 200, {"ok": True, **ca.wechat_choose(root, list(body.get("keep") or []))}
         else:
             return 400, {"ok": False, "reply": "不认识这个操作"}
     except ca.CloudError as exc:
         return (503 if isinstance(exc, ca.Unreachable) else 400), {"ok": False, "reply": exc.message, "code": exc.code}
-    return 200, {"ok": True, "cloud": ca.view(root, config)}
+    return 200, {"ok": True, "cloud": _cloud_view(root, config)}
 
 
 def organization_action(root, body):
@@ -570,12 +573,7 @@ def build_state(root):
         settings["part_prompts"] = {part: setupshim.part_prompt(part) for part in setupshim.PARTS}   # one part to a second AI
         settings["setup"] = setup_view(root)   # what the owner asked the driving AI to set up, and how far it got
         from . import cloudaccount   # 超级清单账号: what the page shows, read from this computer only (no network, no tokens)
-        settings["cloud"] = cloudaccount.view(root, cfg)
-        try:
-            from . import membership
-            settings["cloud"]["membership"] = membership.summary(root, cfg)
-        except Exception as exc:
-            activity.swallowed(root, "app.membership", exc)
+        settings["cloud"] = _cloud_view(root, cfg)
         settings["gemini_key"] = bool(cfg.worker_gemini_api_key)   # only whether one is set; the key itself never leaves the config
         from . import worktime   # 运行时间: the owner's choice, and whether 小清 runs right now
         settings["run"] = {**worktime.get(root), "state": worktime.state(root)}
@@ -707,6 +705,11 @@ def _origins(root, rows, items):
         parent = by_n.get(item.get("parent"))
         if parent and item["origin"]["kind"] == "手动":
             item["origin"] = parent["origin"]
+    nicks = contacts.wecom_nicks(root, self_names)
+    for item in items:   # 企业微信外部联系人不显示原始 ID（来源昵称优先，否则「企业微信联系人 末4位」）
+        o = item["origin"]
+        if contacts.wecom_id(o.get("person")):
+            o["person"] = nicks.get(o["person"]) or contacts.wecom_label(o["person"])
 
 
 def _done_hints(root, items):
@@ -902,6 +905,28 @@ def _effect(root):
         return {"has": False}
 
 
+def _cloud_view(root, config):
+    from . import cloudaccount as ca
+    view = ca.view(root, config)
+    try:
+        from . import membership
+        view["membership"] = membership.summary(root, config)
+    except Exception as exc:
+        activity.swallowed(root, "app.membership", exc)
+    return view
+
+
+def _source_gate(root, kind):
+    """None when this source kind may be added now, else the reply that says why (免费版 2 种来源、微信仅 Pro)."""
+    try:
+        from . import membership
+        from .config import load as load_config
+        ok, why = membership.can_connect(root, load_config(Path(root) / "config.yaml"), kind)
+    except Exception:
+        return None   # a rule that cannot be read never blocks adding a source
+    return None if ok else {"ok": False, "reply": why, "upgrade": True}
+
+
 def _mail_api(root, body):
     """{"add": {address, password, provider?, host?, port?}} tries it first and keeps it only when it can be read;
     {"test": address}; {"remove": address}; {"enabled": address, "on": bool}. The password never comes back."""
@@ -925,6 +950,9 @@ def _mail_api(root, body):
     if body.get("oauth_status"):
         return {"ok": True, **mailoauth.status(str(body["oauth_status"]))}
     if body.get("add"):
+        blocked = _source_gate(root, "mail")
+        if blocked:
+            return blocked
         new = body["add"]
         address = str(new.get("address") or "").strip()
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
@@ -1033,6 +1061,9 @@ def _telegram_api(root, body):
     path = Path(root) / "config.yaml"
     config = load_config(path)
     if body.get("save") is not None:
+        blocked = _source_gate(root, "telegram")
+        if blocked:
+            return blocked
         new = body["save"] or {}
         tok = str(new.get("token") or "").strip() or config.telegram_token
         owner = re.sub(r"\D", "", str(new.get("owner_id") if new.get("owner_id") is not None else config.telegram_owner_id))
@@ -1342,6 +1373,11 @@ class Handler(BaseHTTPRequestHandler):
             if logo.is_file():
                 return self._send(200, logo.read_bytes(), "image/svg+xml" if brand.group(2) == "svg" else "image/png", cache=True)
             return self._send(404, {"error": "no such brand"})
+        if path == "/upgrade/wechat-qr.jpg":   # the owner's public WeChat code for 开通 Pro (shown on the upgrade dialog)
+            qr = Path(__file__).resolve().parent / "app/upgrade/wechat-qr.jpg"
+            if qr.is_file():
+                return self._send(200, qr.read_bytes(), "image/jpeg", cache=True)
+            return self._send(404, {"error": "no such image"})
         if path == "/icon.png":  # the app icon doubles as the page logo
             icon = Path(__file__).resolve().parent / "app/icon.png"   # travels with the program, on every system
             if icon.is_file():
@@ -2085,6 +2121,13 @@ class Handler(BaseHTTPRequestHandler):
                 switches = ("meeting_watch_enabled", "chat_watch_enabled", "feishu_tasks_enabled", "wechat_enabled",
                             "wecom_enabled", "dingtalk_enabled", "mail_enabled")
                 per_source = [k for k in INTAKE_KEYS if body.get(k) in ("all", "accepted")]
+                SWITCH_KIND = {"meeting_watch_enabled": "feishu", "chat_watch_enabled": "feishu", "feishu_tasks_enabled": "feishu",
+                               "wechat_enabled": "wechat", "wecom_enabled": "wecom", "dingtalk_enabled": "dingtalk", "mail_enabled": "mail"}
+                for key in switches:   # turning a source on: the free plan's two kinds, WeChat for Pro
+                    if body.get(key) is True:
+                        blocked = _source_gate(root, SWITCH_KIND[key])
+                        if blocked:
+                            return self._send(400, blocked)
                 if (body.get("intake_mode") in ("all", "accepted", "manual") or body.get("brief_channel") in ("feishu", "local")
                         or any(k in body for k in switches) or per_source):
                     from .config import load as load_config, save as save_config
@@ -2164,6 +2207,9 @@ class Handler(BaseHTTPRequestHandler):
                 from .sources import jira
                 try:
                     if path == "/api/jira/connect":
+                        blocked = _source_gate(root, "jira")
+                        if blocked:
+                            return self._send(400, blocked)
                         return self._send(200, {"ok": True, **jira.connect(root, body.get("site"), body.get("email"), body.get("token"))})
                     if path == "/api/jira/sync":   # 立即同步: don't wait for the 10-minute round
                         return self._send(200, {"ok": True, **jira.sync_now(root, translate=translate_jira)})
@@ -2188,6 +2234,9 @@ class Handler(BaseHTTPRequestHandler):
                 from .sources import slack
                 try:
                     if path == "/api/slack/connect":
+                        blocked = _source_gate(root, "slack")
+                        if blocked:
+                            return self._send(400, blocked)
                         return self._send(200, {"ok": True, **slack.connect(root, body.get("token"))})
                     if path == "/api/slack/disconnect":
                         slack.disconnect(root)

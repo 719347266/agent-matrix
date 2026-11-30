@@ -45,6 +45,10 @@ def get_membership(request: Request, auth=Depends(authenticate), db=Depends(get_
         "subscription": subscription_view(subscription),
         "credits": balance(db, auth.user.id, auth.plan, request.app.state.settings),
         "billing": request.app.state.plans["_billing"],
+        "prices": {
+            "monthly_cny": request.app.state.plans["pro"]["price_cny_monthly"],
+            "yearly_cny": request.app.state.plans["pro"]["price_cny_yearly"],
+        },
         **usage(db, auth.user, auth.plan),
     }
 

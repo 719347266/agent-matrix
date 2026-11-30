@@ -74,8 +74,13 @@ function reset(item) {
   evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 没设上班时间",detail:"还没设上班时间，现在 24 小时都在运行。"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');
   assert.match(runPg.split('class="set-pane"')[0],/运行时间<\/span><span class="val">未配置/);
-  assert.match(runPg,/class="set-row"[\s\S]*运行方式[\s\S]*>上班时间<[\s\S]*>一直运行</); assert.doesNotMatch(runPg,/run-card|class="chip on"[^>]*>上班时间|class="chip on"[^>]*>一直运行/, "nothing chosen for the owner, no cards of its own");
+  assert.match(runPg,/class="chip on" onclick="saveRun\(\{run_mode:'work'\}\)">上班时间<small class="rec">推荐<\/small>[\s\S]*>一直运行</,"nothing chosen yet: 上班时间 is shown selected and marked 推荐");
+  assert.doesNotMatch(runPg,/run-card|class="chip on"[^>]*>一直运行/, "一直运行 is never preselected");
   assert.doesNotMatch(runPg,/工作日|下班后盯着要紧事/);
+  // 点了立刻选中并展开；保存失败（账号服务没连上 → 401）退回并把原因写在这个界面里；提示层高于引导和弹窗
+  assert.match(html,/\.notify-dock\{position:fixed;right:20px;bottom:20px;z-index:90;/);
+  assert.ok(Number(html.match(/\.ob-mask,\.modal,\.dlg-mask\{position:fixed;inset:0;z-index:(\d+)/)[1])<90,"toasts sit above the guide and every dialog");
+  evaluate('D.settings.run={...D.settings.run,chosen:false,mode:"always"}');
   evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,text:"已停 · 明天 08:30 开始",detail:"下班了，已停；明天 08:30 开始，先把夜里的消息补上。"}}`);
   runPg = evaluate('S.setTab="run"; sysPage()');
   assert.match(runPg,/class="chip on" onclick="saveRun\(\{run_mode:'work'\}\)">上班时间/);
@@ -131,7 +136,7 @@ function reset(item) {
   assert.doesNotMatch(pane("ai"),/checkModels\('codex'\)/, "no GPT row once nothing uses it");
   evaluate('D.settings.engine_fallback="api"; D.settings.api={provider:"deepseek",key:false,target:["DeepSeek","https://api.deepseek.com/anthropic","deepseek-chat"],providers:[{id:"deepseek",name:"DeepSeek",model:"deepseek-chat",keys:"https://platform.deepseek.com/api_keys"},{id:"custom",name:"自定义"}]}');
   one = pane("ai");
-  assert.match(one,/<b>DeepSeek<\/b>/); assert.match(one,/按量 · API Key/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
+  assert.match(one,/<b>DeepSeek<\/b>/); assert.match(one,/按量付费/); assert.doesNotMatch(one,/id="apikey"/, "folded until opened");
   one=evaluate('S.apiOpen=true;subDialog("legacy")');
   assert.match(one,/前往 DeepSeek 控制台获取/); assert.match(one,/保存并获取模型/); assert.match(one,/Anthropic 格式/);
   assert.equal((one.match(/id="apikey"/g)||[]).length, 1, "one place to fill the key in, not again under DIY");
@@ -287,36 +292,80 @@ function reset(item) {
   assert.doesNotMatch(acct,/type="checkbox"[^>]*协议/, "nothing to tick, nothing in the way");
   assert.match(evaluate("loginGatePage()"),/登录即表示你同意[\s\S]*《隐私政策》/,"dedicated login page shows agreements before onboarding");
   evaluate('S.cloudLogin={provider:"apple"}'); assert.match(pane("account"),/等待浏览器授权[\s\S]*cloudCancel\(\)/); evaluate('S.cloudLogin=null');
+  { // 专用登录页：Apple 官方样式按钮；没开通的登录方式整行不出现；邮箱验证码展开成表单
+    evaluate('S._keepCloud=D.settings.cloud; S._keepM=S.cloudMethods; S._keepAuth=S._authUser; D.settings.cloud={...D.settings.cloud,servers:{cn:true},regions:{cn:"国内"}}; S._authUser=undefined; S.emailLogin=null; S.cloudMethods={cn:[{provider:"apple",configured:true,browser:true,native:false,name:"Apple"},{provider:"dingtalk",configured:false,name:"钉钉"},{provider:"email",configured:true,name:"邮箱"}]}');
+    let gate=evaluate("loginGatePage()");
+    assert.match(gate,/class="apple-btn"[^>]*onclick="cloudLogin\('cn','apple'\)"[\s\S]*通过 Apple 登录/);
+    assert.match(gate,/使用邮箱验证码登录/); assert.doesNotMatch(gate,/钉钉|暂未开通|灰色/, "a method that is not switched on is not shown at all");
+    assert.match(gate,/登录即表示你同意/); assert.doesNotMatch(gate,/>跳过<|游客|先试用/);
+    evaluate('S.cloudMethods={cn:[{provider:"apple",configured:false,name:"Apple"},{provider:"email",configured:true,name:"邮箱"}]}');
+    gate=evaluate("loginGatePage()"); assert.doesNotMatch(gate,/Apple|apple-btn/, "Apple not available here: no row, not a disabled button"); assert.doesNotMatch(gate,/login-or/);
+    evaluate('S.cloudMethods={cn:[{provider:"apple",configured:false}]}'); assert.match(evaluate("loginGatePage()"),/暂时没有可用的登录方式[\s\S]*重试/);
+    evaluate('S.cloudMethods={cn:null}'); assert.match(evaluate("loginGatePage()"),/正在连接账号服务/);
+    evaluate('S.cloudMethods={cn:[]}; S.cloudMethodsError={cn:"账号服务暂时无法连接，请稍后重试"}'); assert.match(evaluate("loginGatePage()"),/暂时连不上账号服务[\s\S]*重试/); evaluate('S.cloudMethodsError={}');
+    evaluate('S.cloudMethods={cn:[{provider:"apple",configured:true,browser:true,name:"Apple"},{provider:"email",configured:true}]}; S.emailLogin={region:"cn"}');
+    assert.match(evaluate("loginGatePage()"),/id="em-addr"/, "the email form opens in place");
+    evaluate('S.emailLogin=null; D.settings.cloud=S._keepCloud; S.cloudMethods=S._keepM; S._authUser=S._keepAuth; delete S._keepCloud; delete S._keepM; delete S._keepAuth'); }
   let member = pane("member");
-  for (const label of ["免费版","未登录","微信会话","4 / 5","已用 80%","会议（本月）","2 / 10","升级"]) assert.ok(member.includes(label), label);
+  for (const label of ["免费版","未登录","接入来源","本月自动收进","免费版与 Pro","手机 App","（开发中）","升级 Pro"]) assert.ok(member.includes(label), label);
+  assert.doesNotMatch(member,/会议（本月）|微信会话|基础会员|高级会员/, "per-channel quotas and the old tiers are gone");
   assert.doesNotMatch(member,/AI 点数/, "points come with an account");
   evaluate('S.cloudDlg={kind:"plans"}'); const plans=evaluate("cloudDialog()");
-  for (const label of ["基础会员","50 个","高级会员","不限","在线购买尚未开通"]) assert.ok(plans.includes(label), label);
-  assert.doesNotMatch(plans,/支付|付款|购买<\/button>/, "no payment");
+  for (const label of ["升级 Pro","扫码加我微信，付款后开通","添加时发送你的账号 ID","接入来源","每月自动收进","（开发中）"]) assert.ok(plans.includes(label), label);
+  assert.doesNotMatch(plans,/基础会员|高级会员|在线购买|立即支付/, "no online payment, no old tiers");
+  assert.doesNotMatch(plans,/月付|年付/, "no price shown until the server gave one");
+  evaluate('D.settings.cloud.membership={plan:"free",account_id:"acc-0000-1111",upgrade:{wechat_id:"",qr:"/upgrade/wechat-qr.jpg"},prices:{monthly_cny:29,yearly_cny:199}}');
+  const upgrade=evaluate("cloudDialog()");
+  for (const label of ["月付 ¥29","年付 ¥199","约 ¥16.6/月","推荐","/upgrade/wechat-qr.jpg","acc-0000-1111","复制账号 ID"]) assert.ok(upgrade.includes(label), label);
+  evaluate('D.settings.cloud.membership={plan:"free",account_id:"acc-0000-1111",upgrade:{wechat_id:"",qr:""}}');
+  assert.match(evaluate("cloudDialog()"),/联系方式即将提供/, "no QR and no id: say so, never blank");
+  evaluate('D.settings.cloud.membership=undefined');
   evaluate('S.cloudDlg=null');
   assert.match(pane("devices"),/登录后可管理/);
-  const signedIn={...cloudFree,servers:{cn:true},logged_in:true,region:"cn",provider:"dingtalk",provider_name:"钉钉",label:"钉钉账号",device_id:"d1",plan:"premium",plan_name:"高级会员",trial:true,days_left:12,
-    limits:{name:"高级会员",wechat_conversations:null,monthly_meetings:null},usage:{wechat:{used:7,limit:null},meetings:{used:3,limit:null}},credits:{remaining:900,limit:1000,used:100},
+  const signedIn={...cloudFree,servers:{cn:true},logged_in:true,region:"cn",provider:"dingtalk",provider_name:"钉钉",label:"钉钉账号",device_id:"d1",plan:"pro",plan_name:"Pro",trial:true,days_left:12,
+    membership:{plan:"pro",name:"Pro",max_sources:null,wechat_allowed:true,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true},{kind:"wechat",name:"微信",allowed:true}],limit:null,selection_required:false,wechat_locked:false},intake:{limit:null,used:42,full:false},account_id:"acc-0000-1111",upgrade:{wechat_id:"",qr:""}},
+    limits:{name:"Pro",wechat_conversations:null,monthly_meetings:null},usage:{wechat:{used:7,limit:null},meetings:{used:3,limit:null}},credits:{remaining:900,limit:1000,used:100},
     devices:[{id:"d1",kind:"desktop",name:"工作电脑",online:true},{id:"m1",kind:"mobile",name:"虚构的手机",online:false,last_seen:"2026-11-28T08:00:00Z"},{id:"old",kind:"mobile",name:"已下线",revoked_at:"2026-11-01T00:00:00Z"}]};
   evaluate(`D.settings.cloud=${JSON.stringify(signedIn)}`);
   acct = pane("account");
-  for (const label of ["钉钉账号","钉钉 · 国内","手机扫码登录","显示二维码","退出登录"]) assert.ok(acct.includes(label), label);
+  for (const label of ["钉钉账号","钉钉 · 国内","手机扫码登录","显示二维码","退出登录","账号 ID","acc-0000-1111","复制"]) assert.ok(acct.includes(label), label);
   assert.doesNotMatch(acct,/token|cloudLogin\(/i);
   member = pane("member");
-  for (const label of ["高级会员","试用剩余 12 天","7 · 不限","AI 点数","余额 900"]) assert.ok(member.includes(label), label);
+  for (const label of ["Pro","试用剩余 12 天","2 种 · 不限","42 件 · 不限","AI 点数","余额 900"]) assert.ok(member.includes(label), label);
+  assert.doesNotMatch(member,/升级 Pro|免费版与 Pro/, "a Pro account is not sold Pro");
   let devs = pane("devices");
   for (const label of ["工作电脑","这台电脑","虚构的手机","手机 · 最近在线","添加手机","管理"]) assert.ok(devs.includes(label), label);
   assert.doesNotMatch(devs,/已下线/, "a device kicked out is not listed");
   evaluate('S.cloudDlg={kind:"device",id:"m1"}'); assert.match(evaluate("cloudDialog()"),/value="虚构的手机"[\s\S]*cloudRemove\('m1',false\)[\s\S]*cloudRename\('m1'\)/);
   evaluate('S.cloudDlg={kind:"qr",q:{id:"q1",status:"scanned",device_name:"虚构的手机",confirmation_code:"123456",svg:"<svg></svg>"}}');
   assert.match(evaluate("cloudDialog()"),/「虚构的手机」请求登录[\s\S]*123 456[\s\S]*不是我，取消[\s\S]*确认登录/);
+  // 免费版：自动收进满 30 件的弱提示、来源超出时选择保留、微信仅 Pro、升级弹窗
+  { const free=(m)=>`D.settings.cloud={...${JSON.stringify(signedIn)},plan:"free",plan_name:"免费版",trial:false,days_left:null,membership:${JSON.stringify(m)}}`;
+    const base={plan:"free",name:"免费版",max_sources:2,wechat_allowed:false,account_id:"acc-0000-1111",upgrade:{wechat_id:"",qr:"/upgrade/wechat-qr.jpg"},prices:{monthly_cny:29,yearly_cny:199}};
+    evaluate(free({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true},{kind:"mail",name:"邮箱",allowed:true}],limit:2,selection_required:false,wechat_locked:false,full:true},intake:{limit:30,used:12,full:false}}));
+    let mem=pane("member");
+    for (const label of ["免费版","2 / 2","12 / 30","免费版与 Pro","升级 Pro","已用完"]) assert.ok(mem.includes(label), label);
+    assert.equal(evaluate("quotaCard()"),"","nothing in the way while there is room");
+    evaluate(free({...base,sources:{connected:[],limit:2,selection_required:false,wechat_locked:false,full:false},intake:{limit:30,used:30,full:true}}));
+    assert.match(evaluate("quotaCard()"),/本月自动收进已满 30 件，升级 Pro 继续；已读到的消息会在升级后自动补上/);
+    assert.match(pane("member"),/本月自动收进已满 30 件[\s\S]*已读到的消息会保留，升级后自动补上；手动新建不受限/);
+    evaluate(free({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:false},{kind:"mail",name:"邮箱",allowed:false},{kind:"jira",name:"Jira",allowed:false},{kind:"wechat",name:"微信",allowed:false}],limit:2,selection_required:true,wechat_locked:true,full:false},intake:{limit:30,used:3,full:false}}));
+    assert.match(evaluate("quotaCard()"),/来源超出免费版[\s\S]*mbPickSources\(\)/);
+    mem=pane("member"); for (const label of ["来源超出免费版","微信仅 Pro 可用","授权和数据都保留"]) assert.ok(mem.includes(label), label);
+    assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/来源超出免费版/);
+    evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),[], "nothing is kept until the owner picks");
+    let dlg=evaluate("cloudDialog()"); assert.doesNotMatch(dlg,/微信/, "WeChat is not one of the choices");
+    evaluate('mbToggle("feishu"); mbToggle("mail"); mbToggle("jira")'); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"], "never more than the plan allows");
+    dlg=evaluate("cloudDialog()"); assert.match(dlg,/已选 2 \/ 2/); assert.match(dlg,/<input type="checkbox"  disabled onchange="mbToggle\('jira'\)/);
+    evaluate("mbToggle('mail')"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu"]);
+    evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
   // over the WeChat quota: a card, and the owner picks which to keep (no more than the plan allows)
   evaluate('D.settings.cloud.wechat_held=2; S.cloudDlg={kind:"wechat",w:{limit:2,used:2,chats:[{id:"a",name:"虚构群甲",allowed:true},{id:"b",name:"虚构群乙",allowed:true},{id:"c",name:"虚构好友",allowed:false,held:true}],other:0},keep:["a","b"]}');
   assert.match(evaluate("quotaCard()"),/2 个微信会话超出额度/);
   let wxPick = evaluate("cloudDialog()");
   assert.match(wxPick,/已选 2 \/ 2/); assert.match(wxPick,/<input type="checkbox"  disabled onchange="cloudWxToggle\(&quot;c&quot;\)/, "the plan is full: the third cannot be ticked");
   evaluate('cloudWxToggle("b"); cloudWxToggle("c")'); assert.deepEqual(plain("S.cloudDlg.keep"),["a","c"]);
-  assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/我的会员<\/span><span class="val">高级会员 · 微信超出额度/);
+  assert.match(evaluate('S.setTab="member"; sysPage()').split('class="set-pane"')[0],/我的会员<\/span><span class="val">Pro · 微信超出额度/);
   evaluate('S.cloudDlg=null; D.settings.cloud.wechat_held=0'); assert.equal(evaluate("quotaCard()"),"");
   evaluate('S.ob={step:1,started:true}'); let obAcct = evaluate("accountPage()");
   assert.match(obAcct,/钉钉账号[\s\S]*退出登录/);
@@ -403,7 +452,14 @@ function reset(item) {
   assert.deepEqual(plain("[D.deliverables[9].map(v=>v.v),byN(9).url]"),[[1,2],"https://x/docx/V2"]);
   await evaluate('dvSend(9,{op:"remove",v:2},"删掉了")'); await evaluate('dvSend(9,{op:"remove",v:1},"删掉了")');
   assert.deepEqual(plain("[D.deliverables[9],byN(9).url]"),[[],null]); assert.doesNotMatch(evaluate("nextCard(byN(9))"),/nc-vers|nc-dv/);
-  assert.match(evaluate("itemView(byN(9))"),/dvOpen\(9,0\);return false">添加交付链接/, "adding a deliverable is in 「这件事」, not hidden in 更多");
+  assert.match(evaluate('S.chip={n:9,kind:"add"}; itemView(byN(9))'),/S\.chip=null;dvOpen\(9,0\)">交付链接/, "adding a deliverable is in the 「＋」 menu of the detail head"); evaluate("S.chip=null");
+  // 详情页的规矩：× 在最右；没有「问小清」按钮（下面的输入框就是小清）；没填的字段不显示（不再有「未设置」）；属性一行灰字末尾一个「＋」
+  { const w0 = evaluate("window.innerWidth"); evaluate("window.innerWidth=1280");
+    const v = evaluate("itemView(byN(9))"), top = v.slice(0, v.indexOf("</div>")); evaluate(`window.innerWidth=${w0}`);
+    assert.ok(top.lastIndexOf("d-close") > top.indexOf("d-done"), "× is the rightmost thing in the top row");
+    assert.doesNotMatch(v, /d-ask-btn|未设置|写下这件事要做什么/);
+    assert.match(v, /class="d-chips dmeta"[\s\S]*?class="dm add"/);
+    assert.match(v, /class="d-decide amber"[\s\S]*?通过/, "a decision is one card with its buttons"); }
   // another app for one item: offered there, and the usual one in settings is not what changes
   evaluate('D.settings={pickup_app:"cindy",apps:{cindy:true,claude:true,"terminal-codex":true,"terminal-claude":false}}; S.pickApp=null');
   assert.match(evaluate("sessionsTab(byN(9))"),/S\.pickApp=9;render\(\)">切换应用/); assert.doesNotMatch(evaluate("sessionsTab(byN(9))"),/go\('sys'\)/);
@@ -491,8 +547,8 @@ function reset(item) {
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);
   let any = pane("ai");
-  for (const label of ["已登录订阅（推荐）","执行","小清","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","离线","setSetting('engine','driver:Antigravity')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
-  assert.ok(any.indexOf("已登录订阅") < any.indexOf("任务分工") && any.indexOf("任务分工") < any.indexOf("自定义配置"), "subscriptions first, then who does what, then build your own");
+  for (const label of ["AI 订阅套餐使用","执行","小清","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","离线","setSetting('engine','driver:Antigravity')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
+  assert.ok(any.indexOf("AI 订阅套餐使用") < any.indexOf("任务分工") && any.indexOf("任务分工") < any.indexOf("自定义配置"), "subscriptions first, then who does what, then build your own");
   assert.doesNotMatch(any,/setSetting\('engine','driver:Claude Code'\)/);
   const ready=plain('availableRoleAis({cindy:{installed:true,ready:false},drivers:[{name:"登记在线",online:true},{name:"登记离线",online:false}],provider_setup:{profiles:[{id:"good",name:"可用账号",has_key:true,test:{ok:true}},{id:"bad",has_key:true,test:{ok:false}}]}}).map(x=>x[0])');
   assert.ok(ready.includes("api:good")&&ready.includes("driver:登记在线"));
@@ -830,7 +886,7 @@ function reset(item) {
   assert.match(evaluate("newsView()"),/重新引导/); evaluate("S.ob=null; S.news=false");
   // no subscription that works here: the guide offers the subscriptions it found, and the paste-a-prompt way for any other AI
   const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.length-1,copied:true}; obView()`);
-  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","外部 AI 接入（不推荐）"]) assert.ok(last.includes(label), label);
+  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","AI 提示词驱动","把提示词交给你电脑上的其他 AI 工具执行，适合无法使用上面方式时"]) assert.ok(last.includes(label), label);
   assert.match(evaluate('subDialog("codex")'), /subLogin\(/);
   assert.match(evaluate('subDialog("claude")'), /安装指南/);
   // Codex: one 「＋ 添加账号」 — it asks which kind (subscription sign-in, or an API address and key), done in the same place
@@ -935,8 +991,8 @@ function reset(item) {
     {n:2,title:"标签需求文档",status:"待验收",who:"AI",created:"2026-11-12",before:[1],after:[],related:[3],url:"https://x/docx/OLD"},
     {n:3,title:"标签上线排期",status:"未开始",who:"我",created:"2026-11-14",before:[],after:[],related:[2]}]; S.item=2; S.linking=null;`);
   let view=evaluate("itemView(byN(2))");   // the line it is on is right there in 「这件事」, no tap needed
-  assert.match(view,/前置事项[\s\S]*#1 标签调研/); assert.match(view,/可能相关[\s\S]*#3 标签上线排期[\s\S]*关联/); assert.match(view,/更换交付链接/);
-  assert.match(evaluate("itemView(byN(3))"),/添加交付链接/);
+  assert.match(view,/前置事项[\s\S]*#1 标签调研/); assert.match(view,/可能相关[\s\S]*#3 标签上线排期[\s\S]*关联/); assert.match(view,/class="ds-file"[^>]*href="https:\/\/x\/docx\/OLD"[\s\S]*?更换文档/, "the deliverable is one file strip, replaceable right there");
+  assert.match(evaluate('S.chip={n:3,kind:"add"}; itemView(byN(3))'),/dvOpen\(3,0\)">交付链接/); evaluate("S.chip=null");
   await evaluate("linkByAge(2,3)");
   assert.deepEqual(plain("[byN(2).after,byN(3).before]"),[[3],[2]],"the item created first is the earlier step");
   await evaluate("setLink(1,2,false)");
@@ -1033,8 +1089,8 @@ function reset(item) {
   // 事项详情：标题、说明、截止、负责都能就地改；「这件事」在 AI 内容之上；分页是 进展 / AI 计划 / 来源 / AI 工作记录
   evaluate(`D.items.push({n:130,rid:"rec130",title:"发报价给陈总",status:"未开始",who:"我",due:"2026-12-04",next:"先确认折扣再发",quote:"陈总：周五前把报价发我",source:"微信",criterion:"陈总回复收到"})`);
   let dview = evaluate("S.tab=null; S.chip=null; itemView(byN(130))");
-  assert.match(dview, /class="d-title editable"[^>]*onclick="editTitle\(130\)"/); assert.match(dview, /<div class="about-h">这件事<\/div>[\s\S]*先确认折扣再发[\s\S]*陈总：周五前把报价发我[\s\S]*做到[\s\S]*陈总回复收到/);
-  assert.ok(dview.indexOf('class="about"') < dview.indexOf('class="tabs"'), "the item itself comes before the tabs");
+  assert.match(dview, /class="d-title editable"[^>]*onclick="editTitle\(130\)"/); assert.match(dview, /<section class="cz">[\s\S]*先确认折扣再发[\s\S]*原话[\s\S]*陈总：周五前把报价发我[\s\S]*做到什么算完[\s\S]*陈总回复收到/);
+  assert.ok(dview.indexOf('class="cz"') < dview.indexOf('class="tabs"'), "the item itself comes before the tabs");
   assert.deepEqual(plain(`[...itemView(byN(130)).matchAll(/role="tab"[^>]*>([^<]+)/g)].map(m=>m[1])`), ["进展","来源","AI 工作记录"], "my own item: no AI plan tab");
   assert.deepEqual(plain(`[...itemView({...byN(130),who:"AI"}).matchAll(/role="tab"[^>]*>([^<]+)/g)].map(m=>m[1])`), ["进展","AI 计划","来源","AI 工作记录"]);
   assert.doesNotMatch(dview, />更多</); assert.doesNotMatch(dview, />对话</); assert.doesNotMatch(dview, />AI 会话</, "one name for each thing");
@@ -1145,7 +1201,7 @@ function reset(item) {
   assert.match(evaluate("xiaoboPage()"), /\/xiaobo\/oops.svg[\s\S]*没回上来/);
   evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[]}`);
   assert.match(evaluate("xiaoboPage()"), /class="xb-live xb-av big" data-mood="[a-z]+" src="\/xiaobo\/[a-z]+\.svg"/, "the greeting is the live 小清");
-  assert.match(evaluate("itemView(byN(118))"), /askXiaobo\(118\)[^>]*>问小清</);
+  assert.match(evaluate("S.tab='progress'; itemView(byN(118))"), /itemXbOpen\(118\)[^>]*>在小清中打开</, "the way to 小清 is the composer itself (no second 问小清 button in the head)"); evaluate("S.tab=null");
   evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /xc-ref">#118 /, "asked from an item: that item rides along as a chip");
   evaluate('S.xbN=null; S.view="all"');
   // 小清's brief comes first on the item: why, what to hand in, where it stands (the real material), what is missing

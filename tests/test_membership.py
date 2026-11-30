@@ -229,3 +229,20 @@ class MembershipTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StateCarriesTheMembershipSummary(unittest.TestCase):
+    """build_state 里的 cloud 视图一旦出错会被吞掉，页面就拿不到账号/会员信息——必须有测试盯着。"""
+
+    def test_the_cloud_view_and_the_membership_summary_reach_the_page(self):
+        from agent_matrix import app
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        view = app._cloud_view(root, cfg())
+        self.assertIn("membership", view, "the summary is part of the account view")
+        self.assertEqual(view["membership"]["plan"], "free")
+        self.assertEqual(view["membership"]["intake"]["limit"], 30)
+        state = app.build_state(root)
+        self.assertIn("cloud", state["settings"], "build_state swallows errors: a missing key is the only sign")
+        self.assertFalse(state["gate"]["allowed"], "signed out: the page only gets the login view (no membership summary)")

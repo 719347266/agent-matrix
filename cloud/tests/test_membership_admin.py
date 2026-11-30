@@ -176,3 +176,10 @@ def test_usage_report_is_rechecked_against_the_server_plan(app, account):
     assert got["over"] == {"sources": True, "auto_items": True}
     ok = free.post("/v1/membership/usage", json={"month": month, "sources": 2, "auto_items": 3}).json()
     assert ok["over"]["sources"] is False and ok["auto_items"] == 30   # the server's count only goes up
+
+
+def test_membership_serves_the_configured_prices(app, account):
+    prices = account(plan="free").get("/v1/membership").json()["prices"]
+    assert prices == {"monthly_cny": 29, "yearly_cny": 199}
+    app.state.plans["pro"]["price_cny_yearly"] = 188
+    assert account(plan="free").get("/v1/membership").json()["prices"]["yearly_cny"] == 188
