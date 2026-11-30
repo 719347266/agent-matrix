@@ -74,10 +74,13 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("不是本人负责的事不用管", first["body"])
         library.save(self.root, "对外文案经验", "name：对外文案经验\ndescription：要写对外文案、给客户发东西时打开。\n\n"
                      "## 先给两版让我挑\n对外文案先给两版。\n**Why:** 本人说过", None)
-        job = drive._open(self.root, {"id": "x-1", "kind": "chat", "instructions": "做事。", "folder": "f"}, "Claude Code")
+        job = drive._open(self.root, {"id": "x-1", "kind": "plan", "instructions": "做事。", "folder": "f"}, "Claude Code")
         self.assertTrue(job["instructions"].startswith("## 经验库"))
         self.assertIn("- 对外文案经验 — 要写对外文案、给客户发东西时打开。", job["instructions"])
         self.assertNotIn("对外文案先给两版", job["instructions"])        # the body stays out of the instructions
+        job = drive._open(self.root, {"id": "x-2", "kind": "chat", "instructions": "做事。", "folder": "f"}, "Claude Code")
+        self.assertNotIn("对外文案经验", job["instructions"], "extracting from a chat is not writing for clients")
+        self.assertIn("不是本人负责的事不用管", job["instructions"], "the general rules, in full")
         library.delete(self.root, "对外文案经验")
         self.assertIsNone(library.get(self.root, "对外文案经验"))
 

@@ -949,15 +949,18 @@ def apply(root, actions, submit=None, config=None, cid="", said=""):
                 from . import manual
                 made = manual.add(root, a.get("title"), who="AI" if a.get("who") == "AI" else "我", due=str(a.get("due") or ""), note=str(a.get("note") or ""))
                 out.append({"ok": True, "text": f"记成了 #{made['n']} {str(a.get('title'))[:30]}", "n": made["n"]})
-            elif kind == "remember":
-                from .drive import save_drafts
-                draft = {k: a[k] for k in ("mode", "name", "description", "body", "why", "old_text") if a.get(k)}
+            elif kind == "remember":   # the same one way in as every other lesson (memories.learn)
+                from . import memories
+                draft = {k: a[k] for k in ("mode", "name", "description", "body", "why", "old_text", "kind") if a.get(k)}
                 draft.setdefault("mode", "append")
-                if not save_drafts(root, [draft], "xiaobo-chat"):
-                    from .library import check_draft
-                    check_draft(root, draft)   # says what is wrong
-                    raise ValueError("没记进去")
-                out.append({"ok": True, "text": f"记进经验「{draft.get('name')}」，以后照这个做"})
+                got = memories.learn(root, [draft], "xiaobo-chat")
+                if not got["added"]:
+                    if not got["said"]:
+                        from .library import check_draft
+                        check_draft(root, {k: v for k, v in draft.items() if k != "kind"})   # says what is wrong
+                    raise ValueError("；".join(got["said"]) or "没记进去")
+                out.append({"ok": True, "text": f"记进经验「{draft.get('name')}」，以后照这个做"
+                            + (f"（{'；'.join(got['said'])}）" if got["said"] else "")})
             elif kind == "focus":   # which project this conversation is about and what 小清 read for it: shown at the top
                 project = " ".join(str(a.get("project") or "").split())[:30]
                 if not project:

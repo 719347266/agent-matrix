@@ -702,9 +702,18 @@ def _contacts_view(root, items):
         p=item.get("participants") or {}
         extra.extend([p.get("initiator"),p.get("executor"),p.get("feedback"),*(p.get("related") or []),(item.get("ownership") or {}).get("client")])
     asked = contacts._get(root, contacts.ASKED)
-    people = contacts.directory(root, contacts.self_names(root), [x for x in extra if x])
+    from . import reminders
+    me = contacts.self_names(root)
+    people = contacts.directory(root, me, [x for x in extra if x])
+    now, waiting = datetime.now(TZ), reminders.listing(root)
     for p in people:
-        p["text"] = re.sub(r"^#\s+.*\n+", "", contacts.understanding(root, p["name"]).strip())
+        kept = re.sub(r"^#\s+.*\n+", "", contacts.strip_live(contacts.understanding(root, p["name"])).strip())
+        try:   # what is going on with them and how to follow up: worked out now, from the items and chats
+            going = contacts.live(root, p, items, now, me, dates.get(p["name"]) or [], waiting)
+        except Exception as exc:
+            activity.swallowed(root, "app.contacts_live", exc)
+            going = ""
+        p["text"] = "\n\n".join(x for x in (kept, going) if x)
         p["asked"] = p["name"] in asked
         p["enough"] = contacts.enough(p)
         p["style"] = contacts.style(root, p["name"])

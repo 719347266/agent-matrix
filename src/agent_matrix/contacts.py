@@ -5,6 +5,8 @@ use it ("who is asking, what do they care about, how do they like things").
     directory(root, self_names)   [{name, kind, guessed, messages, chats, meetings, last, understood, note}]
     meetings(root)                [{id, topic, at, url, people}], newest first
     understanding / note          the AI's text (state/people/<name>.md) and the owner's own words (the owner's win)
+    live(root, person, items)     「最近和本人在做的事」「接下来怎么跟进」: worked out from the items and chats when shown,
+                                  never kept in the file (they are about things going on, not about the person)
     due(root, people, now)        who is due a (re)write: enough dealings, never written, or much new since, or asked
     evidence(root, name, rows)    what the AI reads to write it: their words in chats and meetings, the items with them
     accept(root, name, text, now) keep the AI's text if it holds up
@@ -20,7 +22,9 @@ from . import db as database
 
 FOLDER = "state/people"
 META, NOTES, ASKED = "people:meta", "people:notes", "people:asked"
-SECTIONS = ("是谁", "在意什么", "怎么跟TA打交道", "最近和本人在做的事", "接下来怎么跟进")
+SECTIONS = ("是谁", "在意什么", "怎么跟TA打交道")              # what is kept: about the person
+LIVE = ("最近和本人在做的事", "接下来怎么跟进")                  # worked out when shown (live), never kept
+RECENT_DAYS, SOON_DAYS = 14, 30
 MIN_DEALINGS = 5          # a person needs this much (a message counts 1, a meeting together 3) before 小清 writes about them
 NEW_DEALINGS = 6          # and this much new since the last time before it writes again
 CLIENT_MIN, CLIENT_NEW = 2, 3   # a client is worth knowing sooner, and keeping up with
@@ -465,9 +469,16 @@ def _plain(text):
     return re.sub(r"[#>*`\-\s|]", "", str(text or ""))
 
 
+def strip_live(text):
+    """An understanding without the sections that are worked out when shown (an older file, an AI on an old prompt)."""
+    parts = re.split(r"(?m)^(?=## )", str(text or ""))
+    kept = [x for x in parts if not (x.startswith("## ") and x[3:].split("\n", 1)[0].strip() in LIVE)]
+    return re.sub(r"\n{3,}", "\n\n", "".join(kept)).strip()
+
+
 def check(text):
     """None when the text holds up, else what is wrong with it (said back to the AI)."""
-    text = str(text or "").strip()
+    text = strip_live(str(text or "").strip())
     heads = re.findall(r"^##\s*(.+?)\s*$", text, re.M)
     if "是谁" not in heads:
         return "要有「## 是谁」一节。"
@@ -481,6 +492,7 @@ def check(text):
 def accept(root, person, text, now, style=None):
     """Keep what the AI wrote about one person (and, for a client, the few words on how they are to deal with).
     Returns None when kept, else the problem."""
+    text = strip_live(text)
     problem = check(text)
     if problem:
         return problem
@@ -505,7 +517,7 @@ def about(root, names, cap=1500):
     """For the work: what 小清 understands about these people, with the owner's words first. [] when nothing."""
     out = []
     for name in dict.fromkeys(_name(n) for n in names if n):
-        own, text = note(root, name), understanding(root, name)
+        own, text = note(root, name), strip_live(understanding(root, name))
         if not own and not text:
             continue
         body = re.sub(r"^#\s+.*\n+", "", text.strip())
@@ -527,3 +539,87 @@ def mentioned(root, text, first=(), limit=3):
     out = [n for n in first if n in known]
     out += sorted((n for n in known if n not in out and len(n) >= 2 and n in str(text or "")), key=lambda n: str(text).find(n))
     return out[:limit]
+
+
+# ---- worked out when shown: what is going on with someone, and how to follow up ---------------------------------
+
+def _mine(item, name):
+    """Is this item with this person: named in who does what, where it came from, whose client, or in its words."""
+    p = item.get("participants") or {}
+    who = {p.get("initiator"), p.get("executor"), p.get("feedback"), *(p.get("related") or []),
+           (item.get("origin") or {}).get("person"), (item.get("ownership") or {}).get("client")}
+    if name in {_name(w) for w in who if w}:
+        return True
+    words = f"{item.get('title') or ''} {item.get('next') or ''} {item.get('quote') or ''}"
+    return len(name) >= 2 and name in words
+
+
+def _day(value):
+    return str(value or "")[5:10].replace("T", " ")
+
+
+def live(root, person, items, now, self_names=(), dates=(), waiting=()):
+    """Markdown for 「最近和本人在做的事」 and 「接下来怎么跟进」, from the items with this person, the reminders waiting
+    on them, the last words in private chat, the meetings together and (a client's) dates to remember. "" when none.
+    `waiting` is what is waited on (reminders.listing), `dates` this person's dates (keydates.view)."""
+    name = person["name"]
+    today = now.date()
+    since = (now - timedelta(days=RECENT_DAYS)).isoformat(timespec="seconds")
+    open_items, done = [], []
+    for i in items:
+        if i.get("hidden") or not _mine(i, name):
+            continue
+        if i.get("status") in ("完成", "取消"):
+            if i.get("status") == "完成" and str(i.get("finished_at") or i.get("updated") or "") >= since:
+                done.append(i)
+        else:
+            open_items.append(i)
+    doing, follow = [], []
+    for i in open_items[:6]:
+        due = str(i.get("due") or "")[:10]
+        doing.append(f"- #{i['n']} {i.get('title')}（{i.get('status') or '未开始'}" + (f"，{due[5:]} 截止" if due else "") + "）")
+        if i.get("next"):
+            follow.append(f"- #{i['n']}：{' '.join(str(i['next']).split())[:120]}" + (f"（{due[5:]} 前）" if due else ""))
+    for i in done[:3]:
+        doing.append(f"- #{i['n']} {i.get('title')}（{_day(i.get('finished_at') or i.get('updated'))} 已办完）")
+    by_id = {m["id"]: m for m in meetings(root)}
+    met = sorted((by_id[m] for m in person.get("meetings") or [] if m in by_id), key=lambda m: m["at"], reverse=True)
+    if met and met[0]["at"] >= since[:10]:
+        doing.append(f"- {met[0]['at'][5:10]} 一起开了「{met[0]['topic']}」" + (f"，最近两周一共 {sum(1 for m in met if m['at'] >= since[:10])} 场会" if len(met) > 1 else ""))
+    private = []
+    for cid, chat, mode, sender, at, text, status in _chat_rows(root)[0]:
+        partner = re.sub(r"^(?:微信|企业微信|钉钉|邮箱|邮件) · ", "", _name(chat))
+        if mode == "p2p" and partner == name or (mode != "p2p" and _name(sender) == name and str(chat).startswith(("邮箱", "邮件"))):
+            private.append((str(at or ""), _name(sender), " ".join(str(text or "").split()), str(status or "")))
+    private.sort()
+    said = lambda s: "你" if s in self_names or s in ("我", "本人") else "TA"
+    for at, sender, text, _ in private[-3:]:   # what was said lately, both sides, as it was said
+        if at >= since:
+            doing.append(f"- {_day(at)} {said(sender)}：「{text[:60]}」")
+    if private:
+        at, sender, text, status = private[-1]
+        if at >= since and said(sender) == "TA" and not status.startswith(REAL):
+            follow.append(f"- 看要不要回TA {_day(at)} 发来的：「{text[:50]}」（还没收成事项）")
+        elif at < since and not open_items and is_client(person):
+            days = (today - datetime.fromisoformat(at[:10]).date()).days
+            follow.append(f"- 上次往来是 {at[5:10]}（{days} 天前），没有在办的事；需要的话问问TA最近有没有新需要。")
+    for r in waiting:
+        if r.get("person") == name or (len(name) >= 2 and name in f"{r.get('wait_for') or ''}{r.get('then_do') or ''}"):
+            follow.append(f"- 在等：{r.get('wait_for')}" + (f" → {r['then_do']}" if r.get("then_do") else ""))
+    for d in dates:
+        if d.get("left") is not None and 0 <= d["left"] <= SOON_DAYS and d.get("on", True):
+            follow.append(f"- {d['next'][5:]} {d.get('what')}（还有 {d['left']} 天）")
+    if is_client(person) and not open_items:   # a client is followed up even when nothing is open: say where it stands
+        last = person.get("last") or ""
+        who = ("TA 来信" if said(private[-1][1]) == "TA" else "你发的") if private else ""
+        line = "- 目前没有和TA在办的事" + (f"；上次往来是 {last[5:10]}" + (f"（{who}）" if who else "") if last else "") + "。"
+        if not follow:
+            follow.append(line)
+        if not doing:
+            doing.append(line)
+    out = []
+    if doing:
+        out += ["## 最近和本人在做的事", *doing]
+    if follow:
+        out += ["", "## 接下来怎么跟进", *follow] if out else ["## 接下来怎么跟进", *follow]
+    return "\n".join(out)

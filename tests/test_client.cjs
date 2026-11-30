@@ -630,6 +630,12 @@ function reset(item) {
   evaluate('D.memory={library:[{name:"做事通用规矩",description:"每件事动手前都读",sections:["先给结论"],raw:"name：做事通用规矩\\ndescription：每件事动手前都读\\n\\n## 先给结论\\n第一屏给结论"}],waiting:[{id:7,text:"年卡要不要打折",wait_for:"付费数据",source:"周会",at:"11-19"}],recent:[]}; S.memTab="rules"');
   evaluate('S.memTab=null'); let mem = evaluate("memPage()"); const memLib = evaluate('S.memTab="lib"; memPage()'); evaluate('S.memTab=null');
   assert.match(mem,/关于你/); assert.match(mem,/<textarea id="prof"/, "nothing written yet: a box to write it, with an example");
+  // three kinds the owner understands, each with its own few pages
+  assert.match(mem,/role="tab" aria-selected="true"[^>]*>关于人<[\s\S]*>关于做法<[\s\S]*>关于事情</, "关于人 / 关于做法 / 关于事情");
+  assert.match(mem,/class="seg mem-sub">[\s\S]*>关于你<[\s\S]*>身边的人</, "关于人: 关于你 and 身边的人");
+  assert.match(memLib,/aria-selected="true"[^>]*>关于做法</); assert.match(memLib,/class="seg mem-sub">[\s\S]*>经验<[\s\S]*>我的交付物</);
+  const memProj = evaluate('S.memTab="proj"; memPage()'); evaluate('S.memTab=null');
+  assert.match(memProj,/aria-selected="true"[^>]*>关于事情</); assert.doesNotMatch(memProj,/mem-sub/, "one page: no second row");
   evaluate('D.memory.profile={text:"岗位：产品经理",at:"11-21 10:00"}'); let mem2 = evaluate("memPage()");
   assert.match(mem2,/岗位：产品经理/); assert.doesNotMatch(mem2,/<textarea id="prof"/); assert.match(mem2,/S\.profEdit=true/);
   // 让 AI 认识我: tick the places, agree, the AI looks; its draft waits for the owner
@@ -882,6 +888,13 @@ function reset(item) {
   evaluate('D.items.push({n:990,title:"12-05 前发报价单",status:"未开始",who:"我"})');
   assert.doesNotMatch(evaluate("allPage()"),/<b>12-05 前发报价单<\/b>/, "made into an item: no longer suggested");
   evaluate('D.items=D.items.filter(i=>i.n!==990)');
+  // worked out from the items and reminders (contacts.live): an item opens, a wait is only listed, the rest can become one
+  evaluate('D.people[0].text+="\\n- #11：把报价单发给王总（12-05 前）\\n- 在等：王总确认预算 → 再报价\\n- 看要不要回TA 11-30 发来的：「价格能再谈吗」（还没收成事项）"');
+  const worked = evaluate("allPage()");
+  assert.match(worked,/<a href="#" onclick="openItem\(11\);return false">#11<\/a> 把报价单发给王总（12-05 前）<\/b><\/div><\/div>/, "already an item: it opens, no 记成事项");
+  assert.match(worked,/<b>在等<\/b><span[^>]*>王总确认预算 → 再报价<\/span><\/div><\/div>/, "a wait is listed, not made into an item");
+  assert.match(worked,/<b>看要不要回TA 11-30 发来的<\/b>[\s\S]*?记成事项/, "a message not taken in yet can become an item");
+  evaluate('D.people[0].text=D.people[0].text.split("\\n- #11")[0]');
   evaluate('S.kdAsk={name:"王总",busy:true}'); assert.match(evaluate("allPage()"),/小清在改…/);
   evaluate('S.kdAsk={name:"王总",busy:false,reply:"好，改好了。",acts:["王总的「生日」记为 03-14（每年），提前 7 天提醒你"]}');
   assert.match(evaluate("allPage()"),/王总的「生日」记为 03-14（每年），提前 7 天提醒你　好，改好了。/, "what 小清 did and said, under the box");

@@ -1283,6 +1283,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .mem-tabs button:hover{color:var(--ink)}
 .mem-tabs button.on{background:transparent;color:var(--ink);font-weight:640;box-shadow:none}
 .mem-tabs button.on:after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--ink)}
+.mem-sub{margin:-8px 0 16px}
 .mem-body{min-width:0}
 .mem-h{display:flex;align-items:center;justify-content:space-between;padding:11px 18px;background:var(--inspector);border:1px solid var(--line);border-bottom:0;border-radius:var(--r-lg) var(--r-lg) 0 0}
 .mem-h+.list{border-top-left-radius:0;border-top-right-radius:0}

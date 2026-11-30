@@ -45,6 +45,6 @@
 ```
 
 - 每条都要有 `why`：一句话，引用具体的事、会或评审。
-- `memory` 的 mode：`append`（加节：name + body）、`create`（新建：name + description + body）、`revise`（改：name + old_text + body）、`remove`（删：name + old_text）、`describe`（改目录描述：name + description）、`move`（挪整节：name + old_text + to，to 还没有就加 description）。old_text 逐字抄，多抄几行让它只对上一处。
+- `memory` 的 mode：`append`（加节：name + body）、`create`（新建：name + description + body）、`revise`（改：name + old_text + body）、`remove`（删：name + old_text）、`describe`（改目录描述：name + description）、`move`（挪整节：name + old_text + to，to 还没有就加 description）。old_text 逐字抄，多抄几行让它只对上一处。只对一类交付有效的（比如只在写需求文档时用），加 `"kind": "需求文档"`：会写进那一类的交付规格的「要求」，不进经验库。
 - `version_status` 的 `status` 只用：当前 / 下一版 / 规划中 / 已完成。
 - `profile`：`old` 原样抄 `profile.md` 里要替换的那一段（新加一段就留空），`new` 写改好后的完整段落。

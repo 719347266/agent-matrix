@@ -1259,10 +1259,17 @@ function oneLine(p){
 const secLines = (text,head) => { const part=String(text||"").split(/^##\s*/m).find(x=>x.startsWith(head)); return part?part.slice(head.length).split("\n").map(x=>x.replace(/^\s*[-*\d.]+\s*/,"").trim()).filter(Boolean):[]; };
 const withoutSec = (text,head) => String(text||"").split(/(?=^##\s)/m).filter(x=>!x.replace(/^##\s*/,"").startsWith(head)).join("").trim();
 const FOLLOW="接下来怎么跟进";
+/* 「接下来怎么跟进」由后台从事项、提醒和聊天现算（contacts.live）：已经是事项的点开那件事，在等的、要记住的日子和现状只列出来，
+   其余的才给「记成事项」 */
 function followRows(p){
   const q=esc(JSON.stringify(p.name));
   const made=new Set(D.items.filter(live).map(i=>i.title));   // made into an item already: not suggested again
-  return secLines(p.text,FOLLOW).map((line,k)=>{ const [what,...why]=line.split(/[：:]/); if(made.has(what.slice(0,60))) return ""; return `<div class="pc-row"><div class="pc-main"><b>${esc(what)}</b>${why.length?`<span title="${esc(why.join("："))}">${esc(why.join("："))}</span>`:""}</div><button class="btn ghost" onclick="followToItem(${q},${k})">记成事项</button></div>`; }).join("");
+  return secLines(p.text,FOLLOW).map((line,k)=>{
+    const n=line.match(/^#(\d+)[：:]\s*(.*)$/);
+    if(n) return `<div class="pc-row"><div class="pc-main"><b><a href="#" onclick="openItem(${n[1]});return false">#${n[1]}</a> ${esc(n[2])}</b></div></div>`;
+    const [what,...why]=line.split(/[：:]/); if(made.has(what.slice(0,60))) return "";
+    const told=/^(在等：|目前没有和TA在办的事)/.test(line)||/^\d{2}-\d{2} .*（还有 \d+ 天）$/.test(line);
+    return `<div class="pc-row"><div class="pc-main"><b>${esc(what)}</b>${why.length?`<span title="${esc(why.join("："))}">${esc(why.join("："))}</span>`:""}</div>${told?"":`<button class="btn ghost" onclick="followToItem(${q},${k})">记成事项</button>`}</div>`; }).join("");
 }
 function followToItem(name,k){
   const p=personInfo(name)||{}, line=secLines(p.text,FOLLOW)[k]; if(!line) return;

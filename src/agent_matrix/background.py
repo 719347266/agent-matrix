@@ -431,14 +431,7 @@ def build(root, client, rows, row, now, *, notes="", previous=None, skip_urls=()
                 sections.append((EXAMPLES, "## 检索增强找到的相关历史（按意思从以往会议、交付和评审里找的，只作参考；和简报冲突时以简报为准）", [f"- {x}" for x in recalled]))
     except Exception:
         pass
-    try:  # 记忆层: earlier meetings on the same topic (decisions, open questions, what it was waiting for)
-        from .memory import recall_lines
-        talked = recall_lines(root, _one(row.get("标题")) + " " + _one(row.get("下一步动作")), limit=5,
-                              exclude_source_id=_meeting_id(row))
-    except Exception:
-        talked = []
-    if talked:
-        sections.append((PAST, "## 这个话题以前讨论过（按相关程度排）", talked))
+    # 以前的会上定过的相关事 is in 事件.md (eventbrief._earlier): the same moments are not listed twice
     similar = related_items(rows, row)
     if similar:
         sections.append((DOCS, "## 以前和现在的同类事项（做过的交付可以直接参考）", similar))

@@ -19,15 +19,22 @@ import {
 
 /* 记忆 is how the system works: the owner's standing rules, read by every AI before any work. What a meeting left
    open or decided is a matter like any other, and lives with the items (事项 → 在等的 / 会上的结论). */
-/* ---------- 记忆：AI 做事前会读的东西。大部分由 AI 自己记、自己更新（最近记下的，可以撤销）；
-   不用你确认，你改过的 AI 不会覆盖。下面分页签看：关于你 / 身边的人 / 经验库 / 交付规格 / 项目与版本 ---------- */
-const MEM_TABS=[["about","关于你"],["spec","我的交付物"],["lib","经验"],["people","身边的人"],["proj","项目与版本"]];
+/* ---------- 记忆：AI 做事前会读的东西，分三类（和后台 memories.py 一致）：
+   关于人（关于你、身边的人）/ 关于做法（经验、我的交付物）/ 关于事情（项目与版本；在等的、会上没定的跟着事项走）。
+   大部分由 AI 自己记、自己更新（最近记下的，可以撤销）；不用你确认，你改过的 AI 不会覆盖。 ---------- */
+const MEM_GROUPS=[["关于人",[["about","关于你"],["people","身边的人"]]],
+                  ["关于做法",[["lib","经验"],["spec","我的交付物"]]],
+                  ["关于事情",[["proj","项目与版本"]]]];
+const MEM_TABS=MEM_GROUPS.flatMap(([,tabs])=>tabs);
 function memPage(){
   const tab=MEM_TABS.some(([k])=>k===S.memTab)?S.memTab:"about";
+  const [,tabs]=MEM_GROUPS.find(([,list])=>list.some(([k])=>k===tab));
   const body={about:aboutView,people:memPeopleView,lib:()=>libView()+effectView(),spec:specsView,proj:versionsView}[tab]();
   return `<p class="hint">AI 执行任务前会自动读取以下记忆。日常由 AI 自动记录和更新，支持随时撤销或手动编辑；你手动修改的内容不会被 AI 覆盖。</p>`
     +updatesView()
-    +`<div class="seg mem-tabs" role="tablist">${MEM_TABS.map(([k,l])=>`<button class="${tab===k?"on":""}" role="tab" aria-selected="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`
+    +`<div class="seg mem-tabs" role="tablist">${MEM_GROUPS.map(([label,list])=>{ const on=list===tabs, k=on?tab:list[0][0];
+        return `<button class="${on?"on":""}" role="tab" aria-selected="${on}" onclick="S.memTab='${k}';render()">${label}</button>`; }).join("")}</div>`
+    +(tabs.length>1?`<div class="seg mem-sub">${tabs.map(([k,l])=>`<button class="${tab===k?"on":""}" aria-pressed="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`:"")
     +`<div class="mem-body">${body||`<div class="list"><div class="empty">暂无内容</div></div>`}</div>`
     +changedView();
 }

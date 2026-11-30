@@ -706,11 +706,19 @@ def _submit_tidy(root, job):
         _save(root, job)
         return {"ok": False, "status": "fix", "problem": ("没有找到有效的 tidy.json（格式见说明里的例子）。" if plan is None
                                                           else "；".join(problems)[:600] + "。改好或删掉这几条再交。")}
-    added = tidy.save(root, proposals, job["id"])
+    from . import memories
+    ways = [data for kind, _, _, data in proposals if kind == "memory"]   # 关于做法 goes the one way in
+    learned = memories.learn(root, ways, job["id"])["added"] if ways else 0
+    places = [p for p in proposals if p[0] == "place_item"]   # placing items in projects is not memory: said apart
+    placed = tidy.save(root, places, job["id"]) if places else 0
+    rest = [p for p in proposals if p[0] not in {"memory", "place_item"}]
+    remembered = learned + (tidy.save(root, rest, job["id"]) if rest else 0)
+    added = remembered + placed
     tidy.done(root, job["ref"].get("cursor"))
     _close(root, job, "done")
-    activity.log(root, "learn", f"整理记忆：改了 {added} 处，在「记忆 → 最近 AI 记下的」里能看、能撤销" if added
-                 else "整理记忆：没有要改的", detail=job.get("driver") or "")
+    said = [f"改了 {remembered} 处记忆，在「记忆 → 最近 AI 记下的」里能看、能撤销" if remembered else "",
+            f"把 {placed} 件事归到了项目" if placed else ""]
+    activity.log(root, "learn", "整理记忆：" + ("；".join(x for x in said if x) or "没有要改的"), detail=job.get("driver") or "")
     return {"ok": True, "status": "done", "proposed": added}
 
 
@@ -1376,6 +1384,7 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     return {"id": f"item-{item.rid}-{item.version[:8]}", "kind": "item", "title": item.title, "n": int(str(item.n)) if item.n else None,
             "folder": str(item.workdir), "ref": {"record_id": item.rid, "version": item.version},
             "output": ["交付.md", "结果.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "planned": planned,
+            **({"work_kind": kind} if planned else {}),
             "instructions": base + "\n".join(extra),
             # the built-in GPT resumes its own conversation instead of re-reading everything
             "builtin_prompt": (f"本轮调用超级清单请用 `{_cmd(root)}`。\n" + resume_prompt(changes, (item.workdir / ".timed_out").is_file()) + ("\n\n" + stage if stage else "")) if any((item.workdir / f).is_file() for f in (".thread", ".claude-session")) else base}
@@ -1589,9 +1598,8 @@ def _open(root, job, driver):
             job["id"] += "-" + uuid4().hex[:12]
     finally:
         db.close()
-    try:  # 记忆层: every AI reads the owner's standing rules before any work
-        from .memory import profile_text
-        from .library import memory_text
+    try:  # 记忆: what goes on top depends on the kind of job (memories.head); only what bears on it
+        from . import memories
         project_id, version = None, ""
         if job["kind"] == "item" and (job.get("ref") or {}).get("record_id"):
             from . import projects, versions
@@ -1599,11 +1607,7 @@ def _open(root, job, driver):
             project_id = projects.chosen(root).get(rid)
             from .snapshot import _snapshot
             version = versions.context_text(root, rid, {r.get("record_id"): r for r in _snapshot(root).get("rows") or []})
-        if job.get("planned"):   # 小清 already read the memory and 关于你 and wrote what matters into the plan
-            head = common_text(root) + version
-        else:
-            recall = memory_text(root, job.get("folder"), report_usage=job["kind"] == "item")
-            head = recall + profile_text(root) + common_text(root) + version
+        head = memories.head(root, job, common_text(root), version)
         job["instructions"] = head + job["instructions"]
         if job.get("builtin_prompt"):
             job["builtin_prompt"] = head + job["builtin_prompt"]
@@ -1896,7 +1900,7 @@ def _submit_item(root, config, job):
         _save(root, job)
         return {"ok": False, "status": "fix", "problem": problem}
     _remember(item.workdir, _row_of(root, item.rid))
-    if save_drafts(root, result.get("memory_drafts") or [], job["id"]):
+    if save_drafts(root, result.get("memory_drafts") or [], job["id"], record_id=item.rid):
         from . import activity
         activity.log(root, "detect", f"#{item.n} 做事时记下了经验，在「记忆 → 最近 AI 记下的」里能看、能撤销")
     if result["outcome"] == "blocked":
@@ -1952,17 +1956,11 @@ def _keep_spec(root, item):
         activity.log(root, "learn", f"#{item.n} 做事时修订了「{p['kind']}」的交付规格，在「记忆 → 交付规格」里能看、能撤销")
 
 
-def save_drafts(root, drafts, job_id):
-    """AI drafts for the 经验库: all made at once and undoable (tidy.save); nothing waits for the owner."""
-    from . import library, tidy
-    proposals = []
-    for d in drafts:
-        try:
-            _, summary, data = library.check_draft(root, d)
-        except ValueError:
-            continue
-        proposals.append(("memory", summary, data["why"], data))
-    return tidy.save(root, proposals, job_id) if proposals else 0
+def save_drafts(root, drafts, job_id, record_id=None):
+    """AI drafts for 关于做法, through the one way in (memories.learn): facts kept out, what is there revised in place,
+    the rest made at once and undoable. Returns how many changes were made."""
+    from . import memories
+    return memories.learn(root, drafts, job_id, record_id=record_id)["added"]
 
 
 def _reply_command(root, command):

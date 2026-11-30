@@ -189,7 +189,7 @@ def memory_text(root, dest=None, *, report_usage=False):
 # ---- drafts: the only way an AI changes the library -----------------------------------------------------------
 
 MODES = {"create": "新建一份", "append": "追加小节", "revise": "修改", "remove": "删除一段", "describe": "改目录描述", "move": "挪一节"}
-DRAFT_KEYS = {"mode", "name", "description", "body", "old_text", "to", "why", "evidence"}
+DRAFT_KEYS = {"mode", "name", "description", "body", "old_text", "to", "why", "evidence", "kind"}   # kind: memories.learn
 
 
 def _unique(text, old, where):
@@ -213,7 +213,8 @@ def check_draft(root, d):
     _path(root, name)
     body, old = str(d.get("body") or "").strip(), str(d.get("old_text") or "")
     have = get(root, name)
-    data = {"mode": mode, "name": name, "why": why, **({"evidence": str(d["evidence"])[:300]} if d.get("evidence") else {})}
+    data = {"mode": mode, "name": name, "why": why, **({"evidence": str(d["evidence"])[:300]} if d.get("evidence") else {}),
+            **({"kind": " ".join(str(d["kind"]).split())[:20]} if d.get("kind") and mode in ("create", "append") else {})}
     if mode == "create":
         if have:
             raise ValueError(f"已经有一份叫「{name}」了，往里加用 append。")
