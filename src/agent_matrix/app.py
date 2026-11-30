@@ -1662,7 +1662,7 @@ class Handler(BaseHTTPRequestHandler):
                 from . import manual
                 from .models import MatrixBusy, MatrixError
                 try:
-                    return self._send(200, {"ok": True, **manual.add(root, body.get("title"), body.get("who") or "我", body.get("due"), body.get("note"))})
+                    return self._send(200, {"ok": True, **manual.add(root, body.get("title"), body.get("who") or "我", body.get("due"), body.get("note"), request_id=body.get("request_id"))})
                 except MatrixBusy:
                     return self._send(400, {"ok": False, "reply": "后台正忙，过几秒再点一次。"})
                 except MatrixError as exc:

@@ -34,6 +34,7 @@ def pending(root):
 
 def decide(root, ident, action):
     from .bitable import require_owned
+    from .itemstore import enabled
     from .config import load
     from .feishu import Feishu
     from .state import State, exclusive_lock
@@ -55,7 +56,7 @@ def decide(root, ident, action):
             client = Feishu(config, root)
             client.verify_owner(client.auth())
             require_owned(config, state)
-            gateway = Gateway(client, state, on_rows=lambda rows: save_snapshot(root, rows))
+            gateway = Gateway(client, state, on_rows=None if enabled(config) else lambda rows: save_snapshot(root, rows))
             if (state.operation(key) or {}).get("status") != "done":
                 fields = json.loads(payload)
                 if config.owner_open_id:

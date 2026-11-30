@@ -4162,9 +4162,11 @@ async function addSubmit(){
   const title=$("#add-title").value.trim(), note=$("#add-note").value.trim(), due=$("#add-due").value.trim();
   if(!title) return $("#add-title").focus();
   if(!LIVE){ const n=Math.max(0,...D.items.map(i=>i.n))+1; D.items.unshift({n,title,who:a.who,status:"未开始",next:note||title,due:due||null,created:TODAY,before:[],after:[],related:[]}); addClose(); toast(`已创建 #${n}（演示模式）`); return openItem(n); }
+  const fields={title,note,due,who:a.who}, signature=JSON.stringify(fields);
+  if(a.signature!==signature){ a.signature=signature; a.requestId=globalThis.crypto?.randomUUID?.()||("m"+Date.now().toString(36)+Math.random().toString(36).slice(2)); }
   a.busy=true; render();
-  try{ const r=await api("/api/item/new",{title,note,due,who:a.who},40000); addClose(); toast(`已创建 #${r.n}${a.who==="AI"?"，AI 将立即开始处理":""}`); await load(); if(byN(r.n)) openItem(r.n); }
-  catch(e){ a.busy=false; render(); toast(e.confirmed?e.message:"创建失败，无法连接本地服务"); }
+  try{ const r=await api("/api/item/new",{...fields,request_id:a.requestId},40000); addClose(); toast(`已创建 #${r.n}${r.wake_pending?"，后台稍后继续处理":a.who==="AI"?"，已交给 AI":""}`); await load(); if(byN(r.n)) openItem(r.n); }
+  catch(e){ a.busy=false; render(); toast(e.confirmed?e.message:"尚未收到创建回执，请重试以核对结果"); }
 }
 /* ---------- 新手引导：第一次打开时走一遍，之后在 设置 → 通用 里能再打开 ---------- */
 /* 新手引导：你是谁 → 在哪收到工作 → 让 AI 认识你 → 交给你的 AI，然后看着它一步步配好（第几步、还剩几步、大约多久） */
@@ -7306,7 +7308,7 @@ async function editReference(n,remove=false){
 }
 function itemDescription(i){
   const n=i.n, said=String(i.next||"").trim(), text=said===String(i.title||"").trim()?"":said, editing=S.editDesc===n;   // the same words as the title add nothing
-  const desc=editing?`<div class="cz-sec"><div class="cz-k">说明</div><textarea id="d-desc-in" class="about-in" rows="${Math.min(8,Math.max(3,fitRows(text)))}" aria-label="这件事要做什么" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey))saveDesc(${n});if(event.key==='Escape'){S.editDesc=null;render()}">${esc(text)}</textarea>
+  const desc=editing?`<div class="cz-sec"><div class="cz-k">说明</div><textarea id="d-desc-in" class="about-in" rows="${Math.min(8,Math.max(3,fitRows(text)))}" aria-label="这件事要做什么" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey))saveDesc(${n});if(event.key==='Escape'){event.stopPropagation();S.editDesc=null;render()}">${esc(text)}</textarea>
       <div class="acts about-acts"><button class="btn pri" onclick="saveDesc(${n})">保存</button><button class="btn ghost" onclick="S.editDesc=null;render()">取消</button></div></div>`
     :text?`<div class="cz-sec"><div class="cz-desc" role="button" tabindex="0" title="点击修改" onclick="editDesc(${n})" onkeydown="if(event.key==='Enter')editDesc(${n})">${linkify(text)}</div></div>`:"";
   return desc;
@@ -7361,7 +7363,7 @@ function headMore(i){
 /* 标题：点一下就能改，回车保存，Esc 放弃 */
 function titleView(i){
   if(S.editTitle===i.n) return `<input id="d-title-in" class="d-title-in" value="${esc(i.title)}" maxlength="120" aria-label="事项标题"
-    onkeydown="if(event.key==='Enter'){event.preventDefault();saveTitle(${i.n})}if(event.key==='Escape'){S.editTitle=null;render()}" onblur="saveTitle(${i.n})">`;
+    onkeydown="if(event.key==='Enter'){event.preventDefault();saveTitle(${i.n})}if(event.key==='Escape'){event.stopPropagation();S.editTitle=null;render()}" onblur="saveTitle(${i.n})">`;
   return `<div class="d-title editable" role="button" tabindex="0" title="点击修改标题" onclick="editTitle(${i.n})" onkeydown="if(event.key==='Enter')editTitle(${i.n})">${esc(i.title)}<span class="pen" aria-hidden="true">✎</span></div>`;
 }
 function editTitle(n){ S.editTitle=n; render(); setTimeout(()=>{ const el=$("#d-title-in"); if(el){ el.focus(); el.select(); } },20); }
@@ -7413,7 +7415,7 @@ async function delegateTo(n){
 /* 「这件事」：要做什么（能改）、原话、做到什么算完、背景、前后关联——这些比 AI 的计划重要，放在最前面 */
 function aboutCard(i){
   const n=i.n, said=String(i.next||"").trim(), text=said===String(i.title||"").trim()?"":said, editing=S.editDesc===n;   // the same words as the title add nothing
-  const desc=editing?`<textarea id="d-desc-in" class="about-in" rows="${Math.min(8,Math.max(3,fitRows(text)))}" aria-label="这件事要做什么" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey))saveDesc(${n});if(event.key==='Escape'){S.editDesc=null;render()}">${esc(text)}</textarea>
+  const desc=editing?`<textarea id="d-desc-in" class="about-in" rows="${Math.min(8,Math.max(3,fitRows(text)))}" aria-label="这件事要做什么" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey))saveDesc(${n});if(event.key==='Escape'){event.stopPropagation();S.editDesc=null;render()}">${esc(text)}</textarea>
       <div class="acts about-acts"><button class="btn pri" onclick="saveDesc(${n})">保存</button><button class="btn ghost" onclick="S.editDesc=null;render()">取消</button></div>`
     :`<div class="about-desc${text?"":" empty"}" role="button" tabindex="0" title="点击修改" onclick="editDesc(${n})" onkeydown="if(event.key==='Enter')editDesc(${n})">${text?linkify(text):"写下这件事要做什么"}</div>`;
   const q=String(i.quote||"").split("\n").map(l=>l.trim()).filter(Boolean).join("\n"), long=q.length>240||q.split("\n").length>4;   // blank lines squeezed out

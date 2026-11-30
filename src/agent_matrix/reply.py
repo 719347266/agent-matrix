@@ -131,7 +131,9 @@ class Applier:
         from .workflow import Gateway
         self.config, self.client, self.state = config, client, state
         from .snapshot import save_snapshot
-        self.gateway = Gateway(client, state, on_rows=(lambda rows: save_snapshot(client.root, rows)) if immediate else None, progress=progress)
+        from .itemstore import enabled
+        on_rows = (lambda rows: save_snapshot(client.root, rows)) if immediate and not enabled(config) else None
+        self.gateway = Gateway(client, state, on_rows=on_rows, progress=progress)
         self.immediate = immediate
         self.deferred = []
         self.source, self.ref = source, message_ref
