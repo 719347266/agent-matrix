@@ -34,22 +34,25 @@ def check_page(page, password, root, uid, shots):
     except Exception:
         raise RuntimeError("Could not enter the disposable test password") from None
     submit.click()
-    page.wait_for_function("D?.gate?.allowed === true", timeout=60000)
+    page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
     account = json.loads((root / "state/cloud/account.json").read_text(encoding="utf-8"))
     assert account["provider"] == "password" and account["user_id"] == uid
-    cloud = page.evaluate("cloudView()")
+    cloud = page.evaluate("async () => (await api('/api/state')).settings.cloud")
     assert cloud["windows_edition"] and "prices" not in cloud and "upgrade" not in cloud
     limits = cloud["membership"]
     assert limits["wechat_allowed"] and limits["max_sources"] is None and limits["intake"]["limit"] is None
     print("PASS correct password binds the expected user and applies signed Pro entitlements")
 
     # The guide has its own smoke test. Prepare only synthetic list data through the local API.
-    page.evaluate("async () => await api('/api/settings', {onboarded:true, guide_version:GUIDE_VERSION})")
+    page.evaluate("async () => await api('/api/settings', {onboarded:true})")
     created = page.evaluate("async () => await api('/api/item/new', {title:'验收用的新任务',who:'我'})")
     assert created["ok"]
     page.reload()
-    page.wait_for_function("D?.gate?.allowed === true")
-    page.evaluate("openListHome()")
+    page.wait_for_function("window.D?.gate?.allowed === true")
+    news = page.get_by_role("dialog", name="版本更新说明")
+    if news.is_visible():
+        news.get_by_role("button", name="知道了").click()
+    page.locator(".app-brand").click()
     expect(page.locator('[data-list-split=all]')).to_have_attribute("aria-pressed", "true")
     page.locator('[data-list-split=new]').click()
     expect(page.locator('[data-list-split=new]')).to_have_attribute("aria-pressed", "true")
