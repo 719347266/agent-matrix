@@ -73,6 +73,34 @@ class WorkMemory(unittest.TestCase):
         self.assertEqual(drive.submit(self.root, None, job["id"])["status"], "done")
         self.assertEqual(inbox.unread(self.root), 0)
 
+    def test_a_model_that_is_not_there_fails_learning_once_with_its_name_not_a_missing_file(self):
+        # 11-23: twelve rounds in eleven minutes, each one asked to 「fix learned.json」 although the AI never ran
+        from types import SimpleNamespace
+        from agent_matrix import activity, worker
+        from agent_matrix.models import Config
+        memory.record_outcome(self.root, "r1", "退回", "先讲清楚用途")
+        job = drive.next_job(self.root, None, "Antigravity", kinds=["learn"], builtin=True)
+        prompts = []
+        gone = json.dumps({"type": "error", "message": 'unexpected status 404 Not Found: Model "gpt-6.2-astra" is not available'})
+
+        class Run:
+            NAME = "codex"
+
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, prompt):
+                prompts.append(prompt)
+                return SimpleNamespace(thread=None, returncode=1, timed_out=False, error=gone, messages=0, tail=[gone])
+        with patch("agent_matrix.worker.engine", return_value=Run):
+            result = worker.run_job(self.root, Config(), job)
+        self.assertEqual((result["status"], len(prompts)), ("failed", 1), "nothing more is sent to a model that is not there")
+        self.assertIn("「gpt-6.2-astra」", result["problem"])
+        self.assertNotIn("learned.json", result["problem"])
+        said = [e for e in activity.recent(self.root, limit=20)[0] if e["kind"] == "learn"]
+        self.assertIn("「gpt-6.2-astra」", said[0]["detail"], "the activity log says which model, not 「no learned.json」")
+        self.assertIsNone(drive.next_job(self.root, None, "Antigravity", kinds=["learn"], builtin=True), "and it waits before trying again")
+
     def test_ai_repairs_bad_output_in_its_reply(self):
         from types import SimpleNamespace
         from agent_matrix import worker, inbox

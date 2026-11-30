@@ -693,7 +693,8 @@ def _prepare_tidy(root, config, driver):
 
 
 def _submit_tidy(root, job):
-    """Small changes are made at once (and can be undone); a rewrite of what is written waits for the owner's 用 (tidy.save)."""
+    """Every change is made at once and can be undone (tidy.save): nothing waits for the owner, so nothing asks them to
+    come and confirm; the changes are listed in 「记忆 → 最近 AI 记下的」."""
     from . import tidy
     try:
         plan = json.loads((Path(job["folder"]) / "tidy.json").read_text(encoding="utf-8"))
@@ -708,13 +709,8 @@ def _submit_tidy(root, job):
     added = tidy.save(root, proposals, job["id"])
     tidy.done(root, job["ref"].get("cursor"))
     _close(root, job, "done")
-    activity.log(root, "learn", f"整理记忆：{added} 条更新等你确认" if added else "整理记忆：没有要改的", detail=job.get("driver") or "")
-    if added:   # told once, like the other finished work: the list waits on top of 记忆
-        try:
-            from . import inbox
-            inbox.add(root, f"tidy:{job['id']}", f"✓ {job.get('driver') or 'AI'} 整理了一遍记忆：{added} 条更新等你确认，在「记忆」最上面。", kind="system")
-        except Exception as exc:
-            activity.swallowed(root, "drive._submit_tidy", exc)
+    activity.log(root, "learn", f"整理记忆：改了 {added} 处，在「记忆 → 最近 AI 记下的」里能看、能撤销" if added
+                 else "整理记忆：没有要改的", detail=job.get("driver") or "")
     return {"ok": True, "status": "done", "proposed": added}
 
 
@@ -1942,7 +1938,8 @@ def _submit_item(root, config, job):
 
 
 def _keep_spec(root, item):
-    """规格.md from the AI: the first spec of its kind is used from now on; under review it waits for the owner's 用."""
+    """规格.md from the AI: the first spec of its kind is used from now on; a revision under review is made at once too
+    (specs.propose), and 撤销 brings the old one back."""
     from . import specs
     p = specs.read_plan(item.workdir) or {}
     try:
@@ -1952,11 +1949,11 @@ def _keep_spec(root, item):
     if p.get("form") and specs.form(root, p.get("kind"), body):
         activity.log(root, "learn", f"#{item.n} 做事时形成了「{p['kind']}」的交付规格（草稿），在「记忆 → 交付规格」里能看能改")
     elif p.get("revise") and specs.propose(root, p.get("kind"), body):
-        activity.log(root, "learn", f"「{p['kind']}」的交付规格有一份修订等你确认")
+        activity.log(root, "learn", f"#{item.n} 做事时修订了「{p['kind']}」的交付规格，在「记忆 → 交付规格」里能看、能撤销")
 
 
 def save_drafts(root, drafts, job_id):
-    """AI drafts for the 经验库: added at once, or waiting for the owner's 用 when they rewrite what is written (tidy.save)."""
+    """AI drafts for the 经验库: all made at once and undoable (tidy.save); nothing waits for the owner."""
     from . import library, tidy
     proposals = []
     for d in drafts:

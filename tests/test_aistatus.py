@@ -48,6 +48,17 @@ class DiagnoseTest(unittest.TestCase):
         self.assertEqual(diagnose("api", ["API Error: 402 Insufficient Balance"])["kind"], "balance")
         self.assertEqual(diagnose("codex", ["something odd"])["kind"], "other")
 
+    def test_a_model_the_service_does_not_have_is_named(self):
+        # 11-23: every learning round failed on this and was reported as 「no learned.json」
+        gone = ('unexpected status 404 Not Found: Model "gpt-6.2-astra" is not available, '
+                'url: https://example.invalid/v1/responses, request id: 1')
+        for name in ("codex", "api"):
+            d = diagnose(name, [json.dumps({"type": "error", "message": gone})])
+            self.assertEqual(d["kind"], "model")
+            self.assertIn("「gpt-6.2-astra」", d["text"])
+            self.assertNotIn("example.invalid", d["text"])
+        self.assertEqual(diagnose("codex", ["The model `o9` does not exist"])["kind"], "model")
+
 
 class ClaudeErrorResultTest(unittest.TestCase):
     def test_error_result_is_not_the_answer(self):
