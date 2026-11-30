@@ -104,7 +104,7 @@ function reset(item) {
   evaluate(`D.settings.run.mode="always"; D.settings.run.state={on:true,why:""}`); assert.equal(evaluate("offHoursBar()"),""); evaluate(`D.settings.run.mode="work"`);
   evaluate(`D.settings.run.state={on:true,text:"运行中 · 18:30 下班",detail:"上班时间，正常运行"}`); assert.match(evaluate("runLine()"),/class="run-line on"[\s\S]*运行中 · 18:30 下班/);
   evaluate('D.system.listener="没在运行"'); assert.match(evaluate("runLine()"),/已暂停 · 后台服务未运行/);
-  assert.ok(plain('OB.map(o=>o.key)').includes("run"), "the guide asks it too");
+  assert.ok(!plain('OB.map(o=>o.key)').includes("run"), "the guide no longer asks it: 上班时间 is the default, changed in 设置 → 运行时间");
   evaluate('delete D.settings.run; D.system.listener=undefined');
   // 聊天判断: every line read says what became of it, and why it was not taken
   evaluate('S.chatlog=[{who:"Carl",chat:"Slack · Carl",p2p:true,at:"2026-11-23 18:40",text:"好的",verdict:"drop",why:"只是客套话或表情"},{who:"Carl",chat:"Slack · Carl",p2p:true,at:"2026-11-23 14:24",text:"部署后通知我",verdict:"item",why:31}]');
@@ -274,7 +274,7 @@ function reset(item) {
   evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 飞书/);
   evaluate('D.settings.want_feishu=false');
-  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","know","role","run","ai"], "who you are, the account (may be skipped), where work comes from, what the AI may look at, your role, when 小清 runs, then the AI");
+  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","ai","done"], "login comes first on its own page; then a name, one work source, the AI that drives 小清, and the finish page");
   // 超级清单账号: sign-in by region in the browser; signed out it runs as the free plan on this computer
   const cloudFree={servers:{},regions:{cn:"国内",global:"海外"},methods:{cn:[{provider:"dingtalk",name:"钉钉"},{provider:"feishu",name:"飞书"},{provider:"wecom",name:"企业微信"}],global:[{provider:"google",name:"Google"},{provider:"apple",name:"Apple"}]},
     logged_in:false,limits:{name:"免费版",wechat_conversations:5,monthly_meetings:10},usage:{wechat:{used:4,limit:5},meetings:{used:2,limit:10}},wechat_held:0,meetings_waiting:0};
@@ -388,10 +388,7 @@ function reset(item) {
   evaluate('S.emailLogin={region:"cn"}; S.ob={step:1,started:true}'); assert.match(evaluate("loginGatePage()"),/登录超级清单[\s\S]*id="em-addr"/, "email is available before onboarding");
   evaluate('S.ob=null; S.emailLogin=null; S.cloudMethods=null; delete D.settings.cloud');
   // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小清 says so
-  evaluate(`D.settings.positioning={text:"产品",by:"AI"}; S.ob={step:OB.findIndex(x=>x.key==="role")}`);
-  let rolePg = evaluate("obView()");
-  for (const label of ["你的核心职责","例如：产品经理，负责会员体系与用户增长",'value="产品"',"由小清根据历史文档推测"]) assert.ok(rolePg.includes(label), label);
-  assert.doesNotMatch(rolePg, /chip|角色的做法|按这个做|运营/, "no list of built-in roles, no walk through a role's workflow");
+  evaluate(`D.settings.positioning={text:"产品",by:"AI"}`);
   await evaluate("obRole('  做产品，负责 会员和增长 ')"); assert.deepEqual(plain("D.settings.positioning"), {text:"做产品，负责 会员和增长",by:"本人"});
   assert.match(evaluate('S.memTab="about"; memPage()'), /核心职责[\s\S]*value="做产品，负责 会员和增长"/, "and it can be changed later, in 关于你");
   evaluate("S.ob=null");
@@ -547,18 +544,13 @@ function reset(item) {
   evaluate('D.settings={engine:"driver:Antigravity",engine_sort:"driver:Antigravity",intake_mode:"all",me:{name:"王小明"},engine_tests:{},drivers:[{name:"Antigravity",app:"Antigravity",model:"gemini-3",seen:"11-20 16:40",online:true},{name:"Claude Code",app:"终端",model:"opus",seen:"11-20 09:00",online:false}]}; D.system={listener:"运行中",engines:{codex:false,claude:false,gemini:false},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems()"),[]);
   let any = pane("ai");
-  for (const label of ["AI 订阅套餐使用","执行","小清","自定义配置","copySetupPrompt()","Antigravity","gemini-3","在线","离线","setSetting('engine','driver:Antigravity')","copyPart('work')","copyPart('sort')"]) assert.ok(any.includes(label), label);
+  for (const label of ["AI 订阅套餐使用","执行","小清","自定义配置"]) assert.ok(any.includes(label), label);
+  for (const bad of ["AI 提示词驱动","copySetupPrompt","copyPart("]) assert.ok(!any.includes(bad), "gone from the AI page: "+bad);
   assert.ok(any.indexOf("AI 订阅套餐使用") < any.indexOf("任务分工") && any.indexOf("任务分工") < any.indexOf("自定义配置"), "subscriptions first, then who does what, then build your own");
   assert.doesNotMatch(any,/setSetting\('engine','driver:Claude Code'\)/);
   const ready=plain('availableRoleAis({cindy:{installed:true,ready:false},drivers:[{name:"登记在线",online:true},{name:"登记离线",online:false}],provider_setup:{profiles:[{id:"good",name:"可用账号",has_key:true,test:{ok:true}},{id:"bad",has_key:true,test:{ok:false}}]}}).map(x=>x[0])');
-  assert.ok(ready.includes("api:good")&&ready.includes("driver:登记在线"));
-  for(const value of ["api:bad","cindy","driver:登记离线"])assert.ok(!ready.includes(value));
-  evaluate('S.found={tools:[{id:"fixture",name:"本机检测应用"},{id:"codex",name:"Codex"}]}');
-  const outside=evaluate('externalPanel({drivers:[{name:"登记应用",online:false}]}, "claude")');
-  for(const label of ["本机检测应用","登记应用","逐步审批","无法统计","漏步","较慢","保持打开"])assert.ok(outside.includes(label),label);
-  assert.doesNotMatch(outside,/Cursor|Antigravity|Cindy|>Codex</);
-  evaluate('S.found=null');
-  assert.doesNotMatch(evaluate('externalPanel({}, "claude")'),/external-line/);
+  assert.ok(ready.includes("api:good"));
+  for(const value of ["api:bad","cindy","driver:登记离线","driver:登记在线"])assert.ok(!ready.includes(value),"external drivers are never offered");
   // several accounts of one AI: the one in use is ticked, another can be picked, added (official login) or removed
   evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",accounts:[
     {id:"",label:"默认账号",chosen:false,state:"订阅"},{id:"a2",label:"b@example.com",chosen:true,state:"订阅"},{id:"a3",label:"账号 3",chosen:false,state:"没登录"}]},
@@ -571,12 +563,8 @@ function reset(item) {
   assert.match(subs, /subLogin\('claude','a2'\)">重新登录/, "signing in again is for the account in use");
   assert.ok(!/subAccount\('remove_account','claude',''\)/.test(subs), "the usual one cannot be removed");
   evaluate("S.subs=null");
-  let guide = evaluate('S.ob={step:OB.findIndex(x=>x.key==="ai"),started:true}; obView()');
-  for (const label of ["AI 接管","Antigravity 在线","copySetupPrompt()","共 ","pg-bar"]) assert.ok(guide.includes(label), label);
-  assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">Antigravity</);
-  assert.match(evaluate("checkList()"),/执行引擎：Antigravity/); assert.match(evaluate("checkList()"),/应用打开时可接收任务（gemini-3）/);
-  evaluate('D.settings.drivers[0].online=false');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["engine"]); assert.match(evaluate("checkList()"),/当前离线（上次在线：11-20 16:40）/);
+  // the external-driver (prompt) way is stopped: an old setup that chose it is moved back, once, with one sentence
+  assert.deepEqual(plain("isPromptDriver('driver:X')"),true); assert.deepEqual(plain("isPromptDriver('claude')"),false);
   evaluate('D.settings={engine:"codex",intake_mode:"manual",me:{name:""},engine_tests:{},drivers:[]}');
   assert.match(evaluate("checkList()"),/请在上方切换已安装的引擎，或配置 API Key/);
   // WeChat blocked by macOS: two buttons that stay; every click spelled out underneath, folded; 「已开启，检测」 restarts the background so the permission takes
@@ -885,8 +873,9 @@ function reset(item) {
   }
   assert.match(evaluate("newsView()"),/重新引导/); evaluate("S.ob=null; S.news=false");
   // no subscription that works here: the guide offers the subscriptions it found, and the paste-a-prompt way for any other AI
-  const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.length-1,copied:true}; obView()`);
-  for (const label of ["连接 AI 引擎","等待将引导词发送给 AI","完成配置后开始","copySetupPrompt()","预计剩余约","openSub('codex')","openSub('claude')","AI 提示词驱动","把提示词交给你电脑上的其他 AI 工具执行，适合无法使用上面方式时"]) assert.ok(last.includes(label), label);
+  const last = evaluate(`D.settings.drivers=[]; D.settings.engine="codex"; S.subs=[{name:"claude",label:"Claude Code",installed:false,state:"没装",detail:"这台电脑上没装"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"没登录",detail:"点「登录」"}]; S.ob={step:OB.findIndex(x=>x.key==="ai"),copied:true}; obView()`);
+  for (const label of ["选择驱动小清的 AI","连接后继续","openSub('codex')","openSub('claude')"]) assert.ok(last.includes(label), label);
+  for (const gone of ["AI 提示词驱动","copySetupPrompt","等待将引导词发送给 AI","复制接入提示词"]) assert.ok(!last.includes(gone), "no prompt-driven way in the guide: "+gone);
   assert.match(evaluate('subDialog("codex")'), /subLogin\(/);
   assert.match(evaluate('subDialog("claude")'), /安装指南/);
   // Codex: one 「＋ 添加账号」 — it asks which kind (subscription sign-in, or an API address and key), done in the same place
@@ -904,7 +893,7 @@ function reset(item) {
   assert.deepEqual(order, [4,2,1,3]);
   assert.deepEqual(plain(`[{n:1,status:"未开始",due:"2026-01-01"},{n:2,status:"进行中",due:"2026-03-01"},{n:3,status:"未开始"}].sort(byDue).map(i=>i.n)`), [2,1,3], "byDue puts 进行中 first");
   assert.equal(evaluate('liveRank({n:999999,status:"进行中"})'), 1);
-  assert.match(last,/<button class="btn pri" disabled onclick="obDone\(\)">/, "the first time, 小清 opens only once the AI has set it up");
+  assert.match(last,/<button class="btn pri" disabled onclick="obGo\(1\)">/, "the first time, the guide goes on only once the AI has set it up");
   assert.doesNotMatch(last,/先进去用|跳过|>关闭</);
   assert.match(evaluate('D.settings.onboarded=true; obView()'),/>关闭</, "an owner who already uses 小清 can leave the guide");
   // a signed-in subscription: pick it and 小清 can start; the models it answers with are there to pick; tools are connected in a terminal by it
@@ -912,16 +901,17 @@ function reset(item) {
     S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",who:"me@x.com",models:[{value:"",label:"账号默认（Opus 5.5）"},{value:"sonnet",label:"Sonnet 5.5"}],models_at:"11-27 19:00"}];
     D.settings.engine="claude"; D.settings.engine_sort="claude"; obView()`);
   assert.match(sub, /正在使用[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
-  assert.match(sub, /接入 微信|接入微信/); assert.match(sub, /setupAsk\('wechat'\)">接入/); assert.match(sub, />开始使用</, "a tool not yet connected does not hold the owner back");
+  assert.match(sub, /接入 微信|接入微信/); assert.match(sub, /setupAsk\('wechat'\)">接入/); assert.match(sub, />下一步</, "a tool not yet connected does not hold the owner back");
   assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /统一使用 本机 Claude/, "split: one click puts it back on one AI");
   // getting to know the owner goes on in the background: it does not hold up 开始使用; WeChat switched on but unreadable is not 「接好了」
   sub = evaluate(`D.memory.profile={scanning:{step:"读 Claude 的对话"}}; S.ob.started=true; D.system.wechat={enabled:true,installed:true,status:{ok:false,fda:"/Users/me/Applications/小清.app"}}; obView()`);
-  assert.match(sub, />开始使用</); assert.match(sub, /后台继续完善你的画像/);
+  assert.match(sub, />下一步</); assert.match(sub, /后台继续完善你的画像/);
   assert.match(sub, /缺少系统权限/); assert.doesNotMatch(sub, /接入微信<\/b><span>已接入/);
   evaluate('D.memory.profile={text:"x"}; D.system.wechat={}');
   evaluate('D.settings.engine_sort="claude"; delete D.settings.want_wechat; S.subs=null');
   evaluate('D.settings.onboarded=false; D.settings.drivers=[{name:"Codex",online:true}]; D.settings.engine="driver:Codex"; D.system.listener="运行中"; D.memory.profile={text:"x"}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}');
-  assert.match(evaluate("obView()"),/>开始使用</, "all set up: start");
+  assert.match(evaluate("obView()"),/>下一步</, "all set up: on to the finish page");
+  evaluate('S.ob.step=OB.findIndex(x=>x.key==="done")'); { const fin=evaluate("obView()"); assert.match(fin,/进入超级清单/); assert.match(fin,/我已经在帮你看消息了/); assert.doesNotMatch(fin,/上一步|>关闭<|跳过/, "the finish page has one button"); }
   assert.doesNotMatch(last,/id="gemkey"|id="provider-key"|onclick="testEngine/, "onboarding keeps connection details in the selected dialog");
   evaluate("S.ob=null");
   evaluate('S.item=45; byN(45).status="进行中"; document.querySelector("#saybox").value="电话确认了"; sendNote(true)');
@@ -1126,12 +1116,8 @@ function reset(item) {
   // no 小清 block in AI 做事: what it may read is allowed once, all of it, in the guide (and can be taken back in 更多)
   evaluate('D.settings.xiaobo={access:false}');
   assert.doesNotMatch(evaluate('S.setTab="work"; sysPage()'), /能看的项目文件夹/);
-  evaluate('S.found={tools:[{name:"Claude Code",readable:true}],projects:[{key:"project:/x/a",path:"/x/a",via:["Claude"],ts:9e12},{key:"project:/x/b",path:"/x/b",via:[],ts:0}]}; S.ob={step:OB.findIndex(x=>x.key==="know")}');
-  let know = evaluate("obView()");
-  for (const label of ["授权小清了解你的工作","授予小清只读访问权限","Claude Code 中的对话记录","本机 2 个项目目录","全部授权后继续"]) assert.ok(know.includes(label), label);
-  assert.doesNotMatch(know, /type="checkbox"[^>]*obScan/, "nothing to tick one by one");
-  await evaluate("xbAllow(true)"); know = evaluate("obView()");
-  assert.ok(evaluate("xbAllowed()")); assert.match(know, /已全部授权/); assert.match(know, /onclick="obGo\(1\)">下一步/);
+  assert.ok(!plain("OB.map(o=>o.key)").includes("know"), "reading the owner's work is no longer a guide step: it is asked in 设置 and once after an update");
+  await evaluate("xbAllow(true)"); assert.ok(evaluate("xbAllowed()"));
   evaluate("S.ob=null"); assert.match(evaluate('S.setTab="more"; sysPage()'), /小清访问权限[\s\S]*全部只读[\s\S]*收回权限/);
   evaluate('D.settings.xiaobo={access:false}'); assert.match(evaluate("newsView()"), /授权小清了解你的工作[\s\S]*全部授权/, "those who went through an older guide are asked once too");
   // talking with 小清: a page of its own, from the sidebar and from an item

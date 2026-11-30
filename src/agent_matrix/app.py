@@ -574,8 +574,8 @@ def build_state(root):
         for want in ("want_wecom", "want_dingtalk", "want_mail", "want_telegram"):
             settings[want] = bool(thread.setting(root, want, False))
         from . import setupshim
-        settings["setup_prompt"] = setupshim.prompt(root)   # the one message the owner pastes to their own AI
-        settings["part_prompts"] = {part: setupshim.part_prompt(part) for part in setupshim.PARTS}   # one part to a second AI
+        settings["setup_prompt"] = ""   # 「AI 提示词驱动」已停用并隐藏：不再把引导词交给页面
+        settings["part_prompts"] = {}
         settings["setup"] = setup_view(root)   # what the owner asked the driving AI to set up, and how far it got
         from . import cloudaccount   # 超级清单账号: what the page shows, read from this computer only (no network, no tokens)
         settings["cloud"] = _cloud_view(root, cfg)
@@ -608,7 +608,7 @@ def build_state(root):
         activity.swallowed(root, "app.build_state", exc)
     return {"demo": False, "gate":gate, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
             "settings": settings, "judgments": judged, "reply_timing_summary": timing_summary,
-            "guide": part("接入说明", lambda: drive.guide_text(str(drive.shim_path())), ""),
+            "guide": "",   # 同上：接入说明不再对页面公开
             **part("记忆", lambda: memory_view(root, items), {}),
             **part("通讯录", lambda: _contacts_view(root, items), {"people": [], "meetings": []}),
             "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) else [],

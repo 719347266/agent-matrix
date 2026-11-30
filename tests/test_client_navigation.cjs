@@ -94,7 +94,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
  h.run('openClient("示例玻璃公司")');assert.equal(h.run('contextItems().filter(isOpen).length'),2);
  await h.run('moveItems([1],1)');assert.equal(h.run('homeOf(byN(1)).kind'),'project');assert.equal(h.run('contextItems().filter(isOpen).length'),1);
  h.run('openListHome();S.moving=[1]');assert.match(h.run('moveView()'),/日常工作|个人生活|客户名称/);
- h.run('D.items=[];pickListSplit("need")');assert.match(h.run('allPage()'),/暂无需要你处理/);assert.equal(h.run('listSplit()'),'need');
+ h.run('D.items=[];pickListSplit("need")');assert.match(h.run('allPage()'),/还没有事项[\s\S]*新建事项[\s\S]*连接工作来源|还没有事项[\s\S]*新建事项/,"a first run is not a blank page");h.run('D.items=[{n:1,title:"x",status:"完成",who:"我",finished:"2026-11-01"}]');assert.match(h.run('allPage()'),/暂无需要你处理/,"items exist, just none for you now");h.run('D.items=[]');assert.equal(h.run('listSplit()'),'need');
  h.run('S.listMenu=true');for(const handler of h.events.get('keydown'))handler({key:'Escape'});assert.equal(h.run('S.listMenu'),false);
  assert.match(h.run('sideHTML()'),/按项目/);assert.match(h.run('sideHTML()'),/按联系人/);
  assert.doesNotMatch(h.run('allPage()'),/事项主视角|事项状态|截止日期筛选|按通讯录/);
