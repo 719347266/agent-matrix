@@ -1,5 +1,7 @@
 # 发版检查清单
 
+打包只用一条命令：`python3 tools/package.py`（测试 → Mac 签名 dmg + Windows 虚拟机构建，放进「下载/超级清单-<版本>」）。对外发加 `--notarize --publish`。用法见脚本开头。
+
 每次对外发版前逐条确认（`python tools/mac_release.py doctor` 会检查其中的签名与公钥项）。
 
 1. **会员公钥**：`src/agent_matrix/trust.py` 的 `BUILT_IN` 必须含生产账号服务的 Ed25519 公钥（`curl https://<生产服务>/.well-known/entitlement-key`，取 `public_key_pem` 转十六进制）。只有开发钥时，生产凭证会被判为不受信，所有用户降级为免费版。换签名私钥时：先把新公钥加进 `BUILT_IN` 发版，再让服务器换钥，两把并存一段时间。
