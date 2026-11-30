@@ -1,4 +1,5 @@
 """换设备迁移包：只带必要数据、不带凭证，导入前备份，坏包和越界路径一律拒绝。"""
+from contextlib import closing
 import gzip
 import io
 import json
@@ -55,7 +56,8 @@ class MigrateTests(unittest.TestCase):
         data, _ = migrate.make_bundle(make_root(self.a.name, items=3))
         b = Path(self.b.name)
         r = migrate.restore_bundle(b, data)
-        self.assertEqual(sqlite3.connect(b / "state/items.db").execute("SELECT count(*) FROM items").fetchone()[0], 3)
+        with closing(sqlite3.connect(b / "state/items.db")) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM items").fetchone()[0], 3)
         self.assertEqual((b / "state/memory/做事通用规矩.md").read_text(), "规矩")
         self.assertIsNone(r["backup"])
 
@@ -66,7 +68,8 @@ class MigrateTests(unittest.TestCase):
             migrate.restore_bundle(b, data)
         r = migrate.restore_bundle(b, data, replace=True)
         self.assertTrue((b / "state" / r["backup"] / "items.db").is_file())
-        self.assertEqual(sqlite3.connect(b / "state/items.db").execute("SELECT count(*) FROM items").fetchone()[0], 3)
+        with closing(sqlite3.connect(b / "state/items.db")) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM items").fetchone()[0], 3)
 
     def test_rejects_unsafe_and_broken_bundles(self):
         for bad in (b"not a bundle", gzip.compress(b"nope")):
