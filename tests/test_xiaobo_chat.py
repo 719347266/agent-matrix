@@ -175,6 +175,10 @@ class ChatTests(unittest.TestCase):
         text = xiaobo_chat.context(self.root, [{"text": "#118 怎样了"}])
         for part in ("本人主要做", "## 等本人的", "#118 人生模拟器开脑洞 · 待验收", "## #118 的详情"):
             self.assertIn(part, text)
+        # the item's own conversation (the same one in 小清's list): words without a number are about that item
+        about = xiaobo_chat.context(self.root, [{"text": "这个文档呢？"}], {"item": "rec118", "n": 118})
+        self.assertIn("## 这段对话专门在说 #118", about)
+        self.assertIn("## #118 的详情", about, "its plan and brief come along, without the owner naming it")
 
     def test_an_answer_does_what_the_owner_asked_and_says_so(self):
         sent = []

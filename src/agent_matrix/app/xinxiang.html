@@ -818,6 +818,13 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .dd-acts{display:flex;gap:8px;flex-wrap:wrap}
 .dd-acts .btn{height:30px;padding:0 14px;border-radius:99px;font-size:13px;font-weight:560}
 .d-strip{display:flex;flex-direction:column;gap:6px}
+.ds-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ds-row>.ds-file{flex:1;min-width:220px}.ds-row>.ds-links{flex:none}
+.d-src{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:12.5px;color:var(--ink3);margin:0 0 8px}
+.d-src .k{font-weight:600;color:var(--ink2)}
+.d-src a{color:var(--blue)}
+.plan-pending{margin:14px 0 4px;scroll-margin-top:12px}
+.plan-pending .pp-acts{display:flex;gap:8px;margin:10px 0 0}
+.d-records{display:flex;flex-direction:column;gap:2px;margin:14px 0 0}
 .ds-file{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sheet);color:var(--ink);text-decoration:none;min-width:0}
 .ds-file:hover{border-color:var(--brand-line);background:var(--brand-soft)}
 .ds-ic svg{width:16px;height:16px;fill:none;stroke:var(--ink2);stroke-width:1.4;display:block}
@@ -2341,9 +2348,7 @@ const CMD={usable:n=>`${n} 过`,elsewhere:n=>`${n} 完成`,restore:n=>`${n} 恢�
   done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,block:(n,t)=>`${n} 卡住 ${t}`,answer:(n,t)=>`${n} + ${t}`,
   rename:(n,t)=>`${n} 改名：${t}`,describe:(n,t)=>`${n} 说明：${String(t).replace(/\s*\n\s*/g," ")}`,undate:n=>`${n} 截止未定`,delegate:(n,t)=>`${n} 给 ${t}`};
 /* The next AI actions are shared with inbox cards; lists add permanent completion/cancel controls. */
-/* state-specific AI actions. A plan waiting for the owner is only opened from a list or card: it is approved or
-   changed in the item itself, after the whole plan has been read (开始执行 / 修改计划 stay there, under the plan). */
-function rowButtons(i){ return planWaits(i)?[["查看计划","view_plan","pri"]]:stepButtons(i); }
+function rowButtons(i){ return stepButtons(i); }   // state-specific AI actions
 /* Completion/cancel never depend on AI progress. Existing command submission handles all writes. */
 function listButtons(i){ return isOpen(i)?[...rowButtons(i),...(hinted(i)?[[TERM.act.notdone,"not_done",""]]:[]),["取消","cancel",""]]:[[TERM.act.restore,"restore",""]]; }
 /* Lists always offer 完成 / 取消; up to two AI decisions precede them.
@@ -2353,7 +2358,7 @@ function stepButtons(i){
   const A=TERM.act;
   if(["完成","取消"].includes(i.status)) return [];
   if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"],[A.outlineEdit,"answer","","说明提纲修改意见"]];
-  if(planWaits(i)) return [[A.planOk,"plan_ok","pri"],[A.planEdit,"add","","说明调整意见，小清将重新生成计划"]];
+  if(planWaits(i)) return [["查看计划","view_plan","pri"]];   // 开始执行 / 修改计划 sit under the plan itself: it is read before it is approved
   if(blockedAI(i)) return [[A.answer,"answer","pri","请输入答复内容"],[A.cont,"cont",""]];
   if(isWorking(i)) return [];
   if(i.status==="待验收") return [[i.plan&&i.plan.state!=="skipped"?A.usable:A.approve,i.plan&&i.plan.state!=="skipped"?"usable":"approve","pri"],[A.focus,"focus",""]];
@@ -2472,6 +2477,7 @@ function itemModeSeg(i){
 }
 function btn(i,[label,k,cls,ph]){ return `<button data-n="${i.n}" ${pendingFor(i.n)?"disabled aria-busy=\"true\"":""} class="btn ${cls||""}" onclick="event.stopPropagation();act(${i.n},'${k}',${ph?`'${ph}'`:"null"},this)">${label}</button>`; }
 function act(n,k,ph,el){
+  if(k==="view_plan") return viewPlan(n);
   if(k==="focus"){ const it=byN(n); if(it&&it.plan&&it.status==="待验收") planFeedback(n,"revise"); if(S.item!==n) openItem(n); else render(); setTimeout(()=>$("#saybox")?.focus(),30); return; }
   if(pendingFor(n))return;
   if(k==="done") return quickDone(n);
@@ -2500,7 +2506,6 @@ function itemSaidSync(n){
 }
 async function apply(n,k,arg){
   if(k==="plan_ok") return approvePlan(n);
-  if(k==="view_plan") return openItem(n,true);   // the whole plan is in the item's conversation, with 开始执行 / 修改计划 under it
   if(k==="usable"||k==="elsewhere") planFeedback(n,k);   // what the owner said about it: 小清's score; then the action itself
   if(LIVE){
     if(pendingFor(n))return;
@@ -6315,7 +6320,7 @@ function logTab(i){
   return `<div class="log">${th.map(m=>`<div class="log-row ${m.kind==="closed"?"closed":""}"><span class="at">${esc(m.at)}</span><span>${m.kind==="step"?`<b>${esc(m.driver||"AI")}</b> `:""}${linkify(m.text)}</span></div>`).join("")}</div>`;
 }
 function nowText(i){   // what is going on, in one line; the buttons say what can be done
-  if(planWaits(i)) return ["AI 已拟好计划，确认后开始执行。","violet"];
+  if(planWaits(i)) return ["计划已写好，看完再决定是否开始执行。","violet"];
   if(blockedAI(i)) return [`AI 需要你答复：<b>${esc(i.blocker)}</b>${i.tried?`<div class="hint" style="margin:4px 0 0">已尝试：${esc(i.tried)}</div>`:""}`,"red"];
   if(isWorking(i)){ const c=jobOf(i); return [`${esc(c.driver||"AI")} 执行中：${esc(c.step||"")}`,"blue"]; }
   if(i.status==="待验收") return ["AI 已完成，待你验收。","amber"];
@@ -7045,6 +7050,18 @@ function briefView(b){
     ${row("当前进展",richText(b.status||"")+(m.url?`<div class="br-mat"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title||"查看参考材料")} ↗</a>${m.who?`<span class="src">　${esc(m.who)}</span>`:""}</div>`:""))}
     ${(b.gaps||[]).length?row("待补齐",`<ul class="br-gaps">${b.gaps.map(g=>`<li>${richText(g)}</li>`).join("")}</ul>`):""}</div>`;
 }
+/* 「查看计划」：打开这件事，滚到对话里的完整计划；开始执行 / 修改计划就在计划下面 */
+function viewPlan(n){
+  if(S.item!==n) openItem(n); else render();
+  setTimeout(()=>{ const el=$("#plan-"+n); if(el&&el.scrollIntoView) el.scrollIntoView({block:"start",behavior:"smooth"}); },80);
+}
+/* 等本人确认的计划：作为对话里最新的一条，完整写出来，按钮紧跟在计划下面 */
+function planPending(i){
+  if(!planWaits(i)) return "";
+  const keep=S.planOpen; S.planOpen=i.n; const plan=planCard(i); S.planOpen=keep;
+  const A=TERM.act;
+  return `<div class="plan-pending" id="plan-${i.n}" data-msg="plan">${plan}<div class="pp-acts">${btn(i,[A.planOk,"plan_ok","pri"])}${btn(i,[A.planEdit,"add","","说明调整意见，小清将重新生成计划"])}</div>${inlineForm(i,"plan")}</div>`;
+}
 function planCard(i){
   const p=i.plan; if(!p||["完成","取消"].includes(i.status)) return "";
   if(p.state==="skipped") return `<div class="plan-card quiet">${XB()}<span class="hint" style="margin:0">${p.owner?"当前信息不足，小清稍后将重新评估。":`计划尚未生成。<button class="lnk" onclick="retryTaskPlan(${i.n})">重新规划</button>`}</span></div>`;
@@ -7096,20 +7113,24 @@ function composer(i){
     <div class="bot"><span>${what}，⌘↩ 发送</span><span class="btns"><button class="btn ghost" onclick="sendNote(false)" title="仅保存为本地备注，不发送给 AI">仅记备注</button><button class="btn pri" ${busy||cancelled?"disabled":""} onclick="sendSay()">发给 AI</button></span></div></div>`;
 }
 /* ---------- 事项详情：这件事本身在最上面，标题、截止、负责、项目都能直接改；AI 的计划和工作记录放在下面的分页 ---------- */
-const DETAIL_TABS={talk:"progress",log:"progress",sessions:"work",prompt:"work"};   // older tab names still land somewhere sensible
+/* 事项详情：上面是这件事从哪来、关联什么、要你做什么；下面是一条对话——小清、执行 AI、你说的话、每一版计划都在里面。
+   不再分「进展 / AI 计划 / 来源 / AI 工作记录」页签：来源在顶部，计划在对话里，工作记录和操作记录收在对话末尾。 */
 function itemView(i){
-  const want=DETAIL_TABS[S.tab]||S.tab||(planWaits(i)?"plan":"progress");   // a plan waiting for the owner opens on it
-  const th=D.threads[i.n]||[], said=th.filter(m=>m.from!=="system"&&m.kind!=="step").length, sess=(i.sessions||[]).length;
-  const live=!["完成","取消"].includes(i.status), hasPlan=(live&&i.who!=="我")||!!(i.plan&&live)||!!(i.work||{}).outline;
-  const tabs=[["progress","进展",0],...(hasPlan?[["plan","AI 计划",0]]:[]),["source","来源",0],["work","AI 工作记录",sess]];
-  const cur=tabs.some(([k])=>k===want)?want:"progress";
-  const body=cur==="plan"?dvKind(i)+planTab(i):cur==="source"?sourceTab(i)+sourceEvidence(i):cur==="work"?workTab(i):progressTab(i);
+  if(["plan","source","work","sessions","prompt"].includes(S.tab)){ const t=S.tab; S.tab=null; S.fold=t==="source"?null:(t==="plan"?"plan":"work")+i.n; if(t==="prompt") S.promptOpen=i.rid; }   // older links that asked for a tab: open that part
+  else if(S.tab){ if(["progress","talk","log"].includes(S.tab)&&String(S.fold||"").endsWith(String(i.n))) S.fold=null; S.tab=null; }   // asked for the conversation itself
   return `<div class="d-head">${detailTop(i)}${titleView(i)}${metaChips(i)}
     <div class="d-quick acts">${quickDoc(i)}${stepButtons(i).map(b=>btn(i,b)).join("")}</div></div>
-    <div class="d-main">${aiPickView(i)}${decisionCard(i)}${deliverStrip(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${contextZone(i)}${replyView(i)}${noticeView(i)}</div>
-    <div class="tabs" role="tablist">${tabs.map(([k,l,c])=>`<button class="tab ${cur===k?"on":""}" role="tab" aria-selected="${cur===k}" onclick="S.tab='${k}';render()">${l}${c?`<span class="n">${c}</span>`:""}</button>`).join("")}</div>
-    <div class="d-body">${body}</div><div class="spacer"></div>
-    ${cur==="progress"?itemComposer(i):""}`;
+    <div class="d-main">${sourceLine(i)}${chainLine(i)}${aiPickView(i)}${decisionCard(i)}${deliverStrip(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${contextZone(i)}${replyView(i)}${noticeView(i)}</div>
+    <div class="d-body">${progressTab(i)}</div><div class="spacer"></div>
+    ${itemComposer(i)}`;
+}
+/* 这件事怎么来的：一行，放在最上面 */
+function sourceLine(i){
+  const bits=[esc(i.source||"手动添加"),...sourceAttribution(i).map(([k,v])=>`${esc(k)}：${esc(v)}`)];
+  const parent=i.parent&&byN(i.parent), kids=D.items.filter(x=>x.parent===i.n);
+  const rel=[parent?`给 <a href="#" onclick="openItem(${parent.n});return false">#${parent.n} ${esc(parent.title)}</a> 准备的前置材料`:"",
+    kids.length?`前置材料：${kids.map(k=>`<a href="#" onclick="openItem(${k.n});return false">#${k.n}</a>`).join("、")}`:""].filter(Boolean);
+  return `<div class="d-src"><span class="k">来源</span><span>${bits.join(" · ")}</span>${i.source_url?`<a href="${esc(i.source_url)}" target="_blank" rel="noopener">查看来源 ↗</a>`:""}${rel.map(r=>`<span>${r}</span>`).join("")}</div>`;
 }
 /* 事项详情的规矩：
    顶栏左边是「这是哪件事」（编号、状态），右边是操作（完成、⋯、×），× 永远在最右；
@@ -7121,9 +7142,10 @@ function detailTop(i){
       ${headDone(i)}${headMore(i)}${w?`<button class="d-close" onclick="closeItem()" aria-label="关闭详情" title="关闭 (Esc)">×</button>`:""}</div>`;
 }
 function decisionCard(i){
-  const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1], step=stepButtons(i);
-  const extra=checkView(i)+reachLine(i)+lessonLine(i)+(last&&last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:"");
-  const form=inlineForm(i);
+  const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
+  const step=!isWorking(i)&&(blockedAI(i)||planWaits(i))?[]:stepButtons(i);   // answering / the plan: the bar over the chat box has these buttons, once
+  const extra=checkView(i)+lessonLine(i)+(last&&last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:"");
+  const form=planWaits(i)?"":inlineForm(i);   // a plan's own form is under the plan, in the conversation
   if(!step.length&&!extra&&!form) return tone&&what?`<div class="d-now ${tone}">${what}</div>`:"";   // nothing to decide: one quiet line says where it stands
   const doc=docInDecision(i)?docFile(i)+dvReview(i):"";   // in review: look at the document, then decide
   return `<section class="d-decide ${tone}">${doc}<div class="dd-row"><div class="dd-what">${what}</div>${step.length?`<div class="dd-acts">${step.map(b=>btn(i,b)).join("")}</div>`:""}</div>${extra}${form}</section>`;
@@ -7133,16 +7155,25 @@ function docFile(i){
   const w=workDocInfo(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
   if(!w.doc) return "";
   const fromDv=last&&last.url===w.doc.url, title=fromDv?String(last.summary||"交付"):w.doc.title;
-  return `<a class="ds-file" href="${esc(w.doc.url)}" target="_blank" rel="noopener" title="${esc(w.doc.url)}"><span class="ds-ic">${DOC_IC}</span><span class="ds-t">${esc(title)}</span><span class="ds-v">${fromDv?`v${last.v}`:esc(w.doc.how)}</span><span class="ds-go">打开文档 ↗</span></a>`;
+  return `<a class="ds-file" href="${esc(w.doc.url)}" target="_blank" rel="noopener" title="${esc(w.doc.url)}"><span class="ds-ic">${DOC_IC}</span><span class="ds-t">${esc(title)}</span>${fromDv?`<span class="ds-v">v${last.v}</span>`:""}<span class="ds-go">打开文档 ↗</span></a>`;
 }
 const docInDecision = i => i.status==="待验收"&&!!workDocInfo(i).doc;
+/* 不用小清挑的参考文档：让小清不带这份文档重写计划（和「修改计划」同一条路） */
+async function dropMaterial(n){
+  const i=byN(n), t=((((i||{}).plan||{}).brief||{}).material||{}).title||"这份文档";
+  if(!(await openConfirm({title:"不使用该文档",body:`小清会不再参考《${t}》，重新写这件事的计划。`,confirmText:"不使用"}))) return;
+  apply(n,"add",`不要用《${t}》这份文档，按这件事本身重新写计划`);
+}
 function deliverStrip(i){
   const w=workDocInfo(i), list=D.deliverables[i.n]||[];
   const chats=(i.sessions||[]).filter(s=>s.can_open);
   const talk=chats.length===1?sessionControl(chats[0],"lnk","继续原对话",true):chats.length?`<button class="lnk" onclick="S.tab='work';render()">原对话（${chats.length}）</button>`:"";
   if(!w.doc&&!w.vers&&!w.rel&&!w.why) return talk?`<div class="ds-links">${talk}</div>`:"";
   const doc=docInDecision(i)?"":docFile(i);
-  return `<section class="d-strip">${doc}${w.why}${doc?dvReview(i):""}<div class="ds-links">${talk}<button class="lnk" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">${w.doc?"更换文档":"关联文档"}</button></div>${w.rel}${w.vers}</section>`;
+  const material=!!(((i.plan||{}).brief||{}).material||{}).url&&w.doc&&w.doc.how!=="最新交付"&&w.doc.how!=="交付";
+  const drop=material&&!["完成","取消"].includes(i.status)?`<button class="lnk" onclick="dropMaterial(${i.n})">不使用该文档</button>`:"";
+  const links=`<div class="ds-links">${talk}<button class="lnk" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">${w.doc?"更换文档":"关联文档"}</button>${drop}</div>`;
+  return `<section class="d-strip">${doc?`<div class="ds-row">${doc}${links}</div>${dvReview(i)}`:links}${w.why}${w.rel}${w.vers}</section>`;   // 打开 / 更换 / 不使用 in one row; what 小清 said about it below
 }
 /* 这件事本身：只显示有内容的部分，统一用「小标题在上、正文在下」，不套卡片 */
 function contextZone(i){
@@ -7154,7 +7185,7 @@ function contextZone(i){
   const quote=q?`<div class="cz-sec"><div class="cz-k">原话</div><blockquote class="cz-quote${long&&!open?" clamp":""}">${esc(q.slice(0,open?3000:400))}</blockquote>${long?`<button class="lnk cz-more" onclick="S.quoteOpen=${open?"null":n};render()">${open?"收起":"展开"}</button>`:""}</div>`:"";
   const done=i.criterion?`<div class="cz-sec"><div class="cz-k">做到什么算完</div><div class="cz-txt">${esc(i.criterion)}</div></div>`:"";
   const bg=String(i.extra||"").trim()?`<details class="cz-fold"${S.bgOpen===n?" open":""} ontoggle="S.bgOpen=this.open?${n}:null"><summary>背景与要求</summary>${itemBackground(i)}</details>`:"";
-  const parts=[desc,quote,done,bg,aboutWait(i),peopleLine(i),chainLine(i)].filter(Boolean);
+  const parts=[desc,quote,done,bg,aboutWait(i),peopleLine(i)].filter(Boolean);   // 关联 is at the top, under 来源
   return parts.length?`<section class="cz">${parts.join("")}</section>`:"";
 }
 function peopleLine(i){
@@ -7264,8 +7295,10 @@ async function saveDesc(n){
 /* 分页：进展（和 AI 的来回 + 折叠的操作记录）、AI 计划、来源、AI 工作记录 */
 function progressTab(i){
   const th=D.threads[i.n]||[], logs=th.filter(m=>m.from==="system"||m.kind==="step").length;
-  const fold=(key,label,html)=>`<details class="log-fold"${S.fold===key+i.n?" open":""} ontoggle="S.fold=this.open?'${key}${i.n}':(S.fold==='${key}${i.n}'?null:S.fold)"><summary>${label}</summary>${html}</details>`;
-  return itemChat(i)+replyState(i)+(logs?fold("log",`操作记录（${logs}）`,logTab(i)):"");   // what was said with the working AI is in the chat above (woven in by the server)
+  const fold=(key,label,html)=>{ const open=S.fold===key+i.n; return `<details class="log-fold"${open?" open":""} ontoggle="if(this.open!==(S.fold==='${key}${i.n}')){S.fold=this.open?'${key}${i.n}':null;render()}"><summary>${label}</summary>${open?html():""}</details>`; };   // drawn only when open
+  const sess=(i.sessions||[]).length, live=!["完成","取消"].includes(i.status), plan=!planWaits(i)&&((live&&i.who!=="我")||!!(i.plan&&live)||!!(i.work||{}).outline);
+  const tail=[plan?fold("plan","AI 计划",()=>dvKind(i)+planTab(i)):"",fold("work",`AI 工作记录${sess?`（${sess}）`:""}`,()=>workTab(i)),logs?fold("log",`操作记录（${logs}）`,()=>logTab(i)):""].filter(Boolean).join("");
+  return itemChat(i)+planPending(i)+replyState(i)+`<div class="d-records">${tail}</div>`;   // what was said with the working AI is in the chat above (woven in by the server)
 }
 /* 事项里直接跟小清聊：每件事一段自己的对话（也在小清的对话列表里），小清带着这件事的全部背景回答、办事 */
 const ITEM_XB={};

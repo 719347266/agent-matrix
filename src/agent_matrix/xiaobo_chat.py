@@ -724,7 +724,10 @@ def context(root, said, focus=None, config=None):
     by_n = {int(str(r.get("编号"))): r for r in rows if str(r.get("编号") or "").isdigit()}
     from .eventbrief import build as brief
     history = thread.history(root)
-    for n in mentioned(rows, said):
+    own = int(focus["n"]) if focus and str(focus.get("n") or "").isdigit() and int(focus["n"]) in by_n else None
+    if own:   # 事项里的对话（和小清对话页里是同一段）：本人说「这个」「这份文档」默认就是这件事和它的参考资料
+        out.append(f"## 这段对话专门在说 #{own}\n- 本人说「这个」「这件事」「这份文档」时，默认指 #{own} 和它计划里的参考文档、相关资料；不用再问是哪件事。")
+    for n in list(dict.fromkeys(([own] if own else []) + mentioned(rows, said)))[:4]:
         r = by_n.get(n)
         if not r:
             continue
