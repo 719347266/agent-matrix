@@ -64,7 +64,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
    o.run("foldListNav('"+key+"')");assert.match(o.run('sideHTML()'),new RegExp('data-nav-key="'+key+'-fold"[^>]*aria-expanded="false"'));
    assert.ok(!o.run('sideHTML()').includes('data-nav-key="'+key+'-open"'),'总览随分组收起');
    assert.match(page,new RegExp('class="list-children"><button[^>]+data-nav-key="'+key+'-open"[^>]*><span class="lab">'+name+'总览</span>'));
-   assert.match(row,/class="group-arrow"[^>]*><\/span><span class="c">/);
+   assert.match(row,/<span class="c">\d+<\/span><span class="group-arrow"/);
    assert.equal(o.run('S.listContext'),null);
   }
   assert.match(o.run('sideHTML()'),/data-nav-key="daily-open" onclick="openListContext/);
@@ -130,6 +130,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
   assert.equal(book.plain('D.people.filter(p=>p.name==="示例同事").length'),1,'but is one person');
   book.run('foldContactGroup("other")');assert.match(book.run('sideHTML()'),/data-channel="other"[^>]*>[\s\S]*?contact-group-body" hidden/);
   const channel=h2.match(/<button[^>]+data-nav-key="contact-fold-feishu"[^>]*>[\s\S]*?<\/button>/)[0];
+  assert.match(channel,/class="list-primary contact-group-h"/);
   assert.match(channel,/aria-expanded="true" onclick="foldContactGroup\('feishu'\)"[^>]*>[\s\S]*?feishu.png[\s\S]*?飞书<\/span><span class="c">\d+<\/span><span class="group-arrow" aria-hidden="true">/);
   assert.doesNotMatch(h2,/focusContactGroup|class="list-nav-fold"/);
   book.run('filterContactNav("");foldContactGroup("feishu")');const kept=harness({storage:book.storage});kept.run('pickPerspective("people")');
