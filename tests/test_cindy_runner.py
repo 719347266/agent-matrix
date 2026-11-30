@@ -7,7 +7,9 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import time
+import os
 import unittest
+os.environ["XINXIANG_ALLOW_EXTERNAL"] = "1"   # 外部 AI 驱动已停用，这些测试专门验证它的旧协议
 from contextlib import redirect_stdout
 from unittest.mock import patch
 

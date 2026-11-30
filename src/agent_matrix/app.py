@@ -518,7 +518,7 @@ def build_state(root):
            for m in part("动态", lambda: inbox.messages(root, 150), [])]
     judged = {n_of[rid]: j for rid, j in part("判断记录", lambda: thread.judgments(root), {}).items() if n_of.get(rid)}
     settings = {"auto_assign": bool(thread.setting(root, "auto_assign", False)),
-                "builtin_driver": bool(thread.setting(root, "builtin_driver", True)),
+                "builtin_driver": True if not aidrivers_external() else bool(thread.setting(root, "builtin_driver", True)),
                 "engine": thread.setting(root, "engine", "codex"),
                 "onboarded": bool(thread.setting(root, "onboarded", False)),
                 "guide_version": int(thread.setting(root, "guide_version", 0) or 0),   # which first-run guide the owner went through
@@ -547,7 +547,7 @@ def build_state(root):
         settings["cindy"] = {}
     try:
         from . import aidrivers
-        settings["drivers"] = aidrivers.known(root)   # every AI that came and said who it is
+        settings["drivers"] = aidrivers.known(root) if aidrivers_external() else []
     except Exception as exc:
         activity.swallowed(root, "app.drivers", exc)
         settings["drivers"] = []
@@ -556,7 +556,7 @@ def build_state(root):
     settings["engine_fallback"] = fallback_engine(root) or ""   # 叫不醒时谁来顶上; "" = nobody
     try:  # waking the AIs in other apps, and whether the built-in driver stands in for one right now
         from . import wakeup
-        settings["wake"] = wakeup.status(root)
+        settings["wake"] = wakeup.status(root) if aidrivers_external() else {}
     except Exception as exc:
         activity.swallowed(root, "app.wake", exc)
         settings["wake"] = {}
@@ -1253,6 +1253,11 @@ def _settling_chats(root):
     return settling
 
 
+def aidrivers_external():
+    from . import aidrivers
+    return aidrivers.external_enabled()
+
+
 WORDED = {"error", "reply", "message", "why", "problem", "hint", "detail", "error_text", "headline", "summary"}
 
 
@@ -1707,7 +1712,9 @@ class Handler(BaseHTTPRequestHandler):
                 names = {"driver:" + d["name"] for d in aidrivers.known(root)}
                 if not row:
                     return self._send(400, {"ok": False, "reply": "找不到这件事。"})
-                if to not in {"", aidrivers.HANDOFF, "cindy", *aidrivers.LOCAL} | names:
+                if not aidrivers_external():   # 不再能交给外部 AI
+                    names = set()
+                if to not in ({"", "cindy", *aidrivers.LOCAL} | names | ({aidrivers.HANDOFF} if aidrivers_external() else set())):
                     return self._send(400, {"ok": False, "reply": "没有这个 AI。"})
                 try:
                     from . import thread as conversation
@@ -2089,7 +2096,7 @@ class Handler(BaseHTTPRequestHandler):
                         kick(root, force=True)
                     except Exception as exc:
                         activity.swallowed(root, "app.main_ai", exc)
-                if "cindy_wake_url" in body:   # the address of Cindy's webhook trigger, pasted by the owner: tried at once
+                if "cindy_wake_url" in body and aidrivers_external():   # the address of Cindy's webhook trigger, pasted by the owner: tried at once
                     try:
                         hook = aidrivers.set_hook(root, "cindy", str(body["cindy_wake_url"] or ""))
                     except ValueError as exc:
@@ -2139,7 +2146,7 @@ class Handler(BaseHTTPRequestHandler):
                     thread.set_setting(root, "pickup_app", body["pickup_app"])
                 if body.get("gpt_open") in GPT_OPEN:
                     thread.set_setting(root, "gpt_open", body["gpt_open"])
-                if "builtin_driver" in body:
+                if "builtin_driver" in body and aidrivers_external():   # 内置 AI 一直开着；不再能关掉去等外部 AI
                     thread.set_setting(root, "builtin_driver", bool(body["builtin_driver"]))
                 if "onboarded" in body:
                     thread.set_setting(root, "onboarded", bool(body["onboarded"]))
@@ -2304,6 +2311,8 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=kick, args=(root, load(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
                 return self._send(200, {"ok": True})
             if path == "/api/cindy/setup":
+                if not aidrivers_external():
+                    return self._send(410, {"ok": False, "reply": "这个功能已停用"})
                 from . import local_sessions
                 return self._send(200, {"ok": True, "text": local_sessions.cindy_setup_text(root)})
             if path == "/api/providers":

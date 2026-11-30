@@ -300,7 +300,8 @@ def run_loop(root, config, *, max_jobs=200):
     finds nothing keeps looking while other lanes are busy, so new work never waits for the whole batch."""
     from . import activity, drive, thread as conversation
     root = Path(root)
-    if not conversation.setting(root, "builtin_driver", True):
+    from .config import external_drivers_enabled as external_enabled
+    if external_enabled() and not conversation.setting(root, "builtin_driver", True):
         return {"ok": True, "jobs": 0, "builtin": "off"}
     if os.name != "nt":
         signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(143)))

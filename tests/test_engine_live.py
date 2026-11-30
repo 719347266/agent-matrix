@@ -44,7 +44,7 @@ class LiveTests(unittest.TestCase):
     def test_step_labels_read_like_a_person(self):
         self.assertEqual(step_label("WebFetch", {"url": "https://feishu.cn/docx/abc"}), "看网页 feishu.cn")
         self.assertEqual(step_label("mcp__lark__docs_fetch", {}), "调用工具")
-        self.assertTrue(step_label("Bash", {"command": "x" * 200}).endswith("…"))
+        self.assertEqual(step_label("Bash", {"command": "x" * 200}), "执行一步操作")
         self.assertEqual(step_label("Weird", None), "用 Weird")
 
     def test_claude_gets_the_macs_proxy_when_started_from_xinxiang(self):

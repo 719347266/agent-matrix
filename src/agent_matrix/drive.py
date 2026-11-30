@@ -2254,6 +2254,10 @@ def main(argv=None):
     path = args.config.resolve()
     root = path.parent
     os.environ["XINXIANG_DRIVER"] = args.driver
+    from . import aidrivers
+    if args.command in ("hello", "next", "guide", "wake-hook", "handoff") and not aidrivers.external_enabled():
+        print(json.dumps({"ok": False, "error": "这个功能已停用"}, ensure_ascii=False))
+        return 1
     install_shim(root)
     try:
         if args.command == "guide":
