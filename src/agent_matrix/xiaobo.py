@@ -26,6 +26,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 
 from .timeutil import TZ
 
@@ -68,9 +69,14 @@ def home(root):
 
 def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + "-", suffix=".tmp")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ---- plans ---------------------------------------------------------------------------------------------------

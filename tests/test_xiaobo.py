@@ -29,6 +29,24 @@ class PlanTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
 
+    def test_concurrent_project_cache_writers_publish_complete_files(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        path = self.root / "本机项目.json"
+        ready = Barrier(2)
+        replace = Path.replace
+
+        def publish(source, target):
+            ready.wait(timeout=5)
+            return replace(source, target)
+
+        values = [json.dumps({"folders": [str(n)]}) for n in range(2)]
+        with patch.object(Path, "replace", publish), ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda value: xiaobo._write(path, value), values))
+        self.assertIn(path.read_text(), values)
+        self.assertEqual(list(self.root.iterdir()), [path])
+
     def test_a_good_plan_passes_and_a_vague_one_is_sent_back_with_what_to_fix(self):
         plan, problems = xiaobo.validate(good_plan())
         self.assertEqual(problems, [])
