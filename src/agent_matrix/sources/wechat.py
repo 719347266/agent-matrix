@@ -205,7 +205,7 @@ def renew(config, *, timeout=240):
             done = subprocess.run(["osascript", "-e", apple], capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", timeout=timeout)
         except subprocess.TimeoutExpired:
-            return {"ok": False, "error": "更新钥匙太久没有完成，请再试一次。"}
+            return {"ok": False, "error": "获取太久没有完成，请再试一次。"}
         if done.returncode != 0:
             said = (done.stderr or done.stdout or "").strip()
             if "-128" in said or "canceled" in said.lower() or "取消" in said:
@@ -213,19 +213,19 @@ def renew(config, *, timeout=240):
             if "task_for_pid" in said or "重新签名" in said or "重签" in said:   # the block showed up only on trying
                 return {"ok": False, "blocked": True,
                         "error": "你的微信版本不允许其他程序读取聊天记录，这是微信自身的安全限制。超级清单不会改动你的微信去绕过它。"}
-            return {"ok": False, "error": "更新钥匙没有完成：" + _why(said)}
+            return {"ok": False, "error": "获取没有完成：" + _why(said)}
     elif os.name == "nt":
         ps = f"$p = Start-Process -FilePath '{cli}' -ArgumentList 'init','--force' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"
         try:
             done = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=timeout, creationflags=NO_WINDOW)
         except subprocess.TimeoutExpired:
-            return {"ok": False, "error": "更新钥匙太久没有完成，请再试一次。"}
+            return {"ok": False, "error": "获取太久没有完成，请再试一次。"}
         if done.returncode != 0:
             said = (done.stderr or done.stdout or "").strip()
             if "canceled" in said.lower() or "取消" in said:
                 return {"ok": False, "cancelled": True, "error": "已取消，没有更新。"}
-            return {"ok": False, "error": "更新钥匙没有完成：" + _why(said)}
+            return {"ok": False, "error": "获取没有完成：" + _why(said)}
     else:
         return {"ok": False, "error": "这台电脑的系统不支持读微信。"}
     left = stale_keys()

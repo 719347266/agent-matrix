@@ -265,7 +265,7 @@ function reset(item) {
   let wx = pane("tool");
   for (const label of ["读微信","setSetting('wechat_enabled',false)","上次读取 11-20 14:00","单轮最多同步 4 个会话","wechatCheck()"]) assert.ok(wx.includes(label), label);
   assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/已接入 微信/);
-  evaluate('D.system.wechat.stale=1'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["wechat-keys"]); assert.match(pane("tool"),/更新钥匙/);
+  evaluate('D.system.wechat.stale=1'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["wechat-keys"]); assert.match(pane("tool"),/获取/);
   evaluate('D.system.wechat.stale=0');
   assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/数据接入<\/span><span class="val">微信/);
   evaluate('D.system.wechat.status={ok:false,error:"微信没有打开",at:"11-20 14:02"}');
@@ -274,7 +274,7 @@ function reset(item) {
   evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 飞书/);
   evaluate('D.settings.want_feishu=false');
-  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","ai","done"], "login comes first on its own page; then a name, one work source, the AI that drives 小清, and the finish page");
+  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","store","ai","done"], "login comes first on its own page; then a name, one work source, where the data is kept, the AI that drives 小清, and the finish page");
   // 超级清单账号: sign-in by region in the browser; signed out it runs as the free plan on this computer
   const cloudFree={servers:{},regions:{cn:"国内",global:"海外"},methods:{cn:[{provider:"dingtalk",name:"钉钉"},{provider:"feishu",name:"飞书"},{provider:"wecom",name:"企业微信"}],global:[{provider:"google",name:"Google"},{provider:"apple",name:"Apple"}]},
     logged_in:false,limits:{name:"免费版",wechat_conversations:5,monthly_meetings:10},usage:{wechat:{used:4,limit:5},meetings:{used:2,limit:10}},wechat_held:0,meetings_waiting:0};
@@ -1343,12 +1343,12 @@ function reset(item) {
   assert.ok(/<span>立即同步<\/span>/.test(html));
   // 微信读取钥匙过期：一张卡说清是什么、影响什么，一个「更新钥匙」按钮；更新中按钮不消失
   const keysCard = evaluate('wxKeysRow({wechat:{enabled:true,installed:true,stale:2,status:{missed:3}}})');
-  assert.match(keysCard, /读取钥匙需要更新/); assert.match(keysCard, /已记下 3 个会话，更新后自动补读/); assert.match(keysCard, /onclick="wxRenew\(\)">更新钥匙/);
-  assert.match(evaluate('S.wxRenew={busy:true}; wxKeysRow({wechat:{enabled:true,stale:1,status:{}}})'), /更新中…[\s\S]*输入电脑密码/);
+  assert.match(keysCard, /需要手动获取微信最新消息/); assert.match(keysCard, /已记下 3 个会话，获取后自动补读/); assert.match(keysCard, /onclick="wxRenew\(\)">获取/);
+  assert.match(evaluate('S.wxRenew={busy:true}; wxKeysRow({wechat:{enabled:true,stale:1,status:{}}})'), /获取中…[\s\S]*输入电脑密码/);
   // 微信无法更新密钥时：不给会失败的更新按钮；展开微信卡片时自带微信专属同步频率，不在下方「过滤与频率」重复出现
   const blockedSys = '{wechat:{enabled:true,installed:true,stale:4,status:{blocked:true}}}';
   const blocked = evaluate(`wechatRows({}, ${blockedSys})`);
-  assert.match(blocked, /每 25 秒自动同步一次/); assert.match(blocked, /wechatRetry\(\)/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button");
+  assert.match(blocked, /每 25 秒自动同步一次/); assert.match(blocked, /可能漏读消息，仅供测试，不够稳定/); assert.match(blocked, /wechatRetry\(\)/); assert.doesNotMatch(blocked, /wxRenew\(\)/, "blocked: no doomed button");
   const wxCardOpen = evaluate(`S.srcOpen={wechat:true}; srcCard("wechat","微信",{},${blockedSys},wechatRows({},${blockedSys}))`);
   assert.match(wxCardOpen, /同步频率[\s\S]*setSyncInterval\('wechat'/);
   evaluate('S.srcOpen={}');

@@ -1338,6 +1338,7 @@ details[open]>.set-sum:before,.more-set[open]>summary:before,.sub-other[open]>su
 .src-card.attn{border-color:var(--red);box-shadow:0 0 0 1px var(--red) inset}
 .src-head{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:12px 15px;cursor:pointer}
 .src-head:hover{background:var(--hover)}
+.beta-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;background:var(--subtle);color:var(--ink3);font:600 10.5px/16px var(--mono);letter-spacing:.3px;vertical-align:1px}
 .src-name{font-size:15px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .src-freq{font-size:12px;color:var(--ink3);background:var(--subtle);border:1px solid var(--line2);border-radius:99px;padding:2px 8px;flex:none;font-variant-numeric:tabular-nums}
 .src-add-hint{font-size:12.5px;color:var(--ink3);flex:none}
@@ -3437,6 +3438,7 @@ function entitiesOf(list){
 }
 const TAG_CLS={"客户":"amber","会议":"blue"};
 const entTag = e => e.kind===e.name||e.kind==="自己"?"":`<span class="pill ${TAG_CLS[e.kind]||""}">${esc(e.kind)}</span>`;
+const betaTag=id=>id==="wechat"?`<span class="beta-tag" title="可能漏读消息，仅供测试，不够稳定">Beta</span>`:"";
 const SRC_LABELS={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",mail:"邮箱",jira:"Jira"};
 function itemChannel(i){
   const q=String(i.quote||""), l=String(i.source_url||i.link||""), s=String(i.source||""), o=originOf(i), g=String(o.group||"");
@@ -4094,7 +4096,7 @@ function syncPoll(){   // the reads take seconds to a minute, the AI round a min
     if(n>S.sync.n){ S.sync.n=n; await load(); }
     if(gone>=180000||(n&&gone>=90000)){
       await load();
-      const held=(wxStale(D.system)&&!wxBlocked(D.system))?"；微信读取钥匙需要更新，最近的微信消息还没读到，可在设置的微信处更新":"";
+      const held=(wxStale(D.system)&&!wxBlocked(D.system))?"；由于微信限制，最近的微信消息还没读到，可在设置的微信处点击获取":"";
       toast((S.sync.n?`同步完成，新增 ${S.sync.n} 件事项`:"同步完成，暂无新待办")+held); S.sync=null; paintSync(); return;
     }
     syncPoll();
@@ -4246,7 +4248,7 @@ function wxProHint(){ toast("微信仅 Pro 可用，升级后即可接入"); S.c
 const obTool=(key,on,done,name)=>{
   const id=key.replace(/^want_/,""), active=!!(done||on);
   const locked=id==="wechat"&&wxLocked()&&!done;
-  return `<button type="button" class="ob-tool-card ${active?"on":""}" ${done?"disabled":locked?`onclick="wxProHint()"`:`onclick="setSetting('${key}',${!on})"`}><span class="ob-tool-ic">${brandIcon(id,30)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${done?`${name} · 已接入`:name}${locked?wxProTag():""}</span><span class="ob-tool-sub">${OB_TOOL_SUB[id]||""}</span></span><span class="ob-tool-chk">${active?OB_CHK_SVG:""}</span></button>`;
+  return `<button type="button" class="ob-tool-card ${active?"on":""}" ${done?"disabled":locked?`onclick="wxProHint()"`:`onclick="setSetting('${key}',${!on})"`}><span class="ob-tool-ic">${brandIcon(id,30)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${done?`${name} · 已接入`:name}${locked?wxProTag():""}${betaTag(id)}</span><span class="ob-tool-sub">${OB_TOOL_SUB[id]||""}</span></span><span class="ob-tool-chk">${active?OB_CHK_SVG:""}</span></button>`;
 };
 const obCanScan=k=>{ const st=D.settings||{}; return scanReady(k)||(k==="feishu"&&st.want_feishu)||(k==="wechat"&&st.want_wechat); };   // chosen just now: it will be connected first
 /* everything the AI is doing for the owner right now, in order, with how long each usually takes */
@@ -4305,10 +4307,15 @@ const OB=[
   {key:"tools",title:"连一个工作来源",sub:"点一个，开始授权；连上后小清就能读到你的消息。",body:(st,s)=>{
     const direct=DIRECT_SOURCES.map(id=>{
       const [tone,state]=srcStatus(id,st,s);
-      return `<button class="ob-tool-card ${st["want_"+id]||tone==="ok"?"on":""}" onclick="obSource('${id}')"><span class="ob-tool-ic">${brandIcon(id,28)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${SRC_LABELS[id]}</span><span class="ob-tool-sub">${tone?esc(state):OB_TOOL_SUB[id]}</span></span><span aria-hidden="true">›</span></button>`;
+      return `<button class="ob-tool-card ${st["want_"+id]||tone==="ok"?"on":""}" onclick="obSource('${id}')"><span class="ob-tool-ic">${brandIcon(id,28)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${SRC_LABELS[id]}${betaTag(id)}</span><span class="ob-tool-sub">${tone?esc(state):OB_TOOL_SUB[id]}</span></span><span aria-hidden="true">›</span></button>`;
     });
     return `<div class="ob-tool-grid">${obTool("want_feishu",st.want_feishu,s.record?.feishu_ready,"飞书")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${direct.join("")}</div>${readBlock()}`;
   }},
+  {key:"store",title:"数据存放",sub:"数据始终先保存在本机，这里选择是否另做一份备份。",body:st=>{
+    const r=(D.system||{}).record||{}, mode=r.mode||"feishu", ok=r.feishu_ready!==false;
+    const opts=[["feishu","飞书多维表格","备份到你自己的飞书，可在飞书中查看"],["device","仅本地存储","不做外部备份，换设备后无法恢复"]].filter(([k])=>k!=="feishu"||ok);
+    return `<div class="ob-tool-grid">${opts.map(([k,l,d])=>`<button class="ob-tool-card ${mode===k?"on":""}" onclick="pickStore('${k}')"><span class="ob-tool-ic">${brandIcon(k,28)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${l}</span><span class="ob-tool-sub">${d}</span></span></button>`).join("")}</div>
+      <p class="hint" style="margin:8px 2px 0">Notion 可稍后在「设置 → 数据与通知」连接。</p>`; }},
   {key:"ai",title:"选择驱动小清的 AI",sub:"默认用你已登录的 AI 订阅套餐，自动检测本机已登录的账号。",body:st=>{
     const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&SUB_OK(sub)||apiReady(st);
     const list=setupSteps(), done=obReady(list), tools=list.filter(x=>["feishu","slack","wechat",...DIRECT_SOURCES].includes(x.k));
@@ -4502,7 +4509,7 @@ function setupChecks(){
   if(r.feishu_ready&&r.feishu_broken) out.push({key:"feishu",tab:"tool",ai:"feishu",need:true,title:"飞书",state:"bad",
     text:`已接入，但自 ${esc(r.feishu_broken.since||"刚才")} 起无法读取：${esc(r.feishu_broken.why||"原因未知")}。会议、聊天与飞书任务暂无法同步，重新授权登录即可恢复。`});
   const fda=wxBad&&(s.wechat.status||{}).fda;   // macOS keeps WeChat's files from 小清: only the owner can allow it
-  if(!fda&&wxStale(s)&&!wxBlocked(s)) out.push({key:"wechat-keys",tab:"tool",need:true,title:"微信读取钥匙需要更新",state:"bad",text:wxKeysText(s),ctl:wxKeysBtn()});
+  if(!fda&&wxStale(s)&&!wxBlocked(s)) out.push({key:"wechat-keys",tab:"tool",need:true,title:"需要手动获取微信最新消息",state:"bad",text:wxKeysText(s),ctl:wxKeysBtn()});
   if(fda) out.push({key:"wechat",tab:"tool",need:true,title:"微信：缺少系统权限",state:"bad",text:"macOS 尚未授予超级清单后台读取微信聊天文件的权限，需在系统设置中手动开启，开启后点击「已开启，检测」。"+fdaNote(),ctl:fdaBtn()});
   const extraSources=DIRECT_SOURCES.map(k=>{const [state,label]=srcStatus(k,st,s);
     return {key:k,tab:"tool",title:SRC_LABELS[k],state:state==="ok"?"ok":state==="bad"?"bad":st["want_"+k]?"todo":"off",need:!!st["want_"+k]||state==="bad",text:label,
@@ -5693,10 +5700,10 @@ function wechatRows(st,s){
   if(w.enabled&&t.ok===false&&t.fda) return setRow("读微信"+(wxLocked()?wxProTag():""),"已开启。",toggle("wechat_enabled",true))
     +wxFdaRow(t.fda);   // only the owner can allow it: one button, then it checks by itself
   if(w.enabled&&wxStale(s)){
-    if(wxBlocked(s)) return setRow("读微信",`已开启，每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息。`,`<button class="btn" onclick="wechatRetry()">立即同步</button>`+toggle("wechat_enabled",true))+wxWatchRow(s);
+    if(wxBlocked(s)) return setRow("读微信",`已开启，每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息。Beta：可能漏读消息，仅供测试，不够稳定。`,`<button class="btn" onclick="wechatRetry()">立即同步</button>`+toggle("wechat_enabled",true))+wxWatchRow(s);
     return setRow("读微信","已开启。",toggle("wechat_enabled",true))+wxKeysRow(s)+wxWatchRow(s);
   }
-  return setRow("读微信",w.enabled?`每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息，仅提取与你相关的内容。全程本地处理，不上传。`:"已关闭。",toggle("wechat_enabled",!!w.enabled))
+  return setRow("读微信",w.enabled?`每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息，仅提取与你相关的内容。全程本地处理，不上传。Beta：可能漏读消息，仅供测试，不够稳定。`:"已关闭。",toggle("wechat_enabled",!!w.enabled))
     +setRow("读取状态","单轮最多同步 4 个会话，其余会话排入下一轮。",
       `${state}<button class="btn" ${c&&c.busy||!w.installed?"disabled":""} onclick="wechatCheck()">检测读取</button>${t.ok===false?fixBtn("wechat","由小清修复"):""}`,note?`<div class="d" style="color:var(--red)">${esc(note)}</div>`:"")
     +(w.enabled&&w.installed?wxWatchRow(s):"");
@@ -5875,14 +5882,14 @@ async function setSyncInterval(source,seconds){
 }
 function wxKeysText(s){
   const n=((((s||{}).wechat||{}).status)||{}).missed||0;
-  if(wxBlocked(s)) return `每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息。在下方添加重点关注的好友后，即使已读也会持续跟进。`;
-  return `微信新建了聊天记录文件，读取钥匙需要更新，否则最近的消息读不到${n?`（已记下 ${n} 个会话，更新后自动补读）`:""}。点击「更新钥匙」，在系统弹出的窗口输入一次电脑密码即可，请保持微信打开。`;
+  if(wxBlocked(s)) return `每 ${fmtInterval(srcIntervalSec(s,"wechat"))}自动同步一次新消息。Beta：可能漏读消息，仅供测试，不够稳定。在下方添加重点关注的好友后，即使已读也会持续跟进。`;
+  return `由于微信限制，需要手动获取最新消息${n?`（已记下 ${n} 个会话，获取后自动补读）`:""}。点击「获取」，在系统弹出的窗口输入电脑密码即可，请保持微信打开。`;
 }
-function wxKeysBtn(){ const b=S.wxRenew||{}; return `<button class="btn pri" ${b.busy?"disabled":""} onclick="wxRenew()">${b.busy?"更新中…":"更新钥匙"}</button>`; }
+function wxKeysBtn(){ const b=S.wxRenew||{}; return `<button class="btn pri" ${b.busy?"disabled":""} onclick="wxRenew()">${b.busy?"获取中…":"获取"}</button>`; }
 function wxKeysRow(s){
   if(wxBlocked(s)) return "";
   const b=S.wxRenew||{};
-  return setRow("微信读取钥匙需要更新",wxKeysText(s),wxKeysBtn(),b.busy?`<div class="d">请在系统弹出的窗口中输入电脑密码…</div>`:b.error?`<div class="d" style="color:var(--red)">${esc(b.error)}</div>`:"");
+  return setRow("需要手动获取微信最新消息",wxKeysText(s),wxKeysBtn(),b.busy?`<div class="d">请在系统弹出的窗口中输入电脑密码…</div>`:b.error?`<div class="d" style="color:var(--red)">${esc(b.error)}</div>`:"");
 }
 function wxWatchRow(s){
   const w=(s||{}).wechat||{}, watch=Array.isArray(w.watch)?w.watch:[], st=S.wxFind||{};
@@ -5936,9 +5943,9 @@ async function wxRenew(){
   if((S.wxRenew||{}).busy) return;
   S.wxRenew={busy:true}; render();
   let r; try{ r=await api("/api/wechat/renew",{},260000); }catch(e){ r={ok:false,error:e.message||"无法连接本地服务"}; }
-  if(r.ok){ S.wxRenew=null; toast("钥匙已更新，正在补读最近的微信消息"); return load(); }
+  if(r.ok){ S.wxRenew=null; toast("已获取，正在补读最近的微信消息"); return load(); }
   if(r.blocked){ S.wxRenew=null; toast(r.error||"你的微信版本不允许其他程序读取聊天记录，这是微信自身的限制"); await load(); return; }   // 说明原因，界面随即改成说明、不再有按钮
-  S.wxRenew={error:r.error||"更新未完成"}; render();
+  S.wxRenew={error:r.error||"获取未完成"}; render();
 }
 async function wechatCheck(){
   if(!LIVE) return toast("演示模式下暂不支持检测");
@@ -6075,7 +6082,7 @@ function srcCard(id,name,st,s,rows){
   const rightMeta=configured?`${freqPill}${txt?srcChip(cls,txt):""}`:`<span class="src-add-hint">去接入</span>`;
   const bodyRows=rows+(hasPoll?srcPollRow(s,id):"");
   return `<div class="src-card ${cls==="bad"?"attn":""}" data-src="${id}">
-    <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}</span>${rightMeta}<span class="src-chev">${open?"▾":"›"}</span></button>
+    <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}${betaTag(id)}</span>${rightMeta}<span class="src-chev">${open?"▾":"›"}</span></button>
     ${open?`<div class="src-body"><div class="list">${bodyRows}</div></div>`:""}</div>`;
 }
 function toolPage(st,s){
@@ -6122,7 +6129,7 @@ function filterRow(r){
 }
 function dataSection(s){
   const r=s.record||{}, mode=r.mode||"feishu";
-  const say={feishu:"数据保存在本地，操作即时生效；后台同步至飞书多维表格，支持移动端查看。",notion:"数据保存在本地，后台同步至 Notion「小清事项」数据库（Notion 端修改将在下次同步时被覆盖）。",device:"数据仅保存在本地，不同步至外部平台。"}[mode];
+  const say={feishu:"数据保存在本地，操作即时生效；后台备份至飞书多维表格，可在飞书中查看。",notion:"数据保存在本地，后台同步至 Notion「小清事项」数据库（Notion 端修改将在下次同步时被覆盖）。",device:"数据仅保存在本地，不备份至外部平台，更换设备后无法从外部恢复。"}[mode];
   const form=(S.pickNotion||(mode==="notion"&&!r.notion))?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><input id="notiontok" data-draft="notiontok" type="password" autocomplete="off" placeholder="Integration Secret（ntn_…）" style="height:28px;padding:3px 8px"><input id="notionpage" data-draft="notionpage" autocomplete="off" placeholder="共享给它的页面链接" style="height:28px;padding:3px 8px;flex:1;min-width:200px" onkeydown="if(event.key==='Enter')notionOn()"><button class="btn pri" onclick="notionOn()">连接 Notion</button></div>
     <div class="hint" style="margin:6px 0 0">在 <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noopener">notion.so/profile/integrations</a> 新建 Internal integration，复制 Secret；再打开一个页面，··· → Connections 加上它，Share → Copy link 粘过来。</div>`:"";
   const stores=Object.entries(STORE_NAME).filter(([k])=>k!=="feishu"||r.feishu_ready!==false||mode==="feishu");
