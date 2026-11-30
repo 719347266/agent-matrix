@@ -2,11 +2,42 @@ import os
 from pathlib import Path
 import tempfile
 import yaml
-from .models import Config
+from pydantic import ValidationError
+from .models import Config, MatrixError
 
 
 def load(path: Path) -> Config:
-    return Config.model_validate(yaml.safe_load(path.read_text()) if path.exists() else {})
+    """Read the config. A key this version does not know, or a value that no longer fits, is dropped (and noted
+    in config-ignored.txt next to the file) instead of stopping the whole program from starting."""
+    data = {}
+    if path.exists():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:   # written by an older build in the system code page
+            text = path.read_text()
+        data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        data = {}
+    dropped = []
+    for _ in range(20):
+        try:
+            config = Config.model_validate(data)
+            break
+        except ValidationError as exc:
+            bad = {e["loc"][0] for e in exc.errors() if e.get("loc") and e["loc"][0] in data}
+            if not bad:
+                raise
+            for key in bad:
+                dropped.append(f"{key}: {data.pop(key)!r}")
+    else:
+        raise MatrixError("配置文件无法读取")
+    if dropped:
+        try:
+            (path.parent / "config-ignored.txt").write_text(
+                "这些配置项当前版本不认识或值不合法，已忽略（config.yaml 未改动）：\n" + "\n".join(dropped) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return config
 
 
 def save(path: Path, config: Config) -> None:
