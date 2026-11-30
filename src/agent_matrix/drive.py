@@ -193,7 +193,7 @@ def _prepare_donecheck(root, config, driver):
         items.append({"n": n, "record_id": r["record_id"], "title": str(one(r.get("标题")))[:80],
                       "what": str(one(r.get("下一步动作")))[:300], "done_when": str(one(r.get("完成标准")))[:120],
                       "quote": str(one(r.get("原话引用")))[:300], "source": one(r.get("来源")), "since": str(r.get("创建时间") or "")[:16],
-                      "after": after_context(client, r, now())})
+                      "after": after_context(client, r, now(), same_chat_only=True)})
     if not items:
         return None
     stamp = now().strftime("%Y%m%d%H%M%S")
@@ -223,7 +223,7 @@ def _submit_donecheck(root, job):
         if hint:
             # the words hold up: closed the way the owner would, and the owner is told in the list
             commands = [f"{item['n']} 完成", f"{item['n']} + {hint['url']}"] if hint["url"] else [f"{item['n']} 无交付"]
-            if all([_reply_command(root, c) for c in commands]):
+            if donecheck.may_close(item, hint) and all(_reply_command(root, c) for c in commands):
                 conversation.judge(root, item["record_id"], "done", "已经办完了")
                 donecheck.announce(root, item["record_id"], item["n"], item.get("title"), hint)
                 found.append(item["n"])

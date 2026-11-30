@@ -49,7 +49,7 @@ class WeChatTests(unittest.TestCase):
         (self.root / "state").mkdir()
         self.state = State(self.root / "state/state.db")
         self.addCleanup(self.state.close)
-        self.config = Config(owner_name="王小明", wechat_enabled=True, wechat_binary="/x/wechat-cli")
+        self.config = Config(owner_name="王小明", owner_aliases=["小王"], wechat_enabled=True, wechat_binary="/x/wechat-cli")
 
     def test_review_uses_same_chat_replies_without_turning_ack_into_a_task(self):
         from agent_matrix import chat_review
@@ -59,14 +59,14 @@ class WeChatTests(unittest.TestCase):
         chat = {"id": "wx-1", "name": "小周", "lines": lines, "group": False, "upto": T}
         wechat.store(self.config, self.root, self.state, NOW, {"chats": [chat]})
         candidates = pending(self.state)
-        chat_review.attach_wechat_replies(self.state, candidates)
+        chat_review.attach_local_replies(self.state, candidates)
         request = next(m for m in candidates if m["sender_name"] == "小周")
         self.assertEqual(request["after"], ["[11-20 13:50 我] 好的", "[11-20 13:51 我] 报价单发过去了"])
         self.assertNotIn("好的", [m["text"] for m in candidates])
         chat["lines"] = [f"[2026-11-20 13:{minute:02}] 小周: 补充细节第{minute}条" for minute in range(52, 60)]
         chat["lines"] += ["[2026-11-20 14:00] 小周: 收到了，谢谢"]
         wechat.store(self.config, self.root, self.state, NOW, {"chats": [chat]})
-        chat_review.attach_wechat_replies(self.state, candidates)
+        chat_review.attach_local_replies(self.state, candidates)
         self.assertEqual(len(request["after"]), 10)
         self.assertEqual(request["after"][-1], "[11-20 14:00 小周] 收到了，谢谢")
 
@@ -82,12 +82,12 @@ class WeChatTests(unittest.TestCase):
         self.assertEqual(got["明天把报价发我一下"]["kind"], "找你的")                  # a private chat: asked of the owner
         mine = got["好的我来跟进这个事情"]                                             # in a private chat the other side is the owner
         self.assertEqual((mine["kind"], mine["sender_name"]), ("我说的", "我"))
-        self.assertEqual(self.state.get("wechat:me"), "小王")                        # the owner's WeChat name, learned there
+        self.assertIsNone(self.state.get("wechat:me"))
         self.assertNotIn("[图片] (local_id=1)", got)
         for m in got.values():
             self.assertTrue(m["message_id"].startswith("wechat:") and m["chat_name"].startswith("微信 · "))
         self.assertEqual(wechat.cursors(self.state), {"1001@chatroom": T - 60, "wxid_li": T - 120})
-        # the owner's name learned in the private chat now marks their lines in groups too
+        # the configured alias also identifies the owner's words in a group
         self.state.db.execute("DELETE FROM chat_candidates")
         wechat.store(self.config, self.root, self.state, NOW, wechat.collect(self.config, {}, NOW, run=fake()))
         got = {m["text"]: m for m in pending(self.state)}
@@ -98,6 +98,14 @@ class WeChatTests(unittest.TestCase):
         before = len(pending(self.state))
         wechat.store(self.config, self.root, self.state, NOW, wechat.collect(self.config, {}, NOW, run=fake()))
         self.assertEqual(len(pending(self.state)), before)
+
+    def test_a_nickname_different_from_the_contact_remark_is_not_the_owner(self):
+        self.state.set("wechat:me", "旧误判昵称")
+        chat = {"id": "wx-peer", "name": "客户备注", "group": False, "upto": T,
+                "lines": ["[2026-11-20 13:50] 旧误判昵称: 周报我来写"]}
+        wechat.store(self.config, self.root, self.state, NOW, {"chats": [chat]})
+        from agent_matrix.chat_review import direction
+        self.assertEqual(direction(pending(self.state)[0]), "未确定")
 
     def test_a_group_keeps_only_what_names_the_owner_not_chatter_or_at_all(self):
         """WeChat groups are mostly not work: chatter, @所有人 and ads are not for the owner, nobody from them is filed;

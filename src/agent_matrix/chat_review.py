@@ -23,6 +23,7 @@ from .bitable import js, require_owned
 from .config import load
 from .feishu import Feishu
 from .models import MatrixError, MatrixBusy, intake
+from . import responsibility
 from .sources import chats
 from .state import State, exclusive_lock
 from .timeutil import TZ
@@ -44,6 +45,7 @@ class ChatAction(BaseModel):
     executor: Literal["我", "AI", "别人"] | None = None
     ai_can_prep: bool = False
     done_when: str | None = Field(default=None, max_length=60)
+    basis: Literal["对方交办", "本人承诺", "已有事项进展", "他人的事"] | None = None
     wechat_basis: Literal["对方交办", "本人承诺", "已有事项进展"] | None = None
     confidence: float = Field(ge=0, le=1)
     # Number of an existing open item this is the same thing as (see related_items.json); merged instead of re-created.
@@ -259,26 +261,37 @@ def check(config, state, now, root=None):
     return {"ok": True, "run_model": False, "reason": reason, "candidates": len(waiting), "settling": len(settling)}
 
 
-def attach_wechat_replies(state, messages):
+def wechat_unknown(message):
+    return str(message.get("message_id") or "").startswith("wechat:") and "微信未标发送人" in str(message.get("context"))
+
+
+def attach_local_replies(state, messages):
     """Attach nearby replies already read on this device, including short acknowledgments."""
     by_chat = {}
     for m in messages:
-        if m["message_id"].startswith("wechat:"):
-            by_chat.setdefault(m["chat_id"], []).append(m)
-    for cid, batch in by_chat.items():
-        recent = state.get("wechat:dialog:" + cid) or []
+        source = m["message_id"].partition(":")[0]
+        if source in ("wechat", "wecom", "dingtalk", "mail", "telegram") and m.get("sent_at"):
+            by_chat.setdefault((source, m["chat_id"]), []).append(m)
+    for (source, cid), batch in by_chat.items():
+        recent = state.get(f"{source}:dialog:{cid}") or []
         # Recent lines retain source order within a minute, including replies filtered out of the task queue.
         timeline = {r["id"]: r for r in recent}
         for m in batch:
-            sender = "发送人未确定" if "微信未标发送人" in str(m.get("context")) else m["sender_name"]
+            sender = "发送人未确定" if wechat_unknown(m) else m["sender_name"]
+            if sender in ("我", "本人") and direction(m) != "本人发出":
+                sender = "对方"
             timeline.setdefault(m["message_id"], {"id": m["message_id"], "at": m["sent_at"], "who": sender, "text": m["text"]})
         ordered = sorted(timeline.values(), key=lambda r: r["at"])
         positions = {r["id"]: i for i, r in enumerate(ordered)}
         for m in batch:
             start = datetime.fromisoformat(m["sent_at"])
             later = []
+            m["verified_followups"] = True
             for r in ordered[positions[m["message_id"]] + 1:]:
-                if datetime.fromisoformat(r["at"]) - start > timedelta(minutes=30):
+                if source == "mail":
+                    if r["at"] == m["sent_at"] or not responsibility.mail_subject(m["text"]) or responsibility.mail_subject(r["text"]) != responsibility.mail_subject(m["text"]):
+                        continue
+                if datetime.fromisoformat(r["at"]) - start > (timedelta(days=3) if source == "mail" else timedelta(minutes=30)):
                     break
                 later.append(f"[{r['at'][5:16]} {r['who']}] {r['text'][:200]}")
             # Keep the immediate answer and the end of a busy exchange, where delivery is often confirmed.
@@ -304,9 +317,11 @@ def prepare(config, state, root, now, *, force=False):
     batch = "chat-" + now.strftime("%Y%m%d-%H%M")
     folder = Path(root) / "state/chat-batches" / batch
     folder.mkdir(parents=True, exist_ok=True); folder.chmod(0o700)
-    attach_wechat_replies(state, chosen)
+    attach_local_replies(state, chosen)
+    for m in chosen:
+        m["direction"] = direction(m)
     (folder / "candidates.json").write_text(json.dumps({"batch_id": batch, "owner_name": config.owner_name,
-                                                        "owner_aliases": config.owner_aliases, "wechat_evidence_required": True, "messages": chosen},
+                                                        "owner_aliases": config.owner_aliases, "wechat_evidence_required": True, "evidence_required": True, "messages": chosen},
                                                        ensure_ascii=False, indent=1))
     for m in chosen:
         state.db.execute("UPDATE chat_candidates SET batch=? WHERE message_id=?", (batch, m["message_id"]))
@@ -326,18 +341,27 @@ def _batch(root, batch_id):
     return json.loads((Path(root) / "state/chat-batches" / batch_id / "candidates.json").read_text())
 
 
+def direction(m):
+    if wechat_unknown(m):
+        return "未确定"
+    if m.get("direction"):
+        return m["direction"]
+    if "kind" in m:
+        return "本人发出" if m["kind"] == "我说的" else "他人发出"
+    return "本人发出" if m.get("sender_name") == "我" else "他人发出"
+
+
 def owner_accepted(config, a, m):
-    """Did the owner agree to take this? Their own message is a yes; otherwise one of the lines they wrote
-    after it must contain the words the model quoted. Checked in code: the model cannot invent a "好的"."""
-    if m.get("sender_name") == "我":
-        return True
+    """Require evidence of an undertaking, even when the owner wrote the source message."""
+    if direction(m) == "本人发出":
+        return responsibility.undertaking(m["text"], a.commitment_phrase)
     quote = (a.accepted_quote or "").strip()
     if not quote:
         return False
-    names = {config.owner_name, "我", *getattr(config, "owner_aliases", [])} - {""}
+    names = {"我", "本人"} if m.get("verified_followups") else {config.owner_name, "我", "本人", *getattr(config, "owner_aliases", [])} - {""}
     for line in m.get("after") or []:
         head, _, said = str(line).partition("] ")
-        if quote in said and any(head.endswith(" " + name) for name in names):
+        if quote in said and any(head.endswith(" " + name) for name in names) and responsibility.acceptance(said, quote):
             return True
     return False
 
@@ -362,10 +386,10 @@ def validate(config, review, root):
         if a.commitment_phrase not in m["text"]:
             raise MatrixError(f"「{a.title}」缺少承接或指派的原话，不算待办。")
         if a.owner_name:
-            sender = config.owner_name if m["sender_name"] == "我" else m["sender_name"]
+            sender = config.owner_name if direction(m) == "本人发出" else m["sender_name"]
             extra = config.owner_aliases if a.owner_name == config.owner_name else ()
             named = any(x in m["text"] for x in aliases(a.owner_name, extra))
-            # The owner may take any line: a customer's unaddressed question in a group is for whoever sees it.
+            # The evidence and direction for the product owner are checked below.
             # Someone else is the owner only when they said it themselves or were named.
             for_owner = a.owner_name == config.owner_name
             if a.owner_name != sender and not named and not for_owner:
@@ -379,19 +403,35 @@ def validate(config, review, root):
             if not found or found.isoformat() != a.due_date:
                 a.due_date = a.due_phrase = None
         wechat = a.message_id.startswith("wechat:")
+        basis = a.basis or a.wechat_basis
+        if batch.get("evidence_required") and not basis:
+            raise MatrixError("请按原话填写 basis：对方交办、本人承诺、已有事项进展或他人的事。")
+        if basis == "已有事项进展" and not a.same_as:
+            raise MatrixError("已有事项进展需要填写对应的 same_as。")
+        mine = direction(m) == "本人发出"
+        if a.owner_name == config.owner_name and a.executor == "别人" and basis != "已有事项进展":
+            continue
+        if a.owner_name == config.owner_name and basis != "已有事项进展":
+            accepted = owner_accepted(config, a, m)
+            if basis == "他人的事" or (basis == "对方交办" and mine) or (basis == "本人承诺" and not accepted):
+                continue
+            named_me = any(n in m["text"] for n in aliases(config.owner_name, config.owner_aliases))
+            if direction(m) == "未确定" and not (named_me or accepted):
+                continue
+            if not mine and m.get("chat_mode") == "group" and m.get("kind") not in ("@你", "回你的") and not (named_me or accepted):
+                continue
+            if mine and not accepted:
+                continue
+            if not mine:
+                explicit_takeover = accepted and a.accepted_quote and responsibility.undertaking(a.accepted_quote, a.accepted_quote)
+                if not (explicit_takeover or responsibility.request_to_recipient(m["text"], a.commitment_phrase)):
+                    continue
+                if responsibility.undertaking(m["text"], a.commitment_phrase) and not explicit_takeover:
+                    continue
         if wechat:
-            if a.confidence < MIN_CONFIDENCE:
-                continue
-            if batch.get("wechat_evidence_required") and not a.wechat_basis:
+            if batch.get("wechat_evidence_required") and not basis:
                 raise MatrixError("微信待办请标明原话依据 wechat_basis；没有明确交办或承诺的消息归入 skipped。")
-            if a.wechat_basis == "已有事项进展":
-                if not a.same_as:
-                    raise MatrixError("微信事项进展需要对应的 same_as 编号。")
-            elif a.owner_name != config.owner_name or a.executor == "别人":
-                continue
-            if a.wechat_basis == "本人承诺" and not owner_accepted(config, a, m):
-                continue
-            if a.wechat_basis == "对方交办" and m.get("sender_name") == "我":
+            if basis != "已有事项进展" and (a.owner_name != config.owner_name or a.executor == "别人"):
                 continue
         if (intake(config, "chats") == "accepted" and a.owner_name == config.owner_name
                 and not owner_accepted(config, a, m)):
@@ -399,8 +439,7 @@ def validate(config, review, root):
                 continue  # 全自动: asked of the owner in a group but not taken on by them, so it is not an item
             # someone asked the owner directly: never dropped in silence, it waits for the owner's yes (待确认 + ask)
             m["handed"] = True
-        # Other sources retain their existing private-message confidence policy.
-        if a.confidence >= MIN_CONFIDENCE or (not wechat and private(m)):
+        if a.confidence >= MIN_CONFIDENCE:
             kept.append((a, m))
     for r in review.resolved_items:
         m = by_id.get(r.message_id)
@@ -483,7 +522,7 @@ def apply_reminders(config, client, state, review, batch_by_id):
 
 
 def private(m):
-    return m.get("chat_mode") == "p2p" and m.get("sender_name") != "我"
+    return m.get("chat_mode") == "p2p" and direction(m) != "本人发出"
 
 
 def _every_private_line_decided(review, batch, by_id):
@@ -511,7 +550,7 @@ def applink(config):
 
 
 def task_fields(config, a, m):
-    own = a.owner_name == config.owner_name
+    own = bool(config.owner_name and a.owner_name == config.owner_name and a.executor != "别人")
     executor = ("AI" if a.executor == "AI" else "我") if own else "别人"
     ready = bool(a.due_date) and (own or executor == "别人")
     status = "未开始" if ready else "待确认"
@@ -519,9 +558,9 @@ def task_fields(config, a, m):
               "进度": {"未开始": "0/1 等对方" if executor == "别人" else "0/1 未开始", "待确认": "0/1 待确认"}[status],
               "下一步动作": a.title, "来源": ["聊天"],
               "来源链接": m["message_id"] if m["message_id"].startswith("https://")  # Slack permalink
-                          else None if m["message_id"].startswith(("wechat:", "wecom:", "dingtalk:", "mail:"))   # no link to a message there
+                          else None if m["message_id"].startswith(("wechat:", "wecom:", "dingtalk:", "mail:", "telegram:"))
                           else f"https://{applink(config)}/client/chat/open?openChatId={m['chat_id']}",
-              "原话引用": f"[{m['chat_name']} {m.get('sent_at') or ''} {m['sender_name']}] {m['text'][:300]}"}
+              "原话引用": f"[{m['chat_name']} {m.get('sent_at') or ''} {('发送人未确定' if wechat_unknown(m) else m['sender_name'])}] {m['text'][:300]}"}
     if executor == "别人" and m["kind"] != "找你的":
         fields["排除本人提醒"] = True
     if own:
@@ -567,6 +606,18 @@ def _same_chat_recent(rows, chat_name, title, now):
     return best
 
 
+def _compatible_chat(target, msg, chat_ids):
+    """Different conversations cannot silently change each other's items, even if titles match."""
+    from .people import QUOTE, source_message_id
+    source_mid = source_message_id(target)
+    if source_mid in chat_ids:
+        return chat_ids[source_mid] == msg["chat_id"]
+    header = QUOTE.match(str(target.get("原话引用") or ""))
+    if header:
+        return header.group("chat") == msg.get("chat_name")
+    return not source_mid
+
+
 def publish(config, client, state, review):
     from .workflow import Gateway
     from .brief_migration import number
@@ -576,23 +627,33 @@ def publish(config, client, state, review):
     gateway = Gateway(client, state)
     created = []
     from . import itemlinks
-    from .merge import _number, find_same, merge_into, open_items
+    from .merge import _number, find_same, merge_into, open_items, similarity
     now = datetime.now(TZ)
     rows, merged, resolved_closed, resolved_hinted = gateway.rows(), [], [], []
+    from .people import source_message_id
+    source_ids = list({mid for r in rows if (mid := source_message_id(r))})
+    chat_ids = {}
+    for offset in range(0, len(source_ids), 400):
+        ids = source_ids[offset:offset + 400]
+        chat_ids.update(state.db.execute("SELECT message_id, chat_id FROM chat_candidates WHERE message_id IN ("
+                                         + ",".join("?" for _ in ids) + ")", ids).fetchall())
     by_number = {_number(r): r for r in open_items(rows) if _number(r) is not None}
     # what became of each line, for the 聊天判断 page; a line the model took but code then dropped is said so too
     outcome = {s.message_id: f"skip:{s.kind}：{s.why}" for s in review.skipped}
     outcome.update({a.message_id: "drop:AI 拿不准，或是群里问你但你没接" for a in review.actions})
     for a, m in kept:
         key = "chat:" + a.message_id + ":" + sha1(re.sub(r"\s+", "", a.title).encode()).hexdigest()[:10]
-        target = by_number.get(a.same_as) if a.same_as else None
-        if a.wechat_basis == "已有事项进展" and target is None:
+        compatible = [r for r in rows if _compatible_chat(r, m, chat_ids)]
+        target = by_number.get(a.same_as)
+        if target is not None and (target not in compatible or similarity(a.title, target.get("标题")) < 0.2):
+            target = None
+        if (a.basis or a.wechat_basis) == "已有事项进展" and target is None:
             outcome[a.message_id] = "skip:原事项已结束或不存在"
             continue
         if target is None:
-            target, _, _ = find_same(rows, a.title)
+            target, _, _ = find_same(compatible, a.title)
         if target is None:
-            target = _same_chat_recent(rows, m["chat_name"], a.title, now)
+            target = _same_chat_recent(compatible, m["chat_name"], a.title, now)
         if target is not None:
             merge_into(gateway, target, title=a.title, source="聊天「" + m["chat_name"][:10] + "」",
                        background=f"{m['sender_name']}：{m['text']}", key=key + ":merge", now=now)
@@ -608,13 +669,16 @@ def publish(config, client, state, review):
         remember_mail_source(client.root, rec_id, m)
         outcome[a.message_id] = "item:" + rec_id
         # keep in-memory rows current so later actions in the same batch can merge into this new item
-        stub = {**fields, "record_id": rec_id, "编号": len(rows) + 1, "状态": fields["状态"][0],
+        chat_ids[a.message_id] = m["chat_id"]
+        stub = {**fields, "去重键": key, "record_id": rec_id, "编号": len(rows) + 1, "状态": fields["状态"][0],
                 "创建时间": now.isoformat(timespec="seconds")}
         rows.append(stub)
         if m.get("handed"):
             from .thread import judge
             judge(client.root, rec_id, "ask", f"{m['sender_name']} 私聊发给你的")
-        itemlinks.link_by_number(client.root, rows, rec_id, a.follows)
+        upstream = next((r for r in compatible if _number(r) == a.follows), None) if a.follows else None
+        if upstream:
+            itemlinks.link_by_number(client.root, rows, rec_id, a.follows)
     # Apply items explicitly resolved in this conversation
     batch_by_id = {m["message_id"]: m for m in _batch(client.root, review.batch_id).get("messages") or []}
     for r in review.resolved_items:
@@ -624,6 +688,13 @@ def publish(config, client, state, review):
         st_raw = target.get("状态")
         st = (st_raw[0] if isinstance(st_raw, list) and st_raw else str(st_raw or "")).strip()
         src_m = batch_by_id.get(r.message_id) or {}
+        evidence_lines = [src_m.get("text", ""), *(src_m.get("after") or [])]
+        completed = any(r.evidence in line and responsibility.completion(line) for line in evidence_lines)
+        if not _compatible_chat(target, src_m, chat_ids) or not completed or not responsibility.completion(r.evidence):
+            continue
+        same_next_step = any(a.follows == r.n and a.message_id == r.message_id for a, _ in kept)
+        if not same_next_step and similarity(target.get("标题"), src_m.get("text", "") + r.evidence) < 0.2:
+            continue
         if st == "待确认":
             rkey = f"chat:resolve:{r.message_id}:{r.n}"
             gateway.update(target, {"状态": ["完成"], "进度": "1/1 已完成",

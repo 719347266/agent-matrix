@@ -96,6 +96,16 @@ def accept(root, item, verdict, now):
     return hint
 
 
+def may_close(item, hint):
+    """Only a completion in local evidence can close automatically. External links can support a suggestion."""
+    from .responsibility import completion
+    evidence = _squash(hint["evidence"])
+    for line in item.get("after") or []:
+        if evidence in _squash(line) and completion(line) and completion(hint["evidence"]):
+            return True
+    return False
+
+
 def announce(root, rid, n, title, hint):
     """The owner is told an item was closed on its own: in the item's conversation and as one notice in the list."""
     from . import inbox, thread as conversation

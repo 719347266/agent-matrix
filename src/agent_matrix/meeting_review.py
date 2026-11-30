@@ -108,9 +108,9 @@ CITE=re.compile(r'<cite[^>]*user-name="([^"]+)"[^>]*></cite>')
 LABELED=re.compile(r"\s*(?:\[[^\]]*\]\s*|\d{1,2}(?::\d{2}){1,2}\s+)?(?!\d+[：:])([^\s：:\[\]#]{1,20})[：:]")
 
 
-def speaker_of(transcript, quote):
+def speaker_of(transcript, quote, start=0):
     """Name on the last speaker label before the quote, or None when the transcript has no labels."""
-    i=transcript.find(quote)
+    i=transcript.find(quote, start)
     if i<0:
         return None
     found=list(CITE.finditer(transcript[:i]))
@@ -134,14 +134,20 @@ def aliases(name, extra=()):
 
 
 def owner_is_grounded(action, transcript, extra_aliases=()):
-    """The owner either says the line themself or is named in it; a bare "你" names nobody."""
-    speaker=speaker_of(transcript,action.quote)
-    if speaker is None:
-        return action.owner_name in action.reference
-    if action.owner_name==speaker:
-        return True
-    spoken=CITE.sub("",action.reference)
-    return any(a in spoken for a in aliases(action.owner_name,extra_aliases))
+    """Use the specific turn cited, never the first matching sentence or a name in a speaker header."""
+    from .responsibility import request_to_recipient, undertaking
+    start = transcript.find(action.reference)
+    offset = action.reference.find(action.quote)
+    if start < 0 or offset < 0:
+        return False
+    where = start + offset
+    speaker = speaker_of(transcript, action.quote, where)
+    if speaker in {action.owner_name, *extra_aliases}:
+        return undertaking(action.quote, action.commitment_phrase)
+    named = any(a in action.quote for a in {action.owner_name, *aliases(action.owner_name, extra_aliases)})
+    return named and (request_to_recipient(action.quote, action.commitment_phrase)
+                      or any(re.search(re.escape(n) + r"[，,：:\s]*(?:来|去|负责|跟进|整理|提交|处理)", action.quote)
+                             for n in {action.owner_name, *aliases(action.owner_name, extra_aliases)}))
 
 
 def schedule_grounded(point, transcript, meta):
@@ -169,7 +175,7 @@ def validate_review(review, transcript, meta, owner_aliases=()):
             raise MatrixError("日程需要能核对的原话、时间戳和日期。")
         if action.commitment_phrase not in action.reference:
             raise MatrixError("待办缺少原话里的承接或指派字眼（例如\u201c我来\u201d\u201c你负责\u201d），不算待办。")
-        if action.owner_name and not owner_is_grounded(action,transcript,owner_aliases if action.owner_name==meta.get("owner_name") else ()):
+        if action.confidence >= MIN_CONFIDENCE and action.owner_name and not owner_is_grounded(action,transcript,owner_aliases if action.owner_name==meta.get("owner_name") else ()):
             raise MatrixError(f"「{action.title}」的负责人{action.owner_name}既不是说这句话的人，原话里也没点名；负责人改为 null。")
         if action.due_date:
             if not action.due_phrase or not any(action.due_phrase in e.reference for e in [action, *action.context]):
@@ -326,13 +332,11 @@ def task_fields(action, config, meta):
              and action.owner_name==config.owner_name)
     if own:
         executor="AI" if action.executor=="AI" else "我"
-    elif action.direction=="mine" and not action.owner_name:
-        executor=action.executor if action.executor in {"我","AI"} else "我"  # the owner's, only the name was not said
     else:
         # Someone else's, or not provably the owner's: not the owner's business (hidden unless promised to the owner).
         executor="别人"
     hidden=executor=="别人" and action.direction!="others_to_me"
-    ready=bool(action.due_date) and (own or executor=="别人")
+    ready=bool(action.due_date) and bool(action.owner_name) and (own or executor=="别人")
     # A meeting is talk, not a handoff: what the AI would do from it waits for the owner's 「AI做」 (triage only suggests).
     status="未开始" if ready and executor!="AI" else "待确认"
     progress={"未开始":"0/1 等对方" if executor=="别人" else "0/1 未开始","待确认":"0/1 待确认"}[status]
@@ -391,7 +395,7 @@ def _same_target(rows, action):
         target=next((r for r in open_items(rows) if str(r.get("编号")).strip()==str(action.same_as)),None)
         if target is None:
             raise MatrixError(f"「{action.title}」的 same_as #{action.same_as} 不是一件还没完成的事；去掉 same_as 或改成正确编号。")
-        if similarity(action.title,target.get("标题"))<0.2 and not set(action.title)&set(str(target.get("标题"))):
+        if action.title.strip() != str(target.get("标题")).strip() and similarity(action.title,target.get("标题"))<0.2:
             raise MatrixError(f"「{action.title}」和 #{action.same_as} 看不出是同一件事；确认后再填 same_as。")
         return target
     target,_,_=find_same(rows,action.title)

@@ -96,7 +96,7 @@ class ChatReviewTests(unittest.TestCase):
         self.assertNotIn("private chat content", error)
         self.assertEqual(activity.failures(self.root), [])
 
-    def test_every_private_line_needs_a_decision_and_is_kept_at_any_confidence(self):
+    def test_every_private_line_needs_a_decision_but_low_confidence_cannot_create_a_task(self):
         from agent_matrix.chat_review import ChatSkip
         folder = self.root / "state/chat-batches/b2"; folder.mkdir(parents=True)
         dm = {"chat_id": "D1", "chat_name": "Slack · cara", "chat_mode": "p2p", "sender_id": "U1", "sender_name": "cara",
@@ -110,7 +110,7 @@ class ChatReviewTests(unittest.TestCase):
         rest = [ChatSkip(message_id="m2", kind="并入另一条", why="同一个弹窗问题的店铺链接"),
                 ChatSkip(message_id="m3", kind="闲聊", why="聊去过的店")]
         kept = validate(CONFIG, ChatReview(batch_id="b2", actions=[fix], skipped=rest), self.root)
-        self.assertEqual([a.message_id for a, _ in kept], ["m1"])          # 0.5 is kept: it was written to the owner
+        self.assertEqual(kept, [])
         with self.assertRaisesRegex(MatrixError, "没有结论"):                 # silently left out
             validate(CONFIG, ChatReview(batch_id="b2", actions=[fix], skipped=rest[1:]), self.root)
         with self.assertRaisesRegex(MatrixError, "并入另一条"):               # nothing in that chat to go into
@@ -133,10 +133,10 @@ class ChatReviewTests(unittest.TestCase):
         self.assertEqual(check(wechat_basis="对方交办", confidence=0.6), [])
         self.assertEqual(check(wechat_basis="本人承诺"), [])
         self.assertEqual(len(check(wechat_basis="对方交办")), 1)
-        msg["sender_name"] = "我"
+        msg.update(sender_name="我", kind="我说的")
         path.write_text(json.dumps(batch))
         self.assertEqual(check(wechat_basis="对方交办"), [])
-        self.assertEqual(len(check(wechat_basis="本人承诺")), 1)
+        self.assertEqual(check(wechat_basis="本人承诺"), [])
 
     def test_guesses_are_rejected_and_low_confidence_dropped(self):
         for bad in ({"quote": "没说过的话"}, {"commitment_phrase": "我来负责"}, {"owner_name": "李大伟"}):

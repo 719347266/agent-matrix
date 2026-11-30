@@ -89,7 +89,7 @@ def recent_lines(state, key):
 
 
 def mentions_owner(message, owner_open_id):
-    return any(m.get("id") == owner_open_id for m in message.get("mentions") or [] if isinstance(m, dict))
+    return bool(owner_open_id) and any(m.get("id") == owner_open_id for m in message.get("mentions") or [] if isinstance(m, dict))
 
 
 def mentions_all(message):
@@ -218,7 +218,7 @@ def _poll(config, client, state, now, skip_chat_ids):
                     ):
                 continue
             scanned += 1
-            from_owner = sender.get("id") == config.owner_open_id
+            from_owner = bool(config.owner_open_id) and sender.get("id") == config.owner_open_id
             if from_owner:
                 remember_mine(state, "chats:mine", m.get("message_id"))
                 mine.add(m.get("message_id"))
@@ -279,7 +279,7 @@ def _poll_search(config, client, state, now, skip_chat_ids):
         chat_mode = m.get("chat_type") or m.get("chat_mode")
         history_key = "chats:recent:" + cid
         history = recent_lines(state, history_key)
-        from_owner = sender.get("id") == config.owner_open_id
+        from_owner = bool(config.owner_open_id) and sender.get("id") == config.owner_open_id
         if from_owner:
             remember_mine(state, "chats:mine", mid)
             mine.add(mid)

@@ -41,6 +41,8 @@ class Origin(unittest.TestCase):
     def test_in_a_private_chat_the_other_person_is_who_it_is_about_even_when_the_owner_spoke(self):
         said = self.origin({"来源": ["聊天"], "原话引用": "[陈娈娇 2026-11-26 09:45 陈娈娇] 你直接跟她说"}, CHAT + "oc_p2p")
         mine = self.origin({"来源": ["聊天"], "原话引用": "[陈娈娇 2026-11-26 09:50 我] 好的我来"}, CHAT + "oc_p2p")
+        self.assertEqual((said["sender"], said["recipient"]), ("陈娈娇", "我"))
+        self.assertEqual((mine["sender"], mine["recipient"], mine["channel"]), ("我", "陈娈娇", "feishu"))
         self.assertEqual((said["person"], mine["person"], said["at"]), ("陈娈娇", "陈娈娇", "2026-11-26 09:45"))
 
     def test_in_a_group_it_is_the_speaker_and_an_external_group_is_a_client(self):

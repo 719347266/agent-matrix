@@ -3439,9 +3439,10 @@ const TAG_CLS={"客户":"amber","会议":"blue"};
 const entTag = e => e.kind===e.name||e.kind==="自己"?"":`<span class="pill ${TAG_CLS[e.kind]||""}">${esc(e.kind)}</span>`;
 const SRC_LABELS={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",mail:"邮箱",jira:"Jira"};
 function itemChannel(i){
-  const q=String(i.quote||""), l=String(i.link||""), s=String(i.source||""), o=originOf(i), g=String(o.group||"");
-  if(WECOM_ID.test(q.slice(0,160))||WECOM_ID.test(g)||String(o.person||"").startsWith("企业微信联系人")) return "wecom";
-  if(/^\[微信\s*·/.test(q)||g.startsWith("微信")||o.friend) return "wechat";
+  const q=String(i.quote||""), l=String(i.source_url||i.link||""), s=String(i.source||""), o=originOf(i), g=String(o.group||"");
+  if(WECOM_ID.test(q.split("]")[0].slice(0,160))||WECOM_ID.test(g)||String(o.person||"").startsWith("企业微信联系人")) return "wecom";
+  if(o.channel&&SRC_LABELS[o.channel]) return o.channel;
+  if(/^\[微信\s*·/.test(q)||g.startsWith("微信")) return "wechat";
   if(/^\[企业微信\s*·/.test(q)||g.startsWith("企业微信")||String(o.meeting||"").startsWith("wecom-")) return "wecom";
   if(/^\[钉钉\s*·/.test(q)||g.startsWith("钉钉")||String(o.meeting||"").startsWith("dingtalk-")) return "dingtalk";
   if(/^\[Slack\s*·/i.test(q)||g.startsWith("Slack")||l.includes("slack.com")) return "slack";
@@ -3685,8 +3686,8 @@ function moveItems(ns,pid){return saveOwnership(ns,{kind:pid?"project":"daily",p
 function participantEditor(i){
   const p=participantsOf(i), editing=S.peopleEdit===i.n;
   if(editing) return `<section class="item-people cz-sec"><div class="cz-k">人物关系</div>${PARTICIPANT_ROLES.map(([k,l])=>`<label>${l}<input id="people-${k}" data-draft="people-${i.n}-${k}" aria-label="${l}" value="${esc(k==="related"?(p.related||[]).join("、"):p[k]||"")}" placeholder="${k==="related"?"多位姓名用顿号分隔":"未知可留空"}"></label>`).join("")}<div class="acts"><button class="btn" onclick="S.peopleEdit=null;render()">取消</button><button class="btn pri" ${S.organizationBusy?"disabled":""} onclick="saveParticipants(${i.n})">保存关系</button></div>${S.organizationError?`<p role="alert">${esc(S.organizationError)}</p>`:""}</section>`;
-  const evidence=i.association_evidence||{},source=evidence.source_person||originOf(i).person;
-  return `<section class="item-people"><div class="pc-h"><h3>人物关系</h3><button class="btn ghost" onclick="S.peopleEdit=${i.n};S.organizationError='';render()">编辑关系</button></div><dl>${PARTICIPANT_ROLES.map(([k,l])=>`<div><dt>${l}</dt><dd>${esc(k==="related"?(p.related||[]).join("、")||"未设置":p[k]||"未设置")}</dd></div>`).join("")}</dl>${source||evidence.legacy_project?`<details><summary>来源与历史关联</summary>${source?`<p>原消息发送者：${esc(source)}</p>`:""}${evidence.legacy_project?`<p>历史项目关联：${esc(projOf(evidence.legacy_project)?.name||"#"+evidence.legacy_project)}</p>`:""}<p>来源关联不代表发起或执行关系。</p></details>`:""}</section>`;
+  const evidence=i.association_evidence||{}, source=sourceAttribution(i);
+  return `<section class="item-people"><div class="pc-h"><h3>人物关系</h3><button class="btn ghost" onclick="S.peopleEdit=${i.n};S.organizationError='';render()">编辑关系</button></div><dl>${PARTICIPANT_ROLES.map(([k,l])=>`<div><dt>${l}</dt><dd>${esc(k==="related"?(p.related||[]).join("、")||"未设置":p[k]||"未设置")}</dd></div>`).join("")}</dl>${source.length||evidence.legacy_project?`<details><summary>来源与历史关联</summary>${source.map(([label,value])=>`<p>${label}：${esc(value)}</p>`).join("")}${evidence.legacy_project?`<p>历史项目关联：${esc(projOf(evidence.legacy_project)?.name||"#"+evidence.legacy_project)}</p>`:""}<p>来源关联不代表发起或执行关系。</p></details>`:""}</section>`;
 }
 function saveParticipants(n){
   const p=Object.fromEntries(PARTICIPANT_ROLES.map(([k])=>{const v=$("#people-"+k).value.trim();return [k,k==="related"?v.split(/[、,，\n]/).map(x=>x.trim()).filter(Boolean):v||null];}));
@@ -7084,10 +7085,16 @@ function chainLine(i){
   const has=(i.before||[]).length||(i.after||[]).length||(i.related||[]).some(n=>byN(n))||S.linking===i.n;
   return has?`<div class="cz-chain">${chainView(i,true)}</div>`:"";
 }
+function sourceAttribution(i){
+  const o=originOf(i);
+  if(o.kind==="聊天") return [["原消息发送者",o.sender||"未确定"],...(o.recipient?[["接收人",o.recipient]]:[])];
+  const person=(i.association_evidence||{}).source_person||o.person;
+  return person?[["来源关联人",person]]:[];
+}
 function sourceEvidence(i){
-  const evidence=i.association_evidence||{}, source=evidence.source_person||originOf(i).person;
-  if(!source&&!evidence.legacy_project) return "";
-  return `<div class="src-evi">${source?`<div><span class="k">原消息发送者</span>${esc(source)}</div>`:""}${evidence.legacy_project?`<div><span class="k">历史项目关联</span>${esc(projOf(evidence.legacy_project)?.name||"#"+evidence.legacy_project)}</div>`:""}<p class="hint" style="margin:4px 0 0">来源关联不代表发起或执行关系。</p></div>`;
+  const evidence=i.association_evidence||{}, source=sourceAttribution(i);
+  if(!source.length&&!evidence.legacy_project) return "";
+  return `<div class="src-evi">${source.map(([label,value])=>`<div><span class="k">${label}</span>${esc(value)}</div>`).join("")}${evidence.legacy_project?`<div><span class="k">历史项目关联</span>${esc(projOf(evidence.legacy_project)?.name||"#"+evidence.legacy_project)}</div>`:""}<p class="hint" style="margin:4px 0 0">来源关联不代表发起或执行关系。</p></div>`;
 }
 /* 右上角：「完成」一直在（已结束的是「恢复」）；「⋯」里是等某件事、取消事项 */
 function headDone(i){
@@ -7117,7 +7124,7 @@ function metaChips(i){
   const d=due(i), pj=projOf(i.project), open=!["完成","取消"].includes(i.status), on=k=>S.chip&&S.chip.n===i.n&&S.chip.kind===k;
   const item=(k,html,cls="",call="")=>`<button class="dm${cls?" "+cls:""}${on(k)?" on":""}" aria-expanded="${on(k)}" onclick="${call||`toggleChip(${i.n},'${k}')`}">${html}</button>`;
   const parts=[
-    open?item("who",`${avatar(i)}${esc(whoText(i)||"待定负责")}`):`<span class="dm flat">${avatar(i)}${esc(whoText(i))}</span>`,
+    open?item("who",i.status==="待确认"&&i.who==="我"?"待分配":`${avatar(i)}${esc(whoText(i)||"待定负责")}`):`<span class="dm flat">${avatar(i)}${esc(whoText(i))}</span>`,
     open&&d?item("due",esc(d),late(i)?"late":""):"",
     item("home",`${homeOf(i).kind==="project"?projDot(pj):""}${esc(homeLabel(i))}${pj&&i.project_by==="猜"?`<em>AI 推测</em>`:""}`,"",`S.moving=[${i.n}];S.organizationError='';render()`),
     i.version?`<span class="dm flat">${esc(i.version.name)}</span>`:"",
@@ -7129,7 +7136,7 @@ function toggleChip(n,kind){ S.chip=S.chip&&S.chip.n===n&&S.chip.kind===kind?nul
 function chipMenu(i){
   if(!S.chip||S.chip.n!==i.n) return "";
   const n=i.n, opt=(label,call,cur=false)=>`<button class="cm-opt${cur?" on":""}" onclick="S.chip=null;${call}">${label}</button>`;
-  if(S.chip.kind==="who") return `<div class="chip-menu" role="menu">${opt("我负责",`apply(${n},'me')`,i.who==="我")}${opt("交给 AI",`apply(${n},'ai')`,i.who==="AI")}${opt("交给别人…",`delegateTo(${n})`,i.who==="别人")}</div>`;
+  if(S.chip.kind==="who") return `<div class="chip-menu" role="menu">${opt("我负责",`apply(${n},'me')`,i.status!=="待确认"&&i.who==="我")}${opt("交给 AI",`apply(${n},'ai')`,i.who==="AI")}${opt("交给别人…",`delegateTo(${n})`,i.who==="别人")}</div>`;
   if(S.chip.kind==="add"){
     const live=!["完成","取消"].includes(i.status), said=String(i.next||"").trim(), p=participantsOf(i), w=workDocInfo(i);
     const hasPeople=PARTICIPANT_ROLES.some(([k])=>k==="related"?(p.related||[]).length:p[k]);

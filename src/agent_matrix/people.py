@@ -42,7 +42,12 @@ def _one(value):
     return (value[0] if value else "") if isinstance(value, list) else (value or "")
 
 
-def known(root):
+def source_message_id(row):
+    key = str(row.get("去重键") or "")
+    return key[5:].rpartition(":")[0] if key.startswith("chat:") else ""
+
+
+def known(root, rows=()):
     """What the page needs from the local records, read once per page load: meeting topics by meeting id, and what
     小清 learned about each chat (its name, p2p or group, external) by chat id."""
     meetings, chats, external = {}, {}, set()
@@ -62,6 +67,16 @@ def known(root):
             chats[cid] = {"name": name or "", "mode": mode or ""}
             if str(name or "").startswith(WORK_CHATS):   # no link to find them by: by their name
                 chats["name:" + name] = chats[cid]
+        ids = list({mid for row in rows if (mid := source_message_id(row))})
+        for start in range(0, len(ids), 400):
+            chunk = ids[start:start + 400]
+            query = ("SELECT message_id,chat_id,chat_name,chat_mode,kind,sender_name,context FROM chat_candidates "
+                     "WHERE message_id IN (" + ",".join("?" for _ in chunk) + ")")
+            for mid, cid, name, mode, kind, who, context in db.execute(query, chunk):
+                unknown = mid.startswith("wechat:") and "微信未标发送人" in str(context)
+                sender = "发送人未确定" if unknown else ("我" if kind == "我说的" else who or "发送人未确定")
+                chats["message:" + mid] = {"id": cid, "name": name, "mode": mode, "sender": sender,
+                                            "mine": kind == "我说的" and not unknown}
         row = db.execute("SELECT value FROM kv WHERE key='chats:external'").fetchone()
         external = set(json.loads(row[0])) if row else set()
     except Exception:
@@ -90,21 +105,28 @@ def origin(row, url, meetings, chats, self_names, tags=None, aliases=None):
             out.update(group=m["topic"], at=m.get("at") or out["at"])
     elif kind == "聊天":
         q = QUOTE.match(str(row.get("原话引用") or ""))
-        chat = chats.get(_param(url, "openChatId")) or {}
-        name = (q.group("chat") if q else "") or chat.get("name") or ""
-        who = (q.group("who").strip() if q else "") or ""
-        work = name.startswith(WORK_CHATS)
-        if work and not chat:
-            chat = chats.get("name:" + name) or {}
-        wechat = not url and not work   # a WeChat message has no link to open (企业微信 / 钉钉 lines neither: named apart)
-        slack = "slack.com" in str(url or "")
-        p2p = chat.get("mode") == "p2p" or (wechat and name and name == who)
-        mine = who in self_names
-        person = (name if mine else who) if p2p else (None if mine else who)
-        if work and p2p and mine:   # 「钉钉 · 老张」 is 老张
-            person = re.sub(r"^(企业微信|钉钉|邮箱) · ", "", name)
-        out.update(group=name or ("微信" if wechat else "Slack" if slack else "聊天"), person=person or None,
-                   client=False, friend=wechat,
+        mid = source_message_id(row)
+        chat = chats.get("message:" + mid) or chats.get(_param(url, "openChatId")) or {}
+        name = chat.get("name") or (q.group("chat") if q else "") or ""
+        chat = chat or chats.get("name:" + name) or {}
+        who = chat.get("sender") or (q.group("who").strip() if q else "")
+        channel = mid.partition(":")[0]
+        if channel not in ("wechat", "wecom", "dingtalk", "mail", "telegram"):
+            if _param(url, "openChatId") or mid.startswith("om_"):
+                channel = "feishu"
+            elif "slack.com/" in str(url or mid):
+                channel = "slack"
+            else:
+                channel = {"企业微信": "wecom", "钉钉": "dingtalk", "邮箱": "mail", "电报": "telegram",
+                           "Slack": "slack", "微信": "wechat"}.get(name.partition(" · ")[0], "")
+        peer = name.split(" · ", 1)[-1]
+        mine = chat.get("mine", who in self_names)
+        p2p = chat.get("mode") == "p2p" or (not chat.get("mode") and peer == who and bool(who))
+        sender = "我" if mine else who or "发送人未确定"
+        recipient = (peer if mine else "我") if p2p and sender != "发送人未确定" else None
+        person = peer if p2p else (None if mine or sender == "发送人未确定" else who)
+        out.update(group=name or "聊天", person=person or None, sender=sender, recipient=recipient, channel=channel,
+                   client=False, friend=channel == "wechat" or (not channel and not url),
                    at=(q.group("at")[:16].replace("T", " ") if q else out["at"]))
     if aliases and out["person"]:
         out["person"] = canonical(out["person"], aliases)

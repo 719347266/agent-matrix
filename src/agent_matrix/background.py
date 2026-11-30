@@ -504,7 +504,7 @@ def _sent_at(row, now):
     return now - timedelta(days=2)
 
 
-def after_context(client, row, now, limit=15):
+def after_context(client, row, now, limit=15, *, same_chat_only=False):
     """Messages after the promise: the chat it came from, or a search of all chats since it was picked up.
 
     Lets the judge see that the owner already did it, the other side said never mind, or it was settled."""
@@ -518,6 +518,24 @@ def after_context(client, row, now, limit=15):
         return [line[:230] for ts, line in _slack(client, _one(row.get("来源链接")), datetime.fromtimestamp(said - 1, now.tzinfo))
                 if ts > said][:limit]
     cid = _chat_id(row)
+    from .people import source_message_id
+    mid = source_message_id(row)
+    if same_chat_only and not cid:
+        source = mid.partition(":")[0]
+        if source not in ("wechat", "mail", "wecom", "dingtalk", "telegram"):
+            return []
+        from . import db as database
+        from contextlib import closing
+        with closing(database.read(Path(client.root) / "state/state.db")) as db:
+            found = db.execute("SELECT chat_id, text FROM chat_candidates WHERE message_id=?", (mid,)).fetchone()
+            if not found:
+                return []
+            recent = db.execute("SELECT value FROM kv WHERE key=?", (f"{source}:dialog:{found[0]}",)).fetchone()
+        lines = json.loads(recent[0]) if recent else []
+        from .responsibility import mail_subject
+        return [f"[{r['at']} {r['who']}] {r['text']}" for r in lines
+                if r["at"] > _stamp(start)[:16]
+                and (source != "mail" or (mail_subject(found[1]) and mail_subject(found[1]) == mail_subject(r["text"])))][:limit]
     try:
         if cid:
             got = client._exec(["im", "+chat-messages-list", "--chat-id", cid, "--start", start.isoformat(), "--end", now.isoformat(),
@@ -535,8 +553,11 @@ def after_context(client, row, now, limit=15):
         text = _text(m) if isinstance(m, dict) else ""
         if not text:
             continue
+        if same_chat_only and (_stamp(m.get("create_time"))[:16] <= _stamp(start)[:16] or m.get("message_id") == mid):
+            continue
         sender = m.get("sender") or {}
-        who = sender.get("name") or ("本人" if sender.get("id") == getattr(client.config, "owner_open_id", None) else sender.get("id", "")[-6:])
+        owner_id = getattr(client.config, "owner_open_id", None)
+        who = "本人" if owner_id and sender.get("id") == owner_id else sender.get("name") or "对方"
         where = "" if cid else f"{m.get('chat_name') or ''} "
         out.append(f"[{str(m.get('create_time') or '')[5:16]} {where}{who}] {text[:200]}")
     return out
@@ -558,7 +579,7 @@ def add_followups(client, candidates, now, per_message=10):
     for m in candidates.get("messages") or []:
         by_chat.setdefault(m.get("chat_id"), []).append(m)
     for cid, msgs in by_chat.items():
-        if not cid or any(str(m.get("message_id") or "").startswith(("wechat:", "wecom:", "dingtalk:", "mail:")) for m in msgs):
+        if not cid or any(str(m.get("message_id") or "").startswith(("wechat:", "wecom:", "dingtalk:", "mail:", "telegram:")) for m in msgs):
             continue   # WeChat: not read again here (slow); the two lines before each message are already attached
         slack_msgs = [(m, slack.link_parts(str(m.get("message_id")))) for m in msgs]
         if any(parts for _, parts in slack_msgs):
@@ -570,6 +591,7 @@ def add_followups(client, candidates, now, per_message=10):
                     first = min(float(p[1]) for _, p in slack_msgs if p and p[2] == parts[2])
                     later[parts[2]] = _slack(client, m["message_id"], datetime.fromtimestamp(first - 1, now.tzinfo)) or []
                 m["after"] = [line for ts, line in later[parts[2]] if ts > float(parts[1])][:per_message]
+                m["verified_followups"] = True
             continue
         start = min(_stamp(m.get("sent_at")) for m in msgs) or _stamp((now - timedelta(days=1)).isoformat())
         try:
@@ -583,8 +605,18 @@ def add_followups(client, candidates, now, per_message=10):
             text = _text(x)
             if text:
                 sender = x.get("sender") or {}
-                later.append((_stamp(x.get("create_time")), x.get("message_id"), sender.get("name") or sender.get("id", "")[-6:], text[:200]))
+                owner_id = getattr(getattr(client, "config", None), "owner_open_id", "")
+                who = "我" if owner_id and sender.get("id") == owner_id else sender.get("name") or "对方"
+                if who in ("我", "本人") and not (owner_id and sender.get("id") == owner_id):
+                    who = "对方"
+                later.append((_stamp(x.get("create_time")), x.get("message_id"), who, text[:200]))
+        positions = {mid: i for i, (_, mid, _, _) in enumerate(later) if mid}
         for m in msgs:
-            after = [f"[{t[5:16]} {who}] {text}" for t, mid, who, text in later if t >= _stamp(m.get("sent_at")) and mid != m.get("message_id")]
+            pos = positions.get(m.get("message_id"))
+            stamp = _stamp(m.get("sent_at"))
+            # Feishu can return minute precision. Only server ordering proves which same-minute reply came later.
+            following = later[pos + 1:] if pos is not None else [r for r in later if stamp and r[0][:len(stamp)] > stamp]
+            after = [f"[{t[5:16]} {who}] {text}" for t, _, who, text in following]
             m["after"] = after[:per_message]
+            m["verified_followups"] = True
     return candidates

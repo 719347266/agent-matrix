@@ -49,7 +49,7 @@ def _items(inner):
 
 
 def _assigned_to(task, owner):
-    return any(m.get("id") == owner and m.get("role") == "assignee" for m in task.get("members") or [])
+    return bool(owner) and any(m.get("id") == owner and m.get("role") == "assignee" for m in task.get("members") or [])
 
 
 def _due(task, tz):

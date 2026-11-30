@@ -424,10 +424,9 @@ def _not_for_owner(kind, mode, text, from_owner, muted, *, watched=False):
 def store(config, root, state, now, read):
     """File what collect() read: candidates into chat_candidates, cursors forward. Quick; call under the lock."""
     names = owner_words(config)
-    me = state.get("wechat:me") or ""
+    own_names = {config.owner_name, *config.owner_aliases} - {None, ""}
     kept = scanned = 0
     missed = dict(state.get("wechat:missed") or {})
-    # private chats first: they tell which name is the owner's, so the owner's own words in a group are known as theirs
     for chat in sorted(read["chats"], key=lambda c: bool(c["group"])):
         mode, cname = ("group" if chat["group"] else "p2p"), "微信 · " + chat["name"]
         muted = muted_chat(config, chat["name"])   # a chat the owner muted: only someone @-ing them gets through
@@ -440,18 +439,17 @@ def store(config, root, state, now, read):
             if not found:
                 continue
             sent, sender, text = found.group(1), found.group(2).strip(), " ".join(found.group(3).split())
-            if mode == "p2p" and sender and sender not in (chat["name"], OWNER) and not me:
-                me = sender   # in a private chat whoever is not the other person is the owner: that is their WeChat name
-                state.set("wechat:me", me)
-            from_owner = bool(sender) and (sender in (me, OWNER) or (mode == "p2p" and sender != chat["name"]))
+            peer = sender in (chat["name"], chat["id"])
+            from_owner = sender == OWNER or (not peer and sender in own_names)
+            # A contact's remark may differ from their nickname. Never learn our own identity by exclusion.
+            unknown = mode == "p2p" and not peer and not from_owner
             if not text or NOT_TEXT.match(text) or skipped_text(config, text):
                 continue
             scanned += 1
-            mine = names | ({me} if len(me) >= 2 else set())
-            kind = classify(text, from_owner=from_owner, chat_mode=mode, names=mine,
-                            mentioned=not from_owner and any("@" + w in text for w in mine))
+            kind = classify(text, from_owner=from_owner, chat_mode=mode, names=names,
+                            mentioned=not from_owner and any("@" + w in text for w in names))
             mid = "wechat:" + sha1(f"{chat['id']}|{sent}|{sender}|{text}".encode("utf-8")).hexdigest()[:24]
-            ambiguous = chat.get("ambiguous_sender") and mode == "p2p" and not from_owner
+            ambiguous = unknown or (chat.get("ambiguous_sender") and mode == "p2p" and not from_owner)
             speaker = "发送人未确定" if ambiguous else "我" if from_owner else sender
             if mode == "p2p" and not muted:
                 dialog[mid] = {"id": mid, "at": sent, "who": speaker, "text": text[:200]}
@@ -461,7 +459,7 @@ def store(config, root, state, now, read):
                 continue
 
             ctx = list(history[-2:])
-            if chat.get("ambiguous_sender") and mode == "p2p" and not from_owner:
+            if ambiguous:
                 ctx.append(AMBIGUOUS_HINT)
             state.db.execute("INSERT OR IGNORE INTO chat_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)", (
                 mid, chat["id"], cname, mode, sender, "我" if from_owner else sender, sent, text[:500],

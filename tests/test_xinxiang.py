@@ -251,13 +251,13 @@ class NotMineTests(unittest.TestCase):
         self.assertEqual((fields["执行方"], fields.get("排除本人提醒")), (["别人"], True))
         self.assertIn("不列给你", notes[0])
 
-    def test_unknown_owner_is_not_mine_unless_it_is_clearly_mine(self):
+    def test_unknown_owner_cannot_become_mine_from_direction_alone(self):
         from agent_matrix.meeting_review import task_fields
         unknown = self.Action(title="补知识库", owner_name=None, direction="unknown", **self.a)
         self.assertEqual(task_fields(unknown, self.config, self.meta)["执行方"], ["别人"])
         self.assertTrue(task_fields(unknown, self.config, self.meta).get("排除本人提醒"))
         mine = self.Action(title="补知识库", owner_name=None, direction="mine", **self.a)
-        self.assertEqual(task_fields(mine, self.config, self.meta)["执行方"], ["我"])
+        self.assertTrue(task_fields(mine, self.config, self.meta)["排除本人提醒"])
 
 
 class PageVersionTests(unittest.TestCase):

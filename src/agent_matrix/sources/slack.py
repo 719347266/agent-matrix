@@ -120,7 +120,10 @@ def history(config, channel, oldest, latest=None, *, thread=None, api=call, limi
             seen.add(m["ts"])
             text = " ".join(re.sub(r"<@(U\w+)>", lambda x: "@" + who(x.group(1)), m["text"]).split())
             reply = not thread and m.get("thread_ts") not in (None, m["ts"])
-            out.append((m["ts"], "本人" if m["user"] == me else who(m["user"]), ("↳ " if reply else "") + text))
+            sender = "本人" if m["user"] == me else who(m["user"])
+            if m["user"] != me and sender in ("我", "本人"):
+                sender = "对方"
+            out.append((m["ts"], sender, ("↳ " if reply else "") + text))
         return out[:limit]
     except (MatrixError, OSError, KeyError):
         return []

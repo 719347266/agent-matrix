@@ -178,11 +178,14 @@ def file_lines(config, root, state, now, source, chats, *, me=()):
     for chat in chats:
         if skipped_chat(config, chat.get("name") or ""):
             continue
-        mode, cname = ("group" if chat.get("group") else "p2p"), f"{label} · {chat.get('name') or '会话'}"
+        cname = f"{label} · {chat.get('name') or '会话'}"
         muted = muted_chat(config, chat.get("name") or "")
         history_key = f"{source}:recent:{chat['id']}"
         history = recent_lines(state, history_key)
+        dialog_key = f"{source}:dialog:{chat['id']}"
+        dialog = {r["id"]: r for r in state.get(dialog_key) or []}
         for line in chat.get("lines") or []:
+            mode = "group" if line.get("group", chat.get("group")) else "p2p"
             text = " ".join(str(line.get("text") or "").split())
             sender, mine = str(line.get("sender") or "").strip(), bool(line.get("mine"))
             if not text or skipped_text(config, text):
@@ -190,15 +193,20 @@ def file_lines(config, root, state, now, source, chats, *, me=()):
             scanned += 1
             mentioned = bool(line.get("at_me")) or (not mine and any("@" + w in text for w in names))
             kind = classify(text, from_owner=mine, chat_mode=mode, names=names, mentioned=mentioned)
-            if _not_for_owner(kind, mode, text, mine, muted) is not None:
-                history.append(f"{'我' if mine else sender}：{text[:120]}")
-                continue
             mid = f"{source}:" + sha1(f"{chat['id']}|{line.get('id') or ''}|{line.get('at')}|{sender}|{text}".encode("utf-8")).hexdigest()[:24]
+            speaker = "我" if mine else ("对方" if sender in ("我", "本人") else sender)
+            if mode == "p2p" and not muted:
+                dialog[mid] = {"id": mid, "at": str(line.get("at") or "")[:16], "who": speaker, "text": text[:200]}
+            if _not_for_owner(kind, mode, text, mine, muted) is not None:
+                history.append(f"{speaker}：{text[:120]}")
+                continue
             state.db.execute("INSERT OR IGNORE INTO chat_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)", (
-                mid, chat["id"], cname, mode, sender, "我" if mine else sender, str(line.get("at") or "")[:16], text[:500],
+                mid, chat["id"], cname, mode, sender, speaker, str(line.get("at") or "")[:16], text[:500],
                 json.dumps(history[-2:], ensure_ascii=False), kind, "pending"))
             kept += state.db.execute("SELECT changes()").fetchone()[0]
-            history.append(f"{'我' if mine else sender}：{text[:120]}")
+            history.append(f"{speaker}：{text[:120]}")
+        if dialog:
+            state.set(dialog_key, sorted(dialog.values(), key=lambda r: r["at"])[-32:])
         state.set(history_key, history[-2:])
     state.db.commit()
     if kept:

@@ -23,8 +23,8 @@ class ChatAcceptanceTests(unittest.TestCase):
         messages = [
             {**base, "message_id": "yes", "sender_name": "李", "text": "记得做季度总结", "after": ["[11-19 17:58 王小明] 好的"]},
             {**base, "message_id": "silent", "sender_name": "李", "text": "记得做竞品调研表", "after": ["[11-19 17:59 李] 好的"]},
-            {**base, "message_id": "own", "sender_name": "我", "text": "周报我来写", "after": []},
-            {**base, "message_id": "group", "chat_mode": "group", "sender_name": "李", "text": "记得写发布说明", "after": []},
+            {**base, "kind": "我说的", "message_id": "own", "sender_name": "我", "text": "周报我来写", "after": []},
+            {**base, "kind": "@你", "message_id": "group", "chat_mode": "group", "sender_name": "李", "text": "记得写发布说明", "after": []},
         ]
         (folder / "candidates.json").write_text(json.dumps({"batch_id": "b1", "messages": messages}, ensure_ascii=False))
 

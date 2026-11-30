@@ -282,6 +282,8 @@ def _body(msg):
         elif part.get_content_subtype() == "html" and not rich:
             rich = text
     if not plain and rich:
+        rich = re.split(r"(?i)<blockquote\b|<div\b[^>]*(?:gmail_quote|divRplyFwdMsg)", rich, maxsplit=1)[0]
+        rich = re.sub(r"(?i)<br\s*/?>|</(?:div|p)>", "\n", rich)
         plain = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style).*?</\1>", " ", rich)))
     lines = []
     for line in plain.splitlines():
@@ -345,13 +347,13 @@ def _read_folder(imap, folder, sent, since, seen, me, now):
         if sent:
             peer_name, peer = next(((n, a) for n, a in to_pairs if a != me), ("", ""))
             others = (to | cc) - {me}
-            lines.append({"peer": peer or "收件人", "name": peer_name.strip(), "group": len(others) > 3, "line": {
+            lines.append({"peer": peer or "收件人", "name": peer_name.strip(), "group": len(others) > 1, "line": {
                 "id": mid, "at": at.strftime("%Y-%m-%d %H:%M"), "sender": "我", "text": text, "mine": True}})
         else:
             direct = me in to
-            lines.append({"peer": address.lower() or name, "name": name.strip(), "group": not direct or len(to) > 3, "line": {
+            lines.append({"peer": address.lower() or name, "name": name.strip(), "group": not direct or len(to | cc) > 1, "line": {
                 "id": mid, "at": at.strftime("%Y-%m-%d %H:%M"), "sender": name or address, "text": text,
-                "mine": False, "at_me": direct and len(to) <= 3}})
+                "mine": False, "at_me": direct and len(to) == 1}})
     return lines, {"validity": validity, "uid": max([last, *uids])}, behind
 
 
@@ -397,7 +399,7 @@ def read_account(account, seen, now, *, days=DAYS):
         cid = f"{me}|{g['peer']}"
         chat = chats.setdefault(cid, {"id": cid, "name": names.get(g["peer"]) or g["peer"], "group": g["group"], "lines": []})
         chat["group"] = chat["group"] and g["group"]
-        chat["lines"].append(g["line"])
+        chat["lines"].append({**g["line"], "group": g["group"]})
     for chat in chats.values():
         chat["lines"].sort(key=lambda ln: ln["at"])
     places["names"] = dict(list(names.items())[-NAMES_KEPT:])

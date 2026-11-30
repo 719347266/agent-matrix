@@ -17,6 +17,13 @@ function harness({live=false,fetch,storage=new Map()}={}){
 (async()=>{
  const legacy=new Map([['xinxiang.space','personal'],['xinxiang.dim','people'],['xinxiang.all','已结束'],['xinxiang.proj','2']]);
  const h=harness({storage:legacy});
+ {
+  const row={n:168,who:"我",source:"聊天",status:"待确认",source_url:"https://applink.feishu.cn/client/chat/open?openChatId=oc_test",origin:{kind:"聊天",group:"小李",person:"小李",friend:true,sender:"我",recipient:"小李"},association_evidence:{source_person:"小李"}};
+  const i=JSON.stringify(row);
+  assert.equal(h.run(`itemChannel(${i})`),"feishu");
+  assert.deepEqual(h.plain(`sourceAttribution(${i})`),[["原消息发送者","我"],["接收人","小李"]]);
+  assert.doesNotMatch(h.run(`metaChips(${i})`),/我负责/);
+ }
  assert.equal(h.run('listSplit()'),'all');assert.equal(h.run('listGroup()'),'project');assert.equal(h.run('listPerspective()'),'project');assert.equal(h.run('S.listContext'),undefined);
  assert.deepEqual(h.plain('LIST_SPLITS.map(([k])=>[k,listItems().filter(i=>listMatches(i,k)).length])'),[['all',13],['new',13],['need',6],['due',7],['ai',3],['done',2]]);
  assert.deepEqual(h.plain('listItems().map(i=>i.n)'),[1,2,3,4,5,6,7,8,9,10,13,14,15,16,17]);
