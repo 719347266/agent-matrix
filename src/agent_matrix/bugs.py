@@ -38,19 +38,8 @@ def scrub(text):
 
 
 def _version():
-    here = Path(__file__).resolve().parents[2] / "pyproject.toml"   # a checkout says its version itself
-    try:
-        found = re.search(r'^version = "(.+)"', here.read_text(encoding="utf-8"), re.M) if (here.parent / ".git").exists() else None
-        if found:
-            return found.group(1)
-    except OSError:
-        pass
-    try:
-        from importlib.metadata import distributions
-        found = [d.version for d in distributions() if (d.metadata["Name"] or "").lower().replace("_", "-") == "agent-matrix"]
-        return max(found, key=lambda v: tuple(int(x) for x in re.findall(r"\d+", v)[:3])) if found else ""
-    except Exception:
-        return ""
+    from .update import current
+    return current()
 
 
 @functools.lru_cache(maxsize=1)

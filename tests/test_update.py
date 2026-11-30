@@ -21,6 +21,18 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(update.newer("", "0.4.0"))
         self.assertFalse(update.newer("0.3.9", "0.4.0"))
 
+    def test_installed_version_only_reads_our_metadata_once_and_keeps_the_newest(self):
+        from types import SimpleNamespace
+        from agent_matrix import bugs
+        records = [SimpleNamespace(version=v) for v in ("0.4.9", "0.4.36", "0.4.7")]
+        update._installed_version.cache_clear()
+        self.addCleanup(update._installed_version.cache_clear)
+        with patch.object(update, "_source_root", return_value=None), \
+                patch("importlib.metadata.distributions", return_value=records) as lookup:
+            self.assertEqual(update.current(), "0.4.36")
+            self.assertEqual(bugs._version(), "0.4.36")
+            lookup.assert_called_once_with(name="agent-matrix")
+
     def test_the_releases_page_is_asked_now_and_then_and_a_failure_is_only_noted(self):
         latest = {"version": "9.9.9", "page": "https://example.invalid/r", "setup": "https://example.invalid/Xinxiang-Setup-9.9.9.exe", "notes": ""}
         with patch.object(update, "fetch_latest", return_value=latest) as fetch:

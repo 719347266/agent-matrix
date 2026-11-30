@@ -549,14 +549,16 @@ def _ready_state(root, gate, recent_commands):
             "blocks": m["blocks"], "at": str(m.get("at") or "")[:19], "read": m["read"]}  # blocks: the whole message, opened in place
            for m in part("动态", lambda: inbox.messages(root, 150), [])]
     judged = {n_of[rid]: j for rid, j in part("判断记录", lambda: thread.judgments(root), {}).items() if n_of.get(rid)}
+    from .config import load as load_config
+    cfg = part("本机配置", lambda: load_config(root / "config.yaml"), None)
     settings = {"auto_assign": bool(thread.setting(root, "auto_assign", False)),
                 "builtin_driver": True if not aidrivers_external() else bool(thread.setting(root, "builtin_driver", True)),
                 "engine": thread.setting(root, "engine", "codex"),
                 "onboarded": bool(thread.setting(root, "onboarded", False)),
                 "guide_version": int(thread.setting(root, "guide_version", 0) or 0),   # which first-run guide the owner went through
-                "prework_enabled": _config_flag(root, "prework_enabled"),
-                "worker_mcp": _config_flag(root, "worker_mcp_tools"),
-                "worker_sandbox": _config_flag(root, "worker_sandbox")}
+                "prework_enabled": bool(getattr(cfg, "prework_enabled", False)),
+                "worker_mcp": bool(getattr(cfg, "worker_mcp_tools", False)),
+                "worker_sandbox": bool(getattr(cfg, "worker_sandbox", False))}
     settings["engine_sort"] = thread.setting(root, "engine_sort", settings["engine"] if settings["engine"] != "cindy" else "codex")
     settings["pickup_buddy"] = (root / "state/cindy-pickup.json").is_file()
     settings["cindy_project"] = thread.setting(root, "cindy_project", "")
@@ -595,9 +597,7 @@ def _ready_state(root, gate, recent_commands):
         settings["wake"] = {}
     try:  # where conversations open and items are picked up (设置 → AI 对话)
         from . import local_sessions
-        from .config import load as load_config
-        found = local_sessions.apps(load_config(root / "config.yaml"))
-        cfg = load_config(root / "config.yaml")
+        found = local_sessions.apps(cfg)
         settings["models"] = {"codex": cfg.worker_model, "claude": cfg.worker_claude_model, "gemini": cfg.worker_gemini_model}
         from . import modelcheck, taskmodels
         settings["task_models"] = taskmodels.view(root, cfg)
@@ -649,10 +649,10 @@ def _ready_state(root, gate, recent_commands):
             "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) else [],
             "snapshot_at": str(snap.get("at") or "")[11:16], "items": items, "projects": project_list, "threads": threads, "deliverables": deliverables,
             "worker": worker, "approvals": waiting, "inbox": box, "running": running_sessions, "local_sessions": external,
-            "settling_chats": part("正在沟通中", lambda: _settling_chats(root), []),
+            "settling_chats": part("正在沟通中", lambda: _settling_chats(root, cfg), []),
             "reminders": part("在等的事", lambda: _reminders_view(root, snap.get("rows") or []), []),
             "conversations": part("对话中心", lambda: _conversations(root, items, running_sessions, external), []),
-            "system": {**part("系统状态", lambda: system_info(root), {}), "store": part("存储", lambda: store_info(root), {}),
+            "system": {**part("系统状态", lambda: system_info(root, cfg), {}), "store": part("存储", lambda: store_info(root), {}),
                        "update": part("版本更新", lambda: _update_status(root), {})}, "bugs": _bugs(root), "build": _build_info(), "broken": broken}
 
 
@@ -1174,7 +1174,7 @@ def outside_view(root, config):
     return out
 
 
-def system_info(root):
+def system_info(root, config=None):
     import sqlite3
     names = {"im.message.receive_v1": "飞书回复", "card.action.trigger": "卡片按钮", "task.task.update_user_access_v2": "飞书任务",
              "vc.meeting.participant_meeting_ended_v1": "会议结束", "vc.note.generated_v1": "纪要生成"}
@@ -1192,15 +1192,6 @@ def system_info(root):
         db.close()
     except Exception:
         status, beat, slack, jira, notion_url, wechat_status, wechat_watch, poll_intervals, feishu_health = {}, None, None, None, None, None, [], {}, None
-    if jira:
-        try:
-            from .config import load
-            cfg = load(Path(root) / "config.yaml")
-            jira["others"], jira["unassigned"] = cfg.jira_others, cfg.jira_unassigned_projects
-            jira["owner_field"] = cfg.jira_owner_field.get("name", "")
-            jira["title_fields"] = list(dict.fromkeys(x["name"] for x in cfg.jira_title_fields))
-        except Exception:
-            jira["others"], jira["unassigned"], jira["owner_field"] = [], [], ""
     alive = False
     try:
         alive = datetime.now(TZ) - datetime.fromisoformat(beat) < timedelta(minutes=3)
@@ -1209,7 +1200,14 @@ def system_info(root):
     from .config import load
     from .workenv import claude_binary, codex_binary, gemini_binary
     try:
-        config = load(Path(root) / "config.yaml")
+        config = config or load(Path(root) / "config.yaml")
+        if jira:
+            try:
+                jira["others"], jira["unassigned"] = config.jira_others, config.jira_unassigned_projects
+                jira["owner_field"] = config.jira_owner_field.get("name", "")
+                jira["title_fields"] = list(dict.fromkeys(x["name"] for x in config.jira_title_fields))
+            except (TypeError, AttributeError, KeyError):
+                jira["others"], jira["unassigned"], jira["owner_field"], jira["title_fields"] = False, [], "", []
         found = {"codex": bool(codex_binary(config)), "claude": bool(claude_binary(config)), "gemini": bool(gemini_binary(config))}
         mode = {"local": "feishu", "feishu": "feishu"}.get(config.item_store, config.item_store)
         record = {"review_every": config.chat_review_every_minutes, "settle_minutes": getattr(config, "chat_settle_minutes", 3),
@@ -1281,13 +1279,12 @@ def run_command(root, text):
     return {"ok": "✓" in reply, "reply": reply}
 
 
-def _settling_chats(root):
+def _settling_chats(root, cfg=None):
     """Active conversations currently inside the quiet settle window (正在沟通中，暂缓成单)."""
     import sqlite3
     from . import chat_review
     from .config import load as load_config
     try:
-        cfg = load_config(Path(root) / "config.yaml")
         with closing(database.read(Path(root) / "state/state.db")) as db:
             rows = db.execute("SELECT message_id,chat_id,chat_name,chat_mode,sender_id,sender_name,sent_at,text,context,kind "
                               "FROM chat_candidates WHERE status='pending' ORDER BY sent_at").fetchall()
@@ -1296,6 +1293,10 @@ def _settling_chats(root):
     if not rows:
         return []
     keys = ("message_id", "chat_id", "chat_name", "chat_mode", "sender_id", "sender_name", "sent_at", "text", "context", "kind")
+    try:
+        cfg = cfg or load_config(Path(root) / "config.yaml")
+    except (OSError, ValueError):
+        return []
     _, settling = chat_review.partition_settling(cfg, [dict(zip(keys, r)) for r in rows], datetime.now(TZ))
     return settling
 
@@ -1364,14 +1365,6 @@ def _recent_chats(root, limit=30):
             return [r[0] for r in db.execute("SELECT chat_name, MAX(sent_at) m FROM chat_candidates GROUP BY chat_name ORDER BY m DESC LIMIT ?", (limit,))]
     except sqlite3.Error:
         return []
-
-
-def _config_flag(root, name):
-    from .config import load
-    try:
-        return bool(getattr(load(root / "config.yaml"), name))
-    except Exception:
-        return False
 
 
 def say(root, n, text):
