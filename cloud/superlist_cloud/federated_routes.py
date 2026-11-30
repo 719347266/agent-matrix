@@ -147,7 +147,8 @@ def verified_result(request, db, flow, credential, via_callback=False, id_token=
 
 
 @router.get("/v1/auth/methods")
-def login_methods(request: Request):
+def login_methods(request: Request, db=Depends(get_db)):
+    from .models import DedicatedLogin
     settings = request.app.state.settings
     entries = []
     for name in methods(settings):
@@ -176,6 +177,8 @@ def login_methods(request: Request):
             if active(settings):
                 entry["test_login"] = True   # 本机测试环境：电脑版据此放行测试账号的输入
         entries.append(entry)
+    if db.scalar(select(DedicatedLogin.slot).where(DedicatedLogin.verifier.is_not(None))):
+        entries.append({"provider": "password", "configured": True})
     return {
         "profile": settings.login_profile,
         "region": settings.region,

@@ -272,7 +272,7 @@ def cloud_action(root, body):
     from .config import load as load_config
     op, config = str(body.get("op") or ""), load_config(root / "config.yaml")
     try:
-        if op not in {"methods","login","poll","cancel","email_code","email_login","apple_native_start","apple_native_complete","logout","claim_local_data","account_deletion","cancel_deletion"}:
+        if op not in {"methods","login","poll","cancel","email_code","email_login","password_login","apple_native_start","apple_native_complete","logout","claim_local_data","account_deletion","cancel_deletion"}:
             from .account_gate import require
             from .models import MatrixError
             try:require(root)
@@ -302,6 +302,9 @@ def cloud_action(root, body):
             return 200, {"ok": True, **out}
         if op == "poll":
             return 200, {"ok": True, **ca.poll_login(root)}
+        if op == "password_login":
+            return 200, {"ok": True, **ca.password_login(root, config, str(body.get("region") or "cn"),
+                                                          body.get("username"), body.get("password"))}
         if op == "email_code":
             return 200, {"ok": True, **ca.email_code(root, config, str(body.get("region") or ""), body.get("email"))}
         if op == "email_login":

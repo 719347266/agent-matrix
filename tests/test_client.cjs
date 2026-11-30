@@ -296,6 +296,13 @@ function reset(item) {
     evaluate('S._keepCloud=D.settings.cloud; S._keepM=S.cloudMethods; S._keepAuth=S._authUser; D.settings.cloud={...D.settings.cloud,servers:{cn:true},regions:{cn:"国内"}}; S._authUser=undefined; S.emailLogin=null; S.cloudMethods={cn:[{provider:"apple",configured:true,browser:true,native:false,name:"Apple"},{provider:"dingtalk",configured:false,name:"钉钉"},{provider:"email",configured:true,name:"邮箱"}]}');
     let gate=evaluate("loginGatePage()");
     assert.match(gate,/class="apple-btn"[^>]*onclick="cloudLogin\('cn','apple'\)"[\s\S]*通过 Apple 登录/);
+    assert.doesNotMatch(gate,/使用专用账号登录/);
+    evaluate('S.cloudMethods.cn.push({provider:"password",configured:true})');
+    assert.match(evaluate("loginGatePage()"),/使用专用账号登录/);
+    evaluate('S.passwordRegion="cn"');
+    assert.match(evaluate("loginGatePage()"),/name="password" type="password" autocomplete="current-password"/);
+    assert.doesNotMatch(evaluate("loginGatePage()"),/data-draft="password"|dev@hyperlist/);
+    evaluate('S.passwordRegion=null;S.cloudMethods.cn.pop()');
     assert.match(gate,/使用邮箱验证码登录/); assert.match(gate,/<h1>真正的AI待办，自动收，直接办。<\/h1>/); assert.doesNotMatch(gate,/登录后开始使用|登录超级清单/,"the slogan replaces the heading and its explanation"); assert.doesNotMatch(gate,/钉钉|暂未开通|灰色/, "a method that is not switched on is not shown at all");
     assert.match(gate,/登录即表示你同意/); assert.doesNotMatch(gate,/>跳过<|游客|先试用/);
     evaluate('S.cloudMethods={cn:[{provider:"apple",configured:false,name:"Apple"},{provider:"email",configured:true,name:"邮箱"}]}');

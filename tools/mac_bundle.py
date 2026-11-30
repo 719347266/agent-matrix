@@ -93,8 +93,9 @@ def build(out, identity, protect=True):
         "SuperListBuildCommit": commit(),
     }
     (app / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
-    # first-run defaults: only where the account service lives (an internal test build talks to the owner's local one)
-    (res / "default-config.yaml").write_text(f"cloud_cn_url: {os.environ.get('SUPERLIST_CLOUD_URL', 'http://127.0.0.1:48020')}\n")
+    # Use the source build's account endpoint unless the packager chose a specific service.
+    endpoint = os.environ.get("SUPERLIST_CLOUD_URL")
+    (res / "default-config.yaml").write_text(json.dumps({"cloud_cn_url": endpoint} if endpoint else {}) + "\n")
     scan(app)
     sign(app, identity)
     zip_path = out / f"超级清单-{version()}-{commit()}-内测.zip"

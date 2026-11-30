@@ -10,7 +10,8 @@ import os
 import re
 
 BUILT_IN = {
-    # 国内账号服务（kid f7ef2e6ac0878f5d）。现在跑在本机 127.0.0.1:48020，上线公网时沿用同一把私钥；若换新钥，把新公钥加在这里
+    # 京东云正式账号服务（kid 5a0358e052375af5）和原本机开发服务
+    "45a997a61491f5d5103a2410d367a74f962fffddfe59c968f087518ecea10951": "cn",
     "832403724eda572dbfe3a77d18be70aba72ac069940a92a6b62ad48b6ce3514f": "cn",
 }
 ENV = "SUPERLIST_TRUSTED_KEYS"
@@ -27,6 +28,10 @@ def extra():
     return {k.lower() for k in re.split(r"[,\s]+", os.environ.get(ENV, "")) if re.fullmatch(r"[0-9a-fA-F]{64}", k)}
 
 
-def trusted(key_hex):
+def trusted(key_hex, server=None):
     key = str(key_hex or "").lower()
+    if server:
+        from urllib.parse import urlsplit
+        if urlsplit(server).hostname not in {"127.0.0.1", "::1", "localhost"} and key in DEV_KEYS:
+            return False
     return key in BUILT_IN or key in extra()

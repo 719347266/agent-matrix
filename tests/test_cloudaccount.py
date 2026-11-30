@@ -358,7 +358,7 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(self.cloud.calls, [], "nothing is sent while signed out")
         lim = membership.limits(self.root)
         self.assertEqual((lim["plan"], lim["max_sources"], lim["wechat_allowed"], lim["monthly_auto_items"]), ("free", 2, False, 30))
-        v = ca.view(Path(self.root), Config())
+        v = ca.view(Path(self.root), Config(cloud_cn_url=""))
         self.assertEqual(v["servers"], {}, "no account service set: the page says so")
 
     def test_the_cloud_out_of_reach_does_not_stop_local_work(self):
@@ -453,13 +453,14 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(v["label"], "Miles · 测试账号 · 仅本机")
 
     def test_the_agreement_links_come_from_one_place(self):
-        self.assertEqual(ca.legal(Config()), {"terms": ca.SITE + "/terms", "privacy": ca.SITE + "/privacy"})
+        endpoint = "https://hyperlist.replog.top"
+        self.assertEqual(ca.legal(Config()), {"terms": endpoint + "/terms", "privacy": endpoint + "/privacy"})
         self.assertEqual(ca.SITE, "https://hyperlist.top")
         self.assertEqual(ca.legal(self.config)["terms"], ca.SITE + "/terms", "a local test service: the site constant")
         self.assertEqual(ca.legal(Config(cloud_cn_url="https://list.example.com/"))["privacy"], "https://list.example.com/privacy",
                          "a real service: the site follows its domain, so moving the domain is one change")
         self.assertEqual(ca.legal(Config(cloud_cn_url="https://117.72.149.73"))["terms"], ca.SITE + "/terms", "a bare address is not a site")
-        self.assertEqual(ca.view(self.root, Config())["legal"]["privacy"], ca.SITE + "/privacy")
+        self.assertEqual(ca.view(self.root, Config())["legal"]["privacy"], endpoint + "/privacy")
 
     def test_only_https_or_this_computer_is_trusted_as_the_account_service(self):
         self.assertEqual(ca.servers(Config(cloud_cn_url="http://example.invalid", cloud_global_url="https://list.example.invalid/")),

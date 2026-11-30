@@ -350,3 +350,12 @@ from sqlalchemy import event as _event
 @_event.listens_for(MembershipLedger, "before_delete")
 def _ledger_is_append_only(*_):
     raise ValueError("开通记录只追加，不能修改或删除")
+
+
+class DedicatedLogin(Base):
+    __tablename__ = "dedicated_login"
+    __table_args__ = (CheckConstraint("slot = 1"),)
+    slot: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    salt: Mapped[bytes] = mapped_column(LargeBinary)
+    verifier: Mapped[bytes | None] = mapped_column(LargeBinary)

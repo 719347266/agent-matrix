@@ -72,6 +72,8 @@ def resolve_identity(db, verified, settings, binding_user_id=None):
         if user_id
         else None
     )
+    if binding_user_id and user and user.channel == "password":
+        fail(403, "BINDING_DISABLED", "专用内测账号使用独立密码登录")
     if user_id and not user:
         fail(401, "ACCOUNT_UNAVAILABLE", "账号已失效，请重新登录")
     if not user:

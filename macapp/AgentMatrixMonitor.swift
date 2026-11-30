@@ -881,8 +881,34 @@ struct Panel: View {
 /// Opening 超级清单 again (Spotlight, Launchpad, Dock) while it runs in the menu bar shows the main window.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        chooseLegacyAccountService()
         BundledBackground.shared.start()
         Task { @MainActor in CenterWindow.shared.show(Notifier.shared.root) }
+    }
+    private func chooseLegacyAccountService() {
+        guard Runtime.bundledPython != nil, let resources = Bundle.main.resourceURL,
+              let seed = try? String(contentsOf: resources.appendingPathComponent("default-config.yaml"), encoding: .utf8),
+              seed.trimmingCharacters(in: .whitespacesAndNewlines) == "{}" else { return }
+        let root = Runtime.root
+        let preference = "keepLegacyAccountService." + root
+        guard !UserDefaults.standard.bool(forKey: preference),
+              let result = Monitor.python(root, ["agent_matrix.legacy_account"]),
+              String(decoding: result, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "choose" else { return }
+        let alert = NSAlert()
+        alert.messageText = "选择账号服务"
+        alert.informativeText = "上一版使用本机账号服务。使用邮箱登录正式账号，请切换到云端。"
+        alert.addButton(withTitle: "使用云端账号服务")
+        alert.addButton(withTitle: "保留本机服务")
+        if alert.runModal() == .alertFirstButtonReturn {
+            let result = Monitor.python(root, ["agent_matrix.legacy_account", "apply"]) ?? Data()
+            if String(decoding: result, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) != "updated" {
+                let failure = NSAlert()
+                failure.messageText = "设置已变化或无法保存，请重新打开超级清单再试。"
+                failure.runModal()
+            }
+        } else {
+            UserDefaults.standard.set(true, forKey: preference)
+        }
     }
     func applicationWillTerminate(_ notification: Notification) { BundledBackground.shared.stop() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

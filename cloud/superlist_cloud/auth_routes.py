@@ -15,6 +15,8 @@ from .adapters import mask
 import logging
 
 router = APIRouter(prefix="/v1/auth", tags=["账号登录"])
+from . import dedicated
+router.add_api_route("/password/login", dedicated.login, methods=["POST"])
 log = logging.getLogger("superlist.auth")
 
 
