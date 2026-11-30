@@ -1137,7 +1137,7 @@ function reset(item) {
   await evaluate("approvePlan(118)"); pv = evaluate("S.tab=null; itemView(byN(118))");
   assert.ok(!evaluate("needsYou(byN(118))")); assert.doesNotMatch(pv, /验收标准/, "an agreed plan is out of the way, under its tab");
   assert.match(pv, /onclick="S.tab='plan';render\(\)">AI 计划/); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /验收标准/); evaluate("S.tab=null");
-  evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /本次未生成前置计划/); evaluate("S.tab=null");
+  evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /计划尚未生成[\s\S]*重新规划/); evaluate("S.tab=null");
   assert.deepEqual(plain('inboxText({kind:"plan",title:"小清 · #118 的计划写好了，等你看一眼\\n定下",refs:[118]},byN(118)).slice(0,2)'), ["小清的计划","amber"]);
   // no 小清 block in AI 做事: what it may read is allowed once, all of it, in the guide (and can be taken back in 更多)
   evaluate('D.settings.xiaobo={access:false}');
@@ -1299,6 +1299,15 @@ function reset(item) {
   const labels = plain("D.items.flatMap(i=>[...rowButtons(i),...detailButtons(i)].map(b=>b[0]))"), acts = plain("Object.values(TERM.act)");
   for (const l of labels) assert.ok(acts.includes(l), `按钮「${l}」不在 TERM.act 里：新按钮先在术语表里起名`);
   for (const html of [evaluate("healthDot(1)"), evaluate("healthDot(0)"), evaluate("sideHTML()")]) assert.doesNotMatch(html, BANNED);
+  { // Two independent task model pickers; unavailable choices stay visible and require an explicit alternative.
+    evaluate(`D.settings.task_models={mode:"confirm",plan:{engine:"claude",account:"",model:"opus"},execute:{engine:"codex",account:"a",model:"mini"},choices:[{engine:"claude",account:"",model:"opus",label:"Claude Opus"},{engine:"codex",account:"a",model:"mini",label:"ChatGPT Mini",available:false}]}`);
+    const panel=evaluate('taskModelSection(D.settings)');
+    assert.match(panel,/先出方案，确认后执行/);
+    for(const role of ['规划用','执行用'])assert.ok(panel.includes('aria-label="'+role+'"'));
+    assert.match(panel,/ChatGPT Mini · 推荐 · 暂不可用/);
+    assert.match(evaluate('planTab({...byN(118),who:"AI",status:"进行中"})'),/此事项改用规划模型/);
+    evaluate('delete D.settings.task_models');
+  }
   // Phase 2 UI polish: unified AppDialog & Toast Stack (zero native browser confirm/prompt)
   assert.ok(!/\b(?:confirm|prompt)\(/.test(html), "no raw browser confirm()/prompt() calls in xinxiang.html");
   assert.equal(evaluate('toastTone("已保存")'), "ok");

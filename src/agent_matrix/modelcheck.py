@@ -114,6 +114,10 @@ def probe(root, config, name, model):
 def check(root, config, name, models=None, sig=None):
     """Try the candidates (or the given names) in parallel; keep the ones that answer. Saved for the menus."""
     from . import thread as conversation
+    from . import accounts
+    account = accounts.chosen(name) if name in accounts.NAMES else ""
+    if name in accounts.NAMES:
+        config = config.model_copy(update={"task_account_engine": name, "task_account": account})
     names = models or candidates(config, name)
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(lambda m: (m, probe(root, config, name, m)), names))
@@ -143,7 +147,8 @@ def check(root, config, name, models=None, sig=None):
             out["sig"] = old["sig"]
         out["models"] = keep + out["models"]
         out["failed"] = {**{k: v for k, v in (old.get("failed") or {}).items() if k not in names}, **out["failed"]}
-    conversation.set_setting(Path(root), f"models:{name}", out)
+    out["account"] = account
+    conversation.set_settings(Path(root), {f"models:{name}": out, f"task_models:{name}:{account}": out})
     return out
 
 

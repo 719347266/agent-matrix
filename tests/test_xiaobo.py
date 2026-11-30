@@ -82,7 +82,7 @@ class PlanTests(unittest.TestCase):
     def test_what_the_owner_should_see_first_waits_and_new_words_make_it_stale(self):
         self.assertEqual(xiaobo.status(self.root, "r1", "v1"), "none")
         xiaobo.save(self.root, "r1", "v1", xiaobo.validate(good_plan())[0])
-        self.assertTrue(xiaobo.ready(self.root, "r1", "v1"))
+        self.assertFalse(xiaobo.ready(self.root, "r1", "v1"), 'even a simple new plan waits for confirmation')
         xiaobo.save(self.root, "r2", "v1", xiaobo.validate(good_plan(tier="先给你看"))[0])
         self.assertEqual(xiaobo.status(self.root, "r2", "v1"), "waiting")
         self.assertFalse(xiaobo.ready(self.root, "r2", "v1"))
@@ -93,7 +93,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(xiaobo.status(self.root, "r2", "v2"), "stale", "the owner added something: the plan is written again")
         self.assertTrue(xiaobo.needs(self.root, "r2", "v2"))
         xiaobo.skip(self.root, "r4", "v1", "写不出")
-        self.assertTrue(xiaobo.ready(self.root, "r4", "v1"), "no plan could be written: the item goes on as before")
+        self.assertFalse(xiaobo.ready(self.root, "r4", "v1"), "a failed plan cannot authorize execution")
 
     def test_a_renamed_agents_file_is_brought_up_to_date(self):
         # the product was renamed 小波/心响 → 小清/超级清单; an AGENTS.md written under the old name must self-heal,
@@ -241,7 +241,7 @@ class PlanJobTests(unittest.TestCase):
         self.assertEqual(self.submit(job, bad)["status"], "fix")
         out = self.submit(job, bad)
         self.assertTrue(out.get("skipped"))
-        self.assertTrue(xiaobo.ready(self.root, "r9", "v1"))
+        self.assertFalse(xiaobo.ready(self.root, "r9", "v1"))
 
     def test_the_owners_own_item_says_where_it_stands_and_points_at_the_real_material(self):
         from agent_matrix import drive, inbox, thread
@@ -295,6 +295,7 @@ class CheckTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         plan, _ = xiaobo.validate(good_plan())
         xiaobo.save(self.root, "r5", "v1", plan)
+        xiaobo.approve(self.root, "r5")
 
     def test_each_point_of_the_plan_is_answered_with_where(self):
         plan = xiaobo.plan_of(self.root, "r5")["plan"]

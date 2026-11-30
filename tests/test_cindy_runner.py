@@ -151,7 +151,8 @@ class CindyRunner(unittest.TestCase):
             self.assertEqual(drive.main(args), 2)              # handed to Cindy, but 小清 has not written its plan yet
             aidrivers.assign(self.root, "rB", "")
             for rid in ("rA", "rB"):
-                xiaobo.skip(self.root, rid, "v1", "测试：不写计划")
+                xiaobo.save(self.root, rid, "v1", {"tier": "直接做"})
+                xiaobo.approve(self.root, rid)
             self.assertEqual(drive.main(args), 2)              # items are done locally: nothing for Cindy
             aidrivers.assign(self.root, "rB", "cindy")
             self.assertEqual(drive.main(args), 0)              # but this one was handed to Cindy

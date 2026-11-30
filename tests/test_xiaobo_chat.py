@@ -213,6 +213,11 @@ class ChatTests(unittest.TestCase):
                                    "reader": "本人", "done_when": ["写清为什么做"], "steps": ["读资料"]})
         xiaobo.save(self.root, "r118", "v1", plan)
         with patch("agent_matrix.workenv.kick"):
+            guarded = xiaobo_chat.apply(self.root, [{"type": "approve_plan", "n": 118}], said="交给 AI 做")
+            self.assertFalse(guarded[0]["ok"])
+            self.assertEqual(xiaobo.status(self.root, "r118", "v1"), "waiting")
+            from agent_matrix.thread import set_setting
+            set_setting(self.root, "task_execution_mode", "direct")
             done = xiaobo_chat.apply(self.root, [{"type": "approve_plan", "n": 118}, {"type": "approve_plan", "n": 52}])
         self.assertEqual([d["ok"] for d in done], [True, False])
         self.assertEqual(xiaobo.status(self.root, "r118", "v1"), "ok")

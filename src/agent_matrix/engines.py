@@ -48,7 +48,7 @@ class CodexRun:
         argv = [binary, "exec"]
         if self.thread:
             argv += ["resume", self.thread]
-        argv += ["--json", "--skip-git-repo-check", "--ignore-user-config", *provider_overrides(), "-m", self.config.worker_model,
+        argv += ["--json", "--skip-git-repo-check", "--ignore-user-config", *provider_overrides(getattr(self.config, "task_account", None)), "-m", self.config.worker_model,
                  "-c", f"model_reasoning_effort={self.effort}", "-c", 'sandbox_mode="workspace-write"',
                  "-c", "sandbox_workspace_write.network_access=true", "-o", str(self.workdir / ".last.txt")]
         if not self.thread:
@@ -99,7 +99,7 @@ class CodexRun:
         from .usage import RunMeter
         from . import accounts
         name=engine_name(type(self))
-        self.usage_account=accounts.chosen(name) if name in accounts.NAMES else None
+        self.usage_account = (getattr(self.config, "task_account", accounts.chosen(name)) if name in accounts.NAMES else None)
         try:self._meter=RunMeter(self)
         except Exception:self._meter=None
         try:

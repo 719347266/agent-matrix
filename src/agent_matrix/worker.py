@@ -156,7 +156,11 @@ def run_item_job(root, config, job):
     write_status(root, kind="item", record_id=item.rid, n=job.get("n"), title=(job.get("title") or "")[:26],
                  stage="找背景", step="读任务单和背景", item_started=now().isoformat(timespec="seconds"),
                  stage_at=now().isoformat(timespec="seconds"))
-    Run = item_engine(root, item.rid)
+    from . import taskmodels
+    try:
+        Run, config = taskmodels.resolve(root, config, "execute", item_engine(root, item.rid), item.rid)
+    except ValueError as exc:
+        raise MatrixError(str(exc)) from exc
     if isinstance(getattr(Run, "PROFILE_ID", None), str) and Run.PROFILE_ID:
         from . import aistatus
         down = aistatus.down(root, "api:" + Run.PROFILE_ID)
@@ -172,6 +176,17 @@ def run_item_job(root, config, job):
     guard = {"root": Path(root), "mode": mode, "record_id": item.rid} if mode != "off" else None
     thread_file, timed = item.workdir / Run.THREAD_FILE, item.workdir / ".timed_out"
     thread = thread_file.read_text().strip() if thread_file.is_file() else None
+    if hasattr(config, "task_account"):
+        import json
+        from . import modelcheck
+        from .engines import engine_name
+        field = modelcheck.FIELD[engine_name(Run)]
+        route = json.dumps([engine_name(Run), config.task_account, getattr(config, field)])
+        marker = item.workdir / ".task-model"
+        if not marker.is_file() or marker.read_text() != route:
+            thread = None
+            thread_file.unlink(missing_ok=True)
+            marker.write_text(route)
     prompt, seen, result = (job["builtin_prompt"] if thread else job["instructions"]), {}, {}
     stop = lambda: drive.get(root, job["id"])["status"] != "open"
     from .sessions import bind, ENGINES
@@ -191,7 +206,7 @@ def run_item_job(root, config, job):
     relay = mailtool.relay_dir(item.workdir)
 
     def relayed(r):   # the AI's 「xinxiang mail …」 goes through its own folder: it cannot reach the mailbox from its sandbox
-        r.usage_context={"root":str(root),"feature":job.get("kind","事项执行"),"task":job.get("n") or job.get("id")}
+        r.usage_context={"root":str(root),"feature":"事项执行","task":job.get("n") or job.get("id")}
         r.extra_env = {mailtool.RELAY_ENV: str(relay)}
         return r
 
@@ -249,13 +264,20 @@ def _check_ai(root, Run, run):
     profile = profile if isinstance(profile, str) else ""
     if profile:
         name = "api:" + profile
+    elif hasattr(getattr(run, "config", None), "task_account"):
+        from .taskmodels import status_key
+        account = run.config.task_account
+        if isinstance(account, str):
+            name = status_key(name, account)
+    if name == "api" and getattr(getattr(run, "config", None), "worker_api_profile", ""):
+        name = "api:" + run.config.worker_api_profile
     error, messages = getattr(run, "error", ""), getattr(run, "messages", 0)
     if not (getattr(run, "returncode", 0) or getattr(run, "timed_out", False) or (error and not messages)):   # Codex says 「Reconnecting…」 and goes on
         aistatus.clear(root, name)
         return
     entry = aistatus.mark(root, name, _diag(Run, run))
     if entry:
-        if profile:
+        if profile or ":" in name:
             raise MatrixError(entry["text"])  # one supplier's credentials must not stop the other suppliers
         raise aistatus.Down(entry["text"])
 
@@ -270,7 +292,16 @@ def run_job(root, config, job):
     folder = Path(job["folder"])
     Run = engine(root, "sort")
     from .usage import attach
-    run = attach(Run(config, folder, effort=config.extract_effort, timeout_minutes=15),root,job["kind"],task=job["id"]).run(job["instructions"])
+    feature = job["kind"]
+    if feature == "plan":
+        from . import taskmodels
+        try:
+            Run, config = taskmodels.resolve(root, config, "plan", Run)
+        except ValueError as exc:
+            raise MatrixError("规划模型暂不可用，请在设置中重新选择。") from exc
+        feature = "事项规划"
+    task = job.get("n") or job["id"]
+    run = attach(Run(config, folder, effort=config.extract_effort, timeout_minutes=15),root,feature,task=task).run(job["instructions"])
     if run.thread:
         from .sessions import bind
         bind(root, job["id"], run.thread)
@@ -286,7 +317,7 @@ def run_job(root, config, job):
             if not run.thread:
                 prompt = job["instructions"] + "\n" + prompt
             prompt += "\n也可以直接在最终回复中返回完整 JSON。"
-        attach(Run(config, folder, thread=run.thread, effort=config.extract_effort, timeout_minutes=10),root,job["kind"],task=job["id"]).run(prompt)
+        attach(Run(config, folder, thread=run.thread, effort=config.extract_effort, timeout_minutes=10),root,feature,task=task).run(prompt)
         result = drive.submit(root, config, job["id"])
     if result.get("status") == "fix":
         return drive.fail(root, drive.get(root, job["id"]), result.get("problem") or "改了一轮还是没通过检查")
@@ -318,6 +349,11 @@ def run_loop(root, config, *, max_jobs=200):
     used = {engine_name(engine(root)), engine_name(engine(root, "sort"))} - {""}
     used.update("api:" + pid for pid in (conversation.setting(root, "provider:for", {}) or {}).values()
                 if pid in config.worker_api_profiles)
+    from . import taskmodels
+    for pick in [*(conversation.setting(root, "task_model:" + role, None) for role in taskmodels.ROLES),
+                 *taskmodels.overrides(root).values()]:
+        if pick:
+            used.add(taskmodels.status_key(pick["engine"], pick["account"]))
     downs = [aistatus.down(root, n) for n in used]
     if used and all(downs):   # every AI it would use is out (limit used up …): wait for it, quietly; it goes on by itself
         activity.beat(root, "AI 员工", f"暂停：{downs[0]['text']}")

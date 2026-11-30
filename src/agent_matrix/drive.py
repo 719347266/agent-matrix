@@ -1056,7 +1056,7 @@ def _history_text(root, record_id, limit=30):
 
 def _plans_wanted(root, checked=None):
     """Items ready to be worked on whose plan is missing or older than what the owner last said: [(record_id, version)]."""
-    from . import xiaobo
+    from . import xiaobo, taskmodels
     from .workenv import _check
     if checked is None:
         code, checked = _check(root, "agent_matrix.prework")
@@ -1065,7 +1065,7 @@ def _plans_wanted(root, checked=None):
     taken = {j["ref"].get("record_id") for j in open_jobs(root) if j["kind"] in ("item", "plan")}
     wanted = [(r["record_id"], r.get("input_version")) for r in checked.get("ready") or []
               if r.get("status") in {"queued", "running", "prepared"} and r["record_id"] not in taken
-              and xiaobo.needs(root, r["record_id"], r.get("input_version"))]
+              and xiaobo.needs(root, r["record_id"], r.get("input_version"))] if taskmodels.mode(root) != "direct" else []
     return wanted + [w for w in _owner_briefs_wanted(root) if w[0] not in taken]
 
 
@@ -1158,7 +1158,7 @@ def _submit_plan(root, config, job):
             _save(root, job)
             return {"ok": False, "status": "fix", "problem": "计划.json 要改：" + "；".join(problems)}
         xiaobo.skip(root, rid, version, "；".join(problems))
-        conversation.add(root, rid, "ai", "say", "小清这次没看明白，过一阵再看。" if owner else "小清这次没写出能用的计划，先照原来的方式交给 AI 做。",
+        conversation.add(root, rid, "ai", "say", "小清这次没看明白，过一阵再看。" if owner else "计划尚未生成，可在 AI 计划里重试。",
                          driver=xiaobo.NAME)
         _close(root, job, "done")
         return {"ok": True, "status": "done", "skipped": True}

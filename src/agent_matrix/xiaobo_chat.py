@@ -181,10 +181,10 @@ def set_model(root, cid, engine_name_, model="", config=None, effort=None):
     from .modelnames import EFFORT_DEFAULT, efforts
     cid = _cid(root, cid)
     engine_name_ = str(engine_name_ or "")
-    if engine_name_ and engine_name_ not in ENGINES:
+    if engine_name_ and engine_name_ not in (*ENGINES, "plan"):
         raise ValueError("不认识这个 AI。")
     model = re.sub(r"[^\w.\-:/\[\]]", "", str(model or ""))[:60]
-    if engine_name_ and config is not None:   # only a model that answered when it was tried
+    if engine_name_ in ENGINES and config is not None:   # only a model that answered when it was tried
         offered = [v for v, _ in (available(config, root).get(engine_name_) or {}).get("models", [])]
         if model not in offered:
             raise ValueError("这个型号在这台电脑上没测通，换一个。")
@@ -203,6 +203,9 @@ def _run_for(root, config, cid, run=None):
     m = meta(root, cid)
     chosen = m.get("engine") or ""
     Base = run or (run_class(chosen) if chosen in ENGINES and chosen in available(config, root) else engine(root, "sort"))
+    if chosen == "plan" and run is None:
+        from . import taskmodels
+        return taskmodels.resolve(root, config, "plan", Base)
     model = m.get("model") or ""
     if model and run is None:
         from .engines import engine_name
@@ -752,7 +755,8 @@ def answer(root, config, said, submit=None, run=None, cid=""):
     folder = _folder(root, cid)
     Base, config = _run_for(root, config, cid, run)
     used = model_label(root, config, cid) if run is None else {"name": getattr(Base, "NAME", ""), "label": ""}
-    thread = _session(folder, Base, used.get("model") or "")
+    route = [used.get("model") or "", getattr(config, "task_account", ""), getattr(config, "worker_api_profile", "")]
+    thread = _session(folder, Base, " ".join(route).strip())
     for name in (ACTIONS_FILE, "回复.json", ".last.txt"):
         (folder / name).unlink(missing_ok=True)
     words = "\n".join(f"- {m.get('text') or '（只发了附件）'}" + "".join(
@@ -874,6 +878,8 @@ def apply(root, actions, submit=None, config=None, cid="", said=""):
             elif kind == "approve_plan":
                 from . import xiaobo
                 rid = _rid_of(root, a.get("n"))
+                if xiaobo.execution_mode(root) == "confirm":
+                    raise ValueError(f"请在 #{a.get('n')} 的计划卡点「开始执行」。")
                 if not rid or not xiaobo.approve(root, rid):
                     raise ValueError(f"#{a.get('n')} 没有在等你看的计划")
                 from . import thread

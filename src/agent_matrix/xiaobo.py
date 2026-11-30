@@ -95,9 +95,17 @@ def status(root, rid, version):
     return p["state"]
 
 
+def execution_mode(root):
+    from .thread import setting
+    return setting(Path(root), "task_execution_mode", "confirm")
+
+
 def ready(root, rid, version):
-    """The item can be worked on: its plan is agreed, or no plan could be written and it goes on as before."""
-    return status(root, rid, version) in ("ok", "skipped")
+    """Confirm mode requires an agreed plan for this input version."""
+    state = status(root, rid, version)
+    if execution_mode(root) == "direct":
+        return state != "waiting"
+    return state == "ok"
 
 
 def needs(root, rid, version):
@@ -106,29 +114,47 @@ def needs(root, rid, version):
 
 def save(root, rid, version, plan):
     """waiting while the owner should look first (先给你看, or a question only they can answer), else ok."""
-    waiting = not plan.get("owner") and (plan["tier"] == "先给你看" or bool(plan.get("question")))
-    old = plan_of(root, rid) or {}
-    data = {"version": version, "state": "waiting" if waiting else "ok", "at": _now(), "plan": plan,
-            "rounds": int(old.get("rounds") or 0) + 1}
-    _write(_plan_file(root, rid), json.dumps(data, ensure_ascii=False, indent=1))
-    return data
+    waiting = not plan.get("owner") and (execution_mode(root) == "confirm" or plan["tier"] == "先给你看" or bool(plan.get("question")))
+    with _plan_lock(root, rid):
+        old = plan_of(root, rid) or {}
+        data = {"version": version, "state": "waiting" if waiting else "ok", "at": _now(), "plan": plan,
+                "rounds": int(old.get("rounds") or 0) + 1}
+        _write(_plan_file(root, rid), json.dumps(data, ensure_ascii=False, indent=1))
+        return data
 
 
-def approve(root, rid):
-    p = plan_of(root, rid)
-    if not p or p.get("state") != "waiting":
-        return None
-    p.update(state="ok", approved_at=_now())
-    _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
-    return p
+def _plan_lock(root, rid):
+    from .state import exclusive_lock
+    return exclusive_lock(_plan_file(root, rid).parent / ".locks" / rid, wait=5)
+
+
+def approve(root, rid, revision=None):
+    with _plan_lock(root, rid):
+        p = plan_of(root, rid)
+        if not p or p.get("state") != "waiting":
+            return None
+        if revision is not None and revision != plan_revision(p):
+            raise ValueError("方案已有更新，请看过新版后再开始执行。")
+        p.update(state="ok", approved_at=_now())
+        _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
+        return p
 
 
 def skip(root, rid, version, why):
-    """No usable plan could be written: the item goes on the old way, and says why."""
-    old = plan_of(root, rid) or {}
-    data = {**old, "version": version, "state": "skipped", "at": _now(), "why": str(why)[:200]}
-    _write(_plan_file(root, rid), json.dumps(data, ensure_ascii=False, indent=1))
-    return data
+    """Keep the failed version and its reason until the owner retries or changes the inputs."""
+    with _plan_lock(root, rid):
+        old = plan_of(root, rid) or {}
+        data = {**old, "version": version, "state": "skipped", "at": _now(), "why": str(why)[:200]}
+        _write(_plan_file(root, rid), json.dumps(data, ensure_ascii=False, indent=1))
+        return data
+
+
+def retry(root, rid):
+    with _plan_lock(root, rid):
+        record = plan_of(root, rid)
+        if record and record.get("state") == "skipped":
+            record["state"] = "retry"
+            _write(_plan_file(root, rid), json.dumps(record, ensure_ascii=False))
 
 
 def _text(value, limit):
@@ -326,12 +352,19 @@ def owner_version(row):
     return sha256(json.dumps([str(row.get(k) or "") for k in keys], ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+def plan_revision(record):
+    from hashlib import sha256
+    fields = [record.get(k) for k in ("version", "rounds", "plan")]
+    return sha256(json.dumps(fields, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:20]
+
+
 def view(root, rid, version=None):
     """What the item page shows: the plan, its state, and whether it waits for the owner."""
     p = plan_of(root, rid)
     if not p:
         return None
     out = {"state": p.get("state"), "at": str(p.get("at") or "")[5:16].replace("T", " "), "rounds": p.get("rounds") or 1}
+    out["revision"] = plan_revision(p)
     if version is not None and p.get("version") != version:
         out["stale"] = True
     if p.get("state") == "skipped":

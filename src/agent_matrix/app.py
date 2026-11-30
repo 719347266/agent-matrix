@@ -475,6 +475,8 @@ def build_state(root):
     pickups = part("Cindy 接手", lambda: cindy_pickup.latest(root), {})
     from . import aidrivers
     handed = part("单件交给的 AI", lambda: aidrivers.assignments(root), {})
+    from . import taskmodels
+    item_models = taskmodels.overrides(root)
     provider_assignments = part("单件供应商", lambda: thread.setting(root, "provider:for", {}) or {}, {})
     from . import versions as version_store
     in_version = {}
@@ -488,6 +490,7 @@ def build_state(root):
         item["cindy_pickup"] = pickups.get(item["rid"])
         item["ai_for"] = handed.get(item["rid"])   # handed to one AI on its own; None = the AI chosen in settings
         item["provider_for"] = provider_assignments.get(item["rid"])
+        item["task_model"] = item_models.get(item["rid"])
         item["sessions"] = sessions_of.get(item["rid"], [])
     part("来源和人", lambda: _origins(root, rows, items), None)
     from . import organization
@@ -566,7 +569,8 @@ def build_state(root):
         found = local_sessions.apps(load_config(root / "config.yaml"))
         cfg = load_config(root / "config.yaml")
         settings["models"] = {"codex": cfg.worker_model, "claude": cfg.worker_claude_model, "gemini": cfg.worker_gemini_model}
-        from . import modelcheck
+        from . import modelcheck, taskmodels
+        settings["task_models"] = taskmodels.view(root, cfg)
         settings["model_lists"] = {n: {**(modelcheck.known(root, n) or {}), "checking": modelcheck.busy(n)} for n in ("codex", "claude", "gemini")}
         settings["want_feishu"] = bool(thread.setting(root, "want_feishu", False))
         settings["want_slack"] = bool(thread.setting(root, "want_slack", False))
@@ -1792,6 +1796,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "subs": _subs_with_models(root, config, engines.subscriptions(config))})
                 except (MatrixError, ValueError) as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/task-model":
+                from . import taskmodels, xiaobo, thread
+                from .config import load
+                from .snapshot import _snapshot
+                rid = str(body.get("rid") or "")
+                try:
+                    if rid and not any(r.get("record_id") == rid for r in _snapshot(root).get("rows", [])):
+                        raise ValueError("找不到这件事项。")
+                    if "mode" in body:
+                        if rid or body["mode"] not in ("confirm", "direct"):
+                            raise ValueError("请选择有效的执行方式。")
+                        thread.set_setting(root, "task_execution_mode", body["mode"])
+                    else:
+                        taskmodels.select(root, load(root / "config.yaml"), body.get("role"), body["choice"], rid)
+                except (ValueError, KeyError) as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
+                return self._send(200, {"ok": True})
             if path == "/api/plan":   # 小清's plan: the owner says 「照计划做」
                 from . import thread, xiaobo
                 rid = str(body.get("rid") or "")
@@ -1801,14 +1822,26 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError as exc:
                         return self._send(400, {"ok": False, "reply": str(exc)})
                 try:
-                    done = xiaobo.approve(root, rid) if body.get("op") == "approve" else None
+                    from .config import load as load_config
+                    from .workenv import kick
+                    if body.get("op") == "retry":
+                        p = xiaobo.plan_of(root, rid) or {}
+                        if p.get("state") != "skipped":
+                            raise ValueError("目前没有需要重试的计划。")
+                        xiaobo.retry(root, rid)
+                        threading.Thread(target=kick, args=(root, load_config(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
+                        return self._send(200, {"ok": True})
+                    if body.get("op") == "approve":
+                        from . import taskmodels
+                        from .config import load
+                        from .engines import item_engine
+                        taskmodels.resolve(root, load(root / "config.yaml"), "execute", item_engine(root, rid), rid)
+                    done = xiaobo.approve(root, rid, body.get("revision")) if body.get("op") == "approve" else None
                 except ValueError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 if not done:
                     return self._send(400, {"ok": False, "reply": "这份计划已经不在等你了，刷新看看。"})
                 thread.add(root, rid, "me", "feedback", "照小清的计划做")
-                from .config import load as load_config
-                from .workenv import kick
                 threading.Thread(target=kick, args=(root, load_config(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
                 return self._send(200, {"ok": True})
             if path == "/api/xiaobo":   # 小清 may read these folders (only these), and which ones there are to pick from

@@ -111,7 +111,14 @@ def _env(config):
         env["CODEX_HOME"] = str(own)
     from .accounts import env as account_env
     for name in ("codex", "claude"):   # 驱动小清 → 换了个订阅账号: that account's own folder
-        env.update(account_env(name))
+        if getattr(config, "task_account_engine", None) == name:
+            aid = config.task_account
+            if aid:
+                env.update(account_env(name, aid))
+            elif name == "claude":
+                env.pop("CLAUDE_CONFIG_DIR", None)
+        else:
+            env.update(account_env(name))
     env.pop("VIRTUAL_ENV", None)
     node = working_node_dir()
     extra = [node] if node else []   # first, so a broken Homebrew node (a library upgraded under it) is not the one picked up
@@ -224,14 +231,14 @@ def scratch(root, *parts):
     return path
 
 
-def provider_overrides():
+def provider_overrides(account=None):
     """Run GPT without the owner's plugins, MCP servers and hooks (they distract the model and cost
     tokens), but with the same model provider: copy only `model_provider` and its
     `[model_providers.<name>]` table from the owner's codex config into -c flags."""
     import tomllib
     try:
         from . import accounts
-        account = accounts.chosen("codex")
+        account = accounts.chosen("codex") if account is None else account
         home = accounts.folder("codex", account) if account else owner_codex_home()
         data = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
     except (OSError, ValueError):
