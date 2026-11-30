@@ -5,7 +5,6 @@ import re
 import sys
 import tempfile
 
-from .models import Config
 
 OLD = re.compile(rb"(?m)^cloud_cn_url: (['\"]?)http://127\.0\.0\.1:48020\1([ \t]*(?:\#[^\r\n]*)?)\r?$")
 
@@ -22,7 +21,7 @@ def update(root, apply=False):
         return "keep"
     if not apply:
         return "choose"
-    replacement = b"cloud_cn_url: " + Config().cloud_cn_url.encode() + rb"\2"
+    replacement = b'cloud_cn_url: ""' + rb"\2"
     fd, tmp = tempfile.mkstemp(dir=root, prefix=".account-address-")
     try:
         with os.fdopen(fd, "wb") as f:

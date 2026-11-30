@@ -12,7 +12,9 @@ class AccountEndpointTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"SUPERLIST_CLOUD_CN": ""}):
             root = Path(d)
             p = root / "config.yaml"
-            self.assertEqual(cloudaccount.servers(config.load(p))["cn"], "https://hyperlist.replog.top")
+            self.assertEqual(cloudaccount.servers(config.load(p)), {"global": "https://sg.hyperlist.top"})
+            p.write_text("cloud_cn_url: https://hyperlist.replog.top\n")
+            self.assertEqual(cloudaccount.servers(config.load(p)), {"global": "https://sg.hyperlist.top"})
             original = 'unrelated: example\ncloud_cn_url: http://127.0.0.1:48020\n'
             p.write_text(original)
             self.assertEqual(legacy_account.update(root), "choose")

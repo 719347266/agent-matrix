@@ -283,7 +283,7 @@ def cloud_action(root, body):
             try:return 200,{"ok":True,**claim(root,body.get("confirmation"))}
             except MatrixError as exc:return 400,{"ok":False,"reply":str(exc)}
         if op == "methods":
-            return 200, {"ok": True, "methods": ca.methods(root, config, str(body.get("region") or "cn"))}
+            return 200, {"ok": True, "methods": ca.methods(root, config, str(body.get("region") or next(iter(ca.servers(config)), "global")))}
         if op == "account_deletion":
             result=ca.call(root,"POST","/v1/account/deletion",{"confirmation":"确认注销超级清单账号"})
             ca.sync(root)
@@ -303,7 +303,7 @@ def cloud_action(root, body):
         if op == "poll":
             return 200, {"ok": True, **ca.poll_login(root)}
         if op == "password_login":
-            return 200, {"ok": True, **ca.password_login(root, config, str(body.get("region") or "cn"),
+            return 200, {"ok": True, **ca.password_login(root, config, str(body.get("region") or next(iter(ca.servers(config)), "global")),
                                                           body.get("username"), body.get("password"))}
         if op == "email_code":
             return 200, {"ok": True, **ca.email_code(root, config, str(body.get("region") or ""), body.get("email"))}

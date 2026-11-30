@@ -43,7 +43,7 @@ REGIONS = {"cn": "国内", "global": "海外"}
 WECHAT_DOMAIN, MEETING_DOMAIN = b"wechat\x00", b"meeting\x00"
 OFFLINE_TEXT = "账号服务暂时连不上"
 # 官网（用户协议、隐私政策）。配了正式的国内账号服务地址（HTTPS 域名）就跟它走；迁域名只改这里和部署配置
-SITE = "https://hyperlist.top"
+SITE = "https://sg.hyperlist.top"
 TIMEOUT = 10
 _lock = threading.RLock()
 _depth = threading.local()
@@ -142,6 +142,10 @@ def digest(root, user_id, domain, raw_id):
 def servers(config):
     out = {"cn": os.environ.get("SUPERLIST_CLOUD_CN") or getattr(config, "cloud_cn_url", ""),
            "global": os.environ.get("SUPERLIST_CLOUD_GLOBAL") or getattr(config, "cloud_global_url", "")}
+    if (out["cn"] or "").rstrip("/") in {"https://hyperlist.replog.top", SITE} and not os.environ.get("SUPERLIST_CLOUD_CN"):
+        out["cn"] = ""
+    if not any(out.values()):
+        out["global"] = SITE
     return {k: v.rstrip("/") for k, v in out.items() if v and _usable(v)}
 
 
@@ -151,8 +155,9 @@ def _usable(url):
 
 
 def site_root(config):
-    """Where the site lives: the domestic account service's own host when it is a real HTTPS domain, else SITE."""
-    u = urlsplit(servers(config).get("cn") or "")
+    """Use the configured HTTPS service for the legal pages."""
+    available = servers(config)
+    u = urlsplit(available.get("cn") or available.get("global") or "")
     host = u.hostname or ""
     if u.scheme == "https" and host and not re.fullmatch(r"[\d.:]+|localhost", host):
         return f"https://{host}"

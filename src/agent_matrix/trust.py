@@ -10,6 +10,7 @@ import os
 import re
 
 BUILT_IN = {
+    "55193417b44ceef3bc1a04abb6947a36d4b25fb17de63d20cbcb3f8402d5f709": "global",  # 腾讯云新加坡账号服务
     # 京东云正式账号服务（kid 5a0358e052375af5）和原本机开发服务
     "45a997a61491f5d5103a2410d367a74f962fffddfe59c968f087518ecea10951": "cn",
     "832403724eda572dbfe3a77d18be70aba72ac069940a92a6b62ad48b6ce3514f": "cn",

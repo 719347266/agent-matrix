@@ -4770,6 +4770,7 @@ function emailRow(region,inGuide){
   if(!e) return `<div class="ai-line">${cloudIcon("mail")}<span class="ai-line-info" style="cursor:default"><span><b>邮箱</b><small>用验证码登录</small></span></span><button class="btn ${inGuide?"":"pri"}" ${busy?"disabled":""} onclick="S.emailLogin={region:'${region}'};render();setTimeout(()=>$('#em-addr')?.focus?.(),20)">登录</button></div>`;
   const left=emailLeft(e);
   return `<div class="email-login" role="group" aria-label="邮箱验证码登录">
+    ${region==="global" ? '<p class="hint">账号资料存储在新加坡。首次验证邮箱后会创建账号。</p>' : ""}
     <div class="em-row"><input id="em-addr" type="email" data-draft="em-addr" autocomplete="email" placeholder="你的邮箱" aria-label="邮箱" value="${esc(e.addr||"")}" onkeydown="if(event.key==='Enter')cloudEmailCode()"><button id="em-send" class="btn" ${left||e.busy?"disabled":""} onclick="cloudEmailCode()">${left?`${left} 秒后重发`:e.sent?"重新发送":"发送验证码"}</button></div>
     ${e.sent?`<div class="em-row"><input id="em-code" data-draft="em-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" aria-label="验证码" onkeydown="if(event.key==='Enter')cloudEmailLogin()"><button class="btn pri" ${e.busy?"disabled":""} onclick="cloudEmailLogin()">登录</button></div><div id="em-hint" class="hint" style="margin:2px 2px 0">${emailHint(left,e)}</div>`:""}
     <div class="em-foot"><span class="em-msg${e.bad?" bad":""}" role="status">${esc(e.msg||"")}</span><button class="lnk quiet" onclick="S.emailLogin=null;render()">取消</button></div></div>`;

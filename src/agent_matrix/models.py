@@ -68,7 +68,7 @@ class Config(BaseModel):
     # 超级清单账号服务（云端只管账号、会员与设备）：国内、海外各一个地址；空 = 未开通，按免费版在本机运行
     # 升级 Pro 弹窗里的联系方式（人工开通，不做在线支付）：微信号可写在这里或环境变量 UPGRADE_WECHAT_ID；二维码用随程序带的那张
     upgrade_wechat_id: str = ""
-    cloud_cn_url: str = "https://hyperlist.replog.top"
+    cloud_cn_url: str = ""
     cloud_global_url: str = ""
     wechat_enabled: bool = False
     wechat_binary: str = ""          # path to wechat-cli; empty = find it on PATH

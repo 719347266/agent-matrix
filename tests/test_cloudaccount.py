@@ -359,7 +359,7 @@ class CloudAccountTests(unittest.TestCase):
         lim = membership.limits(self.root)
         self.assertEqual((lim["plan"], lim["max_sources"], lim["wechat_allowed"], lim["monthly_auto_items"]), ("free", 2, False, 30))
         v = ca.view(Path(self.root), Config(cloud_cn_url=""))
-        self.assertEqual(v["servers"], {}, "no account service set: the page says so")
+        self.assertEqual(v["servers"], {"global": True}, "empty historical settings use the Singapore service")
 
     def test_the_cloud_out_of_reach_does_not_stop_local_work(self):
         self.login()
@@ -453,9 +453,9 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(v["label"], "Miles · 测试账号 · 仅本机")
 
     def test_the_agreement_links_come_from_one_place(self):
-        endpoint = "https://hyperlist.replog.top"
+        endpoint = "https://sg.hyperlist.top"
         self.assertEqual(ca.legal(Config()), {"terms": endpoint + "/terms", "privacy": endpoint + "/privacy"})
-        self.assertEqual(ca.SITE, "https://hyperlist.top")
+        self.assertEqual(ca.SITE, endpoint)
         self.assertEqual(ca.legal(self.config)["terms"], ca.SITE + "/terms", "a local test service: the site constant")
         self.assertEqual(ca.legal(Config(cloud_cn_url="https://list.example.com/"))["privacy"], "https://list.example.com/privacy",
                          "a real service: the site follows its domain, so moving the domain is one change")
