@@ -22,6 +22,12 @@ New-Item -ItemType Directory -Force $site | Out-Null
 python -m pip install --disable-pip-version-check --no-warn-script-location --target $site ".[windows,memory]"
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
+# 2b. 安装包保护：只带字节码，提示词加密（用这份 Python 来编，字节码才和它对得上）。源码 .py 和明文 .md 都不进包。
+& "$Out\python\python.exe" tools\protect.py build "$site\agent_matrix"
+if ($LASTEXITCODE -ne 0) { throw "protect build failed" }
+& "$Out\python\python.exe" tools\protect.py check "$site\agent_matrix"
+if ($LASTEXITCODE -ne 0) { throw "protect check failed" }
+
 # 3. 这份 Python 真的能跑超级清单吗
 & "$Out\python\python.exe" -c "import sys, agent_matrix.winclient, agent_matrix.listen, agent_matrix.tray, pydantic, yaml; print('bundled python ok', sys.version.split()[0], sys.flags.utf8_mode)"
 if ($LASTEXITCODE -ne 0) { throw "bundled python cannot import agent_matrix" }
