@@ -91,6 +91,8 @@ class Commands:
             else:
                 active = db.execute("SELECT * FROM commands WHERE status IN ('queued','running')").fetchall()
                 same = next((r for r in active if set(numbers) & set(json.loads(r["numbers"]))), None)
+                if same and same["payload"] != payload:
+                    raise ValueError("这件事的上一条操作仍在处理，请稍后重试本次修改。")
                 if same:
                     result = self.public(same)
                 else:
@@ -218,11 +220,17 @@ def run_action(root, payload, request_id, progress):
             lines = [line for op in ops for line in applier.apply(op)]
             for line in lines:
                 activity.log(root, "reply", f"你回复「{text[:20]}」→ {line[:60]}", status="ok" if "✓" in line else "info")
+            wake_note = []
             if any(op.verb in WAKE_WORKER for op in ops) and any("✓" in line for line in lines):
                 from .workenv import kick
-                kick(root, config, force=True)
+                try:
+                    kick(root, config, force=True)
+                except OSError as exc:
+                    # The writes above have verified receipts. A failed wake must not invite a second write.
+                    activity.swallowed(root, "commands.wake", exc)
+                    wake_note.append("后台暂时没能启动，会在下次检查时继续处理。")
             return {"ok": bool(lines) and all("✓" in line for line in lines) and not problems,
-                    "reply": "\n".join([*lines, *problems]), "deferred": applier.deferred}
+                    "reply": "\n".join([*lines, *problems, *wake_note]), "deferred": applier.deferred}
         finally:
             state.close()
 

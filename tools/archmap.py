@@ -17,7 +17,7 @@ LAYERS = [
     ("存储", ["state", "activity", "inbox", "thread", "prework_store", "itemstore", "migrate", "memory", "jobstore", "snapshot", "itemlinks", "projects", "organization", "usage", "bugs", "approvals", "setupasks", "versions", "stats", "library", "tidy", "people", "donecheck", "specs", "contacts", "positioning", "aistatus", "worktime", "keydates", "syncnow", "readstats"]),
     ("外部连接", ["api_profiles", "cloudaccount", "account_gate", "mailtool", "api_chat_bridge", "hymem", "feishu", "bitable", "records", "notion", "storemode", "accounts", "workenv", "sources.chats", "sources.slack", "sources.wechat", "sources.outside", "sources.wecom", "sources.dingtalk", "sources.mail", "sources.mailoauth", "sources.telegram", "sources.connect", "sources"]),
     ("业务规则", ["membership", "workflow", "merge", "automation", "linked_sync", "sources.feishu_tasks", "sources.jira", "manual", "replies", "deliverables", "automation_demo", "brief_migration", "brief_v1", "prework",
-                  "reply", "approval_push", "meeting_watch", "meeting_review", "chat_review", "background", "eventbrief", "pastwork", "proactive", "task_calendar", "xiaobo",
+                  "reply", "approval_push", "meeting_watch", "meeting_review", "chat_review", "intake_suggestions", "background", "eventbrief", "pastwork", "proactive", "task_calendar", "xiaobo",
                   "reminders", "assist", "agents", "agents.daily_brief", "agents.meeting_followup", "agents.meeting_prep",
                   "agents.pre_worker", "agents.recurring", "agents.weekly_review"]),
     ("AI执行", ["taskmodels", "engines", "modelcheck", "itemwork", "drive", "worker", "sessions", "local_sessions", "cindy_pickup", "project_locations", "aidrivers", "wakeup", "xiaobo_chat"]),

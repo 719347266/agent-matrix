@@ -968,6 +968,7 @@ def _prepare_meeting(root, config, driver):
             if (source / name).is_file():
                 shutil.copyfile(source / name, folder / name)
         (folder / "review.json").unlink(missing_ok=True)
+        (folder / ".last.txt").unlink(missing_ok=True)
         _write_related(root, folder)
         _write_reminders(root, folder)
         topic = str((prep.get("metadata") or {}).get("topic") or m.get("topic") or "会议")
@@ -1020,6 +1021,7 @@ def _prepare_chat(root, config, driver):
         if (source / name).is_file():
             shutil.copyfile(source / name, folder / name)
     (folder / "review.json").unlink(missing_ok=True)
+    (folder / ".last.txt").unlink(missing_ok=True)
     _write_related(root, folder)
     _write_reminders(root, folder)
     try:  # what was said after each candidate, so things already settled are not turned into todos
@@ -1816,6 +1818,26 @@ def _item(root, config, job):
     return item
 
 
+def _recover_review(folder, job, *, rejected_mtime=None):
+    """A driver may return the requested JSON as its answer instead of creating the file."""
+    final = folder / ".last.txt"
+    path = folder / "review.json"
+    if path.exists() and path.stat().st_mtime_ns != rejected_mtime:
+        return
+    if not final.is_file() or final.stat().st_size > 2_000_000:
+        return
+    try:
+        text = final.read_text(encoding="utf-8").strip()
+        fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n```", text, re.S | re.I)
+        data = json.loads(fenced[1] if fenced else text)
+    except (OSError, ValueError):
+        return
+    field = "meeting_id" if job["kind"] == "meeting" else "batch_id"
+    expected = job["ref"].get(field) or Path(job["ref"]["source"]).name
+    if isinstance(data, dict) and data.get(field) == expected and isinstance(data.get("actions"), list):
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
 def submit(root, config, job_id, driver=None):
     """Check the output; publish it, or say exactly what to fix (the job stays open for the fix)."""
     job = get(root, job_id)
@@ -1852,6 +1874,7 @@ def submit(root, config, job_id, driver=None):
     from . import activity
     from .workenv import _cli
     folder, source = Path(job["folder"]), Path(job["ref"]["source"])
+    _recover_review(folder, job)
     if (folder / "review.json").is_file():
         shutil.copyfile(folder / "review.json", source / "review.json")
     if not (source / "review.json").is_file():

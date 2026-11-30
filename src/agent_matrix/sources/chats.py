@@ -113,7 +113,7 @@ def poll(config, client, state, now, *, skip_chat_ids=(), every_seconds=None, fo
     failures = state.get("chats:poll-failures", 0)
     every_sec = int(every_seconds) if every_seconds else int(getattr(config, "chat_poll_minutes", POLL_MINUTES) * 60)
     deadline = state.get("chats:next-poll")
-    if not force and deadline:
+    if deadline and (failures or not force):
         due = datetime.fromisoformat(deadline)
         if failures == 0:
             last = state.get("chats:last-poll")

@@ -74,6 +74,10 @@ SCHEMAS = {
         """CREATE TABLE IF NOT EXISTS chat_candidates (
             message_id TEXT PRIMARY KEY, chat_id TEXT, chat_name TEXT, chat_mode TEXT, sender_id TEXT,
             sender_name TEXT, sent_at TEXT, text TEXT, context TEXT, kind TEXT, status TEXT, batch TEXT)""",
+    ], [
+        """CREATE TABLE IF NOT EXISTS intake_suggestions (
+            id TEXT PRIMARY KEY, source_key TEXT NOT NULL, fields TEXT NOT NULL, source TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending')""",
     ]],
     "items": [[
         "CREATE TABLE IF NOT EXISTS items (record_id TEXT PRIMARY KEY, n INTEGER, fields TEXT NOT NULL, updated TEXT NOT NULL)",

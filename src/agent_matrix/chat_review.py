@@ -45,7 +45,7 @@ class ChatAction(BaseModel):
     executor: Literal["我", "AI", "别人"] | None = None
     ai_can_prep: bool = False
     done_when: str | None = Field(default=None, max_length=60)
-    basis: Literal["对方交办", "本人承诺", "已有事项进展", "他人的事"] | None = None
+    basis: Literal["对方交办", "本人承诺", "已有事项进展", "他人的事", "待确认"] | None = None
     wechat_basis: Literal["对方交办", "本人承诺", "已有事项进展"] | None = None
     confidence: float = Field(ge=0, le=1)
     # Number of an existing open item this is the same thing as (see related_items.json); merged instead of re-created.
@@ -235,9 +235,20 @@ def ready(config, waiting, now, slot=None, *, force=False):
     return None
 
 
+def _active_batch(state, opened, now):
+    """A failed round can outlive its evidence. Release the still-recent lines for a fresh batch."""
+    chats.expire_old(state, now)
+    expired = state.db.execute("SELECT 1 FROM chat_candidates WHERE batch=? AND status LIKE 'skip:太久以前%' LIMIT 1",
+                               (opened.get("batch_id"),)).fetchone()
+    if not expired:
+        return True
+    state.set("chat-review:open", None)
+    return False
+
+
 def check(config, state, now, root=None):
     open_batch = state.get("chat-review:open")
-    if open_batch:
+    if open_batch and _active_batch(state, open_batch, now):
         return {"ok": True, "run_model": True, "reason": "batch_open", "batch": open_batch}
     chats.expire_old(state, now)   # said days ago (a backlog, a first read): filed with the reason, not for the AI
     waiting = chats.pending(state)
@@ -300,7 +311,7 @@ def attach_local_replies(state, messages):
 
 def prepare(config, state, root, now, *, force=False):
     open_batch = state.get("chat-review:open")
-    if open_batch:
+    if open_batch and _active_batch(state, open_batch, now):
         return open_batch
     chats.expire_old(state, now)
     waiting = chats.pending(state)
@@ -314,7 +325,7 @@ def prepare(config, state, root, now, *, force=False):
     chosen = settled if settled else (waiting if forced else [])
     if not chosen:
         raise MatrixError("没有待提取的聊天（活跃对话正在静默沉淀中）。" if waiting else "没有待提取的聊天。")
-    batch = "chat-" + now.strftime("%Y%m%d-%H%M")
+    batch = "chat-" + now.strftime("%Y%m%d-%H%M%S-%f")
     folder = Path(root) / "state/chat-batches" / batch
     folder.mkdir(parents=True, exist_ok=True); folder.chmod(0o700)
     attach_local_replies(state, chosen)
@@ -366,7 +377,7 @@ def owner_accepted(config, a, m):
     return False
 
 
-def validate(config, review, root):
+def validate(config, review, root, *, proposals=None):
     from .meeting_review import aliases, resolve_due, MIN_CONFIDENCE, _loose
     batch = _batch(root, review.batch_id)
     by_id = {m["message_id"]: m for m in batch["messages"]}
@@ -405,9 +416,21 @@ def validate(config, review, root):
         wechat = a.message_id.startswith("wechat:")
         basis = a.basis or a.wechat_basis
         if batch.get("evidence_required") and not basis:
-            raise MatrixError("请按原话填写 basis：对方交办、本人承诺、已有事项进展或他人的事。")
+            raise MatrixError("请按原话填写 basis：对方交办、本人承诺、已有事项进展、他人的事或待确认。")
         if basis == "已有事项进展" and not a.same_as:
             raise MatrixError("已有事项进展需要填写对应的 same_as。")
+        names = aliases(config.owner_name, config.owner_aliases)
+        named_me = any(n in m["text"] for n in names)
+        if (wechat and m.get("chat_mode") == "group" and m.get("kind") != "@你"
+                and not responsibility.named_recipient(m["text"], names)):
+            continue
+        if basis == "待确认":
+            if (proposals is not None and a.executor != "别人" and a.owner_name in (None, "", config.owner_name)
+                    and responsibility.possible_followup(m["text"], a.commitment_phrase)
+                    and not (direction(m) == "本人发出" and responsibility.request_to_recipient(m["text"], a.commitment_phrase)
+                             and not owner_accepted(config, a, m))):
+                proposals.append((a, m))
+            continue
         mine = direction(m) == "本人发出"
         if a.owner_name == config.owner_name and a.executor == "别人" and basis != "已有事项进展":
             continue
@@ -415,7 +438,6 @@ def validate(config, review, root):
             accepted = owner_accepted(config, a, m)
             if basis == "他人的事" or (basis == "对方交办" and mine) or (basis == "本人承诺" and not accepted):
                 continue
-            named_me = any(n in m["text"] for n in aliases(config.owner_name, config.owner_aliases))
             if direction(m) == "未确定" and not (named_me or accepted):
                 continue
             if not mine and m.get("chat_mode") == "group" and m.get("kind") not in ("@你", "回你的") and not (named_me or accepted):
@@ -439,7 +461,11 @@ def validate(config, review, root):
                 continue  # 全自动: asked of the owner in a group but not taken on by them, so it is not an item
             # someone asked the owner directly: never dropped in silence, it waits for the owner's yes (待确认 + ask)
             m["handed"] = True
-        if a.confidence >= MIN_CONFIDENCE:
+        if a.confidence < MIN_CONFIDENCE or (not a.owner_name and a.executor != "别人"):
+            if (proposals is not None and a.owner_name in (None, "", config.owner_name)
+                    and a.executor != "别人" and basis != "他人的事"):
+                proposals.append((a, m))
+        else:
             kept.append((a, m))
     for r in review.resolved_items:
         m = by_id.get(r.message_id)
@@ -623,7 +649,14 @@ def publish(config, client, state, review):
     from .brief_migration import number
     from .delivery import send_once
     require_owned(config, state)
-    kept = validate(config, review, client.root)
+    current = state.get("chat-review:open")
+    if current and (current.get("batch_id") != review.batch_id or not _active_batch(state, current, datetime.now(TZ))):
+        raise MatrixError("聊天批次已更新，请使用尚在三天内的消息重新提取。")
+    if state.db.execute("SELECT 1 FROM chat_candidates WHERE batch=? AND status LIKE 'skip:太久以前%' LIMIT 1",
+                        (review.batch_id,)).fetchone():
+        raise MatrixError("这批聊天已过期，请使用最新候选。")
+    proposals = []
+    kept = validate(config, review, client.root, proposals=proposals)
     gateway = Gateway(client, state)
     created = []
     from . import itemlinks
@@ -641,8 +674,19 @@ def publish(config, client, state, review):
     # what became of each line, for the 聊天判断 page; a line the model took but code then dropped is said so too
     outcome = {s.message_id: f"skip:{s.kind}：{s.why}" for s in review.skipped}
     outcome.update({a.message_id: "drop:AI 拿不准，或是群里问你但你没接" for a in review.actions})
+    from .intake_suggestions import offer, decision
+    for a, m in proposals:
+        if any(r.message_id == a.message_id for r in review.resolved_items) or a.same_as:
+            continue
+        key = "chat:" + a.message_id + ":" + sha1(re.sub(r"\s+", "", a.title).encode()).hexdigest()[:10]
+        offer(state, key, task_fields(config, a, m), m.get("chat_name") or "聊天")
+        outcome[a.message_id] = "suggest:等待本人确认"
     for a, m in kept:
         key = "chat:" + a.message_id + ":" + sha1(re.sub(r"\s+", "", a.title).encode()).hexdigest()[:10]
+        previous = decision(state, key)
+        if previous:
+            outcome[a.message_id] = "suggest:" + {"pending":"等待本人确认","accept":"已收进","dismiss":"已忽略"}[previous]
+            continue
         compatible = [r for r in rows if _compatible_chat(r, m, chat_ids)]
         target = by_number.get(a.same_as)
         if target is not None and (target not in compatible or similarity(a.title, target.get("标题")) < 0.2):

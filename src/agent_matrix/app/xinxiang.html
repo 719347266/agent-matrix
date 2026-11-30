@@ -2543,7 +2543,7 @@ const xbKicked=i=>{ const k=LIVE&&XB_KICK[i.n]; return !!k&&Date.now()-k.at<1800
 function itemSaidSync(n){
   const i=byN(n), go=()=>{ if(i?.rid&&(XB_CHAT.item===i.rid||S.view==="xiaobo"&&(XB_CHAT.conv||{}).item===i.rid)) loadChat(); };
   go(); setTimeout(go,2000);   // ponytail: once now, once after the command settles; the 15 s page refresh covers the rest
-  for(const ms of [1500,4000,8000]) setTimeout(load,ms);   // the worker was woken: its plan / step shows within seconds, not 15 s
+  // Pending commands already use the fast state poll. Chat refreshes do not need another full state fetch.
 }
 async function apply(n,k,arg){
   if(k==="plan_ok") return approvePlan(n);
@@ -2551,7 +2551,7 @@ async function apply(n,k,arg){
   if(k==="chat_done") return chatDone(n);
   if(k==="usable"||k==="elsewhere") planFeedback(n,k);   // what the owner said about it: 小清's score; then the action itself
   if(LIVE){
-    if(pendingFor(n))return;
+    if(pendingFor(n))return toast("这件事的上一条操作仍在处理，请稍后再试");
     const body=k==="answer"||k==="add"?{kind:"say",n,text:arg}:{kind:"cmd",text:CMD[k](n,arg)};
     itemSaid(n,actWords(k,arg));
     if(["add","answer","revise","reject","cont","ai","first"].includes(k)) xbKick(n);
@@ -2623,9 +2623,7 @@ function sub(i,showOrigin=true){
   return parts.length?`<div class="s">${parts.join("　")}</div>`:"";
 }
 /* ---------- 为什么在这：到期、谁在哪说的，原话一小段 ---------- */
-function saidText(i){
-  return String(i.quote||"").replace(/^\[[^\]]*\]\s*/,"").replace(/^(\d{2}:\d{2}:\d{2}\s+)+/,"").replace(/\s+/g," ").trim();
-}
+
 function why(i){
   const o=originOf(i);
   if(o.kind==="会议") return o.group!=="会议"?o.group:"会议";
@@ -2820,10 +2818,7 @@ const isOpen = i => !["完成","取消"].includes(i.status);
 // 今天: what waits on you now, your own work due today or late, what the AI is doing, and what came in today
 const isToday = i => isOpen(i)&&(needsYou(i)||kidNeeds(i)||hinted(i)||itemDates(i).some(p=>p.day===TODAY&&p.kind!=="建议时间")||(i.who==="我"&&i.due&&i.due<=TODAY)||isWorking(i)||String(i.created||"").slice(0,10)===TODAY);
 const needCount = () => listItems().filter(listNeeds).length;
-function doneRow(i){
-  return `<div class="row has-acts" onclick="openItem(${i.n})">${statusGlyph(i)}<div class="row-main"><div class="t-line"><span class="t">${esc(i.title)}</span></div>${sub(i)}</div>
-    <div class="meta"><span class="no">#${i.n}</span></div><div class="acts">${i.done_hint.url?`<a class="btn link" href="${esc(i.done_hint.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${TERM.act.evidence}</a>`:""}${btn(i,[TERM.act.done,"done","pri"])}<button class="btn ghost" onclick="event.stopPropagation();notDone(${i.n})">${TERM.act.notdone}</button></div></div>`;
-}
+
 async function notDone(n){
   const i=byN(n); if(!i) return; const was=i.done_hint; delete i.done_hint; render();
   if(!LIVE) return toast("已标为未完成（演示模式）");
@@ -2837,22 +2832,7 @@ const TYPES=[
   [TERM.sec.me, i=>i.who==="我"],
   [TERM.sec.ai, i=>i.who==="AI"],
   [TERM.sec.other, ()=>true]];
-function typeView(list,pick){
-  const left=new Set(list), take=f=>{ const out=[...left].filter(f); out.forEach(i=>left.delete(i)); return out; };
-  const done=list.length&&list.every(i=>!isOpen(i));
-  if(done){   // 已完成 / 不做的: newest first, no sections
-    const when=i=>i.finished||String(i.updated||"").slice(0,10);
-    return `<div class="list">${[...list].sort(liveFirst((a,b)=>when(b)>when(a)?1:when(b)<when(a)?-1:b.n-a.n)).map(i=>row(i,{pick})).join("")}</div>`;
-  }
-  return TYPES.map(([title,f],k)=>{
-    const xs=take(f); if(!xs.length) return "";
-    const h=extra=>`<div class="sec-h" id="ts-${k}">${title}<span class="n">${xs.length}</span>${extra||""}</div>`;
-    if(k===1) return h(`<span class="aside">按来源分组，可整组处理</span>`)+freshGroups(xs);
-    if(k===2) return h(`<span class="aside">AI 从聊天和文档中识别到完成依据</span>`)+`<div class="list">${xs.map(doneRow).join("")}</div>`;
-    xs.sort(byDue);
-    return h()+`<div class="list">${xs.map(i=>row(i,{pick})).join("")}</div>`;
-  }).join("");
-}
+
 /* 待分配：按来源分组，可批量分配 */
 const ORIGIN_NONE={kind:"手动",group:"手动",person:null,client:false,at:""};
 /* 企业微信外部联系人在微信库里是 ww_… / …@qy_u 这样的原始 ID：永远不当显示名，也不算微信 */
@@ -3066,22 +3046,16 @@ function matchesPerson(i,ctx){
   const channel=itemChannel(i),matching=peers.filter(p=>(p.sources||[]).includes(channel));
   return o.person===ctx.name&&matching.length===1&&matching[0].id===ctx.id;
 }
-function itemSpace(i){ return homeOf(i).kind==="personal"?"personal":homeOf(i).kind==="client"?"client":"work"; }
+
 const listPerspective=()=>S.listPerspective==="people"?"people":"project";
-function listDateMatches(i){
-  const key=S.listDate||"all",due=String(i.due||"").slice(0,10);
-  return key==="all"?true:key==="none"?!hasDeadline(i):key==="overdue"?hasDeadline(i)&&due<TODAY:key==="today"?due===TODAY:key==="week"?hasDeadline(i)&&due>=TODAY&&due<=addDays(TODAY,7):hasDeadline(i);
-}
+
 function listQueryMatches(i){ const q=String(S.q||"").trim().replace(/^#/,"").toLowerCase(); return !q||[i.n,i.title,i.quote,i.next,i.summary,homeLabel(i),...peopleFor(i,"all")].some(v=>String(v||"").toLowerCase().includes(q)); }
 const filteredListItems=()=>listItems().filter(listQueryMatches);
 function pickPerspective(key){ S.listPerspective=key; S.listContext=null; S.listDirectory=null; S.listRole="all"; S.listDate="all"; S.picking=false;S.pick=new Set();S.view="all";render(); }
-function spaceNow(){
-  if(!S.space){ try{ const sv=localStorage.getItem("xinxiang.space"); if(sv&&SPACES.some(([k])=>k===sv)) S.space=sv; }catch(e){} }
-  return SPACES.some(([k])=>k===S.space)?S.space:"all";
-}
-function setSpace(k){ S.space=k; S.who=null; S.ent=null; try{ localStorage.setItem("xinxiang.space",k); }catch(e){} render(); }
-function setAllScope(k){ S.all=k; try{ localStorage.setItem("xinxiang.all",k); }catch(e){} render(); }
-function setProjSel(k){ k==="all"?openListHome():openListContext({kind:"project",id:k}); }
+
+
+
+
 /* The tabs, groups and sidebar share one collection. Legacy space/dim/all storage is ignored. */
 const LIST_SPLITS=[["all","全部","project"],["new","新任务","received"],["need","等我处理","action"],["due","有截止","date"],["ai","AI 在做","progress"],["done","已结束","finished"]];
 const LIST_GROUPS=[["received","按收进日期"],["action","按所需动作"],["date","按截止时间"],["progress","按进度"],["project","按项目"],["source","按来源"],["contact","按联系人"],["person","按分工"],["finished","按结束时间"]];
@@ -3223,7 +3197,7 @@ function listBar(items){
     const xs=items.filter(i=>listMatches(i,k));
     if(listPrefs().hideEmpty&&!xs.length&&k!==key&&k!=="need"&&k!=="new"&&k!=="all") return "";
     return `<button type="button" class="list-split ${key===k?"on":""} ${k==="done"?"ended":""}" aria-pressed="${key===k}" data-list-split="${k}" ${k==="new"?'title="最近三天收进的未结束事项"':""} onkeydown="listSplitKey(event,this)" onclick="pickListSplit('${k}')">${l}<span class="n">${xs.length}</span></button>`;
-  }).join("")}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>`;
+  }).join("")}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>${S.listContext||S.view==="person"?"":suggestionList()}`;
 }
 function listGroups(items,group=listGroup()){
   const buckets=new Map(), order=[];
@@ -3395,6 +3369,18 @@ function scopedWaits(){
   const ids=new Set(contextItems(ctx,listItems()).map(i=>i.n));
   return all.filter(r=>{const item=r.n&&byN(r.n),parent=item&&childOf(item);return (r.n&&ids.has(r.n))||(parent&&ids.has(parent.n))||(["person","client"].includes(ctx.kind)&&r.person===ctx.name);});
 }
+function suggestionList(){
+  if(!D.suggestions?.length) return "";
+  const rows=D.suggestions.map(x=>`<div class="row"><div><b>${esc(x.title)}</b><div class="s">${esc(x.source)} · ${esc(x.quote||"")}</div></div><div class="acts"><button class="btn" onclick="decideSuggestion(this,'${esc(x.id)}','accept')">收进事项</button><button class="btn ghost" onclick="decideSuggestion(this,'${esc(x.id)}','dismiss')">忽略</button></div></div>`).join("");
+  return `<details class="intake-suggestions" ${S.showSuggestions?"open":""} ontoggle="S.showSuggestions=this.open"><summary>建议 · ${D.suggestions.length}</summary>${rows}</details>`;
+}
+async function decideSuggestion(button,id,action){
+  const controls=button.parentElement.querySelectorAll("button");
+  if(button.disabled)return;
+  controls.forEach(b=>b.disabled=true);
+  try{await api("/api/intake/decision",{id,action});D.suggestions=D.suggestions.filter(x=>x.id!==id);render();await load();}
+  catch(e){controls.forEach(b=>b.disabled=false);toast(e.message||"保存失败，请重试");}
+}
 function waitingButton(){
   const list=scopedWaits(),hits=list.filter(r=>r.status==="hit"),pending=list.filter(r=>r.status==="open");
   if(!list.length)return "";
@@ -3478,30 +3464,10 @@ const remind = all => { if(all!=="今天") return ""; const r=remindRows(); retu
    最近：有事的会议、同事、客户、群聊、任务列表混在一起，等你的排前面（像聊天软件的会话列表）
    通讯录：打过交道的所有人，客户、同事分开；点一个人，右边是TA（理解默认收起）和TA的事 */
 const DIMS=[["recent","按来源"],["people","按联系人"],["due","按截止时间"],["type","按分工"],["proj","按项目"]];
-function dimNow(){
-  if(!S.dim){ try{ const saved=localStorage.getItem("xinxiang.dim"); if(saved&&DIMS.some(([k])=>k===saved)) S.dim=saved; }catch(e){} }
-  return DIMS.some(([k])=>k===S.dim)?S.dim:"recent";
-}
+
 const dimSeg = by => `<div class="seg dim-seg" role="tablist" aria-label="事项分组方式">${DIMS.map(([k,l])=>`<button class="${k===by?"on":""}" role="tab" aria-selected="${k===by}" onclick="setDim('${k}')">${l}</button>`).join("")}</div>`;
 function setDim(k){ S.dim=k; S.who=null; S.ent=null; S.whoQ=""; drafts.delete("who-q"); try{ localStorage.setItem("xinxiang.dim",k); }catch(e){} render(); }
-function dueView(shown,pick){
-  const t0=new Date((TODAY||"2026-01-01")+"T00:00:00Z").getTime();
-  const buckets=[["已逾期",[]],["今天到期",[]],["明天到期",[]],["本周内",[]],["更晚",[]],["截止未定",[]]];
-  for(const i of shown){
-    const d=String(i.due||"").slice(0,10);
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ buckets[5][1].push(i); continue; }
-    const diff=Math.round((new Date(d+"T00:00:00Z").getTime()-t0)/864e5);
-    if(diff<0) buckets[0][1].push(i);
-    else if(diff===0) buckets[1][1].push(i);
-    else if(diff===1) buckets[2][1].push(i);
-    else if(diff<=7) buckets[3][1].push(i);
-    else buckets[4][1].push(i);
-  }
-  const html=buckets.filter(([,xs])=>xs.length).map(([label,xs])=>
-    `<div class="sec-h">${label==="已逾期"?`<span style="color:var(--red)">${label}</span>`:label}<span class="n">${xs.length}</span></div>${rowsOf(xs,pick)}`
-  ).join("");
-  return html||emptyList(S.all==="今天"?"今日暂无待办事项":"暂无事项");
-}
+
 const split = (left,right) => `<div class="proj-grid"><div class="proj-list${String(S.whoQ||"").trim()?" q":""}">${left}</div><div>${right}</div></div>`;
 const PEOPLE_KINDS=["客户","同事","好友"];   // 微信来的默认好友；同事、客户只由你来标
 const personInfo = (name,id=null) => {const list=(D.people||[]).filter(p=>id?p.id===id:p.name===name);return list.length===1?list[0]:null;};
@@ -3598,19 +3564,7 @@ function contactsOf(shown){
   return {people:[...by.values()].sort((a,b)=>b.items.length-a.items.length||a.name.localeCompare(b.name)),loose};
 }
 let PEOPLE_SHOWN=[];   // the people as last drawn: a click names one by its place in this list
-function peopleView(shown,pick){
-  const {people}=contactsOf(shown); PEOPLE_SHOWN=people;
-  const cur=people.find(x=>x.name===S.who)||null;
-  const cell=(x,k)=>{ const n=x.items.filter(needsYou).length; return `<button class="cell ${cur===x?"on":""}" data-name="${esc(x.name)}"${hideCell(x.name)} onclick="pickPerson(${k})"><span class="lab">${esc(x.name)}</span>${channelIcons(x,2)}${n?`<span class="need-dot" title="含 ${n} 项待处理"></span>`:""}<span class="val">${x.items.length?x.items.length:(x.last?shortAt(x.last):"")}</span></button>`; };
-  const folded=peopleFolded();
-  const groups=PEOPLE_KINDS.map(kind=>{ const xs=people.map((x,k)=>[x,k]).filter(([x])=>x.kind===kind), open=!folded.has(kind);
-    return xs.length?`<button class="sec-h" aria-expanded="${open}" onclick="foldKind('${kind}')">${kind}<span class="n">${xs.length}</span><span class="chev">›</span></button><div class="list"${open?"":" data-fold"}>${xs.map(([x,k])=>cell(x,k)).join("")}</div>`:""; }).join("");
-  const left=findBox("搜索联系人")+(groups||emptyList("暂无联系人记录"));
-  const right=cur?personPage(cur.name,cur.items,pick,cur.kind)
-    :people.some(x=>x.items.length)?people.filter(x=>x.items.length).map(x=>`<div class="sec-h">${x.kind==="客户"?'<span class="pill amber">客户</span>':""}${esc(x.name)}${channelBadges(x)}<span class="n">${x.items.length}</span></div>${rowsOf(x.items,pick)}`).join("")
-    :emptyList("从左侧选择联系人，查看简介与关联事项");
-  return split(left,right);
-}
+
 /* 联系人详情 */
 function oneLine(p){
   const t=String(p.text||"").split("\n").map(s=>s.replace(/^\s*[-*]\s*/,"").trim()).filter(s=>s&&!s.startsWith("#"));
@@ -3707,7 +3661,7 @@ function meetingPage(e,items,pick,headerOnly=false){
     ${who?`<div class="pc-people"><span class="hint" style="margin:0">参会人</span>${who}</div>`:""}</div>`
     +(headerOnly?"":`<div class="sec-h">会议产出事项<span class="n">${items.length}</span></div>`+(items.length?rowsOf(items,pick):emptyList()));
 }
-function pickPerson(k){ const x=PEOPLE_SHOWN[k]; S.who=x?x.name:null; render(); }
+
 function openPerson(name){ openListContext({kind:"person",name}); }
 function openMeeting(id){ openListContext({kind:"meeting",id}); }
 async function personApi(body,done){
@@ -3749,12 +3703,8 @@ async function unmergePerson(alias){
 const askPerson = name => personApi({name,ask:true},`已加入队列，AI 空闲时将生成「${name}」的画像`);
 function savePersonNote(name){ const v=($("#pnote")||{}).value||""; drafts.delete("pnote:"+name); return personApi({name,note:v},"备注已保存"); }
 /* 分类：顶部水平锚点条，全宽展示列表 */
-function typeJump(shown){
-  const left=new Set(shown), secs=TYPES.map(([title,f],k)=>{ const xs=[...left].filter(f); xs.forEach(i=>left.delete(i)); return [title,xs,k]; }).filter(([,xs])=>xs.length);
-  const done=shown.length&&shown.every(i=>!isOpen(i));
-  return done||!secs.length?"":`<div class="jump-bar">${secs.map(([title,xs,k])=>`<button class="jump-chip ${k===0&&xs.length?"hot":""}" onclick="document.getElementById('ts-${k}')?.scrollIntoView({behavior:'smooth',block:'start'})">${title}<span class="n">${xs.length}</span></button>`).join("")}</div>`;
-}
-function openNewProject(){ openListDirectory("projects"); S.newProj=true; render(); setTimeout(()=>$("#proj-name")?.focus(),30); }
+
+
 function togglePick(n){ S.pick.has(n)?S.pick.delete(n):S.pick.add(n); render(); }
 function moveView(){
   const ns=S.moving.filter(n=>byN(n)),one=ns.length===1&&byN(ns[0]);
@@ -3845,16 +3795,8 @@ async function setSandbox(on){   // turning it off says plainly what that lets t
   if(!on&&!(await openConfirm({title:"关闭沙盒模式",body:"关闭后，本机 Claude 执行事项时不再询问，可读写这台电脑上的任何文件、连接本机端口，并使用你命令行里的凭证（git、AWS、kubectl、ArgoCD 等）操作对应环境。仅 MCP 与飞书的发送类操作仍被拦截。建议同时开启「开发模式」，让高风险命令先等你批准。",confirmText:"关闭沙盒",danger:true}))) return render();
   setSetting("worker_sandbox",on);
 }
-async function toggleAuto(on){
-  D.settings = {...(D.settings||{}), auto_assign:on}; render();
-  if(LIVE){ try{ await api("/api/settings",{auto_assign:on}); toast(on?"已开启：新事项接入后 AI 将自动评估":"已关闭：新事项需你手动分配"); }catch(e){ toast("保存失败，无法连接本地服务"); } setTimeout(load, 15000); }
-  else toast(on?"已开启（演示模式）":"已关闭（演示模式）");
-}
-function copyGuide(){
-  const t=$("#guide").innerText;
-  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("已复制接入说明，发送给任意 AI 即可配置"))
-    .catch(()=>{ const r=document.createRange(); r.selectNodeContents($("#guide")); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); toast("已选中文本，请按 ⌘C 复制"); });
-}
+
+
 /* one line of a rule, or of something said in a meeting */
 const noteLine=(tag,cls,title,sub,acts,quote="")=>`<div class="row flat mem"><span class="ud"></span><span class="pill ${cls}" style="justify-self:start">${tag}</span><div style="min-width:0"><div class="t wrap">${esc(title)}</div>
     <div class="s wrap">${sub}</div>${quote?`<q>${esc(quote)}</q>`:""}</div><div class="acts">${acts}</div></div>`;
@@ -4443,7 +4385,7 @@ async function xbAllow(on){
   try{ await api("/api/xiaobo",{op:"access",all:on}); toast(on?"已开启只读授权，小清将据此完善上下文理解":"已收回授权，小清不再读取本机项目目录与其他 AI 对话"); }catch(e){ toast(e.message||"保存失败"); }
   load();
 }
-function obScan(k,all){ S.ob.scan=pickToggle(S.ob.scan,k,all); render(); }
+
 const OB_BACKGROUND=["know","organize","listener"];   // getting to know the owner goes on in the background: it does not hold up 开始使用
 const obReady=list=>(!LIVE||D.gate?.allowed===true)&&list.filter(x=>x.k==="driver").every(x=>x.state==="ok");   // 「later」: a tool the owner connects when they like
 const obWaiting=list=>list.filter(x=>!OB_BACKGROUND.includes(x.k)&&(x.state==="wait"||x.state==="doing"));   // everything set up (or the AI said why it could not)
@@ -4687,17 +4629,9 @@ async function fdaCheck(){
   S.fdaCheck={error:r.fda?`仍未获得权限：请确认列表中「${String(r.fda).split("/").pop().replace(/\.app$/,"")}」的开关已打开（蓝色）。如果它原来就在列表里，先选中它点「－」移除，再重新添加。`:(r.error||"读取失败")};
   await load();
 }
-async function wxRetry(){
-  if(!LIVE) return toast("演示模式下暂不支持此操作");
-  try{ await api("/api/wechat/retry",{}); toast("正在检测微信读取，预计耗时约 30 秒…"); setTimeout(load,25000); setTimeout(load,60000); }
-  catch(e){ toast(e.message||"检测失败"); }
-}
-async function openFda(){
-  if(!LIVE) return toast("演示模式下无法打开系统设置");
-  try{ await api("/api/wechat/fda",{}); toast("请按第 2 步操作：点击列表下方「＋」添加「小清」，并开启权限开关"); }
-  catch(e){ toast(e.message||"打开失败"); }
-}
-async function recheck(){ if(!LIVE) return toast("演示模式下暂不支持检查"); await load(); const n=setupProblems().length; toast(n?`还需完成 ${n} 项配置`:"所有配置均已完成"); }
+
+
+
 /* ---------- 问题反馈：随手记一条，攒起来一起交 ---------- */
 const FEEDBACK_TO="ppt1748@gmail.com";
 function feedbackMailto(){
@@ -6504,41 +6438,12 @@ function sessionsTab(i){
       <div class="s">${s.doing?esc(s.doing)+"　":""}${s.first&&s.first!==s.started?`第一次 ${esc(s.first)}，`:""}${s.started?"最近 "+esc(s.started):""}${s.rounds>1?`，共 ${s.rounds} 轮`:""}</div></div>
     <div class="acts">${s.can_open?(chatOnBtn(s,"btn")||sessionControl(s,"btn","继续原对话",true)):'<span class="hint" style="margin:0">当前会话未记录可跳转链接</span>'}${s.local&&s.key?`<button class="btn ghost" data-key="${esc(s.key)}" onclick="unbind(this.dataset.key)">解除关联</button>`:""}</div></div>`).join("")}</div><div class="acts"><button class="btn ghost" onclick="pickUp(${i.n})">在 ${esc(pickupName())} 中接管</button>${appPicker(i.n)}</div>`;
 }
-function sourceTab(i){
-  const parent=i.parent&&byN(i.parent), kids=D.items.filter(x=>x.parent===i.n);
-  return `<div class="src">
-    <div><span class="k">来源</span>${esc(i.source||"手动添加")}${i.source_url?`　<a href="${esc(i.source_url)}" target="_blank" rel="noopener">查看来源 ↗</a>`:""}</div>
-    ${i.quote?`<div class="quote">${esc(i.quote.slice(0,3000))}</div>`:""}
-    <div><span class="k">任务内容</span>${esc(i.next||i.title)}</div>${i.criterion?`<div><span class="k">验收标准</span>${esc(i.criterion)}</div>`:""}
-    ${parent?`<div><span class="k">关联</span>给 <a href="#" onclick="openItem(${parent.n});return false">#${parent.n} ${esc(parent.title)}</a> 准备的前置材料</div>`:""}
-    ${kids.length?`<div><span class="k">关联</span>AI 正在准备前置材料：${kids.map(k=>`<a href="#" onclick="openItem(${k.n});return false">#${k.n}</a>`).join("、")}</div>`:""}
-    ${pastOf(i)}</div>`;
-}
+
 /* ---------- 事项详情 ----------
    上面：这件事是什么（标题、一行信息）；接着是唯一的「下一步」卡：交付（打开文档）、待你确认、要你点的按钮都在这一张里。
    不常用的（哪个 AI、做事方式、项目、串起来、交付链接）收进「更多」。下面是对话，最底下一个输入框：发给 AI，或只记备注。 */
-function metaLine(i){
-  const d=due(i), pj=projOf(i.project), links=(i.before||[]).length+(i.after||[]).length, parts=[`<span class="mi">${avatar(i)}${esc(whoText(i))}</span>`];
-  if(d) parts.push(`<span class="mi ${late(i)?"late":""}">${esc(d)}</span>`);
-  if(i.source||i.source_url) parts.push(`<span class="mi">来自${esc(i.source||"手动")}${i.source_url?`<a href="${esc(i.source_url)}" target="_blank" rel="noopener">来源 ↗</a>`:""}</span>`);
-  if(pj) parts.push(`<span class="mi">${projDot(pj)}${esc(pj.name)}</span>`);
-  if(links) parts.push(`<a href="#" class="mi" onclick="S.more=${i.n};render();return false">关联 ${links} 件</a>`);
-  const c=closedText(i); if(c) parts.push(`<span class="mi">${c}</span>`);
-  return parts.join('<span class="msep">·</span>');
-}
-function moreView(i){
-  if(S.more!==i.n) return "";
-  const open=!["完成","取消"].includes(i.status), pj=projOf(i.project), guessed=pj&&i.project_by==="猜", dvs=D.deliverables[i.n]||[];
-  const rows=[
-    ...(i.who==="AI"&&open?[["执行引擎",aiOfItem(i)]]:[]),
-    ...(open?[["执行策略",itemModeSeg(i)+((i.work||{}).kind?`<span class="hint" style="margin:0">类型：${esc(i.work.kind)} · 规格：${esc(i.work.spec||"")}</span>`:"")]]:[]),
-    ["项目",`<button class="proj-chip" onclick="S.moving=[${i.n}];S.organizationError='';render()" title="修改归属">${homeOf(i).kind==="project"?projDot(pj):""}${esc(homeLabel(i))}</button>${guessed?`<span class="hint" style="margin:0">AI 推测</span><a href="#" class="quiet-link" style="margin:0;color:var(--brand)" onclick="moveItems([${i.n}],${pj.id});return false">确认</a>`:""}`],
-    ...(i.version?[["版本",`<a href="#" class="quiet-link" style="margin:0" onclick="go('mem');return false">${esc(i.version.name)}</a><span class="hint" style="margin:0">${esc(i.version.status)}</span>`]]:[]),
-    ...(i.status!=="取消"&&!dvs.length?[["交付",`<a href="#" class="quiet-link" style="margin:0" onclick="dvOpen(${i.n},0);return false">${i.url?"更换交付链接":"添加交付链接"}</a>`]]:[]),
-    ["手动接管",`<a href="#" class="quiet-link" style="margin:0" onclick="pickUp(${i.n});return false">在 ${esc(pickupName())} 中继续</a>`],
-    ["更新",esc(ago(i.updated))]];
-  return `<div class="d-more">${rows.map(([k,v])=>`<div class="mr"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}${chainView(i)}</div>`;
-}
+
+
 function dvKind(i){ const w=i.work||{}; const t=[w.kind&&esc(w.kind),w.spec&&`规格：${esc(w.spec)}`,w.mode&&`策略：${esc(modeName(w.mode))}`].filter(Boolean).join(" · "); return t?`<div class="nc-tags">${t}</div>`:""; }
 function dvReview(i){ const w=i.work||{}, rv=w.review||[]; return rv.length?`<details class="nc-review"><summary>自审 ${rv.length} 项${w.fixed?`，已修正 ${w.fixed} 处`:"，全部通过"}</summary><div class="prof-text">${rv.map(esc).join("<br>")}</div></details>`:""; }
 function dvTags(i){
@@ -6596,18 +6501,7 @@ function workDocInfo(i){
   const editing=S.dvEdit&&S.dvEdit.n===i.n;
   return {doc,why,rel,related,vers,tags,hasCard:!!(doc||why||rel||vers||editing)};
 }
-function opPanel(i){
-  const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
-  const chats=(i.sessions||[]).filter(s=>s.can_open);
-  const talk=chats.length===1?sessionControl(chats[0],"btn","继续原对话",true):chats.length?`<button class="btn" onclick="S.tab='sessions';render()">查看原对话（${chats.length}）</button>`:"";
-  const step=stepButtons(i);
-  const actsHtml=step.length?`<div class="op-acts task"><div class="op-pri-row">${step.map(b=>btn(i,b)).join("")}</div></div>`:"";
-  const w=workDocInfo(i);
-  const docBlock=w.hasCard?`<div class="op-doc-card">${w.doc?`<div class="op-doc"><span class="op-tag">${esc(w.doc.how)}</span><a class="t" href="${esc(w.doc.url)}" target="_blank" rel="noopener" title="${esc(w.doc.url)}">${esc(w.doc.title)} ↗</a>${w.doc.who?`<span class="src">${esc(w.doc.who)}</span>`:""}</div>`:""}${w.why}${w.tags}<div class="op-doc-acts">${w.doc?`<a class="btn" href="${esc(w.doc.url)}" target="_blank" rel="noopener">打开文档 ↗</a>`:""}<button class="btn ghost" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">${w.doc?"更换文档":"关联文档链接"}</button>${talk}</div>${w.rel}${w.vers}</div>`
-    :`<div class="op-util">${talk}<button class="btn" onclick="act(${i.n},'link','请输入文档链接（需以 http 开头）',this)">＋ 关联文档</button>${w.tags?`<span class="op-tags-inline">${w.tags}</span>`:""}</div>`;
-  const hero=`<div class="op-hero ${tone}"><div class="op-now">${what}</div>${checkView(i)}${reachLine(i)}${lessonLine(i)}${last&&last.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:""}${actsHtml}${inlineForm(i)}</div>`;
-  return `<section class="op">${w.hasCard?docBlock+hero:hero+docBlock}</section>`;
-}
+
 function nextCard(i){
   const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
   const dv=last?`<div class="nc-dv"><span class="ver">v${last.v}</span><span class="dv-sum">${linkify(last.summary||"交付")}</span>${last.url?`<a class="btn pri" href="${esc(last.url)}" target="_blank" rel="noopener">打开文档 ↗</a>`:""}</div>
@@ -6715,7 +6609,7 @@ async function quickNewProject(){
   try{ const r=await api("/api/projects",{add:name.trim()}); D.projects=r.projects||D.projects; S.xbProj=name.trim(); toast(`已创建项目「${name.trim()}」`); render(); }
   catch(e){ toast(e.message||"创建失败"); }
 }
-async function bindProjectFolder(id){ S.folderPanel=id;S.projectMenu=false;render();await loadProjectFolder(id); }
+
 async function loadProjectFolder(id,automatic=false){
   const locations=S.projectLocations||(S.projectLocations={});
   if(automatic&&locations[id])return;
@@ -7451,11 +7345,7 @@ function sourceAttribution(i){
   const person=(i.association_evidence||{}).source_person||o.person;
   return person?[["来源关联人",person]]:[];
 }
-function sourceEvidence(i){
-  const evidence=i.association_evidence||{}, source=sourceAttribution(i);
-  if(!source.length&&!evidence.legacy_project) return "";
-  return `<div class="src-evi">${source.map(([label,value])=>`<div><span class="k">${label}</span>${esc(value)}</div>`).join("")}${evidence.legacy_project?`<div><span class="k">历史项目关联</span>${esc(projOf(evidence.legacy_project)?.name||"#"+evidence.legacy_project)}</div>`:""}<p class="hint" style="margin:4px 0 0">来源关联不代表发起或执行关系。</p></div>`;
-}
+
 /* 右上角：「完成」一直在（已结束的是「恢复」）；「⋯」里是等某件事、取消事项 */
 function headDone(i){
   const shut=["完成","取消"].includes(i.status);
@@ -7479,7 +7369,8 @@ async function saveTitle(n){
   if(S.editTitle!==n) return;
   const v=String(($("#d-title-in")||{}).value||"").replace(/\s+/g," ").trim(), i=byN(n); S.editTitle=null;
   if(!i||!v||v===i.title) return render();
-  i.title=v; render(); await apply(n,"rename",v);
+  if(pendingFor(n)){S.editTitle=n;return toast("上一条操作仍在处理，请稍后保存");}
+  if(!LIVE)i.title=v; await apply(n,"rename",v);
 }
 /* 负责、截止、项目：每个都是一个可点的小标签，点开就地改 */
 function metaChips(i){
@@ -7539,7 +7430,8 @@ async function saveDesc(n){
   const v=String(($("#d-desc-in")||{}).value||"").trim(), i=byN(n); S.editDesc=null;
   if(!i||v===String(i.next||"").trim()) return render();
   if(!v){ render(); return toast("说明不能为空"); }
-  i.next=v; render(); await apply(n,"describe",v);
+  if(pendingFor(n)){S.editDesc=n;return toast("上一条操作仍在处理，请稍后保存");}
+  if(!LIVE)i.next=v; await apply(n,"describe",v);
 }
 /* 分页：进展（和 AI 的来回 + 折叠的操作记录）、AI 计划、来源、AI 工作记录 */
 async function itemXbOpen(n){   // the same conversation, on 小清's page (started there if nothing was said yet)
@@ -7891,11 +7783,7 @@ async function pickUp(n,app){
     toast(chosen==="cindy"?"已在 Cindy 中新建会话并关联事项目录，发送首条指令（如「继续」）即可开始":`已在 ${where} 中接管当前事项并同步上下文`); setTimeout(load,5000); }
   catch(e){ toast(e.message||`无法打开 ${where}`); }
 }
-async function startClaude(n){
-  if(!LIVE) return toast("演示模式下暂不支持打开");
-  try{ await api("/api/session/start",{n},30000); toast("已在 Claude 中新建会话，上下文将自动同步并关联此事项"); setTimeout(load,4000); }
-  catch(e){ toast(e.message||"无法打开 Claude"); }
-}
+
 async function openSession(job,original=false){
   if(!LIVE) return toast("演示模式下暂不支持打开");
   try{ const r=await api("/api/session/open",{job,original},20000);

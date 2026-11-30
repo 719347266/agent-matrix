@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import secrets
+import gzip
 import subprocess
 import sys
 import threading
@@ -418,7 +419,6 @@ def build_state(root):
     items, threads, deliverables = [], {}, {}
     try:  # which items the owner strung together, and which look related but are not linked yet
         from . import itemlinks
-        from .textmatch import similarity
         linked = itemlinks.pairs(root)
         by_ai = {pair for pair, who in itemlinks.made_by(root).items() if who == "AI"}
     except Exception:
@@ -435,10 +435,14 @@ def build_state(root):
 
     parent_of = {r.get("record_id"): _first(r.get("父事项")) for r in rows}
 
+    from .textmatch import pairs, subject, overlap
+    title_pairs = {rid: pairs(subject(title)) for rid, title in titled}
+
     def suggest(rid, title):
+        signature = title_pairs.get(rid) or pairs(subject(title))
         joined = {x for pair in linked if rid in pair for x in pair}
         joined |= {parent_of.get(rid)} | {c for c, p in parent_of.items() if p == rid}  # its own 备材料 / parent
-        scored = sorted(((similarity(title, t), other) for other, t in titled if other != rid and other not in joined), reverse=True)
+        scored = sorted(((overlap(signature, title_pairs[other]), other) for other, t in titled if other != rid and other not in joined), reverse=True)
         return [n_of[other] for score, other in scored[:3] if score >= 0.45]
     def add_item(r):   # one item at a time: a broken record is left out and named, the rest still shows
         n = n_of.get(r.get("record_id"))
@@ -627,7 +631,8 @@ def build_state(root):
                         gpt_open=local_sessions.gpt_open_choice(root, found))
     except Exception as exc:
         activity.swallowed(root, "app.build_state", exc)
-    return {"demo": False, "gate":gate, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
+    from .intake_suggestions import pending as pending_suggestions
+    return {"demo": False, "suggestions": part("收进建议", lambda: pending_suggestions(root), []), "gate":gate, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
             "settings": settings, "judgments": judged, "reply_timing_summary": timing_summary,
             "guide": "",   # 同上：接入说明不再对页面公开
             **part("记忆", lambda: memory_view(root, items), {}),
@@ -645,12 +650,16 @@ def build_state(root):
 def _work_views(root, items):
     """item["work"]: the kind of deliverable, how settled its spec is, the 做事方式, and what the AI handed in besides the
     deliverable: the outline waiting for the owner, the review it did (自审), from the item's kept folder."""
-    from . import specs
+    from . import specs, thread
+    overrides = thread.setting(root, "work_mode:items", {}) or {}
+    default_mode = specs.mode(root)
     for item in items:
+        own = overrides.get(item["rid"], "")
+        mode = own if own in specs.MODES else default_mode
         folder = Path(root) / "state/work" / item["rid"]
         p = specs.read_plan(folder) if folder.is_dir() else None
         if not p:
-            item["work"] = {"mode": specs.mode(root, item["rid"]), "own_mode": _own_mode(root, item["rid"])}
+            item["work"] = {"mode": mode, "own_mode": own}
             continue
         def read(name):
             try:
@@ -659,9 +668,9 @@ def _work_views(root, items):
                 return ""
         review = [ln.strip() for ln in read("自审.md").splitlines() if ln.strip() and not ln.startswith("#")]
         kind = p.get("kind") or ""
-        item["work"] = {"kind": kind, "spec": specs.state(root, kind)["label"] if kind else "", "mode": specs.mode(root, item["rid"]),
+        item["work"] = {"kind": kind, "spec": specs.state(root, kind)["label"] if kind else "", "mode": mode,
                         "lessons": specs.lessons(root, kind) if kind and item.get("status") not in ("完成", "取消") else [],
-                        "own_mode": _own_mode(root, item["rid"]), "outline": read("提纲.md")[:6000],
+                        "own_mode": own, "outline": read("提纲.md")[:6000],
                         "waiting_outline": bool(p.get("outline")) and bool(read("提纲.md")) and item.get("status") == "卡住",
                         "review": review[:30], "fixed": sum(1 for ln in review if "改" in ln[:6])}
 
@@ -672,11 +681,6 @@ def _xiaobo_view(root):
     skills = xiaobo.installed_skills_cached()
     return {"name": xiaobo.NAME, "access": xiaobo.access(root), "folders": xiaobo.folders(root), "skills": len(skills), "scores": xiaobo.scores(root),
             "skill_names": [s["name"] for s in skills][:300], "dossiers": [d["name"] for d in xiaobo.dossiers(root)]}
-
-
-def _own_mode(root, rid):
-    from .thread import setting
-    return (setting(Path(root), "work_mode:items", {}) or {}).get(rid, "")
 
 
 def _specs_module():
@@ -1382,9 +1386,14 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, kind="application/json; charset=utf-8", cache=False):
         if isinstance(body, (dict, list)):
             body = _product_words(body, code)   # nothing technical reaches the page: product words only, detail to logs/debug.log
-        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         try:
             self.send_response(code)
+            if len(data) > 8192 and (self.path == "/api/state" or kind.startswith("text/html")):
+                self.send_header("Vary", "Accept-Encoding")
+                if any(v.strip().lower() == "gzip" for v in self.headers.get("Accept-Encoding", "").split(",")):
+                    data = gzip.compress(data, compresslevel=1)
+                    self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
@@ -1441,7 +1450,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, icon.read_bytes(), "image/png")
             return self._send(404, {"error": "no icon"})
         if path == "/api/xiaobo/file":   # a picture the owner added, shown in the conversation (only 小清's own 附件)
-            from urllib.parse import parse_qs
             from . import xiaobo_chat
             q = parse_qs(urlparse(self.path).query)
             if not secrets.compare_digest((q.get("t") or [""])[0], self.server.token):
@@ -1454,7 +1462,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/readstats":   # 新手引导「读到了 N 条最近消息」：各来源最近读到的条数与最后读取时间（本机真实记录，只读）
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
-            from urllib.parse import parse_qs
             from . import readstats
             q = parse_qs(urlparse(self.path).query)
             try:
@@ -1465,7 +1472,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/runlog":   # 运行日志: the background program's own log file (every timer run, worker step, detection, error)
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
-            from urllib.parse import parse_qs
             q = parse_qs(urlparse(self.path).query)
             try:
                 after = int((q.get("after") or ["0"])[0])
@@ -1644,6 +1650,14 @@ class Handler(BaseHTTPRequestHandler):
                                         "reply": "；".join(failed.values())[:200], "left": len(tidy.updates(root))})
             if path == "/api/chatlog":  # what became of each chat line read (设置 → 聊天判断)
                 return self._send(200, {"ok": True, "lines": chatlog(root)})
+            if path == "/api/intake/decision":
+                from .intake_suggestions import decide
+                from .models import MatrixError
+                try:
+                    decide(root, body.get("id"), body.get("action"))
+                except MatrixError as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
+                return self._send(200, {"ok": True})
             if path == "/api/item/new":  # the owner adds an item by hand
                 from . import manual
                 from .models import MatrixBusy, MatrixError

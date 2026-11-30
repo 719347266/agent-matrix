@@ -306,18 +306,27 @@ def run_job(root, config, job):
         from .sessions import bind
         bind(root, job["id"], run.thread)
     _check_ai(root, Run, run)
+    if job["kind"] in {"chat", "meeting"}:
+        drive._recover_review(folder, job)
     if job["kind"] == "chat" and run.returncode and not (folder / "review.json").is_file():
         return drive.fail(root, job, f"{_why(Run, run)}（没有提取出结果）")
     result = drive.submit(root, config, job["id"])
     if result.get("status") == "fix" and job["kind"] == "learn" and (run.returncode or run.timed_out):
         return drive.fail(root, job, _why(Run, run))
-    if result.get("status") == "fix" and (run.thread or job["kind"] == "learn"):
+    if result.get("status") == "fix" and (run.thread or job["kind"] in {"learn", "chat", "meeting"}):
         prompt = f"程序检查没通过：{result['problem']}\n改好 {'、'.join(job.get('output') or [])} 再结束。"
-        if job["kind"] == "learn":
+        if job["kind"] in {"learn", "chat", "meeting"}:
             if not run.thread:
                 prompt = job["instructions"] + "\n" + prompt
             prompt += "\n也可以直接在最终回复中返回完整 JSON。"
+        review = folder / "review.json"
+        extraction = job["kind"] in {"chat", "meeting"}
+        rejected = review.stat().st_mtime_ns if extraction and review.is_file() else None
+        if extraction:
+            (folder / ".last.txt").unlink(missing_ok=True)
         attach(Run(config, folder, thread=run.thread, effort=config.extract_effort, timeout_minutes=10),root,feature,task=task).run(prompt)
+        if extraction:
+            drive._recover_review(folder, job, rejected_mtime=rejected)
         result = drive.submit(root, config, job["id"])
     if result.get("status") == "fix":
         return drive.fail(root, drive.get(root, job["id"]), result.get("problem") or "改了一轮还是没通过检查")

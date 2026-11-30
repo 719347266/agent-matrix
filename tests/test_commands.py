@@ -77,6 +77,8 @@ class CommandQueueTests(unittest.TestCase):
         # Even a second page using a different request ID cannot queue the same item.
         self.assertEqual(self.submit("click-two")["id"], first["id"])
         self.assertEqual(self.submit()["id"], first["id"])
+        with self.assertRaisesRegex(ValueError, "稍后重试"):
+            self.submit("different-request", "1 不做")
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(self.commands.recent()[0]["message"], "正在保存到飞书")
         self.release.set()

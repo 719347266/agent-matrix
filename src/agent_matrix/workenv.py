@@ -336,8 +336,9 @@ def kick(root, config=None, force=False):
         kwargs["start_new_session"] = True
     log = root / "logs/worker.log"
     log.parent.mkdir(exist_ok=True)
-    kwargs["stdout"] = kwargs["stderr"] = log.open("a", encoding="utf-8")
-    subprocess.Popen([sys.executable, "-m", "agent_matrix.worker", "run"], **kwargs)
+    with log.open("a", encoding="utf-8") as output:
+        kwargs["stdout"] = kwargs["stderr"] = output
+        subprocess.Popen([sys.executable, "-m", "agent_matrix.worker", "run"], **kwargs)
     return "started"
 
 

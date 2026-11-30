@@ -442,5 +442,17 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   rsHtml=readback.run("readBlock()"); assert.match(rsHtml,/<div class="rs-h">正在读取…/); assert.doesNotMatch(rsHtml,/读到了/,"nothing read yet: no number");
   readback.run("D.settings.want_jira=true"); readback.run("S.rsAt=0"); readback.run("readBlock()"); await new Promise(r=>setImmediate(r)); await new Promise(r=>setImmediate(r));
   assert.match(readback.run("readBlock()"),/Jira<\/span><b>已连接，最近读取 \d{2}:\d{2}/,"Jira has only a last-read time");
+  const oneSuggestion={id:"a".repeat(64),title:"核对报价",source:"隔离聊天",quote:"下周可能需要报价"};
+  let suggested=[oneSuggestion], decisions=0;
+  const intake=harness(async(url,opts)=>{
+    if(url==="/api/state") return response({...base,suggestions:suggested});
+    assert.equal(url,"/api/intake/decision");
+    assert.deepEqual(JSON.parse(opts.body),{id:oneSuggestion.id,action:"accept"});
+    decisions++; suggested=[]; return response({ok:true});
+  });
+  await intake.run("load()");
+  assert.match(intake.run("suggestionList()"),/核对报价[\s\S]*收进事项/);
+  await intake.run('globalThis.b={disabled:false,parentElement:{querySelectorAll:()=>[b]}};Promise.all([decideSuggestion(b,D.suggestions[0].id,"accept"),decideSuggestion(b,D.suggestions[0].id,"accept")])');
+  assert.equal(decisions,1);assert.equal(intake.run("suggestionList()"),"");
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});
