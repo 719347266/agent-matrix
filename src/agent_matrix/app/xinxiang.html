@@ -2515,7 +2515,7 @@ function statusGlyph(i){
   if(i.status==="进行中") return `<span class="st-glyph" title="进行中"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--brand)" stroke-width="1.5"/><circle cx="8" cy="8" r="2.2" fill="var(--brand)"/></svg></span>`;
   return `<span class="st-glyph" title="未开始"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--ink3)" stroke-width="1.4" opacity=".6"/></svg></span>`;
 }
-function sub(i){
+function sub(i,showOrigin=true){
   if(isWorking(i)){ const c=jobOf(i), pct=Math.max(15,Math.min(100,stepIndex(c)*25)), dash=28.27, off=(dash*(1-pct/100)).toFixed(1);
     return `<div class="s work-row"><svg class="ring" viewBox="0 0 12 12" aria-hidden="true"><circle class="rt" cx="6" cy="6" r="4.5"/><circle class="rp" cx="6" cy="6" r="4.5" stroke-dasharray="${dash}" stroke-dashoffset="${off}"/></svg><span><b>${esc(c.driver||"AI")}</b> 处理中：${esc(String(c.step||"").replace(/^\d\/4\s*/,""))}，已耗时 ${c.minutes} 分钟</span></div>`; }
   if(blockedAI(i)) return `<div class="s wrap"><b>${TERM.status.reply}：</b>${esc(i.blocker)}</div>`;
@@ -2526,7 +2526,7 @@ function sub(i){
   if(j && i.status==="待确认") return `<div class="judge"><b>AI 建议：${esc({ai:"交给 AI",prep:"我负责，小清跟进",me:"我负责",skip:"取消",done:"已完成"}[j.decision]||"")}</b>　${esc(j.reason||"")}</div>`;
   if(i.done_hint&&!["完成","取消"].includes(i.status)) return `<div class="s wrap"><b>依据：</b>${esc(i.done_hint.evidence)}${i.done_hint.where?`<span class="src">　${esc(i.done_hint.where)}</span>`:""}</div>`;
   const dv=(D.deliverables[i.n]||[]).length;
-  const parts=[esc(why(i)), dv&&["完成","待验收"].includes(i.status)?`AI 交付 v${dv}`:"", i.rejected&&i.status==="进行中"?"按反馈修改中":""].filter(Boolean);
+  const parts=[showOrigin?esc(why(i)):"", dv&&["完成","待验收"].includes(i.status)?`AI 交付 v${dv}`:"", i.rejected&&i.status==="进行中"?"按反馈修改中":""].filter(Boolean);
   return (parts.length?`<div class="s">${parts.join("　")}</div>`:"")+kidLine(i);
 }
 /* ---------- 为什么在这：到期、谁在哪说的，原话一小段 ---------- */
@@ -2559,7 +2559,7 @@ function row(i, opts={}){
   const shut=["完成","取消"].includes(i.status);
   const acts=opts.noButtons||opts.pick?"":listButtons(i).map(b=>btn(i,b)).join("");
   return `<div class="row ${unread?"unread":""} ${S.item===i.n||picked?"sel":""} ${shut?"shut":""} ${acts?"has-acts":""}" ${opts.drag?`draggable="true" ondragstart="startItemDrag(event,${i.n})"`:""} onclick="${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${opts.pick?`<span class="pick ${picked?"on":""}">${picked?"✓":""}</span>`:doneCircle(i)}
-    <div class="row-main"><div class="t-line"><button type="button" class="t row-title" title="${esc(i.title)}" onclick="event.stopPropagation();${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${esc(i.title)}</button>${open}</div><div class="row-subline"><span class="home-tag" title="${esc(homeLabel(i))}">${esc(homeLabel(i))}</span>${rowSrc(i)}${meeting?`<span class="home-tag" title="${esc(origin.group)}">${esc(origin.group)}</span>`:""}${rowDate(i)}${sub(i)}</div>${listPerspective()==="people"?`<div class="participant-line">${peopleFor(i).map(name=>`${esc(name)} · ${personRoles(i,name).join(" / ")}`).join("；")||"人物关系未设置"}</div>`:""}</div>
+    <div class="row-main"><div class="t-line"><button type="button" class="t row-title" title="${esc(i.title)}" onclick="event.stopPropagation();${opts.pick?`togglePick(${i.n})`:`openItem(${i.n})`}">${esc(i.title)}</button>${open}</div><div class="row-subline"><span class="home-tag" title="${esc(homeLabel(i))}">${esc(homeLabel(i))}</span>${rowSrc(i)}${meeting?`<span class="home-tag" title="${esc(origin.group)}">${esc(origin.group)}</span>`:""}${rowDate(i)}${sub(i,!meeting)}</div>${listPerspective()==="people"?`<div class="participant-line">${peopleFor(i).map(name=>`${esc(name)} · ${personRoles(i,name).join(" / ")}`).join("；")||"人物关系未设置"}</div>`:""}</div>
     <div class="meta">${pill(i)}<span class="no">#${i.n}</span><span class="ago opt">${esc(ago(i.updated))}</span></div>
     <div class="acts">${acts}</div></div>${inlineForm(i)}`;
 }
