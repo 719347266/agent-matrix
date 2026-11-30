@@ -79,7 +79,10 @@ class RunMeter:
         k=event.get('type');self.last_at=time.time()
         if k=='turn.started':self.turn+=1
         if k=='turn.completed':
-            self.fragments['turn:'+str(event.get('turn_id') or self.turn)]=normalize(event.get('usage'));self.final=all(normalize(event.get('usage')).get(k) is not None for k in ('input','output'))
+            counts = normalize(event.get('usage'))
+            key = 'session' if self.kind == 'codex' else 'turn:' + str(event.get('turn_id') or self.turn)
+            self.fragments[key] = counts
+            self.final = all(counts.get(k) is not None for k in ('input', 'output'))
         elif self.kind in ('claude','api') and k=='assistant':
             message=event.get('message') or {};u=message.get('usage')
             if u and message.get('id'):self.fragments[message['id']]=normalize(u);self.model=message.get('model') or self.model
@@ -117,12 +120,32 @@ def latest(root,who):
     try:return [(rid,json.loads(data)) for rid,data in db.execute('SELECT e.request_id,e.data FROM usage_events e JOIN (SELECT request_id,MAX(id) id FROM usage_events WHERE owner=? GROUP BY request_id) x ON e.id=x.id ORDER BY e.at DESC',(who,))]
     finally:db.close()
 
+def _request_usage(rows):
+    """Codex CLI reports the session total again after each resumed run."""
+    previous = {}
+    out = []
+    for rid, entry in reversed(rows):  # latest() returns newest first
+        session = entry.get('conversation')
+        if session and entry.get('source') == 'codex_cli':
+            baseline = previous.setdefault((entry.get('account'), session), {})
+            counts = dict(entry.get('tokens') or {})
+            for field, value in counts.items():
+                if number(value) is None:
+                    continue
+                prior = baseline.get(field, 0)
+                counts[field] = value - prior if value >= prior else value
+                baseline[field] = value
+            entry = {**entry, 'tokens': counts}
+        out.append((rid, entry))
+    return list(reversed(out))
+
+
 def report(root,start=None,end=None,group='feature'):
     who=owner(root)
     if not who:return {'rows':[],'totals':{},'incomplete':True,'message':'登录并确认资料归属后开始统计'}
     end=float(end or time.time());start=float(start if start is not None else end-3600)
     if end<start or end-start>366*86400:raise ValueError('日期范围须在一年内')
-    rows=latest(root,who);measured_tasks={str(d.get('task')) for _,d in rows if d.get('source')!='external_driver' and d.get('task') is not None};rows=[(rid,d) for rid,d in rows if d.get('source')!='external_driver' or str(d.get('task')) not in measured_tasks];selected=[(rid,d) for rid,d in rows if start<=float(d.get('ended',0))<=end]
+    rows=_request_usage(latest(root,who));measured_tasks={str(d.get('task')) for _,d in rows if d.get('source')!='external_driver' and d.get('task') is not None};rows=[(rid,d) for rid,d in rows if d.get('source')!='external_driver' or str(d.get('task')) not in measured_tasks];selected=[(rid,d) for rid,d in rows if start<=float(d.get('ended',0))<=end]
     fields={k:0 for k in FIELDS};known={k:0 for k in FIELDS};groups={};costs={};incomplete=0
     group_costs={}
     for rid,d in selected:

@@ -11,6 +11,14 @@ class UsageTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name);self.root.mkdir(exist_ok=True)
   account_gate.bind(self.root,{'server':'https://example.invalid','user_id':'one'})
+ def test_codex_resume_costs_only_the_increment_in_range(self):
+  base=time.time()-1000
+  for rid,sid,at,input_count in [('a','one',1,120),('b','two',2,30),('c','one',3,200),('d','one',4,None)]:
+   usage.write(self.root,rid,{'conversation':sid,'source':'codex_cli','ended':base+at,
+               'tokens':{'input':input_count},'complete':input_count is not None})
+  self.assertEqual(usage.report(self.root,start=base,end=base+5)['totals']['input'],230)
+  self.assertEqual(usage.report(self.root,start=base+3,end=base+5)['totals']['input'],80)
+  self.assertIsNone(usage.report(self.root,start=base+4,end=base+5)['totals']['input'])
  def test_snapshot_dedup_integer_precision_owner_and_no_prompt(self):
   n=2**54+17;data={'ended':time.time(),'feature':'chat','tokens':{'input':n,'output':12},'complete':True,'money':[],'prompt':'SECRET','api_key':'SECRET'}
   with ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(lambda _:usage.write(self.root,'r',data,'same'),range(8)))
