@@ -52,14 +52,50 @@ Type: files; Name: "{userstartup}\心响.lnk"
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
-Name: "{autodesktop}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
-Name: "{userstartup}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: autostart
+Name: "{autoprograms}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
+Name: "{autodesktop}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
+Name: "{userstartup}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: autostart
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: "-m agent_matrix.winclient"; WorkingDir: "{app}"; Description: "现在打开超级清单"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient"; WorkingDir: "{app}"; Description: "现在打开超级清单"; Flags: nowait postinstall skipifsilent; Check: RuntimeReady
 
 [Code]
+var
+  RuntimeFailed: Boolean;
+
+function RuntimeReady: Boolean;
+begin
+  Result := not RuntimeFailed;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var Code: Integer;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    RuntimeFailed := not Exec(ExpandConstant('{app}\python\python.exe'),
+      '-I -X utf8 -m agent_matrix.winclient --check-runtime',
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+    if Code <> 0 then RuntimeFailed := True;
+    if RuntimeFailed then Log('Windows runtime check failed: ' + IntToStr(Code));
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and RuntimeFailed then
+  begin
+    WizardForm.FinishedHeadingLabel.Caption := '超级清单未通过安装检查';
+    WizardForm.FinishedLabel.Caption :=
+      '运行组件无法加载。请重新下载 Windows 安装包，覆盖安装。已有清单会保留。';
+  end;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if RuntimeFailed then Result := 10 else Result := 0;
+end;
+
 // 升级安装前先停掉正在运行的超级清单（只停装在这个目录里的那一份）
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;

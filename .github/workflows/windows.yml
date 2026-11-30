@@ -68,6 +68,8 @@ jobs:
           $app = "$env:LOCALAPPDATA\Programs\Xinxiang"
           if (-not (Test-Path "$app\python\pythonw.exe")) { throw "nothing was installed at $app" }
           Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*agent_matrix*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          python windows/runtime_check_test.py $app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./windows/smoke.ps1 -App $app
       - name: Check dedicated login, entitlements and New Tasks in the installed client
         shell: pwsh

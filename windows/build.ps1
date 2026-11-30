@@ -28,6 +28,12 @@ if ($LASTEXITCODE -ne 0) { throw "protect build failed" }
 & "$Out\python\python.exe" tools\protect.py check "$site\agent_matrix"
 if ($LASTEXITCODE -ne 0) { throw "protect check failed" }
 
+# 保留本次构建自己的组件，供安装与启动自检离线恢复。
+& "$Out\python\python.exe" -I -X utf8 -c "from pathlib import Path; import sys; from agent_matrix.winruntime import make_repair_archive; make_repair_archive(Path(sys.executable).parent)"
+if ($LASTEXITCODE -ne 0) { throw "runtime repair archive failed" }
+& "$Out\python\python.exe" -I -X utf8 -m agent_matrix.winclient --check-runtime
+if ($LASTEXITCODE -ne 0) { throw "bundled Windows runtime check failed" }
+
 # 3. 这份 Python 真的能跑超级清单吗
 & "$Out\python\python.exe" -c "import sys, agent_matrix.winclient, agent_matrix.listen, agent_matrix.tray, pydantic, yaml; print('bundled python ok', sys.version.split()[0], sys.flags.utf8_mode)"
 if ($LASTEXITCODE -ne 0) { throw "bundled python cannot import agent_matrix" }

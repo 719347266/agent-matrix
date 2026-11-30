@@ -15,9 +15,7 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 from urllib.parse import urlsplit, urlunsplit
-import webbrowser
 
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -53,6 +51,7 @@ def url_of(root):
 
 
 def serving(url):
+    import urllib.request
     try:
         with urllib.request.urlopen(url, timeout=3) as r:
             return any(t in r.read(4000).decode("utf-8", "ignore") for t in ("<title>超级清单</title>", "<title>小波</title>", "<title>心响</title>"))
@@ -64,12 +63,57 @@ def start_listener(root):
     logs = Path(root) / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     out = open(logs / "listen.log", "a", buffering=1, encoding="utf-8")
-    return subprocess.Popen([sys.executable, "-u", "-m", "agent_matrix.listen"], cwd=root, stdout=out, stderr=out,
-                            stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    flags = ["-I"] if sys.flags.isolated else []
+    with out:
+        return subprocess.Popen([sys.executable, *flags, "-X", "utf8", "-u", "-m", "agent_matrix.listen"],
+                                cwd=root, stdout=out, stderr=out, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+
+
+def port_taken(url):
+    """True when something that is not 超级清单 already answers on our port (then the background can never bind it)."""
+    import socket
+    u = urlsplit(url)
+    try:
+        with socket.create_connection((u.hostname, u.port), timeout=2):
+            return not serving(url)
+    except OSError:
+        return False
+
+
+def failure_text(root, proc, url=None):
+    """Why the background program is not answering, in words the owner can send on: exit state plus the end of its log."""
+    state = "还没有在等待时间内响应"
+    if url and port_taken(url):
+        state = f"没能启动：端口 {urlsplit(url).port} 已被别的程序占用，请关闭它，或在 config.yaml 里改 app_port"
+    if proc is not None and proc.poll() is not None and "占用" not in state:
+        state = f"启动后立即退出（退出码 {proc.returncode}）"
+    try:
+        tail = (Path(root) / "logs/listen.log").read_text(encoding="utf-8", errors="ignore").strip().splitlines()[-12:]
+    except OSError:
+        tail = []
+    return state, "\n".join(tail)
+
+
+def show_failure(root, state, details, *, visible=True):
+    report = Path(root) / "logs/startup-failure.txt"
+    message = f"{state}。\n\n诊断记录：{report}"
+    try:
+        report.write_text(f"{state}。\n\n{details}\n", encoding="utf-8-sig")
+    except OSError:
+        pass
+    if visible:
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, message, "超级清单没能启动", 0x10)
+        except (ImportError, OSError, AttributeError):
+            # The same missing DLL can disable MessageBoxW. ShellExecute is built into os.
+            if os.name == "nt" and report.is_file():
+                os.startfile(report)
 
 
 def open_window(url):
     """Open the installed native window, or use Edge when running from a source checkout."""
+    import webbrowser
     target = urlsplit(url)
     if target.path not in ("", "/"):
         webbrowser.open(url)  # a local deliverable opens separately from the workspace
@@ -103,13 +147,15 @@ class Keeper:
     def __init__(self, root, url):
         self.root, self.url, self.proc, self.stopping = Path(root), url, None, False
 
-    def start(self, wait=60):
+    def start(self, wait=90):   # a first start can be slow: antivirus scans the new files
         if not serving(self.url):  # someone else (an earlier start) may already be serving
             self.proc = start_listener(self.root)
         until = time.time() + wait
         while time.time() < until:
             if serving(self.url):
                 return True
+            if self.proc is not None and self.proc.poll() is not None:
+                return False   # it already died: say so now, do not make the owner wait the full time
             time.sleep(1)
         return False
 
@@ -138,16 +184,29 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="超级清单 Windows 客户端")
     p.add_argument("--headless", action="store_true", help="不开窗口、不进托盘（检查构建用）")
     p.add_argument("--no-window", action="store_true", help="开机自启时用：只进托盘，不弹窗口")
+    p.add_argument("--check-runtime", action="store_true", help="检查安装文件后退出")
     args = p.parse_args(argv)
     if not sys.flags.utf8_mode:  # every file here is UTF-8; say so once, for this program and all it starts
         env = dict(os.environ, PYTHONUTF8="1", XINXIANG_CLIENT="1")
-        return subprocess.call([sys.executable, "-m", "agent_matrix.winclient", *(argv if argv is not None else sys.argv[1:])],
+        return subprocess.call([sys.executable, "-X", "utf8", "-m", "agent_matrix.winclient", *(argv if argv is not None else sys.argv[1:])],
                                env=env, creationflags=NO_WINDOW)
+    os.environ["PYTHONUTF8"] = "1"
     os.environ["XINXIANG_CLIENT"] = "1"   # the page then says "reopen 超级清单", not "run the install script"
     root = data_root()
     (root / "logs").mkdir(parents=True, exist_ok=True)
     if sys.stdout is None:  # pythonw: no console
         sys.stdout = sys.stderr = open(root / "logs/client.log", "a", buffering=1, encoding="utf-8")
+    if os.name == "nt" or args.check_runtime:
+        from .winruntime import check
+        problems = check()
+        if problems:
+            state = "超级清单的运行组件无法加载，请重新运行安装包覆盖安装，已有清单会保留"
+            details = "\n".join(problems)
+            show_failure(root, state, details, visible=not (args.check_runtime or args.headless or args.no_window))
+            print(details, file=sys.stderr, flush=True)
+            return 1
+        if args.check_runtime:
+            return 0
     first = ensure_config(root)
     os.chdir(root)
     url = url_of(root)
@@ -165,7 +224,16 @@ def main(argv=None):
             pass
         keeper.stop()
         return 0
-    if not args.no_window or first:
+    if not ok:  # never open a window onto a dead address
+        state, tail = failure_text(root, keeper.proc, url)
+        print(f"background not serving: {state}\n{tail}", flush=True)
+        if not args.no_window or first:
+            show_failure(root, "超级清单的后台" + state, tail)
+        if keeper.proc is None or keeper.proc.poll() is not None:
+            keeper.stop()
+            return 1
+        # still starting (slow disk, antivirus scan): keep the tray and the watcher, just no window yet
+    elif not args.no_window or first:
         open_window(url)
     if already:  # the tray of the first start is still there; this one only opened the window
         return 0
