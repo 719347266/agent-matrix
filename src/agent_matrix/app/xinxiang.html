@@ -1915,7 +1915,7 @@ async function api(path, body, ms=12000){
     const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Xinxiang-Token":TOKEN},
       ...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
     const data=await r.json();
-    if(!r.ok&&data.upgrade&&LIVE) setTimeout(()=>{ S.cloudDlg={kind:"plans"}; render(); },0);   // 免费版的来源上限 / 微信仅 Pro：直接带去升级说明
+    if(!r.ok&&data.upgrade&&LIVE&&!isWin()) setTimeout(()=>{ S.cloudDlg={kind:"plans"}; render(); },0);   // 免费版的来源上限 / 微信仅 Pro：直接带去升级说明
     if(!r.ok){ const e=new Error(data.reply||data.error||("服务返回 "+r.status)); e.confirmed=r.status===400; e.status=r.status; throw e; }
     return data;
   } finally { clearTimeout(timer); }
@@ -4302,7 +4302,7 @@ function setMenu(st,s){ const r=s.record||{};
   const probs=setupProblems(), left=probs.filter(x=>x.tab==="ai").length, toolLeft=probs.filter(x=>x.tab==="tool").length, upd=s.update||{}, waiting=(D.bugs||[]).filter(b=>b.status==="open").length;
   const tools=Object.keys(SRC_LABELS).filter(k=>srcStatus(k,st,s)[0]).map(k=>SRC_LABELS[k]+(srcStatus(k,st,s)[0]==="bad"?"（无法读取）":"")).join("、");
   const c=cloudView(), acct=c.logged_in?(c.offline?"暂时连不上":c.label||"已登录"):"未登录";
-  return [["",[["account","user","#007aff","账号",acct],["member","star",c.wechat_held||c.selection_required||mbOf().sources?.selection_required?"#ff3b30":"#ff9500","我的会员",(c.logged_in?c.plan_name||c.limits?.name:"免费版")+(c.wechat_held||c.selection_required?" · 微信超出额度":mbOf().sources?.selection_required?" · 来源超出免费版":"")],["devices","device","#34c759","设备",c.logged_in?`${(c.devices||[]).filter(d=>!d.revoked_at).length} 台`:""]]],
+  return [["",[["account","user","#007aff","账号",acct],...(isWin()?[]:[["member","star",c.wechat_held||c.selection_required||mbOf().sources?.selection_required?"#ff3b30":"#ff9500","我的会员",(c.logged_in?c.plan_name||c.limits?.name:"免费版")+(c.wechat_held||c.selection_required?" · 微信超出额度":mbOf().sources?.selection_required?" · 来源超出免费版":"")]]),["devices","device","#34c759","设备",c.logged_in?`${(c.devices||[]).filter(d=>!d.revoked_at).length} 台`:""]]],
     ["",[["ai","ai",left?"#ff3b30":"#5856d6","AI 引擎",[...new Set([engName(st.engine||"codex"),engName(st.engine_sort||st.engine||"codex")])].join(" / ")+(left?` · 待配置 ${left} 项`:"")],
       ["tool","tool",toolLeft?"#ff3b30":"#007aff","数据接入",(tools||"未接入")+(toolLeft?` · 待配置 ${toolLeft} 项`:"")],
       ["run","clock","#34c759","运行时间",runSummary(st.run)],
@@ -4712,6 +4712,7 @@ function usageLine(name,u,l,extra="",shown=""){
   return `<div class="ai-line usage-line"><span class="ai-line-info" style="cursor:default"><span><b>${esc(name)}</b><small>${warn?(u>=l?"已用完":"已用 80%"):extra||"&nbsp;"}</small></span></span><span class="usage-meter${warn?" warn":""}" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="usage-val${warn?" warn":""}">${esc(val)}</span></div>`;
 }
 const mbOf=()=>cloudView().membership||{};
+function isWin(){ return !!(cloudView()||{}).windows_edition; }   // Windows 版：不显示会员页、价格、升级入口和「仅 Pro」文案；额度照常生效
 const mbMoney=n=>Number.isInteger(n)?String(n):(Math.round(n*10)/10).toFixed(1);
 function mbPrices(p){
   if(!p||p.monthly_cny==null||p.yearly_cny==null) return "";
@@ -4729,7 +4730,7 @@ function memberPage(){
   const sources=usageLine("接入来源",(src.detail||[]).length?(src.detail.filter(x=>x.reading).length):conn.length,pro?null:mb.max_sources??2,pro?"按种类计，不限":"按来源种类计，同一来源多个账号算 1 个",pro?`${conn.length} 种 · 不限`:"");
   const intake=usageLine("本月自动收进",ink.used||0,pro?null:ink.limit??30,pro?"不限":"手动新建、合并进已有事项不计",pro?`${ink.used||0} 件 · 不限`:"");
   const det=src.detail||[], reading=det.filter(x=>x.reading).length, canChoose=!pro&&src.choose_count&&det.filter(x=>x.kind!=="wechat").length>src.choose_count;
-  const PAUSED={over_limit:"已暂停 · 超出免费版",wechat_pro_only:"已暂停 · 微信仅 Pro"};
+  const PAUSED={over_limit:"已暂停 · 超出免费版",wechat_pro_only:"已暂停 · 微信仅 Pro",quota:"已暂停 · 当前额度不支持"};
   const srcRows=det.length?`<div class="ai-group"><h3>已接入的来源</h3><div class="ai-list">${det.map(x=>`<div class="ai-line">${brandIcon(x.kind,26)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(x.name)}</b><small>${x.reading?"正在读取":esc(PAUSED[x.paused]||"已暂停")}</small></span></span><span class="ai-dot ${x.reading?"ok":"bad"}" role="img" aria-label="${x.reading?"正在读取":"已暂停"}"></span></div>`).join("")}</div>${src.default_applied?`<p class="hint" style="margin:6px 2px 0">已先帮你保留最早接入的 ${src.choose_count} 种，可以改。</p>`:""}${canChoose?`<div class="vendor-actions"><button class="btn" onclick="mbPickSources()">选择保留的 ${src.choose_count} 种</button></div>`:""}</div>`:"";
   const pick=src.selection_required?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>来源超出免费版</b><small>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="mbPickSources()">选择</button></div>`:"";
   const wx=src.wechat_locked?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>微信仅 Pro 可用</b><small>已暂停读取，数据和授权保留，升级后继续</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
@@ -4776,7 +4777,7 @@ function cloudDialog(){
   if(d.kind==="plans") return upgradeDialog();
   if(d.kind==="sources"){ const mb=mbOf(), conn=(mb.sources?.connected||[]).filter(x=>x.kind!=="wechat"), lim=mb.max_sources||2, n=d.keep.length;
     const rows=conn.map(x=>`<label class="wx-pick"><input type="checkbox" ${d.keep.includes(x.kind)?"checked":""} ${n>=lim&&!d.keep.includes(x.kind)?"disabled":""} onchange="mbToggle('${x.kind}')"><span>${brandIcon(x.kind,18)} ${esc(x.name)}</span><small>${x.allowed?"正在读取":"暂停"}</small></label>`).join("");
-    return aiDialog("选择继续读取的来源",`<p class="vendor-note">免费版最多读取 ${lim} 种来源。未选的暂停读取，授权和已有数据都保留，升级 Pro 后恢复。</p><div class="wx-list">${rows}</div><div class="vendor-actions"><span class="hint" style="margin:0 auto 0 0">已选 ${n} / ${lim}</span><button class="btn" onclick="closeAiDialog()">取消</button><button class="btn pri" ${d.busy||n<1?"disabled":""} onclick="mbSaveSources()">保存</button></div>`); }
+    return aiDialog("选择继续读取的来源",`<p class="vendor-note">${isWin()?"当前额度最多读取":"免费版最多读取"} ${lim} 种来源。未选的暂停读取，授权和已有数据都保留${isWin()?"":"，升级 Pro 后恢复"}。</p><div class="wx-list">${rows}</div><div class="vendor-actions"><span class="hint" style="margin:0 auto 0 0">已选 ${n} / ${lim}</span><button class="btn" onclick="closeAiDialog()">取消</button><button class="btn pri" ${d.busy||n<1?"disabled":""} onclick="mbSaveSources()">保存</button></div>`); }
   if(d.kind==="device"){ const x=(c.devices||[]).find(v=>v.id===d.id)||{}, me=x.id===c.device_id;
     return aiDialog(x.name||"设备",`<div class="vendor-form"><label class="v-field">名称<input id="cloud-dev-name" data-draft="cloud-dev-${esc(d.id)}" maxlength="80" value="${esc(x.name||"")}"></label>
       <div class="vendor-actions"><button class="lnk quiet" style="color:var(--red)" ${d.busy?"disabled":""} onclick="cloudRemove('${esc(d.id)}',${me})">${me?"让这台电脑下线":"下线"}</button><button class="btn" onclick="closeAiDialog()">取消</button><button class="btn pri" ${d.busy?"disabled":""} onclick="cloudRename('${esc(d.id)}')">保存</button></div></div>`); }
@@ -4896,6 +4897,13 @@ async function cloudWxSave(){
 /* 微信会话超出额度：弹出一次让用户自己挑，之后在顶部留一条提示 */
 function quotaCard(){
   const c=cloudView(), mb=mbOf(), ink=mb.intake||{};
+  if(isWin()){
+    if(mb.sources?.selection_required) return `<div class="sum bad quota-card"><div><b>当前额度不支持更多来源</b><br><span>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留。</span></div><button class="btn pri" onclick="mbPickSources()">选择</button></div>`;
+    const stopped=(mb.sources?.detail||[]).filter(x=>x.paused);
+    if(stopped.length) return `<div class="mb-note" role="status"><span>${stopped.map(x=>esc(x.name)).join("、")} 当前额度不支持，已暂停读取</span></div>`;
+    if(ink.full) return `<div class="mb-note" role="status"><span>本月自动收进已满 ${ink.limit} 件，已读到的消息会保留，下个月自动补上</span></div>`;
+    return "";
+  }
   if(mb.sources?.selection_required) return `<div class="sum bad quota-card"><div><b>来源超出免费版</b><br><span>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留。</span></div><button class="btn pri" onclick="mbPickSources()">选择</button></div>`;
   const paused=(mb.sources?.detail||[]).filter(x=>x.paused==="over_limit");
   if(mb.plan==="free"&&paused.length) return `<div class="mb-note" role="status"><span>${paused.map(x=>esc(x.name)).join("、")} 因免费版来源上限已暂停读取</span><button class="lnk quiet" onclick="S.setTab='member';go('sys')">去选择</button></div>`;
@@ -4907,7 +4915,7 @@ function quotaCard(){
 }
 const SET_PAGES={
   account:(st,s,w)=>["账号","",accountPage()],
-  member:(st,s,w)=>["我的会员","",memberPage()],
+  member:(st,s,w)=>isWin()?["账号","",accountPage()]:["我的会员","",memberPage()],
   devices:(st,s,w)=>["设备","",devicesPage()],
   ai:(st,s,w)=>["AI 引擎","",aiPage(st,s)],
   run:(st,s,w)=>["运行时间","设置小清同步消息与执行任务的生效时段。",runChooser(st,false)],

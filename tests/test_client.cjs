@@ -365,6 +365,20 @@ function reset(item) {
     assert.match(evaluate("quotaCard()"),/Jira 因免费版来源上限已暂停读取[\s\S]*去选择/);
     evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"]);
     evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
+  // Windows 版：不显示会员页、价格、升级入口、「仅 Pro」文案；额度照常生效，被拒绝只说「当前额度不支持」
+  { const win=(m)=>`D.settings.cloud={...${JSON.stringify(signedIn)},windows_edition:true,membership:${JSON.stringify(m)}}`;
+    const base={plan:"free",name:"免费版",max_sources:2,wechat_allowed:false,windows_edition:true};
+    const sys=()=>evaluate('S.setTab="ai"; sysPage()'), all=()=>[sys(),evaluate("quotaCard()"),evaluate("cloudDialog()"),evaluate('S.setTab="member"; sysPage()')].join("\n");
+    evaluate(win({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true},{kind:"wechat",name:"微信",allowed:false}],detail:[{kind:"feishu",name:"飞书",reading:true,paused:null},{kind:"wechat",name:"微信",reading:false,paused:"quota"}],limit:2,choose_count:2,selection_required:false,wechat_locked:true,full:false},intake:{limit:30,used:30,full:true}}));
+    assert.doesNotMatch(sys(),/我的会员/, "no membership entry in the settings menu");
+    assert.match(evaluate("quotaCard()"),/微信 当前额度不支持，已暂停读取/);
+    evaluate(win({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true}],detail:[{kind:"feishu",name:"飞书",reading:true,paused:null}],limit:2,choose_count:2,selection_required:false,wechat_locked:false,full:false},intake:{limit:30,used:30,full:true}}));
+    assert.match(evaluate("quotaCard()"),/本月自动收进已满 30 件，已读到的消息会保留，下个月自动补上/);
+    evaluate(win({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:false},{kind:"mail",name:"邮箱",allowed:false},{kind:"jira",name:"Jira",allowed:false}],limit:2,choose_count:2,selection_required:true,wechat_locked:false,full:false},intake:{limit:30,used:1,full:false}}));
+    assert.match(evaluate("quotaCard()"),/当前额度不支持更多来源[\s\S]*mbPickSources\(\)/);
+    evaluate("mbPickSources()"); assert.match(evaluate("cloudDialog()"),/当前额度最多读取 2 种来源/);
+    for (const text of [evaluate("quotaCard()"),evaluate("cloudDialog()"),evaluate('S.setTab="member"; sysPage()'),sys()]) assert.doesNotMatch(text,/升级|Pro\b|免费版|会员|价格|充值|扫码加我微信/, "nothing about plans on Windows");
+    evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
   // over the WeChat quota: a card, and the owner picks which to keep (no more than the plan allows)
   evaluate('D.settings.cloud.wechat_held=2; S.cloudDlg={kind:"wechat",w:{limit:2,used:2,chats:[{id:"a",name:"虚构群甲",allowed:true},{id:"b",name:"虚构群乙",allowed:true},{id:"c",name:"虚构好友",allowed:false,held:true}],other:0},keep:["a","b"]}');
   assert.match(evaluate("quotaCard()"),/2 个微信会话超出额度/);

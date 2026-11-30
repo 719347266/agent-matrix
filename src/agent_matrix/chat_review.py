@@ -260,7 +260,8 @@ def prepare(config, state, root, now, *, force=False):
     waiting = chats.pending(state)
     from . import membership
     if not membership.intake_open(root, now):
-        raise MatrixError("本月自动收进已满，已读到的消息先留着，升级 Pro 后自动补上。")
+        raise MatrixError("本月自动收进已满，已读到的消息先留着，下个月自动补上。" if membership.windows()
+                          else "本月自动收进已满，已读到的消息先留着，升级 Pro 后自动补上。")
     from . import syncnow
     forced = force or syncnow.active(state, now)
     settled, _ = partition_settling(config, waiting, now, force=forced)

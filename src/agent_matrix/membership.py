@@ -111,7 +111,7 @@ def source_on(root, config, kind):
 
 
 def windows():
-    return os.name == "nt"
+    return ca.windows()
 
 
 def check_connect(root, config, kind):
@@ -184,9 +184,13 @@ def notices(root, now=None):
     told = ca._read(root, "quota_told.json", []) or []
     if key in told:
         return []
-    text = (f"本月自动收进已达 {st['used']} / {st['limit']} 件（免费版），快到上限了\n"
-            + ("已满，新的消息会先留着，升级 Pro 后自动补上。" if st["full"] else "满了之后自动收进会暂停，手动新建不受影响。")
-            + "可在「设置 → 我的会员」查看。")
+    if windows():
+        text = (f"本月自动收进已达 {st['used']} / {st['limit']} 件，快到上限了\n"
+                + ("已满，新的消息会先留着，下个月自动补上。" if st["full"] else "满了之后自动收进会暂停，手动新建不受影响。"))
+    else:
+        text = (f"本月自动收进已达 {st['used']} / {st['limit']} 件（免费版），快到上限了\n"
+                + ("已满，新的消息会先留着，升级 Pro 后自动补上。" if st["full"] else "满了之后自动收进会暂停，手动新建不受影响。")
+                + "可在「设置 → 我的会员」查看。")
     inbox.add(root, key, text, kind="system")
     ca._write(root, "quota_told.json", (told + [key])[-48:])
     return ["auto_items"]
@@ -235,11 +239,12 @@ def summary(root, config):
     return {"plan": lim["plan"], "name": lim["name"], "max_sources": lim["max_sources"], "wechat_allowed": lim["wechat_allowed"],
             "sources": {"connected": [{"kind": k, "name": KIND_NAMES[k], "allowed": k in sel["allowed"]} for k in sel["connected"]],
                         "detail": [{"kind": k, "name": KIND_NAMES[k], "reading": k in sel["allowed"],
-                                    "paused": None if k in sel["allowed"] else ("wechat_pro_only" if k == "wechat" and not lim["wechat_allowed"] else "over_limit")}
+                                    "paused": None if k in sel["allowed"] else ("quota" if windows() else "wechat_pro_only" if k == "wechat" and not lim["wechat_allowed"] else "over_limit")}
                                    for k in sel["connected"]],
                         "choose_count": sel["limit"], "default_applied": sel.get("default_applied", False),
                         "limit": sel["limit"], "selection_required": sel["selection_required"],
                         "wechat_locked": sel["wechat_locked"], "full": bool(sel["limit"] is not None and not sel["selection_required"]
                                                                           and len([k for k in sel["allowed"]]) >= sel["limit"])},
-            "intake": st, "upgrade": upgrade_info(config), "account_id": _uid(root),
-            "prices": ((ca._read(root, "cache.json", {}) or {}).get("membership") or {}).get("prices") or None}
+            "intake": st, "windows_edition": windows(),
+            **({} if windows() else {"upgrade": upgrade_info(config), "account_id": _uid(root),
+                                     "prices": ((ca._read(root, "cache.json", {}) or {}).get("membership") or {}).get("prices") or None})}
