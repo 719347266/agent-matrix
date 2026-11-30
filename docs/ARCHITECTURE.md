@@ -1,0 +1,110 @@
+# 超级清单 / Hyper List 架构
+
+产品：本机 Python 后台 + 单页界面（Mac 菜单栏壳 / Windows 窗口壳）+ 云端账号服务。小清是产品里的 AI 助手。
+基于 cloud 分支 1ef7e6d（2026-11-30）。问题清单见 `ARCHITECTURE-REVIEW.md`；历史上的五层骨架说明见根目录 `心响架构.md`（分层规则仍有效）。
+
+## 1. 进程与部署
+
+```
+  ┌─────────────── 用户的电脑 ────────────────────────────────────────────────┐
+  │ 超级清单.app（Swift 菜单栏壳）  ──打开──▶  http://127.0.0.1:47865/（页面）   │
+  │ 超级清单后台.app（Launcher，持有「完全磁盘访问」）                            │
+  │      └─ 启动 python -m agent_matrix.listen   ◀── launchd com.agent-matrix.listen│
+  │            ├─ 本地 HTTP 服务（app.py，页面和 /api/*，同进程线程）            │
+  │            ├─ 定时循环：各来源读取、提醒、云端同步（约每分钟）              │
+  │            └─ 拉起 worker 子进程：python -m agent_matrix.worker run          │
+  │                  └─ 引擎（engines.py）起 codex / claude / gemini / API 调用  │
+  │ Windows：XinxiangWindow.cs（WebView 壳）+ winclient.py 同一套后台             │
+  └───────────────────────────────┬───────────────────────────────────────────┘
+                                  │ HTTPS（账号、会员凭证、设备、计数补报；事项内容不上传）
+  ┌───────────────────────────────▼───────────────────────────────────────────┐
+  │ cloud/（FastAPI）：登录（Apple/邮箱/钉钉/飞书/企业微信/Google）、会员、设备、 │
+  │ 端到端加密中转（relay）、点数账本；Ed25519 签会员凭证；SQLite/Postgres       │
+  └───────────────────────────────────────────────────────────────────────────┘
+```
+
+本机现状（2026-11-30 实测）：监听进程和账号服务 `com.superlist.account-local`（127.0.0.1:48020）都跑在开发树 `.worktrees/live`（detached HEAD）上；`~/Applications/超级清单.app` 的 `AgentMatrixRoot` 指向仓库根目录。见审查清单 R-01。
+
+## 2. 本机后端模块地图（src/agent_matrix，约 120 个模块，六层，只能向下引用）
+
+| 层 | 模块 | 职责 |
+|---|---|---|
+| 入口 | `listen` `app` `cli` `scheduled` `monitor` `tray` `commands` `update` `setupcheck` `winclient` | 进程循环、本地 HTTP、命令队列、菜单栏数据、更新、配置检查 |
+| AI 执行 | `engines` `itemwork` `drive` `worker` `sessions` `local_sessions` `cindy_pickup` `aidrivers` `wakeup` `modelcheck` `project_locations` `xiaobo_chat` | 引擎调用、领活/干活/交活协议、事项作业、本机 AI 会话、外部 AI 接入、小清聊天 |
+| 业务规则 | `workflow`(Gateway) `reply` `merge` `prework` `meeting_*` `chat_review` `brief_*` `agents/*` `proactive` `reminders` `membership` `assist` `xiaobo` `task_calendar` `linked_sync` `sources/feishu_tasks` `sources/jira` | 提取、合并、状态流转、简报、提醒、会员额度、产品助手 |
+| 外部连接 | `feishu` `bitable` `records` `notion` `storemode` `cloudaccount` `account_gate` `api_profiles` `mailtool` `hymem` `workenv` `accounts` `sources/*`（chats、wechat、wecom、dingtalk、mail、mailoauth、slack、telegram、outside、connect） | 各来源读取、云账号、供应商 API、AI 运行环境 |
+| 存储 | `state` `itemstore` `thread` `inbox` `memory` `activity` `usage` `contacts` `people` `projects` `organization` `library` `tidy` `keydates` `specs` … | 本机数据库读写 |
+| 基础 | `db` `lifecycle` `models` `config` `schema` `values` `timeutil` `ed25519` `trust` `promptfile` … | 不依赖业务的底座 |
+
+分层由 `tools/archmap.py` + `tests/test_architecture.py` 守着：无向上引用、无循环依赖、只有 `db.py` 连库。
+
+## 3. 一条消息的旅程（数据流）
+
+```
+ 来源读取（listen 循环，纯代码）            会员门禁 membership.source_on / intake_open
+ 飞书会议/聊天/任务·微信·企业微信·钉钉·邮箱·Jira·Slack·电报
+        │  过滤（屏蔽词、@我、等对方说完、3 天前不收）
+        ▼
+ state.db 候选（chat_candidates）──▶ drive 派活 "chat"/"meeting"/"triage"
+        │                                  │ AI 领活（本机 worker 或外部 AI 用 `xinxiang next`）
+        │                                  ▼ 交活由代码校验（原话必须真实存在、负责人被点名），最多修 2 轮
+        ▼
+ workflow.Gateway.create ──▶ items.db（事项）  ──▶ lifecycle 状态流转（目前只记录不拦截）
+        │   record_auto 计入「每月自动收进」
+        ▼
+ prework 写计划 ─▶ 本人「开始执行」─▶ itemwork 在项目文件夹里干活（engines 起 AI）
+        ▼
+ 交付版本（thread / deliverables）─▶ 本人「通过」或「让 AI 再改」─▶ 完成
+        │
+        └─▶ proactive 决定是否提醒 ─▶ 系统通知 / 页面卡片 / inbox「消息」/ 飞书早晚报
+```
+
+小清聊天：页面 `/api/xiaobo` → `xiaobo_chat.ask` → 后台线程 `answer`：拼上下文（事项、计划、档案、记忆、产品说明）→ `engines` 起 AI → 读 `动作.json` → `apply` 执行白名单动作（命令、批准计划、新建事项、记忆、日子、设置）。
+
+## 4. 状态存放
+
+| 位置 | 内容 |
+|---|---|
+| `config.yaml`（0600 不入库） | 来源开关与各种 Key、token、聊天过滤、运行时间 |
+| `state/state.db` | 聊天候选、读取游标、同步状态 |
+| `state/items.db` | 事项（本机为准，后台排队备份到飞书多维表格/Notion） |
+| `state/xinxiang.db` | 设置键值、事项对话与交付版本、项目、人物、记忆 |
+| `state/inbox.db` `activity.db` `app-commands.db` `ai-usage.db` `cindy-pickup.sqlite` | 消息、运行日志、按钮命令队列、AI 用量账本、Cindy 领活 |
+| `state/cloud/*.json`（0600/0700） | 登录令牌、会员凭证、固定公钥、本机计数（membership.json）、时钟记录、HMAC 密钥 |
+| `state/xiaobo/` | 小清的档案、计划、对话（对话.jsonl、对话/*.jsonl） |
+| `state/workspace-owner.json` | 这台电脑资料属于哪个账号（账号门禁） |
+| `~/.agent-matrix/bin/xinxiang` | 外部 AI 用的领活命令 |
+| 云端数据库 | 账号、设备、订阅、点数账本、用量计数、加密中转的密文 |
+
+## 5. 依赖方向图
+
+```
+                 ┌────────────┐
+   页面 xinxiang.html ── HTTP ──▶ │ app.py(入口)│──────────────┐
+   Mac/Win 壳                     └─────┬──────┘               │
+                                        ▼                      ▼
+ listen(循环) ───────▶ worker/drive/itemwork/xiaobo_chat ──▶ engines ──▶ codex/claude/gemini/API
+      │                       │         │                         ▲
+      │ source_on             ▼         ▼                         │ 供应商 profile
+      ▼                  workflow.Gateway ──▶ itemstore/thread/memory ──▶ db.py ──▶ SQLite
+ sources/*  ──▶ chat_review/meeting_review ─▲
+      │
+ membership ──▶ cloudaccount ──▶ trust(内置公钥) / ed25519 ──HTTPS──▶ cloud/（账号·会员·设备·中转）
+ account_gate ─▶ cloudaccount
+ assist ───────▶ membership、config、api_profiles（小清代办设置）
+```
+
+## 6. 云端服务（cloud/superlist_cloud）
+
+`main.py` 装配路由：`auth_routes`/`federated_routes`/`apple_auth`/`identity_providers`（登录）、`device_routes`、`entitlements`（凭证签发、用量补报）、`billing`/`credit_routes`/`membership_admin`（方案、点数账本、cli 开通）、`relay_routes`（端到端加密中转）、`push_routes`、`qr_routes`、`maintenance*`（清理）。`security.py` 管令牌与设备绑定，`quota.py` 读 `plans.json`（free / pro）。本机另有 `local_auth.py`（本机账号服务入口，端口 48020）。
+
+## 7. 会员与门禁
+
+- 账号门禁（`account_gate`）：必须登录；电脑资料只属于一个账号，不同账号登录会停下并要求认领（先备份）。
+- 会员（`membership` → `cloudaccount.credential_state`）：见 `MEMBERSHIP-SECURITY.md`。
+- 产品助手（`assist`）：不看会员。
+
+## 8. 壳
+
+- Mac：`macapp/*.swift`，菜单栏 App + 后台 Launcher；签名/公证用 `tools/mac_release.py`；`build.sh` 目前只产出「指向源码目录」的开发壳。
+- Windows：`windows/` 下 `build.ps1`（嵌入式 Python + 安装包 installer.iss）、WebView 壳 `window/XinxiangWindow.cs`、CI `.github/workflows/windows.yml`（tag v* 构建并上传）。
