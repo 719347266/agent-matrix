@@ -157,16 +157,11 @@ class ChatPolling(unittest.TestCase):
                     title="试用小周优化后的版本并反馈体验和问题",
                     quote="UI跟一些底层逻辑，我这边都优化过了，你看一下，试一下有没有什么反馈",
                     commitment_phrase="你看一下，试一下有没有什么反馈",
-                    owner_name="王小明", executor="我", confidence=0.95, follows=n148,
-                ),
-                chat_review.ChatAction(
-                    message_id="wechat:ljh1",
-                    title="决定是否开 某银行 账户，要开就向小陆要邀请码",
-                    quote="要开我发邀请码给你", commitment_phrase="要开我发邀请码给你",
-                    owner_name="王小明", executor="我", confidence=0.9,
+                    owner_name="王小明", executor="我", confidence=0.95, wechat_basis="对方交办", follows=n148,
                 ),
             ],
-            skipped=[chat_review.ChatSkip(message_id="wechat:ljh2", kind="并入另一条", why="同一话题补充福利说明")],
+            skipped=[chat_review.ChatSkip(message_id="wechat:ljh1", kind="无明确待办", why="对方在提供可选帮助"),
+                     chat_review.ChatSkip(message_id="wechat:ljh2", kind="无明确待办", why="介绍福利")],
             resolved_items=[chat_review.ChatResolved(
                 n=n148, message_id="wechat:yh1620",
                 evidence="UI跟一些底层逻辑，我这边都优化过了，你看一下，试一下有没有什么反馈",
@@ -174,7 +169,7 @@ class ChatPolling(unittest.TestCase):
         )
         res = chat_review.publish(cfg, client, self.state, review)
         self.assertTrue(res["ok"])
-        self.assertEqual((res["created"], res["resolved"]), (2, 1))
+        self.assertEqual((res["created"], res["resolved"]), (1, 1))
         rows = {r["record_id"]: r for r in itemstore.rows(self.root)}
         self.assertEqual(rows[rec148]["状态"], ["完成"])
         new_yh = [rid for rid, r in rows.items() if "试用小周" in (r.get("标题") or "")][0]

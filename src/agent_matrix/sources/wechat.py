@@ -27,7 +27,7 @@ from .chats import classify, muted_chat, owner_words, recent_lines, skipped_chat
 
 MAX_CHATS_PER_ROUND = 4
 OWNER = "我"   # the sender of a private-chat line the owner wrote, when known
-AMBIGUOUS_HINT = "[提示：此条微信私聊已读、微信未标发送人，可能是对方说的也可能是本人说的；仅当语义明确是对方找本人办事/报问题/交办时才提取，像「要开我发邀请码给你」「你把文件发我」这类主语反转就意思相反或可能是本人说给对方的话不要误建待办]"
+AMBIGUOUS_HINT = "[提示：此条微信私聊已读、微信未标发送人，可能是对方说的也可能是本人说的。请结合上下文确认谁交办、谁承诺；无法确定归属时只作背景。]"
 LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d)(?::\d\d)?\] (.*?): (.*)$", re.S)
 NOT_TEXT = re.compile(r"^\[(图片|视频|语音|表情|动画表情|文件|链接|位置|通话|系统|名片|小程序|转账|红包|拍一拍|引用|合并转发|聊天记录)(?:/[^\]]*)?\]")
 ALL = re.compile(r"@(所有人|全体成员|all|All|ALL|everyone)(?![\w])")
@@ -433,6 +433,8 @@ def store(config, root, state, now, read):
         muted = muted_chat(config, chat["name"])   # a chat the owner muted: only someone @-ing them gets through
         history_key = "wechat:recent:" + chat["id"]
         history = recent_lines(state, history_key)
+        dialog_key = "wechat:dialog:" + chat["id"]
+        dialog = {r["id"]: r for r in state.get(dialog_key) or []} if mode == "p2p" and not muted else {}
         for raw in chat["lines"]:
             found = LINE.match(str(raw))
             if not found:
@@ -448,11 +450,16 @@ def store(config, root, state, now, read):
             mine = names | ({me} if len(me) >= 2 else set())
             kind = classify(text, from_owner=from_owner, chat_mode=mode, names=mine,
                             mentioned=not from_owner and any("@" + w in text for w in mine))
+            mid = "wechat:" + sha1(f"{chat['id']}|{sent}|{sender}|{text}".encode("utf-8")).hexdigest()[:24]
+            ambiguous = chat.get("ambiguous_sender") and mode == "p2p" and not from_owner
+            speaker = "发送人未确定" if ambiguous else "我" if from_owner else sender
+            if mode == "p2p" and not muted:
+                dialog[mid] = {"id": mid, "at": sent, "who": speaker, "text": text[:200]}
             why = _not_for_owner(kind, mode, text, from_owner, muted, watched=bool(chat.get("watched")))
             if why is not None:   # a group's chatter, @所有人, an ad: not looked at by the AI, and nobody from it is filed
-                history.append(f"{'我' if from_owner else sender}：{text[:120]}")
+                history.append(f"{speaker}：{text[:120]}")
                 continue
-            mid = "wechat:" + sha1(f"{chat['id']}|{sent}|{sender}|{text}".encode("utf-8")).hexdigest()[:24]
+
             ctx = list(history[-2:])
             if chat.get("ambiguous_sender") and mode == "p2p" and not from_owner:
                 ctx.append(AMBIGUOUS_HINT)
@@ -460,7 +467,9 @@ def store(config, root, state, now, read):
                 mid, chat["id"], cname, mode, sender, "我" if from_owner else sender, sent, text[:500],
                 json.dumps(ctx, ensure_ascii=False), kind, "pending"))
             kept += state.db.execute("SELECT changes()").fetchone()[0]
-            history.append(f"{'我' if from_owner else sender}：{text[:120]}")
+            history.append(f"{speaker}：{text[:120]}")
+        if dialog:
+            state.set(dialog_key, sorted(dialog.values(), key=lambda r: r["at"])[-32:])
         state.set(history_key, history[-2:])
         state.set("wechat:cursor:" + chat["id"], chat["upto"])
         if chat.get("sig"):

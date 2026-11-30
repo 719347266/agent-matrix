@@ -44,6 +44,7 @@ class ChatAction(BaseModel):
     executor: Literal["我", "AI", "别人"] | None = None
     ai_can_prep: bool = False
     done_when: str | None = Field(default=None, max_length=60)
+    wechat_basis: Literal["对方交办", "本人承诺", "已有事项进展"] | None = None
     confidence: float = Field(ge=0, le=1)
     # Number of an existing open item this is the same thing as (see related_items.json); merged instead of re-created.
     same_as: int | None = None
@@ -81,9 +82,7 @@ class ChatReminderHit(BaseModel):
     quote: str = Field(min_length=1, max_length=300)
 
 
-# Why a candidate is not an item. Not taking a line means saying which of these it is; a private message that
-# fits none of them is someone asking the owner for something, so it becomes an item.
-SKIP_KINDS = ("闲聊", "表态", "无关通知", "已办完", "点了别人", "同事的活", "并入另一条")
+SKIP_KINDS = ("闲聊", "表态", "无关通知", "已办完", "点了别人", "同事的活", "并入另一条", "无明确待办")
 
 
 class ChatSkip(BaseModel):
@@ -252,6 +251,32 @@ def check(config, state, now, root=None):
     return {"ok": True, "run_model": False, "reason": reason, "candidates": len(waiting), "settling": len(settling)}
 
 
+def attach_wechat_replies(state, messages):
+    """Attach nearby replies already read on this device, including short acknowledgments."""
+    by_chat = {}
+    for m in messages:
+        if m["message_id"].startswith("wechat:"):
+            by_chat.setdefault(m["chat_id"], []).append(m)
+    for cid, batch in by_chat.items():
+        recent = state.get("wechat:dialog:" + cid) or []
+        # Recent lines retain source order within a minute, including replies filtered out of the task queue.
+        timeline = {r["id"]: r for r in recent}
+        for m in batch:
+            sender = "发送人未确定" if "微信未标发送人" in str(m.get("context")) else m["sender_name"]
+            timeline.setdefault(m["message_id"], {"id": m["message_id"], "at": m["sent_at"], "who": sender, "text": m["text"]})
+        ordered = sorted(timeline.values(), key=lambda r: r["at"])
+        positions = {r["id"]: i for i, r in enumerate(ordered)}
+        for m in batch:
+            start = datetime.fromisoformat(m["sent_at"])
+            later = []
+            for r in ordered[positions[m["message_id"]] + 1:]:
+                if datetime.fromisoformat(r["at"]) - start > timedelta(minutes=30):
+                    break
+                later.append(f"[{r['at'][5:16]} {r['who']}] {r['text'][:200]}")
+            # Keep the immediate answer and the end of a busy exchange, where delivery is often confirmed.
+            m["after"] = later if len(later) <= 10 else later[:4] + later[-6:]
+
+
 def prepare(config, state, root, now, *, force=False):
     open_batch = state.get("chat-review:open")
     if open_batch:
@@ -271,8 +296,9 @@ def prepare(config, state, root, now, *, force=False):
     batch = "chat-" + now.strftime("%Y%m%d-%H%M")
     folder = Path(root) / "state/chat-batches" / batch
     folder.mkdir(parents=True, exist_ok=True); folder.chmod(0o700)
+    attach_wechat_replies(state, chosen)
     (folder / "candidates.json").write_text(json.dumps({"batch_id": batch, "owner_name": config.owner_name,
-                                                        "owner_aliases": config.owner_aliases, "messages": chosen},
+                                                        "owner_aliases": config.owner_aliases, "wechat_evidence_required": True, "messages": chosen},
                                                        ensure_ascii=False, indent=1))
     for m in chosen:
         state.db.execute("UPDATE chat_candidates SET batch=? WHERE message_id=?", (batch, m["message_id"]))
@@ -309,7 +335,7 @@ def owner_accepted(config, a, m):
 
 
 def validate(config, review, root):
-    from .meeting_review import aliases, resolve_due, MIN_CONFIDENCE
+    from .meeting_review import aliases, resolve_due, MIN_CONFIDENCE, _loose
     batch = _batch(root, review.batch_id)
     by_id = {m["message_id"]: m for m in batch["messages"]}
     kept = []
@@ -317,7 +343,6 @@ def validate(config, review, root):
         m = by_id.get(a.message_id)
         if not m:
             raise MatrixError(f"「{a.title}」引用的消息不在本批里。")
-        from .meeting_review import _loose
         for name in ("quote", "commitment_phrase", "due_phrase"):  # same words, different spacing: use the message's own
             value = getattr(a, name, None)
             if value and value not in m["text"]:
@@ -345,14 +370,29 @@ def validate(config, review, root):
             found = parse_date(a.due_phrase.rstrip("前之"), sent.date()) if a.due_phrase and a.due_phrase in m["text"] else None
             if not found or found.isoformat() != a.due_date:
                 a.due_date = a.due_phrase = None
+        wechat = a.message_id.startswith("wechat:")
+        if wechat:
+            if a.confidence < MIN_CONFIDENCE:
+                continue
+            if batch.get("wechat_evidence_required") and not a.wechat_basis:
+                raise MatrixError("微信待办请标明原话依据 wechat_basis；没有明确交办或承诺的消息归入 skipped。")
+            if a.wechat_basis == "已有事项进展":
+                if not a.same_as:
+                    raise MatrixError("微信事项进展需要对应的 same_as 编号。")
+            elif a.owner_name != config.owner_name or a.executor == "别人":
+                continue
+            if a.wechat_basis == "本人承诺" and not owner_accepted(config, a, m):
+                continue
+            if a.wechat_basis == "对方交办" and m.get("sender_name") == "我":
+                continue
         if (intake(config, "chats") == "accepted" and a.owner_name == config.owner_name
                 and not owner_accepted(config, a, m)):
             if not private(m):
                 continue  # 全自动: asked of the owner in a group but not taken on by them, so it is not an item
             # someone asked the owner directly: never dropped in silence, it waits for the owner's yes (待确认 + ask)
             m["handed"] = True
-        # A private message is someone talking to the owner: no "宁可漏" there, any confidence is kept.
-        if a.confidence >= MIN_CONFIDENCE or private(m):
+        # Other sources retain their existing private-message confidence policy.
+        if a.confidence >= MIN_CONFIDENCE or (not wechat and private(m)):
             kept.append((a, m))
     for r in review.resolved_items:
         m = by_id.get(r.message_id)
@@ -538,6 +578,9 @@ def publish(config, client, state, review):
     for a, m in kept:
         key = "chat:" + a.message_id + ":" + sha1(re.sub(r"\s+", "", a.title).encode()).hexdigest()[:10]
         target = by_number.get(a.same_as) if a.same_as else None
+        if a.wechat_basis == "已有事项进展" and target is None:
+            outcome[a.message_id] = "skip:原事项已结束或不存在"
+            continue
         if target is None:
             target, _, _ = find_same(rows, a.title)
         if target is None:

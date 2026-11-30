@@ -91,6 +91,25 @@ class ChatReviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):                                 # only the listed kinds
             ChatSkip(message_id="m3", kind="不重要", why="x")
 
+    def test_wechat_private_decisions_require_evidence_direction_and_confidence(self):
+        path = self.root / "state/chat-batches/b1/candidates.json"
+        batch = json.loads(path.read_text())
+        msg = batch["messages"][0]
+        msg.update(message_id="wechat:1", chat_mode="p2p")
+        batch["wechat_evidence_required"] = True
+        path.write_text(json.dumps(batch))
+        def check(**fields):
+            return validate(CONFIG, ChatReview(batch_id="b1", actions=[self.action(message_id="wechat:1", **fields)]), self.root)
+        with self.assertRaisesRegex(MatrixError, "wechat_basis"):
+            check()
+        self.assertEqual(check(wechat_basis="对方交办", confidence=0.6), [])
+        self.assertEqual(check(wechat_basis="本人承诺"), [])
+        self.assertEqual(len(check(wechat_basis="对方交办")), 1)
+        msg["sender_name"] = "我"
+        path.write_text(json.dumps(batch))
+        self.assertEqual(check(wechat_basis="对方交办"), [])
+        self.assertEqual(len(check(wechat_basis="本人承诺")), 1)
+
     def test_guesses_are_rejected_and_low_confidence_dropped(self):
         for bad in ({"quote": "没说过的话"}, {"commitment_phrase": "我来负责"}, {"owner_name": "李大伟"}):
             with self.assertRaises(MatrixError):

@@ -51,6 +51,25 @@ class WeChatTests(unittest.TestCase):
         self.addCleanup(self.state.close)
         self.config = Config(owner_name="王小明", wechat_enabled=True, wechat_binary="/x/wechat-cli")
 
+    def test_review_uses_same_chat_replies_without_turning_ack_into_a_task(self):
+        from agent_matrix import chat_review
+        lines = ["[2026-11-20 13:50] 小周: 请把报价单发给我",
+                 "[2026-11-20 13:50] 小王: 好的",
+                 "[2026-11-20 13:51] 小王: 报价单发过去了"]
+        chat = {"id": "wx-1", "name": "小周", "lines": lines, "group": False, "upto": T}
+        wechat.store(self.config, self.root, self.state, NOW, {"chats": [chat]})
+        candidates = pending(self.state)
+        chat_review.attach_wechat_replies(self.state, candidates)
+        request = next(m for m in candidates if m["sender_name"] == "小周")
+        self.assertEqual(request["after"], ["[11-20 13:50 我] 好的", "[11-20 13:51 我] 报价单发过去了"])
+        self.assertNotIn("好的", [m["text"] for m in candidates])
+        chat["lines"] = [f"[2026-11-20 13:{minute:02}] 小周: 补充细节第{minute}条" for minute in range(52, 60)]
+        chat["lines"] += ["[2026-11-20 14:00] 小周: 收到了，谢谢"]
+        wechat.store(self.config, self.root, self.state, NOW, {"chats": [chat]})
+        chat_review.attach_wechat_replies(self.state, candidates)
+        self.assertEqual(len(request["after"]), 10)
+        self.assertEqual(request["after"][-1], "[11-20 14:00 小周] 收到了，谢谢")
+
     def test_only_real_chats_that_changed_are_read_and_the_same_filter_applies(self):
         run = fake()
         read = wechat.collect(self.config, {}, NOW, run=run)
