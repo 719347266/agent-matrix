@@ -329,9 +329,12 @@ def cloud_action(root, body):
             return 200, {"ok": True, **ca.phone_qr_cancel(root, str(body.get("id") or ""))}
         elif op == "wechat":
             return 200, {"ok": True, **ca.wechat_choices(root)}
-        elif op == "sources_keep":   # 降级后超过免费版的来源种类：用户选要继续读的，其余停读（授权和数据不动）
+        elif op in ("sources_keep", "membership_choose"):   # 降级后超过免费版的来源种类：用户选要继续读的，其余停读（授权和数据不动）
             from . import membership
             membership.choose(root, config, list(body.get("keep") or []))
+        elif op == "membership_view":   # 只读：各来源种类、哪些在读、哪些因额度暂停、可选几种
+            from . import membership
+            return 200, {"ok": True, "membership": membership.summary(root, config)}
         elif op == "wechat_keep":
             return 200, {"ok": True, **ca.wechat_choose(root, list(body.get("keep") or []))}
         else:
@@ -921,10 +924,10 @@ def _source_gate(root, kind):
     try:
         from . import membership
         from .config import load as load_config
-        ok, why = membership.can_connect(root, load_config(Path(root) / "config.yaml"), kind)
+        ok, code, why = membership.check_connect(root, load_config(Path(root) / "config.yaml"), kind)
     except Exception:
         return None   # a rule that cannot be read never blocks adding a source
-    return None if ok else {"ok": False, "reply": why, "upgrade": True}
+    return None if ok else {"ok": False, "reply": why, "code": code, "upgrade": not membership.windows()}
 
 
 def _mail_api(root, body):
@@ -2335,6 +2338,9 @@ class Handler(BaseHTTPRequestHandler):
                     setattr(config, connect.TOOLS[tool]["field"], False)
                     save_config(root / "config.yaml", config)
                     return self._send(200, {"ok": True})
+                blocked = _source_gate(root, tool)   # wecom / dingtalk: the free plan's two kinds
+                if blocked:
+                    return self._send(400, blocked)
                 return self._send(200, {"ok": True, **(connect.view(tool) if body.get("view") else connect.start(root, tool))})
             if path == "/api/outside/check":   # 试读一下 企业微信 / 钉钉
                 from .config import load

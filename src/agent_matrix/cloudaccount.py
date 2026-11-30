@@ -24,7 +24,7 @@ import time
 from urllib import error as urlerror, request as urlrequest
 from urllib.parse import urlsplit
 
-from . import ed25519
+from . import ed25519, trust
 from .timeutil import TZ
 
 FREE = {"plan": "free", "name": "免费版", "wechat_conversations": None, "monthly_meetings": None,
@@ -465,29 +465,72 @@ def _pinned(root, acc, fetch=True):
     if data.get("algorithm") != "EdDSA":
         raise CloudError(502, "KEY_INVALID", "账号服务的签名公钥格式不对")
     raw = ed25519.public_from_pem(data["public_key_pem"])
+    if not trust.trusted(raw.hex()):   # only the keys built into the program: a server of one's own cannot sign Pro
+        raise CloudError(502, "KEY_UNTRUSTED", "账号服务的签名公钥不是超级清单内置的，暂按免费版额度运行")
     keys[acc["server"]] = {"kid": data.get("kid"), "key": raw.hex(), "region": data.get("region")}
     _write(root, "pinned.json", keys)   # trusted from the first time on: a later different key is refused
     return keys[acc["server"]]
 
 
-def check_credential(credential, key, *, user_id, device_id, region=None, now=None):
-    """The claims of a membership credential, or None unless it is signed by `key` (hex), is for this account and
-    computer, and is still within its at most 7 days."""
+def credential_problem(credential, key, *, user_id, device_id, region=None, now=None):
+    """Why a membership credential cannot be used here ("" when it can): not signed by `key` (hex) → tampered;
+    another account or computer → mismatch; over its at most 7 days → expired; issued "in the future" → clock."""
     try:
         head, body, sig = credential.split(".")
         header, claims = json.loads(_b64(head)), json.loads(_b64(body))
         if header.get("alg") != "EdDSA" or not ed25519.verify(bytes.fromhex(key), f"{head}.{body}".encode(), _b64(sig)):
-            return None
+            return "tampered"
     except (ValueError, TypeError, AttributeError):
-        return None
+        return "tampered"
     now = time.time() if now is None else now
-    ok = (claims.get("type") == "entitlement" and claims.get("aud") == "superlist-desktop-entitlement"
-          and claims.get("sub") == user_id and claims.get("device_id") == device_id
-          and (region is None or claims.get("iss") == f"superlist:{region}")
-          and isinstance(claims.get("exp"), (int, float)) and isinstance(claims.get("iat"), (int, float))
-          and claims["iat"] - 300 <= now < claims["exp"] and claims["exp"] - claims["iat"] <= 7 * 86400 + 60
-          and isinstance(claims.get("limits"), dict))
-    return claims if ok else None
+    if not (claims.get("type") == "entitlement" and claims.get("aud") == "superlist-desktop-entitlement"
+            and isinstance(claims.get("exp"), (int, float)) and isinstance(claims.get("iat"), (int, float))
+            and claims["exp"] - claims["iat"] <= 7 * 86400 + 60 and isinstance(claims.get("limits"), dict)):
+        return "tampered"
+    if claims.get("sub") != user_id or claims.get("device_id") != device_id or region is not None and claims.get("iss") != f"superlist:{region}":
+        return "mismatch"
+    if now < claims["iat"] - 300:
+        return "clock"
+    if now >= claims["exp"]:
+        return "expired"
+    return ""
+
+
+def check_credential(credential, key, *, user_id, device_id, region=None, now=None):
+    """The claims of a membership credential, or None unless it is signed by `key` (hex), is for this account and
+    computer, and is still within its at most 7 days."""
+    if credential_problem(credential, key, user_id=user_id, device_id=device_id, region=region, now=now):
+        return None
+    return json.loads(_b64(credential.split(".")[1]))
+
+
+# ---------- the clock: a credential cannot be kept alive by turning the computer's clock back ----------
+
+CLOCK_SLACK = 600   # ten minutes of drift is normal (sleep, time sync)
+
+
+def _seen(root, held=None):
+    """The latest time this computer is known to have reached: what it noted itself, and the server's own signed time."""
+    seen = float((_read(root, "clock.json", {}) or {}).get("t") or 0)
+    try:
+        seen = max(seen, float(json.loads(_b64(str((held or {}).get("credential", "")).split(".")[1])).get("iat") or 0))
+    except (ValueError, TypeError, IndexError, AttributeError):
+        pass
+    return seen
+
+
+def _note_time(root, now, seen):
+    if now > seen + 300:
+        try:
+            _write(root, "clock.json", {"t": now})
+        except OSError:
+            pass
+
+
+def rolled_back(root, now=None):
+    """Is the clock now well behind a time this computer already reached?"""
+    now = time.time() if now is None else now
+    return now < _seen(root, _read(root, "entitlement.json")) - CLOCK_SLACK
 
 
 def _fetch_entitlement(root, acc):
@@ -501,24 +544,46 @@ def _fetch_entitlement(root, acc):
     return claims
 
 
-def entitlement(root, acc=None, now=None):
+def credential_state(root, acc=None, now=None):
+    """(claims or None, why not): "" ok, "signed_out", "none" (no credential yet), "untrusted_key" (the pinned key is
+    not one built in: pinned.json changed), "tampered", "mismatch", "expired", "clock" (turned back)."""
     acc = acc or account(root)
+    if not acc:
+        return None, "signed_out"
     held = _read(root, "entitlement.json")
-    if not acc or not isinstance(held, dict) or held.get("user_id") != acc["user_id"]:
-        return None
+    if not isinstance(held, dict) or not held.get("credential"):
+        return None, "none"
+    if held.get("user_id") != acc["user_id"]:
+        return None, "mismatch"
     pin = _pinned(root, acc, fetch=False)
     if not pin:
-        return None
-    return check_credential(held.get("credential", ""), pin["key"], user_id=acc["user_id"], device_id=acc.get("device_id"),
-                            region=pin.get("region"), now=now)
+        return None, "none"
+    if not trust.trusted(pin.get("key")):
+        return None, "untrusted_key"
+    real = now is None
+    now = time.time() if real else now
+    seen = _seen(root, held)
+    if now < seen - CLOCK_SLACK:
+        return None, "clock"
+    why = credential_problem(held["credential"], pin["key"], user_id=acc["user_id"], device_id=acc.get("device_id"),
+                             region=pin.get("region"), now=now)
+    if why:
+        return None, why
+    if real:
+        _note_time(root, now, seen)
+    return json.loads(_b64(held["credential"].split(".")[1])), ""
+
+
+def entitlement(root, acc=None, now=None):
+    return credential_state(root, acc, now)[0]
 
 
 def limits(root):
     """What this computer may read now: the signed credential's limits, else the free plan's."""
     acc = account(root)
-    claims = entitlement(root, acc) if acc else None
+    claims, why = credential_state(root, acc) if acc else (None, "signed_out")
     if not claims:
-        return {**FREE, "source": "expired" if acc else "free"}
+        return {**FREE, "source": "expired" if acc else "free", "reason": why}
     lim = claims["limits"]
     plan = canonical_plan(claims.get("plan", "free"))
     pro = plan != "free"

@@ -118,4 +118,9 @@ def report_usage(body: UsageBody, auth=Depends(bound), db=Depends(get_db)):
     else:
         row.sources, row.auto_items = body.sources, max(row.auto_items, body.auto_items)
         row.reported_at = now()
-    return {"month": body.month, "sources": row.sources, "auto_items": row.auto_items}
+    plan = auth.plan
+    max_sources, monthly = plan.get("max_sources"), plan.get("monthly_auto_items")
+    # 服务端二次判断：按服务器上的方案核对电脑报来的数字，不信本机自己的结论
+    over = {"sources": max_sources is not None and row.sources > max_sources,
+            "auto_items": monthly is not None and row.auto_items >= monthly}
+    return {"month": body.month, "sources": row.sources, "auto_items": row.auto_items, "plan": auth.plan_name, "over": over}

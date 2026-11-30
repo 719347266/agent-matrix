@@ -45,6 +45,7 @@ def _b64(b):
 
 
 PUB = _sign(SEED, b"")[0]
+os.environ["SUPERLIST_TRUSTED_KEYS"] = PUB.hex()   # the fake service signs with its own key; real builds trust only the built-in ones (trust.py)
 PEM = "-----BEGIN PUBLIC KEY-----\n" + base64.b64encode(ed25519.SPKI_PREFIX + PUB).decode() + "\n-----END PUBLIC KEY-----\n"
 
 
@@ -185,7 +186,8 @@ class FakeCloud:
                          "credits": {"remaining": 0, "limit": 0, "active_used": 0}, "warnings": [{"message": "微信会话数已达到额度的 80%"}]}
         if path == "/v1/membership/usage":
             self.usage_reports.append(body)
-            return 200, body
+            best = max([r["auto_items"] for r in self.usage_reports if r["month"] == body["month"]])   # the service only counts up
+            return 200, {**body, "auto_items": best, "over": {"sources": False, "auto_items": False}}
         if path == "/v1/account":
             return 200, {"id":"user-0001","deletion_at":None}
         if path == "/v1/account/identities":

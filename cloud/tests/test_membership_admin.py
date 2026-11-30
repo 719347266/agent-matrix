@@ -169,6 +169,15 @@ def test_a_not_yet_migrated_legacy_row_still_reads_as_pro(account):
     assert account(plan="basic").get("/v1/membership").json()["plan"] == "pro"
 
 
+def test_usage_report_is_rechecked_against_the_server_plan(app, account):
+    month = datetime.now().strftime("%Y-%m")
+    free = account(plan="free")
+    got = free.post("/v1/membership/usage", json={"month": month, "sources": 5, "auto_items": 30}).json()
+    assert got["over"] == {"sources": True, "auto_items": True}
+    ok = free.post("/v1/membership/usage", json={"month": month, "sources": 2, "auto_items": 3}).json()
+    assert ok["over"]["sources"] is False and ok["auto_items"] == 30   # the server's count only goes up
+
+
 def test_membership_serves_the_configured_prices(app, account):
     prices = account(plan="free").get("/v1/membership").json()["prices"]
     assert prices == {"monthly_cny": 29, "yearly_cny": 199}
