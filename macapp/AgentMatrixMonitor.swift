@@ -129,11 +129,72 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
     func windowWillClose(_ notification: Notification) { NSApp.setActivationPolicy(.accessory) }
 }
 
+/// Where the program and its data live. A development build points at the source folder (`<root>/.venv`); the packaged
+/// app carries its own Python (Resources/runtime) and code (Resources/site) and keeps the owner's data in
+/// ~/Library/Application Support (AgentMatrixRoot may start with ~).
+enum Runtime {
+    static var root: String {
+        let raw = Bundle.main.object(forInfoDictionaryKey: "AgentMatrixRoot") as? String ?? ""
+        let path = (raw as NSString).expandingTildeInPath
+        if bundledPython != nil, !path.isEmpty {
+            let fm = FileManager.default
+            try? fm.createDirectory(atPath: path, withIntermediateDirectories: true)
+            // first run: start from the packaged defaults (no secrets: only where the account service lives)
+            let seed = (Bundle.main.resourcePath ?? "") + "/default-config.yaml"
+            if !fm.fileExists(atPath: path + "/config.yaml"), fm.fileExists(atPath: seed) { try? fm.copyItem(atPath: seed, toPath: path + "/config.yaml") }
+        }
+        return path
+    }
+    static var bundledPython: String? {
+        let p = (Bundle.main.resourcePath ?? "") + "/runtime/bin/python3"
+        return FileManager.default.isExecutableFile(atPath: p) ? p : nil
+    }
+    static func python(_ root: String) -> String { bundledPython ?? root + "/.venv/bin/python" }
+    static func environment() -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = (env["PATH"] ?? "") + ":" + NSHomeDirectory() + "/.npm-global/bin:" + NSHomeDirectory() + "/.local/bin:/opt/homebrew/bin"
+        if bundledPython != nil {
+            env["PYTHONPATH"] = (Bundle.main.resourcePath ?? "") + "/site"
+            env["PYTHONNOUSERSITE"] = "1"
+        }
+        return env
+    }
+}
+
+/// The packaged app runs 超级清单's background program itself (a child of this app, so macOS counts what it does as
+/// this app's), and starts it again if it stops. A development build uses the launch agent instead.
+final class BundledBackground: @unchecked Sendable {
+    static let shared = BundledBackground()
+    private var process: Process?
+    private var stopped = false
+    func start() {
+        guard let py = Runtime.bundledPython, let exe = Bundle.main.executablePath else { return }
+        let root = Runtime.root
+        DispatchQueue.global(qos: .utility).async { [self] in
+            while !stopped {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: exe)
+                p.arguments = ["--background", py, "-u", "-m", "agent_matrix.listen"]
+                p.currentDirectoryURL = URL(fileURLWithPath: root)
+                p.environment = Runtime.environment()
+                let log = FileManager.default.createFile(atPath: root + "/listen.log", contents: nil) ? FileHandle(forWritingAtPath: root + "/listen.log") : nil
+                p.standardOutput = log ?? FileHandle.nullDevice; p.standardError = log ?? FileHandle.nullDevice
+                process = p
+                do { try p.run() } catch { Thread.sleep(forTimeInterval: 10); continue }
+                p.waitUntilExit()
+                if stopped { break }
+                Thread.sleep(forTimeInterval: 5)
+            }
+        }
+    }
+    func stop() { stopped = true; process?.terminate() }
+}
+
 /// Alerts: a macOS notification when the system allows this app to send one; otherwise (an app without a
 /// developer signature is often never registered) 小清 shows its own banner, which always works.
 final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = Notifier()
-    let root = Bundle.main.object(forInfoDictionaryKey: "AgentMatrixRoot") as? String ?? ""
+    let root = Runtime.root
     private var allowed = false
 
     func setup() {
@@ -539,7 +600,7 @@ final class Monitor: ObservableObject {
     private var restarting = false
 
     init() {
-        root = Bundle.main.object(forInfoDictionaryKey: "AgentMatrixRoot") as? String ?? ""
+        root = Runtime.root
         lastSeen = UserDefaults.standard.integer(forKey: "lastSeenEvent")
         Notifier.shared.setup()
         refresh()
@@ -548,12 +609,10 @@ final class Monitor: ObservableObject {
 
     nonisolated static func python(_ root: String, _ args: [String]) -> Data? {
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: root + "/.venv/bin/python")
+        p.executableURL = URL(fileURLWithPath: Runtime.python(root))
         p.arguments = ["-m"] + args
         p.currentDirectoryURL = URL(fileURLWithPath: root)
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = (env["PATH"] ?? "") + ":" + NSHomeDirectory() + "/.npm-global/bin:" + NSHomeDirectory() + "/.local/bin:/opt/homebrew/bin"
-        p.environment = env
+        p.environment = Runtime.environment()
         let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { return nil }
         let timeout = DispatchWorkItem { if p.isRunning { p.terminate() } }
@@ -820,8 +879,10 @@ struct Panel: View {
 /// Opening 超级清单 again (Spotlight, Launchpad, Dock) while it runs in the menu bar shows the main window.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        BundledBackground.shared.start()
         Task { @MainActor in CenterWindow.shared.show(Notifier.shared.root) }
     }
+    func applicationWillTerminate(_ notification: Notification) { BundledBackground.shared.stop() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let root = Notifier.shared.root
         Task { @MainActor in CenterWindow.shared.show(root) }

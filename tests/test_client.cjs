@@ -231,11 +231,11 @@ function reset(item) {
   assert.match(tool,/飞书权限/); assert.match(tool,/onclick="setupAsk\('feishu'\)" title="由 [^"]+ 执行">由小清修复/); assert.doesNotMatch(tool,/复制给 AI 的话/);
   assert.doesNotMatch(pane("ai"),/飞书权限/, "a Feishu problem is on 接入, not on 驱动小清");
   evaluate('D.settings.engine="driver:Cursor"; D.settings.drivers=[{name:"Cursor",online:false}]');
-  assert.match(pane("tool"),/setupAsk\('feishu'\)">复制引导词给 AI/);
+  assert.match(pane("tool"),/onclick="S.setTab='ai';go\('sys'\)">连接 AI/, "no AI that can do it: say to connect one, never a prompt to copy");
   // WeChat's system permission: only the owner can allow it: one button, steps folded, nothing about AIs; not on 驱动小清
   evaluate('D.settings.engine="claude"; D.settings.drivers=[]; D.system.problems={}; D.system.wechat={enabled:true,installed:true,status:{ok:false,fda:"/Users/a/Applications/小清.app"}}');
   tool = pane("tool");
-  assert.match(tool,/fdaGo\(\)">打开权限设置/); assert.match(tool,/<details class="wx-how"\s+ontoggle="S.fdaHow=this.open"><summary>查看操作步骤/); assert.doesNotMatch(tool,/复制引导词|由小清/);
+  assert.match(tool,/fdaGo\(\)">打开权限设置/); assert.match(tool,/<details class="wx-how"\s+ontoggle="S.fdaHow=this.open"><summary>查看操作步骤/); assert.doesNotMatch(tool,/引导词|由小清/);
   assert.equal((tool.match(/fdaGo\(\)">打开权限设置/g)||[]).length, 1, "one button, on 接入");
   assert.doesNotMatch(pane("ai"),/系统权限|打开系统设置/);
   evaluate('D.system.wechat={}; D.settings.engine="codex"');
@@ -358,6 +358,12 @@ function reset(item) {
     evaluate('mbToggle("feishu"); mbToggle("mail"); mbToggle("jira")'); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"], "never more than the plan allows");
     dlg=evaluate("cloudDialog()"); assert.match(dlg,/已选 2 \/ 2/); assert.match(dlg,/<input type="checkbox"  disabled onchange="mbToggle\('jira'\)/);
     evaluate("mbToggle('mail')"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu"]);
+    // 来源明细：在读/暂停原因、选保留哪几种、默认已保留提示、列表上的一句可点提示
+    evaluate(free({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true},{kind:"mail",name:"邮箱",allowed:true},{kind:"jira",name:"Jira",allowed:false},{kind:"wechat",name:"微信",allowed:false}],detail:[{kind:"feishu",name:"飞书",reading:true,paused:null},{kind:"mail",name:"邮箱",reading:true,paused:null},{kind:"jira",name:"Jira",reading:false,paused:"over_limit"},{kind:"wechat",name:"微信",reading:false,paused:"wechat_pro_only"}],choose_count:2,default_applied:true,limit:2,selection_required:false,wechat_locked:true,full:true},intake:{limit:30,used:3,full:false}}));
+    mem=pane("member");
+    for (const label of ["已接入的来源","正在读取","已暂停 · 超出免费版","已暂停 · 微信仅 Pro","已先帮你保留最早接入的 2 种，可以改","选择保留的 2 种","2 / 2"]) assert.ok(mem.includes(label), label);
+    assert.match(evaluate("quotaCard()"),/Jira 因免费版来源上限已暂停读取[\s\S]*去选择/);
+    evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"]);
     evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
   // over the WeChat quota: a card, and the owner picks which to keep (no more than the plan allows)
   evaluate('D.settings.cloud.wechat_held=2; S.cloudDlg={kind:"wechat",w:{limit:2,used:2,chats:[{id:"a",name:"虚构群甲",allowed:true},{id:"b",name:"虚构群乙",allowed:true},{id:"c",name:"虚构好友",allowed:false,held:true}],other:0},keep:["a","b"]}');
@@ -551,6 +557,7 @@ function reset(item) {
   const ready=plain('availableRoleAis({cindy:{installed:true,ready:false},drivers:[{name:"登记在线",online:true},{name:"登记离线",online:false}],provider_setup:{profiles:[{id:"good",name:"可用账号",has_key:true,test:{ok:true}},{id:"bad",has_key:true,test:{ok:false}}]}}).map(x=>x[0])');
   assert.ok(ready.includes("api:good"));
   for(const value of ["api:bad","cindy","driver:登记离线","driver:登记在线"])assert.ok(!ready.includes(value),"external drivers are never offered");
+  for (const bad of ["引导词","提示词驱动"]) assert.ok(!html.includes(bad), "nothing in the page says "+bad);
   // several accounts of one AI: the one in use is ticked, another can be picked, added (official login) or removed
   evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",accounts:[
     {id:"",label:"默认账号",chosen:false,state:"订阅"},{id:"a2",label:"b@example.com",chosen:true,state:"订阅"},{id:"a3",label:"账号 3",chosen:false,state:"没登录"}]},
@@ -1277,7 +1284,7 @@ function reset(item) {
   assert.ok(!/\b(?:confirm|prompt)\(/.test(html), "no raw browser confirm()/prompt() calls in xinxiang.html");
   assert.equal(evaluate('toastTone("已保存")'), "ok");
   assert.equal(evaluate('toastTone("保存失败，无法连接本地服务")'), "err");
-  assert.equal(evaluate('toastTone("已复制引导词")'), "ok");
+  assert.equal(evaluate('toastTone("已复制设置内容")'), "ok");
   assert.equal(evaluate('toastTone("正在处理中")'), "info");
   const c1 = await evaluate('(() => { const p = openConfirm({title:"删除",danger:true}); const mid = midEdit(); dialogCancel(); return p.then(v => ({v, mid, after: midEdit()})); })()');
   assert.deepEqual({ v: c1.v, mid: c1.mid, after: c1.after }, { v: false, mid: true, after: false }, "openConfirm cancel resolves false and tracks midEdit()");

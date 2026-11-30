@@ -1895,7 +1895,7 @@ const TOKEN = /*__TOKEN__*/"";
 const PAGE = /*__PAGE__*/"";   /* which version of this page is showing; a newer one on disk reloads it */
 const LIVE = !D;
 let TODAY = (D && D.today) || new Date().toISOString().slice(0,10);
-/* 「AI 提示词驱动」已停用：选过它的旧用户自动切回 AI 订阅套餐使用，一句话说明，不报错 */
+/* 外部 AI 接入方式已停用：选过它的旧用户自动切回 AI 订阅套餐使用，一句话说明，不报错 */
 const isPromptDriver=v=>String(v||"").startsWith("driver:");
 async function dropPromptDriver(){
   const st=D.settings||{};
@@ -4317,7 +4317,7 @@ function setupState(what){ const v=(D.settings||{}).setup||{}; return {driver:v.
 function connectRow(what,name,desc,label="接入"){
   const x=setupState(what), who=esc(x.driver.name||"你的 AI");
   if(x.doing) return setRow(name,`<b>${esc(x.doing.by||"AI")} 正在接入</b>${x.doing.step?`：${esc(x.doing.step)}`:""}${x.doing.said?`<div class="said">需你操作：${esc(x.doing.said)}</div>`:""}`,`<span class="eng-state busy">接入中</span>`);
-  if(x.ask) return setRow(name,x.driver.online?`已交由 ${who} 处理，即将开始接入。`:(aiDoer()||{}).here?"尚未完成接入。":`等待 ${who} 接入（当前离线，可重新发送引导词或切换其他 AI）。`,
+  if(x.ask) return setRow(name,x.driver.online?`已交由 ${who} 处理，即将开始接入。`:(aiDoer()||{}).here?"尚未完成接入。":`等待 ${who} 接入（当前离线，可改用小清直接接入）。`,
     `${x.driver.online?"":fixBtn(what,"由小清接入")}<button class="btn ghost" onclick="setupAsk('${what}',true)">取消接入</button>`);
   if(x.gave) return setRow(name,`${esc(x.gave.by||"AI")} 接入失败${x.gave.why?`：${esc(x.gave.why)}`:""}。`,`<button class="btn pri" onclick="setupAsk('${what}')">重试</button>`);
   return setRow(name,desc,`<button class="btn pri" onclick="setupAsk('${what}')">${label}</button>`);
@@ -4328,7 +4328,7 @@ async function setupAsk(what,cancel){
     if(cancel) toast("已取消接入");
     else if(r.terminal) toast(`已在终端打开 ${r.name}，按提示完成配置后此处将自动更新`);
     else if(r.name&&r.online) toast(`已交由 ${r.name} 处理，需要你配合的步骤将显示在此处`);
-    else { copySetupPrompt(); toast(r.name?`${r.name} 当前离线：已复制引导词，请重新发送给它`:"尚未配置 AI 引擎：已复制引导词，发送给常用 AI 即可完成接入"); }
+    else toast("还没有可用的 AI，请先在「设置 → AI 引擎」里连接一个");
     await load(); }
   catch(e){ toast(e.message||"提交失败，无法连接本地服务"); }
 }
@@ -4352,12 +4352,12 @@ function handedSay(r,next){   // background work asked of 小清: 小清's own A
   const who=aiDoer();
   if(who&&who.here) return toast(`已交由小清后台处理，${next}`);
   if(r.name&&r.online) return toast(`已交由 ${r.name} 处理，${next}`);
-  copySetupPrompt(); toast(r.name?`${r.name} 当前离线：已复制引导词，请重新发送给它`:"尚未配置 AI 引擎：已复制引导词，发送给常用 AI 即可接入");
+  toast("还没有可用的 AI，请先在「设置 → AI 引擎」里连接一个");
 }
 function fixBtn(what,label){
   const who=aiDoer();
   return who?`<button class="btn pri" onclick="setupAsk('${what}')" title="由 ${esc(who.name)} 执行">${who.here?label:"交由 "+esc(who.name)}</button>`
-    :`<button class="btn pri" onclick="setupAsk('${what}')">复制引导词给 AI</button>`;
+    :`<button class="btn pri" onclick="S.setTab='ai';go('sys')">连接 AI</button>`;
 }
 const fixTab=()=>(setupProblems()[0]||{}).tab||"ai";   // 「去配好」 opens the page the first problem belongs to
 const wxOn = s => !!((s.wechat||{}).enabled&&(s.wechat||{}).installed);
@@ -4387,7 +4387,7 @@ function setupChecks(){
   const eng=st.engine||"codex", c=st.cindy||{};
   const outside=(v,job)=>{ const name=engName(v), d=(st.drivers||[]).find(x=>x.name===name);
     return d&&d.online?{state:"ok",text:`${esc(name)} 在线，应用打开时可接收任务${d.model?`（${esc(d.model)}）`:""}。`}
-      :{state:"bad",text:`${esc(name)} 当前离线${d&&d.seen?`（上次在线：${esc(d.seen)}）`:""}，${job}。请重新发送引导词，或切换其他 AI。`}; };
+      :{state:"bad",text:`${esc(name)} 当前离线${d&&d.seen?`（上次在线：${esc(d.seen)}）`:""}，${job}。请切换其他 AI。`}; };
   const p=defaultProvider(st);
   const providerCheck=(account=p)=>{
     const p=account;
@@ -4424,11 +4424,7 @@ function setupChecks(){
     :{state:"ok",text:`${STORE_NAME[r.mode||"feishu"]||""}${r.mode==="device"?"":"，本地同步保留副本"}。`,ctl:`<button class="btn ghost" onclick="S.setTab='store';render()">更改</button>`})});
   return out;
 }
-function copySetupPrompt(){
-  const t=(D.settings||{}).setup_prompt; if(!t) return toast("数据加载中，请稍后重试");
-  if(S.ob){ S.ob.copied=true; render(); }
-  copyText(t,"已复制引导词，粘贴发送给常用 AI 即可完成配置");
-}
+function copySetupPrompt(){ toast("这种接入方式已停用"); }
 const setupProblems = () => setupChecks().filter(x=>x.need&&x.state!=="ok"&&!x.out);   // an AI out for now is not a setup step
 function checkList(){
   const list=setupChecks(), bad=list.filter(x=>x.need&&x.state!=="ok"), MARK={ok:"✓",bad:"!",todo:"…",off:""};
@@ -4730,8 +4726,11 @@ function memberPage(){
   const plan=c.logged_in?(pro?"Pro":"免费版"):"免费版";
   const left=!c.logged_in?"未登录":!pro?"":c.trial&&c.days_left!=null?`试用剩余 ${c.days_left} 天`:c.days_left!=null?`剩余 ${c.days_left} 天`:"长期有效";
   const src=mb.sources||{}, ink=mb.intake||{}, conn=src.connected||[];
-  const sources=usageLine("接入来源",conn.length,pro?null:mb.max_sources??2,pro?"按种类计，不限":"按来源种类计，同一来源多个账号算 1 个",pro?`${conn.length} 种 · 不限`:"");
+  const sources=usageLine("接入来源",(src.detail||[]).length?(src.detail.filter(x=>x.reading).length):conn.length,pro?null:mb.max_sources??2,pro?"按种类计，不限":"按来源种类计，同一来源多个账号算 1 个",pro?`${conn.length} 种 · 不限`:"");
   const intake=usageLine("本月自动收进",ink.used||0,pro?null:ink.limit??30,pro?"不限":"手动新建、合并进已有事项不计",pro?`${ink.used||0} 件 · 不限`:"");
+  const det=src.detail||[], reading=det.filter(x=>x.reading).length, canChoose=!pro&&src.choose_count&&det.filter(x=>x.kind!=="wechat").length>src.choose_count;
+  const PAUSED={over_limit:"已暂停 · 超出免费版",wechat_pro_only:"已暂停 · 微信仅 Pro"};
+  const srcRows=det.length?`<div class="ai-group"><h3>已接入的来源</h3><div class="ai-list">${det.map(x=>`<div class="ai-line">${brandIcon(x.kind,26)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(x.name)}</b><small>${x.reading?"正在读取":esc(PAUSED[x.paused]||"已暂停")}</small></span></span><span class="ai-dot ${x.reading?"ok":"bad"}" role="img" aria-label="${x.reading?"正在读取":"已暂停"}"></span></div>`).join("")}</div>${src.default_applied?`<p class="hint" style="margin:6px 2px 0">已先帮你保留最早接入的 ${src.choose_count} 种，可以改。</p>`:""}${canChoose?`<div class="vendor-actions"><button class="btn" onclick="mbPickSources()">选择保留的 ${src.choose_count} 种</button></div>`:""}</div>`:"";
   const pick=src.selection_required?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>来源超出免费版</b><small>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="mbPickSources()">选择</button></div>`:"";
   const wx=src.wechat_locked?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>微信仅 Pro 可用</b><small>已暂停读取，数据和授权保留，升级后继续</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
   const full=ink.full&&!pro?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>本月自动收进已满 ${ink.limit} 件</b><small>已读到的消息会保留，升级后自动补上；手动新建不受限</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
@@ -4740,12 +4739,13 @@ function memberPage(){
   const cr=c.credits||{}, credits=!c.logged_in?"":cr.limit>0?usageLine("AI 点数",cr.used??0,cr.limit,`余额 ${cr.remaining??0}`):"";
   return `${c.logged_in?cloudOffline(c):""}<div class="ai-group"><h3>当前档位</h3><div class="ai-current">${cloudIcon("member")}<b>${esc(plan)}</b><span class="ai-current-state">${esc(left)}</span>${pro?"":`<button class="btn pri" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button>`}</div></div>
     <div class="ai-group"><h3>本月用量</h3><div class="ai-list">${sources}${intake}${credits}${pick}${wx}${full}${held}${waiting}</div></div>
+    ${srcRows}
     ${pro?"":`<div class="ai-group"><h3>免费版与 Pro</h3>${mbCompare()}${mbPrices(mb.prices)}</div>`}
     ${!c.logged_in?`<div class="vendor-actions"><button class="btn" onclick="S.setTab='account';render()">登录账号</button></div>`:""}`;
 }
 function mbPickSources(){
   const mb=mbOf(), conn=(mb.sources?.connected||[]).filter(x=>x.kind!=="wechat");
-  S.cloudDlg={kind:"sources",keep:conn.filter(x=>x.allowed).map(x=>x.kind).slice(0,mb.max_sources||2)}; render();
+  S.cloudDlg={kind:"sources",keep:conn.filter(x=>x.allowed).map(x=>x.kind).slice(0,mb.sources?.choose_count||mb.max_sources||2)}; render();
 }
 function mbToggle(kind){ const d=S.cloudDlg, lim=mbOf().max_sources||2, i=d.keep.indexOf(kind); if(i>=0) d.keep.splice(i,1); else if(d.keep.length<lim) d.keep.push(kind); render(); }
 async function mbSaveSources(){
@@ -4897,6 +4897,8 @@ async function cloudWxSave(){
 function quotaCard(){
   const c=cloudView(), mb=mbOf(), ink=mb.intake||{};
   if(mb.sources?.selection_required) return `<div class="sum bad quota-card"><div><b>来源超出免费版</b><br><span>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留。</span></div><button class="btn pri" onclick="mbPickSources()">选择</button></div>`;
+  const paused=(mb.sources?.detail||[]).filter(x=>x.paused==="over_limit");
+  if(mb.plan==="free"&&paused.length) return `<div class="mb-note" role="status"><span>${paused.map(x=>esc(x.name)).join("、")} 因免费版来源上限已暂停读取</span><button class="lnk quiet" onclick="S.setTab='member';go('sys')">去选择</button></div>`;
   if(mb.plan==="free"&&ink.full) return `<div class="mb-note" role="status"><span>本月自动收进已满 ${ink.limit} 件，升级 Pro 继续；已读到的消息会在升级后自动补上</span><button class="lnk quiet" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`;
   if(!(c.selection_required||c.wechat_held)) return "";
   const key=`${c.selection_required?"s":""}${c.wechat_held}`;
@@ -5283,12 +5285,6 @@ function externalAis(st){
   }
   return rows;
 }
-function externalPanel(st,main){
-  const rows=externalAis(st).map(x=>`<div class="ai-line external-line">${aiIcon(x.name)}<b>${esc(x.name)}</b><small>${esc(x.state)}</small>${x.ready&&x.value!==main?`<button class="btn" onclick="useMainAi(${esc(JSON.stringify(x.value))})">使用</button>`:""}</div>`).join("");
-  return `<details class="sub-other" ${S.otherAiOpen?"open":""} ontoggle="S.otherAiOpen=this.open;if(this.open&&!S.found)loadFound()"><summary>AI 提示词驱动</summary><div class="external-body"><p>把提示词交给你电脑上的其他 AI 工具执行，适合无法使用上面方式时。</p>
-    <ul><li>应用需保持打开，关闭后无法在后台自动执行。</li><li>不支持开发模式的逐步审批。</li><li>无法统计模型用量。</li><li>结果格式不稳定，可能出错或漏步。</li><li>执行速度较慢。</li></ul>
-    ${rows?`<div class="ai-list">${rows}</div>`:""}<button class="btn" onclick="copySetupPrompt()">复制接入提示词</button></div></details>`;
-}
 function availableRoleAis(st,external=true){
   const down=D.system?.ai_down||{},tests=st.engine_tests||{};
   const rows=(S.subs||[]).filter(x=>x.name in SUB_LABEL&&x.installed&&!down[x.name]&&tests[x.name]?.ok!==false&&
@@ -5456,7 +5452,7 @@ function mainAiCards(guide=false){
   const legacy=(!a||(!a.profiles.length&&st.api?.key))?aiLine("api",st.api?.target?.[0]||"API Key","按量付费",[apiReady(st)?"ok":"","原有配置"],"openSub('legacy')","管理","openSub('legacy')"):"";
   const add=a?.catalog.length?`<button class="ai-add" onclick="providerEdit()"><span aria-hidden="true">＋</span>${guide?"填一个供应商的 Key":"添加供应商"}</button>`:"";
   const list=`<div class="ai-group"><h3>正在使用</h3>${activeAi(st,subs)}</div><div class="ai-group"><h3>AI 订阅套餐使用</h3><div class="ai-list">${rows}${providerRows()}${legacy}${add}</div></div>`;
-  const other="";   // 「AI 提示词驱动」已停用并隐藏
+  const other="";   // 外部 AI 接入方式已停用并隐藏
   const selectedWork=roleValue(st,"engine"),selectedSort=roleValue(st,"engine_sort");
   const split=selectedSort!==selectedWork?`<div class="sc-split">当前执行使用 ${esc(engName(selectedWork))}，规划与对话使用 ${esc(engName(selectedSort))}。<button class="btn" onclick="useMainAi(${esc(JSON.stringify(selectedWork))})">统一使用 ${esc(engName(selectedWork))}</button></div>`:"";
   return list+split+other;
@@ -5504,10 +5500,7 @@ async function subAccount(op,name,account){
   }catch(e){ toast(e.message||"操作失败"); }
   render();
 }
-function copyPart(part){
-  const t=((D.settings||{}).part_prompts||{})[part]; if(!t) return toast("数据加载中，请稍后重试");
-  copyText(t,`已复制引导词，发送给目标 AI 即可仅接管「${part==="work"?"任务执行":"消息整理"}」`);
-}
+function copyPart(){ toast("这种接入方式已停用"); }
 function advancedSection(st,s,w){
   const builtin=st.builtin_driver!==false, useCindy=st.engine==="cindy";
   return `<div class="list">`
@@ -5524,17 +5517,17 @@ function cindyRows(c,st={}){
     :sch.hooked===false?`<span class="eng-state bad">缺少前置检查</span>`:!c.same_project?`<span class="eng-state bad">项目不匹配</span>`
     :sch.hooked==null?`<span class="eng-state">等待首次运行</span>`
     :`<span class="eng-state ok">已连通${sch.last_check?`，${esc(sch.last_check.at.slice(-5))} ${esc(sch.last_check.result)}`:sch.last_run?`，上次检查于 ${esc(sch.last_run)}`:"，尚未运行"}</span>`;
-  const why=!sch?"Cindy 尚未配置定时任务。点击右侧复制引导词并发送给 Cindy，即可自动创建。"
+  const why=!sch?"Cindy 尚未配置定时任务。点击右侧复制设置内容并发送给 Cindy，即可自动创建。"
     :sch.status!=="active"?"Cindy 中的定时任务已暂停，请在 Cindy 中重新开启。"
-    :sch.hooked===false?"定时任务在无任务时也会触发 AI，请复制引导词发送给 Cindy 进行修正。"
+    :sch.hooked===false?"定时任务在无任务时也会触发 AI，请复制设置内容发送给 Cindy 进行修正。"
     :sch.hooked==null?"已配置，等待首次运行（约 5 分钟内）。"
-    :!c.same_project?`定时任务关联的项目与上方所选不一致，请复制引导词发送给 Cindy 同步更新。`
+    :!c.same_project?`定时任务关联的项目与上方所选不一致，请复制设置内容发送给 Cindy 同步更新。`
     :`每 5 分钟检查一次，无任务时不触发 AI。`;
   const w=(st.wake||{}).cindy||{}, hook=w.hook;
   const wake=setRow("即时唤醒 Cindy",(hook?"已配置：有新任务时立即唤醒 Cindy 执行，无需等待定时检查。":"未配置：有新任务时将在下次定时检查时执行。可复制接入提示词或填写唤醒地址。")+wakeLine(st,"cindy"),
     hook?`<span class="eng-state ok">已配置</span>`:"",
     `<div class="d" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">唤醒地址：<input id="wakeurl" data-draft="wakeurl" autocomplete="off" placeholder="${hook?"已配置（粘贴新地址可替换）":"粘贴 Cindy 的唤醒地址"}" style="width:320px;height:28px;padding:3px 8px" onkeydown="if(event.key==='Enter')saveWakeUrl()"><button class="btn" onclick="saveWakeUrl()">保存</button></div>`);
-  return proj+setRow("Cindy 定时任务",why,`${state}<button class="btn" onclick="checkCindy()">检查</button><button class="btn ${c.ready&&c.same_project?"":"pri"}" onclick="copyCindySetup()">复制引导词给 Cindy</button>`)+wake;
+  return proj+setRow("Cindy 定时任务",why,`${state}<button class="btn" onclick="checkCindy()">检查</button><button class="btn ${c.ready&&c.same_project?"":"pri"}" onclick="copyCindySetup()">复制设置内容给 Cindy</button>`)+wake;
 }
 function talkSection(st){
   const f=st.apps||{};
@@ -5999,7 +5992,7 @@ function notifyRow(s){
 function copyCindySetup(){
   const text=((D.settings||{}).cindy||{}).setup_text;
   if(!text) return toast("数据加载中，请稍后重试");
-  const done=()=>toast("已复制引导词，在 Cindy 任意会话中粘贴发送即可自动创建定时任务");
+  const done=()=>toast("已复制设置内容，在 Cindy 任意会话中粘贴发送即可自动创建定时任务");
   const fallback=()=>{ const t=document.createElement("textarea"); t.value=text; document.body.appendChild(t); t.select();
     try{ document.execCommand("copy"); done(); }catch(e){ toast("复制失败，请手动复制"); } t.remove(); };
   if(navigator.clipboard) navigator.clipboard.writeText(text).then(done,fallback); else fallback();
@@ -7114,8 +7107,7 @@ function aiOfItem(i){
 }
 function aiPickView(i){
   const st=D.settings||{}, h=S.handoff&&S.handoff.n===i.n?S.handoff:null;
-  if(h) return `<div class="callout" style="margin:12px 0 0"><div class="what"><b>请将以下引导词发送给${h.to?" "+esc(h.to):"目标 AI"}</b><br>对方报到后将仅接管当前事项，不影响其他事项的默认引擎。</div>
-    <div class="acts"><button class="btn pri" onclick="copyText(S.handoff.text,'已复制引导词')">复制引导词</button><button class="btn ghost" onclick="S.handoff=null;render()">完成</button></div></div>`;
+  if(h){ S.handoff=null; }
   if(S.aiPick!==i.n) return "";
   const found=(D.system||{}).engines||{}, usual=st.engine||"codex", now=i.provider_for?"provider:"+i.provider_for:i.ai_for||"";
   const opts=[["",`跟随默认设置（${engName(usual)}）`],["cindy","Cindy"],
@@ -7124,7 +7116,7 @@ function aiPickView(i){
 }
 async function handTo(n,to){
   S.aiPick=null;
-  if(!LIVE){ const i=byN(n); i.provider_for=to.startsWith("provider:")?to.slice(9):null; i.ai_for=i.provider_for?"api":to||null; if(to===HANDOFF) S.handoff={n,text:"（演示模式）AI 提示词驱动引导词",to:""}; render(); return; }
+  if(!LIVE){ const i=byN(n); i.provider_for=to.startsWith("provider:")?to.slice(9):null; i.ai_for=i.provider_for?"api":to||null; render(); return; }
   try{ const r=await api("/api/item/ai",{n,to},30000);
     if(r.message){ S.handoff={n,text:r.message,to:to===HANDOFF?"":r.to}; if(r.note) toast(r.note); }
     else toast(r.note||(to?`#${n} 已指派给 ${r.to}`:`#${n} 已恢复由 ${r.to} 处理`));
