@@ -66,6 +66,8 @@ class LibraryTests(unittest.TestCase):
         job = self.root / "job"
         job.mkdir()
         text = self.lib.memory_text(self.root, job)
+        self.assertNotIn("memory_drafts", text)
+        self.assertIn("memory_drafts", self.lib.memory_text(self.root, job, report_usage=True))
         self.assertIn("- 发 PR 经验 — 要建分支、发 PR、通知 reviewer 时打开。", text)
         self.assertNotIn("不要从 dev 切", text)
         self.assertIn("不要从 dev 切", (job / "记忆" / "发 PR 经验.md").read_text(encoding="utf-8"))

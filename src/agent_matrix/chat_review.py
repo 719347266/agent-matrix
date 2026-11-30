@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .bitable import js, require_owned
 from .config import load
@@ -100,6 +100,14 @@ class ChatReview(BaseModel):
     resolved_items: list[ChatResolved] = Field(default_factory=list)
     reminders_new: list[ChatReminderNew] = Field(default_factory=list)
     reminders_hit: list[ChatReminderHit] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def discard_legacy_memory_report(cls, data):
+        # Earlier job instructions requested these item-only fields even for chat extraction.
+        if isinstance(data, dict) and ("memory" in data or "memory_drafts" in data):
+            return {k: v for k, v in data.items() if k not in ("memory", "memory_drafts")}
+        return data
 
 
 def _times(config):
@@ -701,7 +709,13 @@ def main(argv=None):
                     print(js(result)); return 0 if result["run_model"] else 2
                 if args.command == "prepare":
                     print(js({"ok": True, **prepare(config, state, root, now)})); return 0
-                review = ChatReview.model_validate_json(args.review.read_text())
+                try:
+                    review = ChatReview.model_validate_json(args.review.read_text(encoding="utf-8"))
+                except ValidationError as exc:
+                    # Tell the model what to repair, without copying chat text or a library exception to the UI.
+                    errors = exc.errors(include_url=False, include_input=False, include_context=False)
+                    fields = [".".join(map(str, e["loc"])) or "JSON" for e in errors[:5]]
+                    raise MatrixError("聊天整理结果格式有误，请按 review.schema.json 修正：" + "、".join(fields)) from exc
                 if args.command == "validate":
                     kept = validate(config, review, root)
                     print(js({"ok": True, "actions": len(kept), "skipped": len(review.skipped),
@@ -714,7 +728,11 @@ def main(argv=None):
         print(js({"ok": True, "run_model": False, "reason": "busy"})); return 2
     except (MatrixError, OSError, ValueError) as exc:
         from . import activity
-        activity.log(root, "error", f"聊天 {args.command} 出错", detail=str(exc), status="failed")
+        if args.command == "validate" and isinstance(exc, MatrixError):
+            # drive.submit asks the model to fix the result and reports a failure only if retries run out.
+            activity.log(root, "detect", "本批聊天整理结果需要重新核对", status="deferred")
+        else:
+            activity.log(root, "error", f"聊天 {args.command} 出错", detail=str(exc), status="failed")
         print(js({"ok": False, "error": str(exc) if isinstance(exc, MatrixError) else f"处理失败（{type(exc).__name__}）"})); return 1
 
 

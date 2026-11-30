@@ -163,7 +163,9 @@ RECALL = """## 经验库（本人审过的做事经验；这里只有目录，�
 5. 召回有预算：列动作、比目录、读比中的那几份，正常几步就走完。不要把每份都挨个读一遍。
 
 用户提到以前做过的事、要在几个方案里选、被挡住（命令报错、链接打不开、某条路走不通）时：先召回再动手，经验里常写着另一条路。
+"""
 
+ITEM_MEMORY_REPORT = """
 ### 留痕
 
 结果里的 `memory` 写这一轮实际读了、并照着做了的经验，格式 `名字` 或 `名字#小节标题`；一份都没用上写 `[]`。这是本人事后看出哪份经验管用、哪份该读没读的唯一依据。
@@ -174,13 +176,14 @@ RECALL = """## 经验库（本人审过的做事经验；这里只有目录，�
 """
 
 
-def memory_text(root, dest=None):
+def memory_text(root, dest=None, *, report_usage=False):
     """The block every job gets: the index and how to recall. The bodies go into `dest`/记忆 when there is a folder."""
     items = entries(root)
     if not items:
         return ""
     where = str(snapshot(root, dest)) if dest and Path(dest).is_dir() else str(folder(root))
-    return RECALL.format(where=where, index=index_text(items)) + "\n"
+    template = RECALL + ITEM_MEMORY_REPORT if report_usage else RECALL
+    return template.format(where=where, index=index_text(items)) + "\n"
 
 
 # ---- drafts: the only way an AI changes the library -----------------------------------------------------------

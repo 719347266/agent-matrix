@@ -68,6 +68,34 @@ class ChatReviewTests(unittest.TestCase):
         lark = chat_fields(CONFIG.model_copy(update={"lark_brand": "lark"}), *kept[0])
         self.assertTrue(lark["来源链接"].startswith("https://applink.larksuite.com/client/chat/open?openChatId=oc_1"))
 
+    def test_item_memory_metadata_in_chat_result_does_not_discard_actions(self):
+        payload = {"batch_id": "b1", "actions": [self.action().model_dump()]}
+        extra = {"memory": ["做事通用规矩"], "memory_drafts": [{"mode": "create"}]}
+        review = ChatReview.model_validate_json(json.dumps({**payload, **extra}))
+        self.assertEqual(len(validate(CONFIG, review, self.root)), 1)
+        self.assertTrue(set(extra).isdisjoint(review.model_dump()))
+        for bad in ({**payload, **extra, "actons": []},
+                    {**payload, **extra, "actions": [{**self.action().model_dump(), "memory": []}]}):
+            with self.assertRaises(ValueError):
+                ChatReview.model_validate_json(json.dumps(bad))
+
+    def test_invalid_chat_output_returns_fix_to_model_without_an_active_alert(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from agent_matrix import activity, chat_review
+        from agent_matrix.config import save
+        cfg = self.root / "config.yaml"
+        save(cfg, CONFIG)
+        path = self.root / "review.json"
+        path.write_text(json.dumps({"batch_id": "b1", "actions": "private chat content"}), encoding="utf-8")
+        output = StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(chat_review.main(["validate", "--config", str(cfg), "--review", str(path)]), 1)
+        error = json.loads(output.getvalue())["error"]
+        self.assertIn("actions", error)
+        self.assertNotIn("private chat content", error)
+        self.assertEqual(activity.failures(self.root), [])
+
     def test_every_private_line_needs_a_decision_and_is_kept_at_any_confidence(self):
         from agent_matrix.chat_review import ChatSkip
         folder = self.root / "state/chat-batches/b2"; folder.mkdir(parents=True)

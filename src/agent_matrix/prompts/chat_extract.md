@@ -2,7 +2,7 @@
 
 ## 要交出什么
 
-当前文件夹的 `review.json`，结构见 `review.schema.json`：`{"batch_id": …, "actions": […], "skipped": […], "resolved_items": […]}`。`batch_id` 用开头给的值。
+当前文件夹的 `review.json` 只写 `review.schema.json` 定义的字段：`batch_id`、`actions`、`skipped`、`resolved_items`、`reminders_new`、`reminders_hit`。`batch_id` 用开头给的值。经验库只供判断时参考。
 
 **每条候选只有两个去处**：提取成待办（`actions`），或者不收（`skipped`，写明属于哪一类）。私聊的每一条都必须有结论，漏掉会被打回来。
 

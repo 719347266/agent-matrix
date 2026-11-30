@@ -1594,7 +1594,8 @@ def _open(root, job, driver):
         if job.get("planned"):   # 小清 already read the memory and 关于你 and wrote what matters into the plan
             head = common_text(root) + version
         else:
-            head = memory_text(root, job.get("folder")) + profile_text(root) + common_text(root) + version
+            recall = memory_text(root, job.get("folder"), report_usage=job["kind"] == "item")
+            head = recall + profile_text(root) + common_text(root) + version
         job["instructions"] = head + job["instructions"]
         if job.get("builtin_prompt"):
             job["builtin_prompt"] = head + job["builtin_prompt"]

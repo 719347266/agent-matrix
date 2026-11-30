@@ -72,6 +72,15 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(drive.get(self.root, job["id"])["status"], "done")
         self.assertEqual(drive.submit(self.root, self.config, job["id"])["status"], "done")  # already finished
 
+    def test_only_item_jobs_request_the_memory_report(self):
+        from agent_matrix import library
+        library.save(self.root, "核对来源", "name：核对来源\ndescription：需要核对原话时打开。\n\n## 依据\n核对上下文。", None)
+        for kind in ("chat", "meeting", "item"):
+            with self.subTest(kind=kind):
+                job, _ = self.open_job(kind)
+                self.assertIn("核对来源", job["instructions"])
+                self.assertEqual("memory_drafts" in job["instructions"], kind == "item")
+
     def test_an_item_that_keeps_failing_the_check_is_put_to_the_owner(self):
         from agent_matrix import drive
         job, _ = self.open_job("item", n=44, ref={"record_id": "rec44", "version": "a" * 64})
