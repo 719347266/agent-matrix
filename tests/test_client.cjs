@@ -508,7 +508,15 @@ function reset(item) {
   const reopen = evaluate("S.tab='source'; itemView("+JSON.stringify(finishedItem)+")");
   assert.match(reopen,/data-job="finished-job"[^>]+openSession\(this.dataset.job,true\)">继续原对话/);
   const roundList = {...finishedItem,sessions:[finishedChat,{...finishedChat,job:"older-job"}]};
-  assert.match(evaluate("originalChat("+JSON.stringify(roundList)+")"),/查看原对话（2）/);
+  // 「在 X 中接着聊」: one button, named after where it really opens; nothing when nothing here can open it
+  for (const [w,label] of [["chatgpt","在 ChatGPT 中接着聊 ↗"],["claude","在 Claude 中接着聊 ↗"],["cindy","在 Cindy 中接着聊 ↗"],["terminal","在终端中接着聊 ↗"]])
+    assert.match(evaluate(`chatOnBtn({job:"j1",can_open:true,open_with:"${w}"})`), new RegExp(`data-job="j1"[^>]*continueChat\\(this.dataset.job\\)">${label}<`), w);
+  assert.equal(evaluate('chatOnBtn({job:"j1",can_open:true,open_with:""})'), "", "nothing here opens it: no button");
+  assert.match(evaluate('chatOnBtn({id:"j2",can_open:true,open_with:"chatgpt"},"xs-chat",true)'), /data-job="j2"[^>]*>接着聊 ↗</, "小清's narrow list: the row already says which AI");
+  { const it={...finishedItem,status:"进行中",who:"AI",sessions:[{...finishedChat,open_with:"chatgpt",engine:"gpt"}]};
+    const v=evaluate("S.tab=null; itemView("+JSON.stringify(it)+")");
+    assert.ok(v.indexOf("在 ChatGPT 中接着聊 ↗")>0 && v.indexOf("在 ChatGPT 中接着聊 ↗")<v.indexOf('class="stage"')+3000 && v.indexOf("在 ChatGPT 中接着聊 ↗")<v.indexOf('class="info-tabs"'),
+      "the original conversation is on the first screen, beside the progress"); }
   const chooser = evaluate("sessionsTab("+JSON.stringify(roundList)+")");
   assert.ok(chooser.indexOf("继续原对话") < chooser.indexOf("pickUp("));
   assert.match(chooser,/data-job="older-job"/);
@@ -1274,6 +1282,35 @@ function reset(item) {
   pc = evaluate("planCard(byN(118))");
   assert.match(pc, /已跟进进度[\s\S]*当前进展/); assert.ok(!pc.includes("查看计划"), "the owner's own item: just the brief");
   evaluate("byN(118).plan=null");
+  // 交给你接着聊: the AI did its part; the owner talks it through in that AI's own conversation, then hands it back
+  evaluate(`D.items.push({n:301,rid:"rec301",title:"人生模拟器开脑洞",status:"卡住",who:"AI",progress:"交给你接着聊",blocker:"交给你接着聊",
+    sessions:[{job:"item-rec301-a",driver:"本机 GPT",engine:"gpt",can_open:true,open_with:"chatgpt"}],
+    handed:{job:"item-rec301-a",next:"三个玩法里选一个往下展开",choices:["人生倒带：从结局往回过","平行人生：同一天两种选择"],returned:false}})`);
+  { const h=evaluate("byN(301)");
+    assert.equal(evaluate("statusOf(byN(301))[0]"),"交给你接着聊"); assert.equal(evaluate("blockedAI(byN(301))"),false,"not 待答复");
+    assert.equal(evaluate("needsYou(byN(301))"),true); assert.doesNotMatch(evaluate("pill(byN(301))"),/待验收|待答复/);
+    const v=evaluate("S.tab=null; S.detailInfo=null; itemView(byN(301))");
+    assert.match(v,/class="d-decide violet"[\s\S]*先做到这里，交给你接着聊：<b>三个玩法里选一个往下展开<\/b>[\s\S]*在 ChatGPT 中接着聊 ↗[\s\S]*聊完了，接着做/);
+    assert.match(v,/chatDone\(301,'选这个方向：'\+this.dataset.c\)">人生倒带：从结局往回过/, "the directions are picked right there");
+    assert.equal((v.match(/在 ChatGPT 中接着聊 ↗/g)||[]).length,1,"once on the first screen");
+    assert.match(evaluate("stageBar(byN(301))"),/AI 执行<em>交给你接着聊<\/em>/);
+    // in its conversation: the hand-off line carries the same buttons
+    evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,conv:{item:"rec301"},messages:[{id:"t1",from:"xiaobo",kind:"thread",handoff:true,model:"本机 GPT",text:"先做到这里，交给你接着聊。"}]}`);
+    const chat=evaluate("xbChatCol(byN(301))");
+    assert.match(chat,/先做到这里，交给你接着聊。[\s\S]*class="xc-hand"[\s\S]*在 ChatGPT 中接着聊 ↗[\s\S]*聊完了，接着做[\s\S]*平行人生/);
+    // and in 小清's own page, the item's row says so with the same buttons
+    assert.match(evaluate("xbJobRow(byN(301),true)"),/交给你接着聊[\s\S]*在 ChatGPT 中接着聊 ↗[\s\S]*聊完了，接着做/);
+    assert.equal(evaluate("xbJobRow(byN(301),false)"),"","in the item the card says it once");
+    evaluate("byN(301).handed.returned=true"); assert.doesNotMatch(evaluate("itemView(byN(301))"),/选这个方向/,"handed back: no more picking");
+    evaluate("D.items=D.items.filter(x=>x.n!==301); XB_CHAT={messages:[],thinking:false,loaded:true}"); }
+  // 小清's plan puts directions to the owner: picked right in the plan, and that starts it
+  evaluate(`byN(118).plan={state:"waiting",revision:"r1",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"高"},goal:"想一个能讨论的玩法",reader:"本人",done_when:["讲清三件事"],steps:["读会议记录"],
+    handoff:{mode:"先做几步再交给你",why:"开脑洞",stop_at:"列出 3 个玩法后交给你",choices:["人生倒带","平行人生"]}}; byN(118).status="未开始"; byN(118).who="AI"`);
+  assert.match(evaluate("planPending(byN(118))"),/选一个方向开始[\s\S]*approvePlan\(118,this.dataset.c\)">人生倒带/);
+  assert.match(evaluate("planPending(byN(118))"),/做到这一步交给你<\/div>列出 3 个玩法后交给你[\s\S]*开脑洞/, "where the AI stops is read before saying go");
+  evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,conv:{item:byN(118).rid},messages:[{id:"p1",from:"xiaobo",kind:"thread",current_plan:true,model:"小清",text:"计划写好了，等你看一眼：想一个能讨论的玩法。\\n\\n**步骤**\\n1. 读会议记录"}]}`);
+  { const c=evaluate("xbChatCol(byN(118))"); assert.match(c,/计划写好了，等你看一眼[\s\S]*查看完整计划[\s\S]*approvePlan\(118,this.dataset.c\)">平行人生/); assert.doesNotMatch(c,/读会议记录/, "the whole plan stays under 查看计划"); }
+  evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; byN(118).plan=null');
   // the acceptance card: what 小清's check found, each point of the plan, and which of the owner's earlier words were followed
   evaluate(`byN(118).plan=${PLAN}; byN(118).plan.state="ok"; byN(118).status="待验收"; D.deliverables[118]=[{v:1,summary:"原型三屏",url:"https://x/d"}];
     byN(118).plan.basis.push({text:"给老板看的先讲用途",from:"#45 退回意见"});

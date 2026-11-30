@@ -815,6 +815,9 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .dd-what{flex:1;min-width:180px;font-size:13.5px;line-height:1.55;color:var(--ink)}
 .dd-acts{display:flex;gap:8px;flex-wrap:wrap}
 .dd-acts .btn{height:30px;padding:0 14px;border-radius:99px;font-size:13px;font-weight:560}
+.xc-hand{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0 6px 40px}
+.pick-dir{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px 40px}.pick-dir .chip{white-space:normal;text-align:left;height:auto;min-height:28px;padding:4px 12px}
+.d-decide .pick-dir,.pp-pick .pick-dir{margin-left:0}.pp-pick{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}.pp-pick b{font-size:13px;color:var(--ink2);font-weight:600}
 .judgment-note{margin:0}.chat-plan summary{color:var(--ink2);font-size:13px;cursor:pointer}
 .info-tabs{display:flex;gap:4px 16px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 .info-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink2);font:inherit;font-size:13px;padding:7px 0;cursor:pointer}
@@ -1113,9 +1116,8 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xs-work .wm{display:flex;align-items:center;gap:6px;padding-left:21px;font-size:11.5px;color:var(--ink3);min-width:0}
 .xs-work .wm-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
 .xs-work .wm-p{flex:none;max-width:86px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--brand);background:var(--brand-soft);padding:0 6px;border-radius:99px;font-size:11px;line-height:1.5}
-.xs-open{all:unset;flex:none;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;font-size:12px;color:var(--ink3);opacity:.45;cursor:pointer;transition:opacity .12s,background .12s,color .12s}
-.xs-work:hover .xs-open{opacity:1}
-.xs-open:hover{background:var(--brand-soft);color:var(--brand)}
+.xs-chat{all:unset;flex:none;margin-left:auto;padding:1px 6px;border-radius:6px;font-size:12px;color:var(--brand);cursor:pointer;white-space:nowrap}
+.xs-chat:hover{background:var(--brand-soft)}
 .xs-empty{font-size:13.5px;color:var(--ink3);padding:10px 12px}
 .xc-main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden}
 /* 对话顶上：标题、项目，与左侧「新对话」基线齐平 */
@@ -2328,12 +2330,13 @@ function due(i){ if(!i.due||["完成","待验收","取消"].includes(i.status)) 
 /* ---------- 术语：全软件只用这一套。状态是名词（待 / 已开头），按钮是动词开头，一个动作一个名字。
    新地方要用就从这里取，不另起说法（tests/test_client.cjs 守着） ---------- */
 const TERM={
-  status:{assign:"待分配",todo:"未开始",doing:"进行中",reply:"待答复",blocked:"已挂起",review:"待验收",done:"已完成",cancel:"已取消"},
+  status:{assign:"待分配",todo:"未开始",doing:"进行中",reply:"待答复",blocked:"已挂起",review:"待验收",done:"已完成",cancel:"已取消",handed:"交给你接着聊"},
   owner:{"我":"我负责","AI":"AI 负责","别人":"他人负责"},
   sec:{mine:"待我处理",assign:"待分配",maybe:"疑似已完成",me:"我负责",ai:"AI 负责",other:"他人负责",remind:"提醒",closed:"AI 已关闭"},
   act:{me:"我来做",ai:"交给 AI",prep:"小清跟进",done:"完成",cancel:"取消",restore:"恢复",approve:"通过",drop:"取消事项",focus:"让 AI 再改",answer:"答复…",
        cont:"不用等，继续",block:"等待某件事…",unblock:"继续执行",first:"优先处理",date:"修改截止日…",notdone:"未完成",evidence:"查看依据",
-       allMe:"全部我来做",allAi:"全部交给 AI",allCancel:"全部取消",outlineOk:"按提纲写",outlineEdit:"修改提纲…",planOk:"开始执行",planEdit:"修改计划…",usable:"通过",elsewhere:"我已自行完成"},
+       allMe:"全部我来做",allAi:"全部交给 AI",allCancel:"全部取消",outlineOk:"按提纲写",outlineEdit:"修改提纲…",planOk:"开始执行",planEdit:"修改计划…",usable:"通过",elsewhere:"我已自行完成",
+       chatDone:"聊完了，接着做",tell:"直接告诉 AI…"},
   mode:{fast:"快速",auto:"平衡",careful:"仔细"},
   health:{ok:"运行正常",errors:n=>`异常 ${n} 项`,you:n=>`待处理 ${n} 项`,down:{quota:"额度已耗尽",rate:"请求受限",login:"未登录",key:"Key 失效",balance:"余额不足"}},
 };
@@ -2346,9 +2349,10 @@ const jobOf = i => doingList().find(d => d.n === i.n);
 const isWorking = i => !["完成","取消","待确认"].includes(i.status) && !!jobOf(i);
 const stepIndex = c => { const m=String(c&&c.step||"").match(/(\d)\s*\/\s*4/); return m ? Math.min(4,+m[1]) : 1; };
 const parked = i => i.status==="卡住" && i.progress==="本人挂起";   // the owner set it by hand (reply.PARKED)
-const blockedAI = i => i.who==="AI" && i.status==="卡住" && !parked(i);
+const handedOver = i => i.status==="卡住" && i.progress==="交给你接着聊";   // the AI did its part; the owner talks it through (itemwork.HANDED)
+const blockedAI = i => i.who==="AI" && i.status==="卡住" && !parked(i) && !handedOver(i);
 const planWaits = i => !!(i.plan&&i.plan.state==="waiting") && !["完成","取消","待确认"].includes(i.status);
-const needsYou = i => live(i) && (blockedAI(i) || planWaits(i) || (i.status==="待验收"&&!isWorking(i)) || (i.status==="待确认"&&i.who!=="别人"));
+const needsYou = i => live(i) && (blockedAI(i) || handedOver(i) || planWaits(i) || (i.status==="待验收"&&!isWorking(i)) || (i.status==="待确认"&&i.who!=="别人"));
 function addDays(d,k){ const x=new Date(d); x.setDate(x.getDate()+k); return x.toISOString().slice(0,10); }
 
 /* ---------- what is new: unread inbox messages, per item ---------- */
@@ -2368,7 +2372,7 @@ function eventTitle(m){ const i=m.kind!=="waited"&&(m.refs||[]).length===1&&byN(
 /* ---------- status of one item ---------- */
 function statusOf(i){
   const T=TERM.status;
-  if(isWorking(i)) return [T.doing,"blue",true]; if(blockedAI(i)) return [T.reply,"red"];
+  if(isWorking(i)) return [T.doing,"blue",true]; if(handedOver(i)) return [T.handed,"violet"]; if(blockedAI(i)) return [T.reply,"red"];
   if(i.status==="待验收") return [T.review,"amber"]; if(i.status==="待确认") return [T.assign,"violet"];
   if(i.status==="完成") return [T.done,"green"]; if(i.status==="取消") return [T.cancel,""]; if(i.status==="卡住") return [T.blocked,"red"];
   if(i.status==="进行中") return [T.doing,""]; return [T.todo,""];
@@ -2392,6 +2396,7 @@ function stepButtons(i){
   if(["完成","取消"].includes(i.status)) return [];
   if(blockedAI(i)&&waitsOutline(i)) return [[A.outlineOk,"cont","pri"],[A.outlineEdit,"answer","","说明提纲修改意见"]];
   if(planWaits(i)) return [["查看计划","view_plan","pri"]];   // 开始执行 / 修改计划 sit under the plan itself: it is read before it is approved
+  if(handedOver(i)) return [[A.chatDone,"chat_done",""],[A.tell,"answer","","说接下来怎么做，AI 照这个接着做完"]];   // 「在 X 中接着聊」 is its own button (chatOnBtn)
   if(blockedAI(i)) return [[A.answer,"answer","pri","请输入答复内容"],[A.cont,"cont",""]];
   if(isWorking(i)) return [];
   if(i.status==="待验收") return [[i.plan&&i.plan.state!=="skipped"?A.usable:A.approve,i.plan&&i.plan.state!=="skipped"?"usable":"approve","pri"],[A.focus,"focus",""]];
@@ -2542,6 +2547,8 @@ function itemSaidSync(n){
 }
 async function apply(n,k,arg){
   if(k==="plan_ok") return approvePlan(n);
+  if(k==="answer"&&byN(n)&&handedOver(byN(n))) return chatDone(n,arg);   // handed to the owner: what they say is the hand-back
+  if(k==="chat_done") return chatDone(n);
   if(k==="usable"||k==="elsewhere") planFeedback(n,k);   // what the owner said about it: 小清's score; then the action itself
   if(LIVE){
     if(pendingFor(n))return;
@@ -2581,11 +2588,11 @@ function planFeedback(n,verdict){
   const i=byN(n); if(!i||!LIVE) return;
   api("/api/plan",{rid:i.rid,op:"feedback",verdict}).catch(()=>{});
 }
-async function approvePlan(n){
+async function approvePlan(n,choice=null){
   const i=byN(n); if(!i||!i.plan) return;
   if(!LIVE){S.detailInfo=null;i.plan={...i.plan,state:"ok"};render();return toast("已确认计划（演示模式）");}
-  itemSaid(n,"照小清的计划做"); xbKick(n);
-  try{ await api("/api/plan",{rid:i.rid,op:"approve",revision:i.plan.revision}); if(S.detailInfo?.n===n&&S.detailInfo.key==="ai") S.detailInfo=null; toast("已确认计划，AI 将按计划开始执行"); itemSaidSync(n); }
+  itemSaid(n,choice?`照小清的计划做，方向选：${choice}`:"照小清的计划做"); xbKick(n);
+  try{ await api("/api/plan",{rid:i.rid,op:"approve",revision:i.plan.revision,...(choice?{choice}:{})}); if(S.detailInfo?.n===n&&S.detailInfo.key==="ai") S.detailInfo=null; toast("已确认计划，AI 将按计划开始执行"); itemSaidSync(n); }
   catch(e){ toast(e.message||"操作失败，请刷新重试");itemSaidSync(n);openItem(n);S.tab="plan";render(); }
   load();
 }
@@ -6375,6 +6382,7 @@ function logTab(i){
 }
 function nowText(i){   // what is going on, in one line; the buttons say what can be done
   if(planWaits(i)) return ["计划已写好，看完再决定是否开始执行。","violet"];
+  if(handedOver(i)) return [`先做到这里，交给你接着聊${i.handed?.next?`：<b>${esc(i.handed.next)}</b>`:"。"}`,"violet"];
   if(blockedAI(i)) return [`AI 需要你答复：<b>${esc(i.blocker)}</b>${i.tried?`<div class="hint" style="margin:4px 0 0">已尝试：${esc(i.tried)}</div>`:""}`,"red"];
   if(isWorking(i)){ const c=jobOf(i); return [`${esc(c.driver||"AI")} 执行中：${esc(c.step||"")}`,"blue"]; }
   if(i.status==="待验收") return ["AI 已完成，待你验收。","amber"];
@@ -6435,11 +6443,38 @@ function sessionControl(s, css, label, original=false){
   const own=!original&&!s.native_job&&!s.local&&s.engine==="gpt";   // the built-in GPT's conversation is read here, in 小清
   return `<button class="${css}" data-job="${esc(s.native_job||s.job)}" onclick="event.stopPropagation();${own?"openTranscript(this.dataset.job)":original?"openSession(this.dataset.job,true)":"openSession(this.dataset.job)"}">${label}</button>`;
 }
-function originalChat(i){
-  const chats=(i.sessions||[]).filter(s=>s.can_open);
-  if(!chats.length) return "";
-  if(chats.length===1) return sessionControl(chats[0],"btn","继续原对话",true);
-  return `<button class="btn" onclick="S.tab='sessions';render()">查看原对话（${chats.length}）</button>`;
+/* 「在 X 中接着聊 ↗」：打开做这件事的那个 AI 自己的桌面端，停在那段原对话上（只打开，不发消息）；落不到原对话的（Claude 命令行
+   对话、没装桌面端）在终端里接上；都不行就说打不开，在本页显示原文。事项首屏、交接那句话、小清对话页的列表共用这一个按钮。
+   compact：小清对话页左栏太窄，那一行已经写了是哪个 AI，只写「接着聊 ↗」 */
+const CHAT_IN={chatgpt:"ChatGPT",codex:"ChatGPT",claude:"Claude",cindy:"Cindy",terminal:"终端"};
+function chatOnBtn(s,css="btn",compact=false){
+  if(!s||!s.can_open||!s.open_with) return "";
+  const label=s.open_with==="link"?"打开原对话 ↗":compact?"接着聊 ↗":s.open_with==="terminal"?"在终端中接着聊 ↗":`在 ${CHAT_IN[s.open_with]} 中接着聊 ↗`;
+  return `<button type="button" class="${css}" data-job="${esc(s.native_job||s.job||s.id)}" onclick="event.stopPropagation();continueChat(this.dataset.job)">${label}</button>`;
+}
+async function continueChat(job){
+  if(!LIVE) return toast("演示模式下暂不支持打开");
+  try{
+    const r=await api("/api/session/open",{job,original:true},20000);
+    if(r.link) return window.open(r.link,"_blank","noopener");
+    toast(r.opened==="terminal"?"已在终端中接上这段对话":`已在 ${CHAT_IN[r.opened]||"桌面端"} 中打开这段对话`);
+  }catch(e){ toast(`${e.message||"打不开这段对话"} 下面是原文。`); openTranscript(job); }
+}
+const latestChat = i => (i.sessions||[]).find(s=>s.can_open&&s.open_with);   // newest first
+const handedChat = i => (i.sessions||[]).find(s=>s.job===i.handed?.job&&s.can_open&&s.open_with)||latestChat(i);
+/* 聊完了，接着做：本人在原对话里聊定了，交回给 AI；summary 是点选的方向（交接时列的那几个） */
+async function chatDone(n,summary=""){
+  const i=byN(n); if(!i) return;
+  if(!LIVE){ i.status="进行中"; i.progress=""; render(); return; }
+  itemSaid(n,summary?`聊完了，接着做：${summary}`:"聊完了，接着做（按原对话里聊定的）"); xbKick(n);
+  try{ await api("/api/item/chat-done",{rid:i.rid,summary}); toast("交回给 AI 了，它会先读原对话里聊的再接着做"); }
+  catch(e){ toast(e.message||"没能交回，请稍后再试"); }
+  itemSaidSync(n); load();
+}
+/* 要本人拍的方向，直接点：计划里的（点了就按这个方向开始执行），交接时的（点了就交回 AI 按这个方向做完） */
+function choiceChips(i,list,handed){
+  if(!list||!list.length) return "";
+  return `<div class="pick-dir" role="group" aria-label="选一个方向">${list.map(c=>`<button type="button" class="chip" data-c="${esc(c)}" onclick="event.stopPropagation();${handed?`chatDone(${i.n},'选这个方向：'+this.dataset.c)`:`approvePlan(${i.n},this.dataset.c)`}">${esc(c)}</button>`).join("")}</div>`;
 }
 function sessionsTab(i){
   const list=i.sessions||[];
@@ -6450,7 +6485,7 @@ function sessionsTab(i){
   return `<div class="list sess">${list.map(s=>`<div class="row flat ev"><span class="ud"></span>${engineTag(s)}
     <div style="min-width:0"><div class="t">${esc(s.local?s.title:s.driver)}${s.status==="open"?'　<span class="pill blue"><span class="live"></span>回复中</span>':""}</div>
       <div class="s">${s.doing?esc(s.doing)+"　":""}${s.first&&s.first!==s.started?`第一次 ${esc(s.first)}，`:""}${s.started?"最近 "+esc(s.started):""}${s.rounds>1?`，共 ${s.rounds} 轮`:""}</div></div>
-    <div class="acts">${s.can_open?sessionControl(s,"btn","继续原对话",true):'<span class="hint" style="margin:0">当前会话未记录可跳转链接</span>'}${s.local&&s.key?`<button class="btn ghost" data-key="${esc(s.key)}" onclick="unbind(this.dataset.key)">解除关联</button>`:""}</div></div>`).join("")}</div><div class="acts"><button class="btn ghost" onclick="pickUp(${i.n})">在 ${esc(pickupName())} 中接管</button>${appPicker(i.n)}</div>`;
+    <div class="acts">${s.can_open?(chatOnBtn(s,"btn")||sessionControl(s,"btn","继续原对话",true)):'<span class="hint" style="margin:0">当前会话未记录可跳转链接</span>'}${s.local&&s.key?`<button class="btn ghost" data-key="${esc(s.key)}" onclick="unbind(this.dataset.key)">解除关联</button>`:""}</div></div>`).join("")}</div><div class="acts"><button class="btn ghost" onclick="pickUp(${i.n})">在 ${esc(pickupName())} 中接管</button>${appPicker(i.n)}</div>`;
 }
 function sourceTab(i){
   const parent=i.parent&&byN(i.parent), kids=D.items.filter(x=>x.parent===i.n);
@@ -6648,10 +6683,10 @@ function xbSide(){
     body=works.length?works.slice(0,50).map(c=>{
       const drv=shortDriver(c.driver,c.engine), tag=c.n?`#${c.n} `:"", sub=`${drv}${c.working?" · 工作中":c.at?` · ${day(c.at)}`:""}`;
       const pTag=!fp&&c.project&&realNames.has(c.project)?`<span class="wm-p">${esc(c.project)}</span>`:"";
-      const open=c.can_open?`<button class="xs-open" onclick="event.stopPropagation();openSession(${esc(JSON.stringify(c.id))},true)" title="在 ${esc(drv)} 中打开原对话">↗</button>`:"";
+      const open=chatOnBtn(c,"xs-chat",true);
       return `<div class="xs-work${c.id===S.xbWork?" on":""}" role="button" tabindex="0" onclick="xbOpenWork(${esc(JSON.stringify(c.id))})" title="${esc(tag+(c.title||""))}">
-        <div class="wt">${brandIcon(drv,14)}<span class="wt-t">${esc(tag+(c.title||""))}</span>${open}</div>
-        <div class="wm"><span class="wm-s">${esc(sub)}</span>${pTag}</div></div>`;
+        <div class="wt">${brandIcon(drv,14)}<span class="wt-t">${esc(tag+(c.title||""))}</span></div>
+        <div class="wm"><span class="wm-s">${esc(sub)}</span>${pTag}${open}</div></div>`;
     }).join(""):`<div class="xs-empty">${fp?`「${esc(fp)}」下暂无 AI 做事记录`:"暂无 AI 做事记录"}</div>`;
   }
   return `<aside class="xc-side"><button class="btn xs-new" onclick="xbNew()">${XI.plus}<span>新对话</span></button>${projBox}${seg}<div class="xs-list">${body}</div></aside>`;
@@ -6956,11 +6991,12 @@ function xbJobRow(i,named){   // one item's AI progress (step, how long), its qu
   const what=c?`<span class="xc-job-dot"></span><b>${esc(c.driver||"AI")} 执行中</b>${ph?`<span class="xc-job-ph">第 ${esc(ph[1].replace(/\s/g,""))} 步</span>${esc(ph[2])}`:esc(step||"开工了")}${c.minutes?`<span class="xc-job-t">· ${c.minutes} 分钟</span>`:""}`
     :xbKicked(i)?`<span class="xc-job-dot"></span><b>已收到</b>${planWaits(i)||(i.plan&&i.plan.state!=="ok")?"小清马上按你的话重写计划":"AI 马上开始"}`
     :pj?`<span class="xc-job-dot"></span><b>${esc(pj.driver||"小清")} 在写计划</b>${esc(pj.step&&pj.step!=="领到了"?pj.step:"写好后完整计划会出现在对话里")}${pj.minutes?`<span class="xc-job-t">· ${pj.minutes} 分钟</span>`:""}`
+    :handedOver(i)?`<span class="xc-job-dot wait"></span><b>${TERM.status.handed}</b>${esc(i.handed?.next||"")}`
     :ask?`<span class="xc-job-dot ask"></span><b>AI 在等你答复</b>`
     :planWaits(i)?`<span class="xc-job-dot wait"></span><b>计划等你确认</b>`:"";
-  if(!what||!named&&planWaits(i)&&!c&&!pj&&!ask&&!xbKicked(i)) return "";
+  if(!what||!named&&planWaits(i)&&!c&&!pj&&!ask&&!xbKicked(i)||!named&&handedOver(i)&&!c&&!pj&&!xbKicked(i)) return "";   // in the item the card above says it
   // the same 答复… / 不用等，继续 as the list row; its answer box opens here (at "xbc" in 小清's chat, "xbi" in the item's), not in the row
-  const acts=(ask||planWaits(i))&&!c&&!pj&&!xbKicked(i)?`<div class="xc-job-acts">${stepButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i,named?"xbc":"xbi")}`:"";
+  const acts=(ask||planWaits(i)||handedOver(i))&&!c&&!pj&&!xbKicked(i)?`<div class="xc-job-acts">${handedOver(i)?chatOnBtn(handedChat(i),"btn pri"):""}${stepButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i,named?"xbc":"xbi")}`:"";
   const q=(ask?`<div class="xc-job-q">${esc(i.blocker||"")}</div>`:"")+acts;
   const head=named?`<span class="xc-job-n">#${i.n}</span><span class="xc-job-ti">${esc(String(i.title||"").slice(0,24))}</span>`:"";
   return `<div class="xc-job${named?"":" here"}${acts?" ask":""}${ask?" red":""}" data-msg="${named?"xbc":"xbi"}"${named?` role="button" tabindex="0" onclick="openItem(${i.n},true)" onkeydown="if(event.key==='Enter'&&event.target===this)openItem(${i.n},true)"`:""}>${head}<span class="xc-job-w">${what}</span>${q}</div>`;
@@ -6993,9 +7029,17 @@ function xbChatCol(i=null){
   const linked=i||(D.items||[]).find(it=>it.rid&&it.rid===XB_CHAT.conv?.item);
   const pending=!i&&!S.item&&linked&&planWaits(linked)?planPending(linked):"";
   const cardAt=pending&&ms.findLast(m=>m.current_plan);
+  const lastHand=linked&&handedOver(linked)&&!linked.handed?.returned?ms.findLast(m=>m.handoff):null;
   const one=m=>{
+    if(m===lastHand){   // 交给你接着聊: right on that line, open the conversation, pick a direction, or say it is settled
+      const A=TERM.act;
+      return xbHim(m,m===newest)+`<div class="xc-hand">${chatOnBtn(handedChat(linked),"btn pri")}${btn(linked,[A.chatDone,"chat_done",""])}</div>${choiceChips(linked,linked.handed?.choices,true)}`;
+    }
     if(i&&m.kind==="thread"&&m.from!=="me"){
-      if(m.current_plan&&planWaits(i)) return "";
+      if(m.current_plan&&planWaits(i)){   // the plan itself is under 查看计划; its directions are picked right here
+        const ch=(i.plan.handoff||{}).choices||[];
+        return ch.length?xbHim({...m,text:String(m.text||"").split("\n")[0]},false)+`<div class="xc-hand"><button class="lnk" onclick="viewPlan(${i.n})">查看完整计划</button></div>${choiceChips(i,ch,false)}`:"";
+      }
       if(/^判断：/.test(m.text)&&(D.threads[i.n]||[]).some(t=>t.from==="ai"&&t.text===m.text)) return "";
       if(/^(?:计划写好了，等你看一眼：|计划：)/.test(m.text)&&m.model==="小清") return `<details class="chat-plan"><summary>执行计划 · ${esc(String(m.at||"").slice(5,16).replace("T"," "))}</summary>${xbHim(m,false)}</details>`;
     }
@@ -7188,7 +7232,8 @@ function planPending(i){
   if(!planWaits(i)) return "";
   const keep=S.planOpen; S.planOpen=i.n; const plan=planCard(i); S.planOpen=keep;
   const A=TERM.act;
-  return `<div class="plan-pending" id="plan-${i.n}" data-msg="plan">${plan}<div class="pp-acts">${btn(i,[A.planOk,"plan_ok","pri"])}${btn(i,[A.planEdit,"add","","说明调整意见，小清将重新生成计划"])}</div>${inlineForm(i,"plan")}</div>`;
+  const h=i.plan.handoff||{};
+  return `<div class="plan-pending" id="plan-${i.n}" data-msg="plan">${plan}${h.choices?.length?`<div class="pp-pick"><b>选一个方向开始</b>${choiceChips(i,h.choices,false)}</div>`:""}<div class="pp-acts">${btn(i,[A.planOk,"plan_ok","pri"])}${btn(i,[A.planEdit,"add","","说明调整意见，小清将重新生成计划"])}</div>${inlineForm(i,"plan")}</div>`;
 }
 function planCard(i){
   const p=i.plan; if(!p||["完成","取消"].includes(i.status)) return "";
@@ -7201,6 +7246,7 @@ function planCard(i){
   const goal=brief?"":`<div class="pc-goal">${esc(p.goal||"")}</div><div class="pc-reader">给 ${esc(p.reader||"")}</div>`;
   if(!open) return `<div class="plan-card">${head}${brief||goal}</div>`;
   const body=`${brief?`<div class="pc-sec"><div class="pc-k">目标交付</div><div class="pc-goal">${esc(p.goal||"")}</div><div class="pc-reader">给 ${esc(p.reader||"")}</div></div>`:""}
+    ${p.handoff?.mode==="先做几步再交给你"?`<div class="pc-sec"><div class="pc-k">做到这一步交给你</div>${esc(p.handoff.stop_at||"")}${p.handoff.why?`<span class="src">　${esc(p.handoff.why)}</span>`:""}</div>`:""}
     <div class="pc-sec"><div class="pc-k">验收标准</div><ul class="pc-done">${list(p.done_when,x=>`<li>${esc(x)}</li>`)}</ul></div>
     ${(p.basis||[]).length?`<div class="pc-sec"><div class="pc-k">依据</div><ul>${list(p.basis,b=>`<li>${esc(b.text)}<span class="src">　${esc(b.from)}</span></li>`)}</ul></div>`:""}
     ${(p.assumptions||[]).length?`<div class="pc-sec"><div class="pc-k">前提假设<span class="aside">如有偏差请点击「${TERM.act.planEdit}」</span></div><ul>${list(p.assumptions,x=>`<li>${esc(x)}</li>`)}</ul></div>`:""}
@@ -7277,6 +7323,7 @@ function stageOf(i){
   if(!ai) return {steps,at:["待确认","未开始"].includes(i.status)?0:1,note:i.who==="别人"?"对方处理中":""};
   if(planWaits(i)) return {steps,at:2,note:""};
   if(i.status==="待验收") return {steps,at:4,note:TERM.status.review};
+  if(handedOver(i)) return {steps,at:3,note:TERM.status.handed};
   if(blockedAI(i)) return {steps,at:3,note:TERM.status.reply};
   if(isWorking(i)||i.status==="进行中") return {steps,at:3,note:"执行中"};
   if(i.plan&&i.plan.state==="ok") return {steps,at:3,note:"排队开工"};
@@ -7285,7 +7332,7 @@ function stageOf(i){
 }
 function stageBar(i){
   const {steps,at,note}=stageOf(i);   // the due date is already in the line above
-  const review=planWaits(i)?`<button class="lnk" onclick="viewPlan(${i.n})">查看计划</button>`:"";
+  const review=(planWaits(i)?`<button class="lnk" onclick="viewPlan(${i.n})">查看计划</button>`:"")+(handedOver(i)?"":chatOnBtn(latestChat(i),"lnk"));   // handed: the card below has it, once
   if(at<0) return `<div class="stage"><span class="st-note">${note}</span></div>`;
   return `<div class="stage" aria-label="进度：${esc(steps[at])}${note?"，"+note:""}"><div class="st-steps">${steps.map((s,k)=>`<span class="st ${k<at?"done":k===at?"on":""}">${esc(s)}${k===at&&note?`<em>${esc(note)}</em>`:""}</span>`).join('<span class="st-line"></span>')}</div>${review}</div>`;
 }
@@ -7315,7 +7362,8 @@ function decisionCard(i){
   const form=inlineForm(i);
   if(planWaits(i)) return S.inline?.n===i.n&&S.inline?.k==="link"?form:"";
   if(!step.length&&!review&&!form) return "";
-  return `<section class="d-decide ${tone}">${review&&!inspectingResult?documentRow(i,false):""}<div class="dd-row"><div class="dd-what">${what}</div><div class="dd-acts">${step.map(b=>btn(i,b)).join("")}</div></div>${confirm}${caution}${form}</section>`;
+  const talk=handedOver(i)?chatOnBtn(handedChat(i),"btn pri"):"", picks=handedOver(i)&&!i.handed?.returned?choiceChips(i,i.handed?.choices,true):"";
+  return `<section class="d-decide ${tone}">${review&&!inspectingResult?documentRow(i,false):""}<div class="dd-row"><div class="dd-what">${what}</div><div class="dd-acts">${talk}${step.map(b=>btn(i,b)).join("")}</div></div>${picks}${confirm}${caution}${form}</section>`;
 }
 const DOC_IC='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 14h6a1.5 1.5 0 0 0 1.5-1.5V5.5Z"/><path d="M9 2v3.5h3.5"/></svg>';
 function documentRow(i,reference){

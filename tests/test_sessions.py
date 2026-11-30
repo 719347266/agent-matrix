@@ -86,7 +86,7 @@ class SessionTests(unittest.TestCase):
         sessions.bind(self.root, job["id"], "only-this-thread", engine="gpt")
         drive._close(self.root, job, "done")
         with patch.object(local_sessions, "open_gpt_in_chatgpt", return_value={"opened": "codex"}) as opened:
-            self.assertEqual(local_sessions.open_session(self.root, self.config, job["id"], original=True), {"opened": "codex"})
+            self.assertEqual(local_sessions.open_session(self.root, self.config, job["id"], original=True), {"opened": "codex", "engine": "gpt"})
             opened.assert_called_once_with("only-this-thread")
 
     def test_original_cindy_pickup_survives_a_changed_route_without_resending(self):

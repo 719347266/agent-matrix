@@ -27,9 +27,12 @@ from .workenv import _check, now, project, read_status, scratch, write_status
 MAX_FIX_ROUNDS = 2
 
 SECTIONS_ALWAYS = ["用到的资料", "我做的假设"]
+from .prework import HANDED   # 进度 of an item the AI took as far as its plan said and handed to the owner to talk through
+CITATION = re.compile(r"\[\d+(?:\s*[、,，\-–]\s*\d+)*\]")   # [1] / [1、5] / [2-3]: how a report cites, not how an idea is told
 TEMPLATE_HINT = {"调研报告": "结论 / 调研的问题和范围 / 发现（每条带证据） / 建议 / 局限", "需求文档": "要解决什么问题（或背景） / 需求（按功能分节，每条规则写清条件和结果） / 待确认", "周报": "本周完成 / 进行中 / 下周计划 / 风险", "数据汇总": "结论 / 数据表 / 口径",
                  "方案": "推荐 / 选项对比 / 需要你拍板", "会议材料": "议程 / 需要决策 / 背景数据",
-                 "回复草稿": "草稿 / 需要你确认", "其他": "按完成标准逐条覆盖"}
+                 "回复草稿": "草稿 / 需要你确认",
+                 "其他": "按完成标准逐条覆盖；想法、玩法、文案、讲解这类开放性的事也用它：第一句说清交什么，再给 1–3 个想法各一段，正文不带引用编号，来源放最后"}
 TRIAGE_LABEL = {"ai": "AI 能独立做，已接手", "prep": "需要你来做，小清帮你看进度、补缺口", "me": "需要你自己来",
                 "skip": "不用做，已放下", "done": "你已经办完了，已关掉"}
 
@@ -49,8 +52,8 @@ def check_result(workdir, row, root=None):
         result = json.loads((Path(workdir) / "结果.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None, "没有找到有效的 结果.json。按说明写好再结束。"
-    if not isinstance(result, dict) or result.get("outcome") not in {"done", "blocked", "handled", "outline"}:
-        return result, "结果.json 的 outcome 只能是 done、blocked、handled 或 outline。"
+    if not isinstance(result, dict) or result.get("outcome") not in {"done", "blocked", "handled", "outline", "handoff"}:
+        return result, "结果.json 的 outcome 只能是 done、blocked、handled、outline 或 handoff。"
     problem = draft_problem(result, root) if root else None
     if problem:
         return result, problem
@@ -62,6 +65,8 @@ def check_result(workdir, row, root=None):
         if not str(result.get("question") or "").strip() or not str(result.get("tried") or "").strip():
             return result, "卡住时必须写 question（问本人的一个具体问题）和 tried（已经试过哪些办法）。"
         return result, None
+    if result["outcome"] == "handoff":
+        return result, handoff_problem(root, workdir, result)
     from . import specs
     plan = specs.read_plan(workdir) or {}
     if result["outcome"] == "outline":
@@ -110,7 +115,14 @@ def check_result(workdir, row, root=None):
     except OSError:
         return result, "没有找到 交付.md。"
     names = _section_names(doc)
-    missing = [s for s in SECTIONS_ALWAYS if not any(s in n for n in names)]
+    open_item = root is not None and is_open_item(root, Path(workdir).name)
+    if open_item:   # an idea is told, not filed: its sources at the end, no 「我做的假设」 section asked for
+        if not any(w in n for n in names for w in ("用到的资料", "来源")):
+            return result, "交付.md 最后一节写「## 来源」：用到的链接或出处。"
+        problem = open_style_problem(doc)
+        if problem:
+            return result, problem
+    missing = [] if open_item else [s for s in SECTIONS_ALWAYS if not any(s in n for n in names)]
     if missing:
         return result, "交付.md 最后要有这两节小标题：" + "、".join(f"## {s}" for s in missing) + "。"
     sections = TEMPLATES.get(template, [])   # an owner's own kind: its spec says the headings, nothing fixed here
@@ -120,7 +132,7 @@ def check_result(workdir, row, root=None):
     found = [w for w in PLACEHOLDERS if w in doc]
     if found:
         return result, "交付.md 里还有占位文字：" + "、".join(found) + "。换成真实内容。"
-    body = re.split(r"^#{1,6}\s*用到的资料", doc, flags=re.M)[0]
+    body = re.split(r"^#{1,6}\s*(?:用到的资料|来源)", doc, flags=re.M)[0]
     length = len(_plain(body))
     if length < 80:
         return result, "交付.md 正文太短，像没做完。"
@@ -140,6 +152,74 @@ def check_result(workdir, row, root=None):
             return result, specs.review_request(plan) if plan.get("review") else \
                 "交之前对照检查清单逐条自查，结论写进 自审.md（## 自审，每条一行：「✓」或改了什么），再交。"
     return result, None
+
+
+def handed_of(root, rid):
+    """The last hand-off to the owner (交接.json): when, by which job / AI, what to decide; returned once handed back."""
+    try:
+        data = json.loads((record_copy(root, rid) / "交接.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def since_handoff(root, config, handed, limit=6000):
+    """What was said in the original conversation after the hand-off, as plain lines (the next round reads it first);
+    "" when nothing was said there since, None when it could not be read."""
+    from .sessions import transcript
+    try:
+        entries = transcript(root, config, handed["job"]).get("entries") or []
+    except (MatrixError, KeyError, OSError):
+        return None   # could not be read (not the same as: nothing said since)
+    stamp = str(handed.get("at") or "")[:16].replace("T", " ")[5:]   # transcript times are 「MM-DD HH:MM」
+    who = {"ai": "AI", "task": "本人", "me": "本人", "user": "本人"}
+    lines = [f"[{e.get('at', '')}] {who.get(e.get('who'), e.get('who') or '')}：{e.get('text', '').strip()}"
+             for e in entries if str(e.get("at") or "") >= stamp and e.get("who") in who and str(e.get("text") or "").strip()]
+    text = "\n\n".join(lines)
+    return text if len(text) <= limit else "……\n" + text[-limit:]
+
+
+def is_open_item(root, rid):
+    """An idea, a way to play, copy, an explanation: by 小清's plan when there is one, else by the item's words."""
+    from . import xiaobo
+    rec = xiaobo.plan_of(root, rid) or {}
+    if isinstance(rec.get("plan"), dict) and "open" in rec["plan"]:
+        return bool(rec["plan"]["open"])
+    try:
+        from .pastwork import is_open
+        from .snapshot import _snapshot
+        return is_open(next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == rid), {}))
+    except Exception:
+        return False
+
+
+def open_style_problem(doc):
+    """The light way of writing up an open-ended thing: no report scaffolding, no citation numbers in the text."""
+    body = re.split(r"^#{1,6}\s*(?:用到的资料|来源|参考)", doc, flags=re.M)[0]
+    if CITATION.search(body):
+        return "这是开放性的事（想法、玩法、文案、讲解）：正文不带 [1]、[1、5] 这样的引用编号，用到的资料统一放在最后一节「来源」。"
+    heads = _section_names(body)
+    if any(h in ("推荐", "推荐方案") or "选项对比" in h or "拍板" in h for h in heads):
+        return "这是开放性的事：不用「推荐 / 选项对比 / 需要你拍板」这套小标题。先一句话说清这次交什么，再给 1–3 个想法，各一段。"
+    return None
+
+
+def handoff_problem(root, workdir, result):
+    """outcome handoff: only where the plan says to stop part way; says what was done, what the owner decides next."""
+    from . import xiaobo
+    if root is not None:
+        rec = xiaobo.plan_of(root, Path(workdir).name) or {}
+        if ((rec.get("plan") or {}).get("handoff") or {}).get("mode") != xiaobo.HANDOFF[1]:
+            return "这件事的计划是 AI 做完，不能 handoff；方向拿不准就交 blocked 问一句。"
+    done, nxt = " ".join(str(result.get("done") or "").split()), " ".join(str(result.get("next") or "").split())
+    if not done or not nxt:
+        return "交给本人时写 done（做了什么，60 字内）和 next（接下来要本人定什么，40 字内）。"
+    if len(done) > 120 or len(nxt) > 80:
+        return "done 60 字内、next 40 字内，说清就行。"
+    choices = result.get("choices", [])
+    if not isinstance(choices, list) or len(choices) > 3 or any(not isinstance(c, str) or not c.strip() or len(c) > 60 for c in choices):
+        return "choices 是要本人挑的 0–3 个方向，每个一句（30 字内）；没有就写 []。"
+    return None
 
 
 def draft_problem(result, root):
@@ -220,6 +300,10 @@ def _planned_problem(workdir, result, plan):
     # A short answer can be the entire deliverable; an empty Markdown shell cannot.
     if not any(char.isalnum() for char in _plain(doc)):
         return "交付.md 没有正文，请按已确认的方案填写。"
+    if plan.get("open"):
+        problem = open_style_problem(doc)
+        if problem:
+            return problem
     return xiaobo.evidence_problem(plan, result)
 
 
@@ -250,7 +334,7 @@ def planned_prompt(root, row, plan_text, workdir):
     guide += [body for head, body in _sections(template) if head.startswith(GUIDE_SECTIONS)]
     (Path(workdir) / GUIDE_FILE).write_text("\n\n".join(guide), encoding="utf-8")
     (Path(workdir) / "计划.md").write_text(plan_text, encoding="utf-8")
-    return prompt_text(root, "do.md").format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", plan=plan_text)
+    return prompt_text(root, "do.md").format(item=f"#{row.get('编号')} {_one(row.get('标题'))}", plan=plan_text, n=row.get("编号"))
 
 
 def resume_prompt(changes, timed_out):
@@ -423,6 +507,39 @@ class Item:
             notify(self.config, client, state)
         self.done_status("卡住", question[:28], tokens)
         return {"record_id": self.rid, "result": "blocked", "question": question}
+
+    def hand_to_owner(self, result, job, tokens):
+        """The plan said to stop here: the item waits for the owner (状态 卡住, 进度 交给你接着聊), and its conversation says
+        what was done, what the owner decides next, the directions to pick from and the draft so far. The owner goes on
+        talking in the same conversation (the button on that line opens it) and hands the result back from there."""
+        from .prework import _v1, current, mark_handed, notify
+        from .prework_store import WorkQueue
+        from . import thread as conversation
+        keep = self.keep_files()
+        done, nxt = " ".join(str(result.get("done") or "").split()), " ".join(str(result.get("next") or "").split())
+        choices = [" ".join(str(c).split()) for c in result.get("choices") or [] if str(c).strip()][:3]
+        with project(self.root, self.config) as (client, state):
+            self.require_active()
+            current(self.config, client, state, self.rid, self.version)
+            WorkQueue(state).block(self.rid, self.version, HANDED)
+            if _v1(state):
+                mark_handed(self.config, client, state, self.rid)
+            notify(self.config, client, state)
+        handed = {"at": now().isoformat(timespec="seconds"), "job": job["id"], "driver": job.get("driver") or "",
+                  "version": self.version, "done": done, "next": nxt, "choices": choices}
+        (keep / "交接.json").write_text(json.dumps(handed, ensure_ascii=False, indent=1), encoding="utf-8")
+        try:
+            draft = (keep / "交付.md").read_text(encoding="utf-8").strip()
+        except OSError:
+            draft = ""
+        text = f"先做到这里，交给你接着聊。\n\n**做了什么**　{done}\n\n**接下来要你定**　{nxt}"
+        if choices:
+            text += "\n\n**可以选的方向**\n" + "\n".join(f"- {c}" for c in choices)
+        if draft:
+            text += "\n\n---\n\n" + (draft if len(draft) <= 2400 else draft[:2400].rstrip() + "\n……（全文在任务结果里）")
+        conversation.add(self.root, self.rid, "ai", "handoff", text, driver=job.get("driver") or None)
+        self.done_status(HANDED, nxt[:28], tokens)
+        return {"record_id": self.rid, "result": "handed"}
 
     KEPT = ("交付.md", "结果.json", "事件.md", "任务单.md", "背景.md", "提纲.md", "自审.md", "规格.md", ".plan.json",
             ".thread", ".claude-session", ".gemini-session", ".seen.json")

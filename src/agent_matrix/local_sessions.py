@@ -746,6 +746,53 @@ def cindy_setup_text(root):
 第三步，用 schedule_get 读回来核对：名称、频率、工作目录、前置检查、Webhook 都对。最后用几行告诉我：哪些配好了、试叫通没通。"""
 
 
+def continue_chat(config, job, engine, session, link):
+    """「在 X 中接着聊」: the AI's own desktop app, right at this conversation; else a terminal that resumes it in the
+    folder it ran in. MatrixError when neither can — the page then shows the conversation's text instead.
+    Only opens: nothing is said into the conversation."""
+    from . import sessions
+    where = sessions.open_with(engine, session, link)
+    if where == "link":
+        return {"link": link}
+    if where in ("cindy", "claude") and link:
+        return {**open_native(link), "engine": engine}
+    if where == "cindy":
+        return {**open_native("cindy://session/" + session), "engine": "cindy"}
+    if where == "claude":
+        return {**open_claude(None, session), "engine": "claude"}
+    if where == "chatgpt":
+        try:
+            return {**(open_native(link) if link else open_gpt_in_chatgpt(session)), "engine": "gpt"}
+        except MatrixError:
+            where = "terminal"   # the ChatGPT app could not take it: the command line, same conversation
+    if where != "terminal":
+        raise MatrixError("这段对话在这台电脑上打不开。")
+    folder = job.get("folder") or ""
+    if not folder or not Path(folder).is_dir():
+        raise MatrixError("这段对话当时的工作文件夹已经不在了，终端里接不上。")
+    if engine == "gpt":
+        from .workenv import _env, codex_binary, provider_overrides
+        binary = codex_binary(config)
+        if not binary:
+            raise MatrixError("没有找到 codex 命令，终端里接不上。")
+        sessions.resume_cli(binary, ["resume", *provider_overrides(), session], folder, env=_env(config))
+    elif engine == "claude":
+        from .workenv import claude_binary
+        binary = claude_binary(config)
+        if not binary or not sessions.SAFE_ID.fullmatch(session or ""):
+            raise MatrixError("没有找到 claude 命令，终端里接不上。")
+        sessions.resume_cli(binary, ["--resume", session], folder)
+    elif engine == "gemini":
+        from .workenv import gemini_binary
+        binary = gemini_binary(config)
+        if not binary:
+            raise MatrixError("没有找到 Gemini 命令，终端里接不上。")
+        sessions.resume_cli(binary, ["--resume", session], folder)
+    else:
+        raise MatrixError("这段对话在这台电脑上打不开。")
+    return {"opened": "terminal", "engine": engine}
+
+
 def open_session(root, config, job_id, original=False):
     """Open one conversation so the owner can keep talking to it: a link → returned for the browser;
     a local GPT / Claude conversation → a Terminal window that resumes it."""
@@ -757,18 +804,10 @@ def open_session(root, config, job_id, original=False):
     from . import sessions
     job = sessions._job(root, job_id)
     engine, session, link = sessions._session_of(job)
+    if original:
+        return continue_chat(config, job, engine, session, link)
     if link:
         return open_native(link) if sessions.NATIVE_URI.fullmatch(link) else {"link": link}
-    if original and engine == "gpt" and session and ID.fullmatch(session):
-        try:
-            return open_gpt_in_chatgpt(session)
-        except MatrixError:
-            from .workenv import _env, codex_binary, provider_overrides
-            binary = codex_binary(config)
-            if not binary:
-                raise
-            sessions.resume_cli(binary, ["resume", *provider_overrides(), session], job["folder"], env=_env(config))
-            return {"opened": "terminal"}
     if engine == "gemini" and session and ID.fullmatch(session):
         from .workenv import gemini_binary
         binary = gemini_binary(config)
@@ -776,19 +815,8 @@ def open_session(root, config, job_id, original=False):
             raise MatrixError("未找到 Gemini CLI，无法打开原对话。")
         sessions.resume_cli(binary, ["--resume", session], job["folder"])
         return {"opened": "terminal"}
-    if engine == "claude" and session:
-        try:
-            return {**open_claude(session), "engine": engine}
-        except MatrixError:
-            # no Claude desktop app to take claude:// links: the command line, resumed in the item's folder
-            from .workenv import claude_binary
-            binary = claude_binary(config)
-            if not binary or not sessions.SAFE_ID.fullmatch(session):
-                raise MatrixError("无法打开原 Claude 对话。")
-            sessions.resume_cli(binary, ["--resume", session], job["folder"])
-            return {"opened": "terminal", "engine": engine}
-    if original:
-        raise MatrixError("这轮没有留下可打开的原对话地址。")
+    if engine == "claude" and session:   # the same way 「接着聊」 goes (Claude.app does not load command-line conversations)
+        return continue_chat(config, job, engine, session, link)
     # the built-in GPT runs `codex exec`: read here (default), in the ChatGPT app, or resumed in Terminal (设置 → AI 对话)
     where = gpt_open_choice(root)
     if where == "chatgpt" and session:

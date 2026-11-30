@@ -36,7 +36,7 @@ POLL_CHOICES = (1, 5, 10, 15, 30, 60)  # 多久读一次聊天, minutes
 PAGE = Path(__file__).with_name("app") / "xinxiang.html"
 
 
-OWNER_ACTS = {"/api/commands", "/api/cmd", "/api/say", "/api/plan", "/api/item/new", "/api/item/ai", "/api/session/start",
+OWNER_ACTS = {"/api/commands", "/api/cmd", "/api/say", "/api/plan", "/api/item/new", "/api/item/ai", "/api/session/start", "/api/item/chat-done",
               "/api/session/pickup"}   # the owner asks 小清 to do something: it runs now, whatever the hours
 
 
@@ -182,6 +182,17 @@ def _full_at(value, now=None):
     return text[:16]
 
 
+def _handed_view(root, item):
+    from .itemwork import handed_of
+    h = handed_of(root, item["rid"]) or {}
+    if not h:
+        return None
+    s = next((x for x in item.get("sessions") or [] if x.get("job") == h.get("job")), None)
+    return {"at": str(h.get("at") or "")[5:16].replace("T", " "), "done": h.get("done") or "", "next": h.get("next") or "",
+            "choices": h.get("choices") or [], "job": h.get("job"), "returned": bool(h.get("returned")),
+            "open_with": (s or {}).get("open_with") or "", "can_open": bool(s and s.get("can_open"))}
+
+
 def _conversations(root, items, running, external):
     """对话中心: 小清's own chats and ALL AI sessions working (or that worked) on items (Claude / Codex / Cindy / Gemini),
     each tagged with its real unified project name, status, item number, and native open link so every task run can be
@@ -258,7 +269,7 @@ def _conversations(root, items, running, external):
             "at": at, "project": meta["project"], "initiator": meta["initiator"],
             "items": meta["items"], "engine": s.get("engine") or "", "driver": s.get("driver") or "",
             "status": "回复中" if working else "已结束",
-            "working": working, "local": bool(s.get("local")),
+            "working": working, "local": bool(s.get("local")), "open_with": s.get("open_with") or "",
             "can_open": bool(s.get("can_open") or s.get("native_job") or s.get("job")),
         })
     item_convs.sort(key=lambda x: x["at"], reverse=True)               # newest first,
@@ -495,6 +506,8 @@ def build_state(root):
         item["provider_for"] = provider_assignments.get(item["rid"])
         item["task_model"] = item_models.get(item["rid"])
         item["sessions"] = sessions_of.get(item["rid"], [])
+        if item["progress"] == "交给你接着聊":   # itemwork.HANDED: handed to the owner to talk through: what to decide, which conversation it was
+            item["handed"] = part("交给你接着聊", lambda: _handed_view(root, item), None)
     part("来源和人", lambda: _origins(root, rows, items), None)
     from . import organization
     part("事项归属", lambda: organization.decorate(root, rows, items, project_list, placed), None)
@@ -1844,12 +1857,13 @@ class Handler(BaseHTTPRequestHandler):
                         from .config import load
                         from .engines import item_engine
                         taskmodels.resolve(root, load(root / "config.yaml"), "execute", item_engine(root, rid), rid)
-                    done = xiaobo.approve(root, rid, body.get("revision")) if body.get("op") == "approve" else None
+                    choice = body.get("choice") if isinstance(body.get("choice"), str) else None   # a direction picked right in the plan
+                    done = xiaobo.approve(root, rid, body.get("revision"), choice) if body.get("op") == "approve" else None
                 except ValueError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 if not done:
                     return self._send(400, {"ok": False, "reply": "这份计划已经不在等你了，刷新看看。"})
-                thread.add(root, rid, "me", "feedback", "照小清的计划做")
+                thread.add(root, rid, "me", "feedback", f"照小清的计划做，方向选：{choice}" if choice else "照小清的计划做")
                 threading.Thread(target=kick, args=(root, load_config(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
                 return self._send(200, {"ok": True})
             if path == "/api/xiaobo":   # 小清 may read these folders (only these), and which ones there are to pick from
@@ -2597,6 +2611,13 @@ class Handler(BaseHTTPRequestHandler):
                     extra = {"where": str(body["app"])} if path == "/api/session/pickup" and body.get("app") else {}   # this item, this once
                     return self._send(200, {"ok": True, **start(root, load(root / "config.yaml"), item,
                                                                history=_history_text(root, row["record_id"], 40), **extra)})
+                except MatrixError as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/item/chat-done":   # 聊完了，接着做: the owner talked it through in the AI's own conversation
+                from .models import MatrixError
+                from .drive import chat_returned
+                try:
+                    return self._send(200, chat_returned(root, str(body.get("rid") or ""), by="me", summary=str(body.get("summary") or "")))
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/session/open":

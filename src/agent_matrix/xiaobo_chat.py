@@ -346,7 +346,7 @@ def with_thread(root, msgs, cid=None, rid=None):
         return msgs
     who = {"ai": "执行 AI", "system": "系统", "jira": "Jira"}
     extra = [{"id": f"t{k}", "at": m["iso_at"], "from": "me" if m["from"] == "me" else "xiaobo", "kind": "thread",
-              "ask": m["kind"] == "ask", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
+              "ask": m["kind"] == "ask", "handoff": m["kind"] == "handoff", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
               "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"]}
              for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
     from . import xiaobo

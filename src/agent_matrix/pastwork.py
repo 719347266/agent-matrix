@@ -13,7 +13,12 @@ import re
 from . import itemlinks, memory, projects, thread
 
 EXAMPLE_CAP = 1500
-KIND_WORDS = [("需求文档", r"需求|PRD|prd|规则|功能说明"), ("调研报告", r"调研|研究|竞品|分析报告"), ("周报", r"周报|周总结|周汇报"), ("会议材料", r"会议材料|议程|会前|开会|会上"),
+# 开放性的事：要的是想法、玩法、文案、讲解，交的是几段能拿去聊的话，不是要拍板的文档。它的范例只能是同样开放的事，
+# 没有就不给——拿需求稿、方案当范例，交付就会套上「推荐 / 选项对比 / 需要你拍板」（#118 开脑洞就是这么被退回的）。
+OPEN_KIND = "想法"
+OPEN_WORDS = r"脑洞|构思|创意|点子|想法|玩法|文案|标语|口号|slogan|风格|讲解|讲明白|讲清楚|讲给|科普|命名|起名|灵感|好玩"   # not 故事: 用户故事 is a requirement
+KIND_WORDS = [(OPEN_KIND, OPEN_WORDS),
+              ("需求文档", r"需求|PRD|prd|规则|功能说明"), ("调研报告", r"调研|研究|竞品|分析报告"), ("周报", r"周报|周总结|周汇报"), ("会议材料", r"会议材料|议程|会前|开会|会上"),
               ("回复草稿", r"回复|回信|答复|草稿"), ("数据汇总", r"数据|汇总|统计|报表|盘点|指标"),
               ("方案", r"方案|规划|计划|策略|思路|设计")]
 
@@ -31,15 +36,28 @@ def _local(root, record_id):
     return Path(root) / "state/work" / str(record_id) / "交付.md"
 
 
+def _words(row):
+    return " ".join(_one((row or {}).get(k)) for k in ("标题", "下一步动作", "完成标准"))
+
+
+def is_open(row):
+    """An open-ended item (an idea, a way to play, copy, an explanation): by what it says, not by what an earlier round
+    filed it under — a brainstorm handed in as a 「方案」 is still a brainstorm."""
+    return bool(re.search(OPEN_WORDS, _words(row), re.I))
+
+
 def kind_of(root, row):
-    """The kind of deliverable this item makes: what an earlier round said in 结果.json, else guessed from its words."""
+    """The kind of deliverable this item makes: open-ended by its words first; else what an earlier round said in
+    结果.json, else guessed from its words."""
+    if is_open(row):
+        return OPEN_KIND
     try:
         kind = json.loads((_local(root, row.get("record_id")).parent / "结果.json").read_text(encoding="utf-8")).get("template")
         if kind and kind != "其他":
             return str(kind)
     except (OSError, ValueError, AttributeError):
         pass
-    text = " ".join(_one(row.get(k)) for k in ("标题", "下一步动作", "完成标准"))
+    text = _words(row)
     return next((kind for kind, words in KIND_WORDS if re.search(words, text)), None)
 
 
@@ -111,12 +129,19 @@ def examples(root, rows, row, limit=2, rejected_limit=3):
         return None, [], []
     recent = sorted(latest.values(), key=lambda o: o["at"], reverse=True)
     kind, project = kind_of(root, row), _project_name(root, rows, me)
-    choices = []
-    if kind:
-        choices.append((f"同为「{kind}」", lambda o: o["template"] == kind))
-    if project:
-        choices.append((f"同在项目「{project}」", lambda o: o["project"] == project))
     by_id = {r.get("record_id"): r for r in rows}
+    open_me = kind == OPEN_KIND
+
+    def same_nature(o):   # an idea is shown ideas, a document documents; never one for the other
+        other = by_id.get(o["record_id"])
+        return (is_open(other) if other else o["template"] == OPEN_KIND) == open_me
+    choices = []
+    if open_me:
+        choices.append(("同为开放性的事（想法、玩法、文案、讲解）", same_nature))
+    elif kind:
+        choices.append((f"同为「{kind}」", lambda o: o["template"] == kind and same_nature(o)))
+    if project:
+        choices.append((f"同在项目「{project}」" + ("、同样是开放性的事" if open_me else ""), lambda o: o["project"] == project and same_nature(o)))
     for basis, same in choices:
         passed = []
         for o in recent:

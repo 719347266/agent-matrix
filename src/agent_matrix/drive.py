@@ -1133,13 +1133,16 @@ def _prepare_plan(root, config, driver):
         if changes:
             (folder / "本人新的要求.md").write_text("\n".join(f"- {c}" for c in changes), encoding="utf-8")
     from .background import _one
+    from .pastwork import is_open
     n = row.get("编号")
     what = "看进度" if owner else "写简报和计划"
+    must = [] if owner else xiaobo.handoff_reasons(root, row)   # the owner has to make up their mind: the plan stops part way
+    told = ("\n\n## 这件事要先做几步再交给本人（代码判断的，不能改成 AI 做完）\n" + "\n".join(f"- {x}" for x in must)) if must else ""
     return {"id": f"plan-{rid}-{str(version)[:8]}", "kind": "plan", "title": f"小清给 #{n} {_one(row.get('标题'))[:20]} {what}",
             "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder),
-            "ref": {"record_id": rid, "version": version, **({"owner": True} if owner else {})}, "output": ["计划.json"],
-            "lease_until": _lease(OTHER_LEASE_MINUTES),
-            "instructions": promptfile.read(root, "plan.md") + ("\n\n" + promptfile.read(root, "plan_owner.md") if owner else "")}
+            "ref": {"record_id": rid, "version": version, **({"owner": True} if owner else {"must_hand_off": must, "open": is_open(row)})},
+            "output": ["计划.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
+            "instructions": promptfile.read(root, "plan.md") + ("\n\n" + promptfile.read(root, "plan_owner.md") if owner else told)}
 
 
 def _submit_plan(root, config, job):
@@ -1151,7 +1154,10 @@ def _submit_plan(root, config, job):
     except (OSError, ValueError):
         data = None
     owner = bool(job["ref"].get("owner"))
-    plan, problems = xiaobo.validate(data, skills=xiaobo.installed_skills(), folders_ok=lambda f: xiaobo.allowed(root, f), owner=owner)
+    plan, problems = xiaobo.validate(data, skills=xiaobo.installed_skills(), folders_ok=lambda f: xiaobo.allowed(root, f), owner=owner,
+                                     must_hand_off=job["ref"].get("must_hand_off") or ())
+    if plan and not owner:
+        plan["open"] = bool(job["ref"].get("open"))   # an idea, a way to play, copy: the light way of writing it up
     if problems:
         if job["rounds"] < MAX_FIX_ROUNDS:
             job["rounds"] += 1
@@ -1188,7 +1194,8 @@ def _submit_plan(root, config, job):
         inbox.add(root, f"plan-{rid}-{str(version)[:8]}", f"小清 · #{n} 的计划写好了，等你看一眼\n{plan['goal']}{ask}", kind="plan")
     else:
         conversation.add(root, rid, "ai", "say", xiaobo.plan_said(plan, False), driver=xiaobo.NAME)
-    activity.log(root, "detect", f"小清给 #{n} 写了计划（{plan['tier']}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
+    hand = "，做到一步交给你" if (plan.get("handoff") or {}).get("mode") == xiaobo.HANDOFF[1] else ""
+    activity.log(root, "detect", f"小清给 #{n} 写了计划（{plan['tier']}{hand}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
     _close(root, job, "done")
     if saved["state"] == "ok":
         try:
@@ -1238,7 +1245,10 @@ def _prepare_check(root, config, driver):
     plan = xiaobo.plan_of(root, rid) or {}
     keep = record_copy(root, rid)
     folder = scratch(root, "check", f"{rid}-{now().strftime('%Y%m%d%H%M%S')}")
-    (folder / "计划.md").write_text(xiaobo.render(plan.get("plan") or {}), encoding="utf-8")
+    from .itemwork import handed_of
+    handed = handed_of(root, rid) or {}
+    back = handed.get("returned") if handed.get("consumed") == version else None   # this round went on from the owner's chat
+    (folder / "计划.md").write_text(xiaobo.render({**(plan.get("plan") or {}), **({"returned": back} if back else {})}), encoding="utf-8")
     for name in ("交付.md", "自审.md", "事件.md"):
         if (keep / name).is_file():
             shutil.copyfile(keep / name, folder / name)
@@ -1346,11 +1356,25 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     told = brief(root, item.rid, rows)
     plan = xiaobo.plan_of(root, item.rid)
     planned = bool(plan and plan.get("state") == "ok" and isinstance(plan.get("plan"), dict))
+    from .itemwork import handed_of, since_handoff
+    handed = handed_of(root, item.rid)
+    moved_on = bool(handed) and handed.get("version") != item.version   # the owner handed it back, answered, or added words
+    returned = (handed.get("returned") or {"by": "me", "summary": "（本人直接补了话，见本人新补充的要求）"}) if moved_on else None
+    if returned and handed.get("consumed") not in (None, item.version):
+        returned = None   # an earlier round already went on from that chat
+    elif returned and not handed.get("consumed"):
+        from .itemwork import record_copy
+        (record_copy(root, item.rid) / "交接.json").write_text(json.dumps({**handed, "consumed": item.version}, ensure_ascii=False, indent=1),
+                                                             encoding="utf-8")
+    talked = since_handoff(root, config, handed) if returned else ""   # what the owner and that AI said after the hand-off
+    if talked:
+        (item.workdir / "原对话最新内容.md").write_text(talked, encoding="utf-8")
     if planned:   # 小清 thought it through: its brief and plan are what the AI reads; no fixed kind of document, no template
         from . import specs
         specs.keep_plan(item.workdir, {"planned": True, "workdir": str(item.workdir)})
         stage = ""
-        base = planned_prompt(root, row, xiaobo.render(plan["plan"], xiaobo.installed_skills()), item.workdir)
+        shown = {**plan["plan"], "returned": returned} if returned else plan["plan"]
+        base = planned_prompt(root, row, xiaobo.render(shown, xiaobo.installed_skills()), item.workdir)
     else:
         stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
         base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
@@ -1359,6 +1383,12 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         extra += ["", "## 这件事之前的对话（小清保存；可能是别的 AI 做的，接着往下，不要从头来）", history]
     if changes:
         extra += ["", "## 本人新补充的要求（这一轮必须照做）", *[f"- {c}" for c in changes]]
+    if returned:   # handed to the owner and back: what they settled in the original conversation leads this round
+        extra += ["", "## 本人在原对话里接着聊过，交回来了（先读这段，照聊定的做完）",
+                  f"交回时说：{returned.get('summary') or '按聊定的接着做'}",
+                  talked or ("（原对话里交接之后没有新的话，按上面这句做。）" if talked == "" else "（原对话读不到，按上面这句做。）")]
+        changes = [*changes, ("本人在原对话里聊完了，先读 原对话最新内容.md 再动手" if talked else "本人在原对话里聊完了，按交回时说的做")
+                   + "；这一轮照聊定的做完，结果.json 交 done（还要本人再拍板的才交 handoff）"]
     sent_back = xiaobo.rework_text(root, item.rid, item.version)
     if sent_back:   # 小清 read the last version against its plan and sent it back: fix these, in the same conversation
         extra += ["", "## 小清核对后发回（这一轮必须改到，改完照常交）", sent_back]
@@ -1869,6 +1899,11 @@ def _submit_item(root, config, job):
         return {"ok": True, "status": "blocked"}
     if result["outcome"] == "handled":
         return _handled(root, item, job, result)
+    if result["outcome"] == "handoff":   # as far as the plan said: the owner talks it through in this same conversation
+        item.hand_to_owner(result, job, 0)
+        _close(root, job, "blocked")
+        return {"ok": True, "status": "handed",
+                "note": "交给本人了：本人会在这段对话里接着跟你聊。聊定了本人说「交回去」，你运行 xinxiang back 把结果交回超级清单。"}
     _keep_spec(root, item)
     if result["outcome"] == "outline":
         item.keep_files()
@@ -1928,6 +1963,33 @@ def _reply_command(root, command):
     run = subprocess.run([sys.executable, "-m", "agent_matrix.reply", "--text", command, "--source", "ai"], cwd=root, capture_output=True,
                          text=True, encoding="utf-8", timeout=180)
     return "✓" in (run.stdout or "")
+
+
+def chat_returned(root, rid, *, by="me", summary="", reply=None):
+    """The owner talked it through in the AI's own conversation and hands the item back — from the item page
+    (「聊完了，接着做」, by="me") or by asking that AI to hand it back (xinxiang back, by=its name). Said in the item's
+    conversation, kept for the next round (it reads the newest part of that conversation first), and the item goes
+    back to the AI the way an answer does (补充材料 → 进行中). reply: runs an owner command (tests stand in for it)."""
+    from . import thread as conversation
+    from .background import _one
+    from .itemwork import HANDED, handed_of, record_copy
+    from .snapshot import _snapshot
+    handed = handed_of(root, rid)
+    row = next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == rid), None)
+    if not handed or not row or _one(row.get("进度")) != HANDED:
+        raise MatrixError("这件事现在没有交给你接着聊，不用交回。")
+    summary = " ".join(str(summary or "").split())[:200]
+    handed["returned"] = {"at": now().isoformat(timespec="seconds"), "by": by, "summary": summary}
+    (record_copy(root, rid) / "交接.json").write_text(json.dumps(handed, ensure_ascii=False, indent=1), encoding="utf-8")
+    said = ("聊完了，接着做" + (f"：{summary}" if summary else "（按原对话里聊定的）")) if by == "me" else \
+        f"在原对话里和你聊完了，交回来：{summary or '按聊定的接着做'}"
+    conversation.add(root, rid, "me" if by == "me" else "ai", "say", said, driver=None if by == "me" else by)
+    from . import xiaobo
+    xiaobo.carry_over(root, rid)
+    command = f"{row.get('编号')} + 本人在原对话里聊完了，" + (f"聊定的是：{summary}" if summary else "按聊定的接着做")
+    if not (reply or _reply_command)(root, command):
+        raise MatrixError("没能把这件事交回给 AI，请稍后再试。")
+    return {"ok": True, "n": row.get("编号")}
 
 
 def _handled(root, item, job, result):
@@ -2231,7 +2293,8 @@ def main(argv=None):
         return mailtool.main(argv[1:])
     p = argparse.ArgumentParser(prog="xinxiang", description="小清驱动协议：任何 AI 都能领活、交活")
     p.add_argument("command", choices=["hello", "next", "step", "say", "submit", "ask", "release", "handoff", "guide", "status", "gate",
-                                        "wake-hook", "context"])
+                                        "wake-hook", "context", "back"])
+    p.add_argument("--summary", default="", help="back：本人在这段对话里和你聊定了什么（一句话）")
     p.add_argument("--url", help="wake-hook：小清有活时请求这个地址来叫醒你（Standard Webhooks 签名）；空 = 取消")
     p.add_argument("--secret", help="wake-hook：签名密钥（不给就用小清生成的那串）")
     p.add_argument("--name", help="hello：你是谁（Antigravity、Gemini、Claude Code、Cursor …）")
@@ -2259,6 +2322,13 @@ def main(argv=None):
         return 1
     install_shim(root)
     try:
+        if args.command == "back":   # the owner talked it through with this AI and says 「交回去」: the item goes on from there
+            rid = _record_of(root, args.n) if args.n else None
+            if not rid:
+                raise MatrixError("要 --n：这件事的编号。")
+            print(json.dumps(chat_returned(root, rid, by=args.driver if args.driver != "外部 AI" else "AI", summary=args.summary),
+                             ensure_ascii=False))
+            return 0
         if args.command == "guide":
             print(guide_text(_cmd()))
             return 0
