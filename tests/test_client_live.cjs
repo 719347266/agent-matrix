@@ -365,7 +365,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   const gatedState=clone(base);gatedState.gate={allowed:false,state:"login",user:null};gatedState.settings={onboarded:true,cloud:{servers:{cn:true},methods:{},regions:{cn:"国内"}}};
   const gated=harness(async(url,opts)=>url==="/api/state"?response(gatedState):response({ok:true,methods:[{provider:"email",configured:true}]}));
   await gated.run("load()");gated.run('S.item=1;S.view="mem";S.ob={step:0};render()');
-  assert.match(gated.elements.get("#main").innerHTML,/登录超级清单/);assert.doesNotMatch(gated.elements.get("#main").innerHTML,/认识你|测试事项/);assert.equal(gated.elements.get("#side").innerHTML,"");
+  assert.match(gated.elements.get("#main").innerHTML,/真正的AI待办，自动收，直接办。/);assert.doesNotMatch(gated.elements.get("#main").innerHTML,/认识你|测试事项/);assert.equal(gated.elements.get("#side").innerHTML,"");
   gatedState.gate={allowed:true,state:"ready",user:"one"};gatedState.settings={onboarded:false,guide_version:7};await gated.run("load()");assert(gated.run("S.ob"));
   gated.run('S.ob={step:OB.findIndex(x=>x.key==="ai")};S.subs=[{name:"claude",state:"live",installed:true,label:"Claude",models:[{value:""}]}];D.settings.engine="claude";D.settings.engine_tests={claude:{ok:true}};D.system={listener:"没在运行",engines:{claude:true,codex:false}}');
   assert.equal(gated.run("obReady(setupSteps())"),true);assert.match(gated.run("obView()"),/>下一步</);assert.match(gated.run("obView()"),/retryListener/);

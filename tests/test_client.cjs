@@ -296,7 +296,7 @@ function reset(item) {
     evaluate('S._keepCloud=D.settings.cloud; S._keepM=S.cloudMethods; S._keepAuth=S._authUser; D.settings.cloud={...D.settings.cloud,servers:{cn:true},regions:{cn:"国内"}}; S._authUser=undefined; S.emailLogin=null; S.cloudMethods={cn:[{provider:"apple",configured:true,browser:true,native:false,name:"Apple"},{provider:"dingtalk",configured:false,name:"钉钉"},{provider:"email",configured:true,name:"邮箱"}]}');
     let gate=evaluate("loginGatePage()");
     assert.match(gate,/class="apple-btn"[^>]*onclick="cloudLogin\('cn','apple'\)"[\s\S]*通过 Apple 登录/);
-    assert.match(gate,/使用邮箱验证码登录/); assert.doesNotMatch(gate,/钉钉|暂未开通|灰色/, "a method that is not switched on is not shown at all");
+    assert.match(gate,/使用邮箱验证码登录/); assert.match(gate,/<h1>真正的AI待办，自动收，直接办。<\/h1>/); assert.doesNotMatch(gate,/登录后开始使用|登录超级清单/,"the slogan replaces the heading and its explanation"); assert.doesNotMatch(gate,/钉钉|暂未开通|灰色/, "a method that is not switched on is not shown at all");
     assert.match(gate,/登录即表示你同意/); assert.doesNotMatch(gate,/>跳过<|游客|先试用/);
     evaluate('S.cloudMethods={cn:[{provider:"apple",configured:false,name:"Apple"},{provider:"email",configured:true,name:"邮箱"}]}');
     gate=evaluate("loginGatePage()"); assert.doesNotMatch(gate,/Apple|apple-btn/, "Apple not available here: no row, not a disabled button"); assert.doesNotMatch(gate,/login-or/);
@@ -396,7 +396,7 @@ function reset(item) {
   assert.match(acct,/验证码已发到 wang@example.com/);
   evaluate('S.emailLogin.until=0'); assert.match(pane("account"),/id="em-send" class="btn"  onclick="cloudEmailCode\(\)">重新发送</);
   assert.match(pane("account"),/id="em-hint"[^>]*>没收到？看看垃圾邮件，或<button[^>]*onclick="cloudEmailCode\(\)">重新发送</);
-  evaluate('S.emailLogin={region:"cn"}; S.ob={step:1,started:true}'); assert.match(evaluate("loginGatePage()"),/登录超级清单[\s\S]*id="em-addr"/, "email is available before onboarding");
+  evaluate('S.emailLogin={region:"cn"}; S.ob={step:1,started:true}'); assert.match(evaluate("loginGatePage()"),/真正的AI待办，自动收，直接办。[\s\S]*id="em-addr"/, "email is available before onboarding");
   evaluate('S.ob=null; S.emailLogin=null; S.cloudMethods=null; delete D.settings.cloud');
   // 你主要做什么: one line in the owner's own words, no fixed roles; a guess by 小清 says so
   evaluate(`D.settings.positioning={text:"产品",by:"AI"}`);

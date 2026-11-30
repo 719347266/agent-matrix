@@ -1814,7 +1814,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .login-alt{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border-radius:10px;border:1px solid var(--line-strong,var(--line));background:var(--sheet);color:var(--ink);font-size:15px;font-weight:520;cursor:pointer;width:100%}.login-alt:hover:not(:disabled){background:var(--hover)}
 .login-or{display:flex;align-items:center;gap:12px;color:var(--ink3);font-size:12.5px}.login-or:before,.login-or:after{content:"";flex:1;height:1px;background:var(--line2)}
 .login-wait-row{display:flex;align-items:center;justify-content:center;gap:12px;height:46px;color:var(--ink2);font-size:14px}.login-wait,.login-none{color:var(--ink3)}
-.login-page{width:100%;max-width:400px}.login-page h1{font-size:26px;margin:16px 0 8px}.login-page>p{color:var(--ink2);line-height:1.65;margin:0 0 24px}.login-brand{font-size:18px;font-weight:700}.login-brand span{display:block;font-size:12px;color:var(--brand);letter-spacing:.04em}.login-page>.btn{margin:8px 8px 0 0}.login-page .ai-line{padding:14px}.login-page .legal-line{margin-top:20px}
+.login-page{width:100%;max-width:400px}.login-page h1{font-size:25px;line-height:1.35;margin:16px 0 22px;text-wrap:balance;overflow-wrap:anywhere}.login-page>p{color:var(--ink2);line-height:1.65;margin:0 0 24px}.login-brand{font-size:18px;font-weight:700}.login-brand span{display:block;font-size:12px;color:var(--brand);letter-spacing:.04em}.login-page>.btn{margin:8px 8px 0 0}.login-page .ai-line{padding:14px}.login-page .legal-line{margin-top:20px}
 
 
 /* Primary navigation is stronger than its children; actions live in the right-hand project page. */
@@ -4639,7 +4639,7 @@ function loginCard(c){
   if(LIVE&&!(region in M)) emailOn(region);
   const err=S.cloudMethodsError?.[region];
   if(err) return `<section class="login-page">${head}<h1>暂时连不上账号服务</h1><p>${esc(err)}</p><button class="btn pri" onclick="delete S.cloudMethods['${region}'];delete S.cloudMethodsError['${region}'];render()">重试</button></section>`;
-  if(M[region]===null||M[region]===undefined) return `<section class="login-page">${head}<h1>登录超级清单</h1><p class="login-wait" role="status">正在连接账号服务…</p></section>`;
+  if(M[region]===null||M[region]===undefined) return `<section class="login-page">${head}<h1>真正的AI待办，自动收，直接办。</h1><p class="login-wait" role="status">正在连接账号服务…</p></section>`;
   const seg=have.length>1?`<div class="vendor-segments cloud-regions" role="group" aria-label="地区">${have.map(r=>`<button aria-pressed="${r===region}" onclick="S.cloudRegion='${r}';render()">${esc((c.regions||{})[r]||r)}</button>`).join("")}</div>`:"";
   const ms=loginMethods(region), email=emailOn(region);
   const act=m=>m.native?`cloudAppleNative('${region}')`:`cloudLogin('${region}','${m.provider}')`;
@@ -4652,7 +4652,7 @@ function loginCard(c){
   const emailBlock=!email?"":e?emailRow(region,true):`<button type="button" class="login-alt" ${wait?"disabled":""} onclick="S.emailLogin={region:'${region}'};render();setTimeout(()=>$('#em-addr')?.focus?.(),20)">${cloudIcon("mail",20)}<span>使用邮箱验证码登录</span></button>`;
   const none=!ms.length&&!email?`<p class="login-none">暂时没有可用的登录方式，请稍后重试。</p><button class="btn pri" onclick="delete S.cloudMethods['${region}'];render()">重试</button>`:"";
   const divider=(appleBtn||otherBtns)&&emailBlock?`<div class="login-or" aria-hidden="true"><span>或</span></div>`:"";
-  return `<section class="login-page">${head}<h1>登录超级清单</h1><p>登录后开始使用，先连上你的工作来源。</p>${seg}<div class="login-methods">${appleBtn}${otherBtns}${divider}${emailBlock}${none}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}</section>`;
+  return `<section class="login-page">${head}<h1>真正的AI待办，自动收，直接办。</h1>${seg}<div class="login-methods">${appleBtn}${otherBtns}${divider}${emailBlock}${none}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}</section>`;
 }
 function cloudLoginRows(c,inGuide){
   const have=Object.keys(c.servers||{});
