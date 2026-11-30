@@ -303,6 +303,44 @@ class ChatTests(unittest.TestCase):
         self.assertIn("第二句改过", FakeRun.seen[1][1])
         self.assertFalse(xiaobo_chat.paused(self.root))
 
+    def test_item_chat_api_round_trip(self):
+        from urllib.request import Request, urlopen
+        from agent_matrix import app, thread
+
+        server = app.make_server(self.root, 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        target = {"item": "rec118", "n": 118, "title": "验收页面"}
+        def post(**body):
+            req = Request(f"http://127.0.0.1:{server.server_port}/api/xiaobo",
+                          data=json.dumps(body).encode(), headers={"X-Xinxiang-Token": server.token,
+                                                                   "Content-Type": "application/json"})
+            with urlopen(req, timeout=5) as response:
+                return json.load(response)
+
+        plan = {"tier": "先给你看", "goal": "检查入口", "steps": ["打开页面"], "done_when": ["看见计划"]}
+        xiaobo.save(self.root, "rec118", "1", plan)
+        thread.add(self.root, "rec118", "ai", "say", xiaobo.plan_said(plan, True), driver=xiaobo.NAME)
+        thread.add(self.root, "rec118", "ai", "ask", "需要加附件吗？", driver="执行 AI")
+        with patch.object(xiaobo_chat, "available", return_value={}), patch.object(xiaobo_chat, "model_label", return_value={}), patch.object(xiaobo_chat, "_start"):
+            preview = post(op="messages", **target)
+            self.assertIsNone(preview["cid"])
+            self.assertEqual(preview["convs"], [])
+            self.assertTrue(preview["messages"][0]["current_plan"])
+            chosen = post(op="model", engine="plan", **target)
+            self.assertEqual(chosen["convs"], [])
+            first = post(op="say", text="在事项里发送", **target)
+            cid = first["cid"]
+            self.assertEqual(cid, chosen["cid"])
+            self.assertEqual([c["title"] for c in first["convs"]], ["#118 验收页面"])
+            self.assertEqual(post(op="switch", cid=cid)["messages"], first["messages"])
+            post(op="say", cid=cid, text="在小清里继续")
+            reopened = post(op="messages", **target)
+            self.assertEqual(reopened["cid"], cid)
+            self.assertEqual([m["text"] for m in reopened["messages"] if m["from"] == "me"], ["在事项里发送", "在小清里继续"])
+            self.assertTrue(any(m.get("ask") for m in reopened["messages"]))
+
     def test_a_file_goes_up_and_only_the_page_with_the_key_sees_it(self):
         import http.client
         from urllib.parse import quote
@@ -362,12 +400,17 @@ class ItemConversationTests(unittest.TestCase):
         from pathlib import Path
         from agent_matrix import xiaobo_chat
         root = Path(tempfile.mkdtemp())
+        self.assertIsNone(xiaobo_chat.for_item(root, "rec156", create=False))
+        self.assertEqual(xiaobo_chat.conversations(root), [])
         a = xiaobo_chat.for_item(root, "rec156", 156, "回复 陈总")
         self.assertEqual(xiaobo_chat.for_item(root, "rec156", 156, "改过的标题"), a)
         self.assertNotEqual(xiaobo_chat.for_item(root, "rec157", 157, "别的事"), a)
         self.assertNotEqual(xiaobo_chat.current(root), a, "opening an item does not switch the 小清 page")
         self.assertEqual(xiaobo_chat.meta(root, a)["title"], "#156 回复 陈总")
-        self.assertIn("#156 回复 陈总", [c["title"] for c in xiaobo_chat.conversations(root)])
+        self.assertEqual(xiaobo_chat.conversations(root), [], "an old empty chat or a model choice is hidden")
+        xiaobo_chat._append(root, {"from": "me", "text": "看一下"}, a)
+        self.assertEqual([c["id"] for c in xiaobo_chat.conversations(root)], [a])
+        self.assertEqual(xiaobo_chat.for_item(root, "rec156", create=False), a)
         with self.assertRaises(ValueError):
             xiaobo_chat.for_item(root, "../x", 1, "")
 
@@ -522,4 +565,6 @@ class ItemThreadWovenIn(unittest.TestCase):
             self.assertEqual([m["text"] for m in shown], ["怎么样了", "等你答复：能改测试店数据吗？", "可以，测完恢复"])
             self.assertEqual(shown[1]["model"], "本机 Claude")
             self.assertEqual([m["text"] for m in xiaobo_chat.unanswered(root, cid)], ["怎么样了"])
+            preview = xiaobo_chat.with_thread(root, [], rid="r118")
+            self.assertEqual(preview, shown[1:])
             self.assertEqual(xiaobo_chat.with_thread(root, [], None), [])   # 小清's own conversation: nothing woven in

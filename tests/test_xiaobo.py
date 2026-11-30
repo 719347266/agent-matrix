@@ -53,6 +53,25 @@ class PlanTests(unittest.TestCase):
         _, problems = xiaobo.validate(good_plan(brief={**BRIEF, "material": {"url": "~/a.md"}}))
         self.assertTrue(any("material.url" in p for p in problems))
 
+    def test_reference_edit_is_scoped_to_the_displayed_plan_revision(self):
+        original = {"url": "https://docs.example/original", "title": "初稿", "who": "本人"}
+        plan, _ = xiaobo.validate(good_plan(brief={**BRIEF, "material": original}))
+        old = xiaobo.save(self.root, "r1", "v1", plan)
+        rev = xiaobo.plan_revision(old)
+        for bad in (None, "file:///tmp/test", "https://"):
+            with self.assertRaises(ValueError):
+                xiaobo.change_reference(self.root, "r1", rev, bad)
+        self.assertEqual(xiaobo.plan_of(self.root, "r1"), old)
+        replacement = "https://docs.example/revised"
+        xiaobo.change_reference(self.root, "r1", rev, replacement)
+        current = xiaobo.plan_of(self.root, "r1")
+        self.assertEqual(current["plan"]["brief"]["material"]["url"], replacement)
+        self.assertEqual(current["state"], old["state"])
+        with self.assertRaisesRegex(ValueError, "计划已更新"):
+            xiaobo.change_reference(self.root, "r1", rev, "")
+        xiaobo.change_reference(self.root, "r1", xiaobo.plan_revision(current), "")
+        self.assertIsNone(xiaobo.plan_of(self.root, "r1")["plan"]["brief"]["material"])
+
     def test_the_owners_own_item_gets_only_a_brief(self):
         plan, problems = xiaobo.validate({"brief": BRIEF, "project": {"name": "人生模拟器", "kind": "项目"}}, owner=True)
         self.assertEqual(problems, [])

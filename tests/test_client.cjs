@@ -499,7 +499,7 @@ function reset(item) {
   assert.match(evaluate("sessionsTab(byN(9))"),/S\.pickApp=9;render\(\)">切换应用/); assert.doesNotMatch(evaluate("sessionsTab(byN(9))"),/go\('sys'\)/);
   const finishedChat = {driver:"Cindy", job:"finished-job", status:"done", can_open:true};
   const finishedItem = {...evaluate("byN(9)"),status:"完成",sessions:[finishedChat]};
-  const reopen = evaluate("itemView("+JSON.stringify(finishedItem)+")");
+  const reopen = evaluate("S.tab='source'; itemView("+JSON.stringify(finishedItem)+")");
   assert.match(reopen,/data-job="finished-job"[^>]+openSession\(this.dataset.job,true\)">继续原对话/);
   const roundList = {...finishedItem,sessions:[finishedChat,{...finishedChat,job:"older-job"}]};
   assert.match(evaluate("originalChat("+JSON.stringify(roundList)+")"),/查看原对话（2）/);
@@ -1018,9 +1018,18 @@ function reset(item) {
   evaluate(`D.items=[{n:1,title:"标签调研",status:"完成",who:"AI",created:"2026-11-10",after:[2],before:[],related:[]},
     {n:2,title:"标签需求文档",status:"待验收",who:"AI",created:"2026-11-12",before:[1],after:[],related:[3],url:"https://x/docx/OLD"},
     {n:3,title:"标签上线排期",status:"未开始",who:"我",created:"2026-11-14",before:[],after:[],related:[2]}]; S.item=2; S.linking=null;`);
-  let view=evaluate("itemView(byN(2))");   // the line it is on is right there in 「这件事」, no tap needed
+  let view=evaluate("toggleItemInfo(2,'background'); itemView(byN(2))");
   assert.match(view,/前置事项[\s\S]*#1 标签调研/); assert.match(view,/可能相关[\s\S]*#3 标签上线排期[\s\S]*关联/); assert.match(view,/class="ds-file"[^>]*href="https:\/\/x\/docx\/OLD"[\s\S]*?更换文档/, "the deliverable is one file strip, replaceable right there");
   assert.match(evaluate('S.chip={n:3,kind:"add"}; itemView(byN(3))'),/dvOpen\(3,0\)">交付链接/); evaluate("S.chip=null");
+  assert.match(view,/maybeHide\(2,3\)/);
+  evaluate("maybeHide(2,3)");
+  assert.doesNotMatch(evaluate("chainLine(byN(2))"),/可能相关/);
+  assert.doesNotMatch(evaluate("chainLine(byN(3))"),/可能相关/);
+  evaluate('byN(2).plan={brief:{related:[{title:"参考手册",url:"https://example.com/guide"}]}};S.dmenu=2');
+  assert.match(evaluate("headMore(byN(2))"), /相关资料（1）/);
+  assert.doesNotMatch(evaluate("documentRow(byN(2),false)"), /参考手册/);
+  evaluate('act(2,"related_docs")'); assert.match(evaluate("itemInfoModal()"), /参考手册/);
+  evaluate("S.relView=null;S.dmenu=null");
   await evaluate("linkByAge(2,3)");
   assert.deepEqual(plain("[byN(2).after,byN(3).before]"),[[3],[2]],"the item created first is the earlier step");
   await evaluate("setLink(1,2,false)");
@@ -1100,33 +1109,35 @@ function reset(item) {
   assert.doesNotMatch(outline, /不用等，继续/, "an outline waits for 按提纲写, not a generic continue");
   assert.deepEqual(plain("rowButtons(byN(71)).map(b=>b[0])"), ["按提纲写","修改提纲…"]);
   const donePlan = evaluate("S.tab='plan'; itemView(byN(72))"), done = evaluate("S.tab='progress'; itemView(byN(72))");
-  for (const label of ["周报","规格：草稿","策略：仔细","v1","本周周报","待你确认","下周计划要不要加评审","自审 2 项，已修正 1 处","打开文档 ↗","通过","让 AI 再改"]) assert.ok((done+donePlan).includes(label), label);
-  const cardAt = done.indexOf(">通过<", done.indexOf("打开文档 ↗"));
-  assert.ok(done.indexOf("打开文档 ↗") > 0 && cardAt > 0 && cardAt < done.indexOf('class="d-body"'), "the delivery and what to do with it are one card, above the conversation");
-  assert.match(done, /class="d-quick acts"><a class="btn" href="[^"]+"[^>]*>打开 v1 ↗<\/a>[^]*>通过</, "the latest document and the same buttons wait in the sticky head for when the card scrolls away");
-  assert.doesNotMatch(done, /执行策略<\/span>|跟随全局|执行引擎/, "how the AI works is under 「AI 计划」, not in the way");
-  assert.match(donePlan, /执行策略/); assert.doesNotMatch(done, />更多</, "no 更多 drawer any more");
-  const shown = h => h.replace(/<div class="d-quick acts">[^]*?<\/div>/, "");   // the head copy shows only once the card has scrolled away
-  assert.equal((shown(done).match(/>通过</g)||[]).length, 1, "deciding on it is in one place");
+  for (const label of ["周报","规格：草稿","策略：仔细","v1","本周周报","待你确认","下周计划要不要加评审","通过","让 AI 再改"]) assert.ok((done+donePlan).includes(label), label);
+  const cardAt=done.indexOf(">通过<");
+  assert.ok(done.indexOf('class="item-doc-row"')>0 && done.indexOf("更换文档")<cardAt && cardAt<done.indexOf('class="d-body'), "inspect the latest delivery before accepting");
+  assert.doesNotMatch(done,/自审 2 项|执行策略<\/span>|跟随全局|执行引擎/);
+  assert.match(evaluate("toggleItemInfo(72,'result'); itemView(byN(72))"),/自审 2 项，已修正 1 处/);
+  assert.match(donePlan,/执行策略/);
+  assert.equal((done.match(/>通过</g)||[]).length,1);
   assert.match(donePlan, /aria-checked="true" onclick="event.stopPropagation\(\);setWorkMode\('careful'/, "this item's own mode is shown as chosen");
   assert.match(donePlan, /确认后开工 · 每项均先出提纲 · 每项加审一轮/, "and what it means");
   assert.match(evaluate("S.tab='plan'; itemView(byN(71))"), /跟随全局/); evaluate("S.tab='progress'");
-  assert.equal((shown(outline).match(/按提纲写/g)||[]).length, 1, "one place for each button");
+  assert.equal((outline.match(/按提纲写/g)||[]).length, 1, "one place for each button");
   assert.match(evaluate('row({n:99,title:"交付",status:"待验收",who:"AI",url:"https://x.test/d"})'), /class="doc-link" href="https:\/\/x.test\/d"[^>]*>文档 ↗</, "the deliverable opens straight from the row");
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
   // 事项详情：标题、说明、截止、负责都能就地改；「这件事」在 AI 内容之上；分页是 进展 / AI 计划 / 来源 / AI 工作记录
   evaluate(`D.items.push({n:130,rid:"rec130",title:"发报价给陈总",status:"未开始",who:"我",due:"2026-12-04",next:"先确认折扣再发",quote:"陈总：周五前把报价发我",source:"微信",criterion:"陈总回复收到"})`);
   let dview = evaluate("S.tab=null; S.chip=null; itemView(byN(130))");
-  assert.match(dview, /class="d-title editable"[^>]*onclick="editTitle\(130\)"/); assert.match(dview, /<section class="cz">[\s\S]*先确认折扣再发[\s\S]*原话[\s\S]*陈总：周五前把报价发我[\s\S]*做到什么算完[\s\S]*陈总回复收到/);
-  assert.ok(dview.indexOf('class="d-src"') < dview.indexOf('class="cz"') && dview.indexOf('class="cz"') < dview.indexOf('class="d-body"'), "来源 on top, then the item itself, then the conversation");
-  assert.match(dview, /class="d-src"><span class="k">来源<\/span><span>微信/); assert.doesNotMatch(dview, /role="tab"/, "no tabs: one conversation");
-  assert.deepEqual(plain(`[...itemView(byN(130)).matchAll(/<summary>([^<]+)/g)].map(m=>m[1])`), ["AI 工作记录"], "my own item: no AI plan record");
-  assert.deepEqual(plain(`[...itemView({...byN(130),who:"AI"}).matchAll(/<summary>([^<]+)/g)].map(m=>m[1])`), ["AI 计划","AI 工作记录"], "records are folded at the end of the conversation");
+  assert.match(dview, /class="d-title editable"[^>]*onclick="editTitle\(130\)"/);
+  assert.match(dview,/先确认折扣再发/); assert.doesNotMatch(dview,/陈总：周五前把报价发我|陈总回复收到|class="info-pane"|AI 工作记录/);
+  assert.match(dview,/AI 判断<\/button>/);
+  assert.ok(dview.indexOf('class="dm source-chip"')<dview.indexOf('class="stage"') && dview.indexOf('class="info-tabs"')<dview.indexOf('class="d-body'));
+  assert.match(evaluate("toggleItemInfo(130,'source'); itemView(byN(130))"), /原话[\s\S]*陈总：周五前把报价发我/);
+  const bg=evaluate("toggleItemInfo(130,'background'); itemView(byN(130))");
+  assert.match(bg,/验收标准[\s\S]*陈总回复收到/); assert.doesNotMatch(bg,/陈总：周五前把报价发我/);
+  assert.doesNotMatch(evaluate("toggleItemInfo(130,'background'); itemView(byN(130))"), /class="info-pane"/);
   assert.doesNotMatch(dview, />更多</); assert.doesNotMatch(dview, />对话</); assert.doesNotMatch(dview, />AI 会话</, "one name for each thing");
-  assert.match(evaluate("S.tab='talk'; itemView(byN(130))"), /class="d-body"/, "old tab names still land on the conversation"); evaluate("S.tab=null");
+  assert.match(evaluate("S.tab='talk'; itemView(byN(130))"), /class="d-body/, "old tab names still land on the conversation"); evaluate("S.tab=null");
   evaluate('D.threads[130]=[{from:"system",kind:"log",text:"收进事项",at:"11-30 09:00"}]; S.dmenu=130');
   { const v=evaluate("itemView(byN(130))"); assert.doesNotMatch(v.replace(/<div class="d-menu"[^]*?<\/div>/,""), /操作记录/, "操作记录 is not in the conversation"); assert.match(v, /class="d-menu"[^]*操作记录（1）/, "it is in 「⋯」"); }
-  evaluate('act(130,"log_view"); S.dmenu=null'); assert.match(evaluate("logModal()"), /#130 操作记录[\s\S]*收进事项/); evaluate("S.logView=null; D.threads[130]=[]");
+  evaluate('act(130,"log_view"); S.dmenu=null'); assert.match(evaluate("itemInfoModal()"), /#130 操作记录[\s\S]*收进事项/); evaluate("S.logView=null; D.threads[130]=[]");
   evaluate("editTitle(130)"); assert.match(evaluate("itemView(byN(130))"), /id="d-title-in"[^>]*value="发报价给陈总"/);
   evaluate("document.querySelector('#d-title-in').value='周五前发报价给陈总'"); await evaluate("saveTitle(130)"); evaluate("document.querySelector('x').value=''");
   assert.equal(evaluate("byN(130).title"), "周五前发报价给陈总"); assert.equal(evaluate("CMD.rename(130,'x')"), "130 改名：x");
@@ -1146,16 +1157,18 @@ function reset(item) {
   assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["查看计划","取消"], "a waiting plan is read before it is approved: lists only open it"); assert.deepEqual(plain("stepButtons(byN(118)).map(b=>b[0])"), ["查看计划"], "everywhere but under the plan: 查看计划");
   assert.match(evaluate("row(byN(118))"), /计划已生成，待确认/);
   let pv = evaluate("S.tab=null; itemView(byN(118))");   // a plan waiting for the owner: the detail opens on it
-  assert.match(pv, /class="stage"[^>]*>[\s\S]*class="st done">写计划[\s\S]*class="st on">确认计划<em>待你确认<\/em>[\s\S]*class="st ">AI 执行/, "the top shows where it is now and who it waits for");
+  assert.match(pv, /class="stage"[^>]*>[\s\S]*class="st done">写计划[\s\S]*class="st on">确认计划<\/span>[\s\S]*class="st ">AI 执行/, "the top shows where it is now and who it waits for");
   assert.deepEqual(plain('stageOf({...byN(130)}).steps'), ["收进","进行中","完成"], "my own item: a short way");
+  assert.match(pv,/查看计划/); assert.doesNotMatch(pv,/id="plan-118"|>开始执行</);
+  pv=evaluate("viewPlan(118); itemView(byN(118))");
   for (const label of ["plan-card wait","小清","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","开始执行","修改计划…","frontend-design"])
     assert.ok(pv.includes(label), label);
-  assert.ok(pv.indexOf("查看计划") < pv.indexOf('id="plan-118"'), "the top says a plan waits and offers 查看计划; the plan itself is in the conversation");
+  assert.ok(pv.indexOf("查看计划") < pv.indexOf('id="plan-118"'), "the top says a plan waits and offers 查看计划; the full plan opens when requested");
   assert.equal(pv.split(">开始执行<").length - 1, 1, "开始执行 only under the plan: it is read before it is approved");
   assert.ok(pv.indexOf('id="plan-118"') < pv.indexOf(">开始执行<") && pv.indexOf(">开始执行<") < pv.indexOf(">修改计划…<"), "开始执行 / 修改计划 come right after the plan");
   await evaluate("approvePlan(118)"); pv = evaluate("S.tab=null; itemView(byN(118))");
   assert.ok(!evaluate("needsYou(byN(118))")); assert.doesNotMatch(pv, /验收标准/, "an agreed plan is out of the way, under its tab");
-  assert.match(pv, /<summary>AI 计划<\/summary>/); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /验收标准/); evaluate("S.tab=null; S.fold=null");
+  assert.match(pv, /AI 判断<\/button>/); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /验收标准/); evaluate("S.tab=null; S.fold=null");
   evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /计划尚未生成[\s\S]*重新规划/); evaluate("S.tab=null");
   assert.deepEqual(plain('inboxText({kind:"plan",title:"小清 · #118 的计划写好了，等你看一眼\\n定下",refs:[118]},byN(118)).slice(0,2)'), ["小清的计划","amber"]);
   // no 小清 block in AI 做事: what it may read is allowed once, all of it, in the guide (and can be taken back in 更多)
@@ -1232,14 +1245,22 @@ function reset(item) {
   assert.match(evaluate("xiaoboPage()"), /\/xiaobo\/oops.svg[\s\S]*没回上来/);
   evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[]}`);
   assert.match(evaluate("xiaoboPage()"), /class="xb-live xb-av big" data-mood="[a-z]+" src="\/xiaobo\/[a-z]+\.svg"/, "the greeting is the live 小清");
-  assert.match(evaluate("S.tab='progress'; itemView(byN(118))"), /itemXbOpen\(118\)[^>]*>在小清中打开</, "the way to 小清 is the composer itself (no second 问小清 button in the head)"); evaluate("S.tab=null");
+  assert.match(evaluate("window.innerWidth=1200;S.tab='progress'; itemView(byN(118))"), /itemXbOpen\(118\)[^>]*>在左边的对话里聊这件事</, "over 小清's own page the item's chat is the one on the left: no second box"); evaluate("S.tab=null;delete window.innerWidth");
+  // 事项里的聊天区就是小清对话页那一份：同一个输入框、模型切换、思考过程；没说过话的事项不在小清的对话列表里留空对话
+  evaluate(`S.view="all"; XB_HOME=undefined; XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[],cid:"home1",using:{engine:"codex",label:"GPT",name:"本机 GPT"},choices:{}}`);
+  { const v=evaluate("itemView(byN(118))");
+    assert.match(v, /class="d-body d-chat"[\s\S]*id="xbbox"[\s\S]*class="xc-model"/, "the item's chat is 小清's chat column: box, model switch");
+    assert.doesNotMatch(v, /id="saybox"/, "no second, simpler box");
+    assert.match(v, /itemXbOpen\(118\)[^>]*>在小清中打开</); }
+  assert.deepEqual(plain("xbReq()"), {item:"rec118",n:118,title:evaluate("byN(118).title")}, "not started yet: asked for by the item, started by the first words");
+  evaluate("closeItem()"); assert.equal(evaluate("XB_CHAT.cid"), "home1", "closing the item gives 小清's page its own conversation back"); assert.equal(evaluate("XB_CHAT.item"), null);
   evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /xc-ref">#118 /, "asked from an item: that item rides along as a chip");
   evaluate('S.xbN=null; S.view="all"');
   // 小清's brief comes first on the item: why, what to hand in, where it stands (the real material), what is missing
   evaluate(`byN(118).plan={state:"ok",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"高"},goal:"想一个能讨论的玩法",reader:"本人",done_when:["讲清三件事"],steps:["读会议记录"],
     brief:{background:"11-26 例会上田沐说第三阶段太难，[会议记录](https://x/minutes?t=1)",deliver:"本周带一个能讲清的想法去讨论",status:"本人在写草稿",material:{url:"https://x/mine",title:"我的草稿",who:"本人"},gaps:["没写用户带走什么"]}}; byN(118).status="进行中"`);
   let pc = evaluate("planCard(byN(118))");
-  assert.match(pc, /背景[\s\S]*href="https:\/\/x\/minutes\?t=1"[\s\S]*交付目标[\s\S]*本周带一个[\s\S]*当前进展[\s\S]*我的草稿 ↗[\s\S]*待补齐[\s\S]*没写用户带走什么/);
+  assert.match(pc, /背景[\s\S]*href="https:\/\/x\/minutes\?t=1"[\s\S]*交付目标[\s\S]*本周带一个[\s\S]*当前进展[\s\S]*我的草稿[\s\S]*editReference\(118\)[\s\S]*更换文档[\s\S]*待补齐[\s\S]*没写用户带走什么/);
   assert.ok(!pc.includes("验收标准"), "the plan for the AI stays folded under the brief");
   evaluate(`byN(118).plan={state:"ok",owner:true,at:"11-27 18:00",project:{name:"人生模拟器",kind:"项目"},brief:byN(118).plan.brief}`);
   pc = evaluate("planCard(byN(118))");
@@ -1250,7 +1271,9 @@ function reset(item) {
     byN(118).plan.basis.push({text:"给老板看的先讲用途",from:"#45 退回意见"});
     byN(118).plan.check={state:"passed",round:1,summary:"三屏都能点，写清了为什么做",problems:[]};
     byN(118).plan.evidence=[{item:"写清第三阶段为什么做",status:"做到",where:"## 为什么做"},{item:"出 3 屏原型",status:"没法验证",why:"设计稿没权限"}]`);
-  pv = evaluate("itemView(byN(118))");
+  pv = evaluate("S.tab='progress'; itemView(byN(118))");
+  assert.match(pv,/原型三屏/); assert.doesNotMatch(pv,/核对通过：三屏都能点/);
+  pv=evaluate("toggleItemInfo(118,'result'); itemView(byN(118))");
   for (const label of ["核对通过：三屏都能点","✓</b>写清第三阶段为什么做","## 为什么做","?</b>出 3 屏原型","设计稿没权限","本次已遵循以下历史要求","给老板看的先讲用途","通过","让 AI 再改"])
     assert.ok(pv.includes(label), label);
   assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["通过","让 AI 再改","取消"]);

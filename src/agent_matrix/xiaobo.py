@@ -128,6 +128,30 @@ def _plan_lock(root, rid):
     return exclusive_lock(_plan_file(root, rid).parent / ".locks" / rid, wait=5)
 
 
+def change_reference(root, rid, revision, url):
+    """Edit the reference of the plan that the owner actually opened."""
+    from urllib.parse import urlsplit
+    if not isinstance(url, str):
+        raise ValueError("缺少文档链接。")
+    url = url.strip()
+    parsed = urlsplit(url)
+    if url and (parsed.scheme not in ("http", "https") or not parsed.hostname or any(c.isspace() for c in url)):
+        raise ValueError("请输入有效的文档链接。")
+    with _plan_lock(root, rid):
+        record = plan_of(root, rid) or {}
+        if revision != plan_revision(record):
+            raise ValueError("计划已更新，请重新打开文档再修改。")
+        brief = (record.get("plan") or {}).get("brief") or {}
+        if not (brief.get("material") or {}).get("url"):
+            raise ValueError("这份计划没有关联的参考文档。")
+        if url == brief["material"]["url"]:
+            return
+        brief["material"] = {"url": url, "title": parsed.hostname, "who": ""} if url else None
+        brief["related"] = [r for r in brief.get("related", []) if r.get("url") != url]
+        brief.pop("place", None)  # The earlier placement advice referred to the previous document.
+        _write(_plan_file(root, rid), json.dumps(record, ensure_ascii=False, indent=1))
+
+
 def approve(root, rid, revision=None):
     with _plan_lock(root, rid):
         p = plan_of(root, rid)

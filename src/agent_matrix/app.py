@@ -1829,6 +1829,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from .config import load as load_config
                     from .workenv import kick
+                    if body.get("op") == "reference":
+                        xiaobo.change_reference(root, rid, body.get("revision"), body.get("url"))
+                        return self._send(200, {"ok": True})
                     if body.get("op") == "retry":
                         p = xiaobo.plan_of(root, rid) or {}
                         if p.get("state") != "skipped":
@@ -1861,9 +1864,17 @@ class Handler(BaseHTTPRequestHandler):
                             xiaobo_chat.new(root)
                         elif op == "switch":
                             xiaobo_chat.switch(root, body.get("cid") or "")
-                        if op == "item":   # one item's own conversation with 小清 (its detail page), found or started
-                            body = {**body, "cid": xiaobo_chat.for_item(root, body.get("rid"), body.get("n"), body.get("title") or "")}
-                        cid = xiaobo_chat._cid(root, body.get("cid") if op not in ("new", "switch") and body.get("cid") is not None else None)
+                        item = body.get("rid") if op == "item" else body.get("item")
+                        if (item is not None or op == "item") and body.get("cid") is None:
+                            cid = xiaobo_chat.for_item(root, item, body.get("n"), body.get("title") or "",
+                                                       create=op in ("say", "model"))
+                            if cid is None:  # Preview the thread without reading the currently open chat or creating an empty one.
+                                return self._send(200, {"ok": True, "cid": None, "messages": xiaobo_chat.with_thread(root, [], rid=str(item)),
+                                                        "thinking": False, "live": None, "queued": [], "paused": False,
+                                                        "convs": xiaobo_chat.conversations(root), "conv": {"item": str(item), "n": body.get("n"), "engine": xiaobo_chat.meta(root).get("engine", "")},
+                                                        "using": xiaobo_chat.model_label(root, config), "choices": xiaobo_chat.available(config, root)})
+                        else:
+                            cid = xiaobo_chat._cid(root, None if op in ("new", "switch") else body.get("cid"))
                         if op == "model":
                             xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"), config=config,
                                                   effort=body.get("effort") if isinstance(body.get("effort"), str) else None)

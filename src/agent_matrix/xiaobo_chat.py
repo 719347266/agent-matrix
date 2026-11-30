@@ -28,7 +28,7 @@ KEEP = 400
 SESSION = "v3"   # bump when the way 小清 answers changes: today's old conversation is not carried on
 _LOCK = threading.Lock()
 _FILE = threading.Lock()
-_ITEM = threading.Lock()
+_INDEX = threading.RLock()
 _RUNNING = {}
 _LIVE = {}
 _STOP = {}
@@ -62,8 +62,8 @@ def _index(root):
 
 
 def _save_index(root, data):
-    with _FILE:
-        _index_file(root).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    from .xiaobo import _write
+    _write(_index_file(root), json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def current(root):
@@ -85,14 +85,15 @@ def meta(root, cid=None):
 
 
 def _set_meta(root, cid, **changes):
-    data = _index(root)
-    found = next((c for c in data["list"] if c.get("id") == cid), None)
-    if found is None:
-        found = {"id": cid, "created": _now()}
-        data["list"].append(found)
-    found.update({k: v for k, v in changes.items() if v is not None})
-    _save_index(root, data)
-    return found
+    with _INDEX:
+        data = _index(root)
+        found = next((c for c in data["list"] if c.get("id") == cid), None)
+        if found is None:
+            found = {"id": cid, "created": _now()}
+            data["list"].append(found)
+        found.update({k: v for k, v in changes.items() if v is not None})
+        _save_index(root, data)
+        return found
 
 
 def _key(root, cid=None):
@@ -121,6 +122,8 @@ def conversations(root):
             continue
         ms = messages(root, limit=KEEP, cid=cid)
         m = meta(root, cid)
+        if m.get("item") and not any(x.get("from") == "me" or x.get("answers") for x in ms):
+            continue  # A model preference, an old empty chat or an automatic reminder is not a user conversation.
         first = next((x.get("text") for x in ms if x.get("from") == "me" and x.get("text")), "")
         out.append({"id": cid, "title": m.get("title") or " ".join(str(first).split())[:24] or "新对话",
                     "at": (ms[-1].get("at") if ms else m.get("created")) or "", "count": len(ms),
@@ -133,29 +136,33 @@ def conversations(root):
 def new(root):
     """Start a new conversation and open it. The one open now is kept as it is if nothing was said in it yet. A new
     one uses the AI and model of the one before it."""
-    cid = current(root)
-    if not messages(root, limit=1, cid=cid) and (cid or not _log(root, "").is_file()):
-        return meta(root, cid)
-    old = meta(root, cid)
-    new_id = uuid.uuid4().hex[:12]
-    _set_meta(root, new_id, created=_now(), engine=old.get("engine") or "", model=old.get("model") or "", effort=old.get("effort") or "")
-    data = _index(root)
-    data["current"] = new_id
-    _save_index(root, data)
-    return meta(root, new_id)
+    with _INDEX:
+        cid = current(root)
+        if not meta(root, cid).get("item") and not messages(root, limit=1, cid=cid) and (cid or not _log(root, "").is_file()):
+            return meta(root, cid)
+        old = meta(root, cid)
+        new_id = uuid.uuid4().hex[:12]
+        _set_meta(root, new_id, created=_now(), engine=old.get("engine") or "", model=old.get("model") or "", effort=old.get("effort") or "")
+        data = _index(root)
+        data["current"] = new_id
+        _save_index(root, data)
+        return meta(root, new_id)
 
 
-def for_item(root, rid, n=None, title=""):
-    """The conversation about one item (the 「进展」 tab of its detail): the same 小清, a conversation of its own, found
-    again by the item. A new one uses the AI and model of the conversation open now. It does not become the open one."""
+def for_item(root, rid, n=None, title="", create=True):
+    """The conversation about one item (its detail page): the same 小清, a conversation of its own, found again by the
+    item. A new one uses the AI and model of the conversation open now. It does not become the open one.
+    create=False only finds it: an item only looked at leaves nothing in 小清's list; the first words start it."""
     rid = str(rid or "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", rid):
         raise ValueError("没有这件事。")
-    with _ITEM:   # not _FILE: saving the index takes that one
+    with _INDEX:
         data = _index(root)
         found = next((c for c in data["list"] if c.get("item") == rid), None)
         if found:
             return found["id"]
+        if not create:
+            return None
         cur = meta(root, current(root))
         new_id = uuid.uuid4().hex[:12]
         label = f"#{n} {' '.join(str(title or '').split())}" if n else " ".join(str(title or "").split())
@@ -165,13 +172,14 @@ def for_item(root, rid, n=None, title=""):
 
 
 def switch(root, cid):
-    cid = _cid(root, cid)
-    if cid and not any(c.get("id") == cid for c in _index(root)["list"]):
-        raise ValueError("没有这段对话。")
-    data = _index(root)
-    data["current"] = cid
-    _save_index(root, data)
-    return meta(root, cid)
+    with _INDEX:
+        cid = _cid(root, cid)
+        if cid and not any(c.get("id") == cid for c in _index(root)["list"]):
+            raise ValueError("没有这段对话。")
+        data = _index(root)
+        data["current"] = cid
+        _save_index(root, data)
+        return meta(root, cid)
 
 
 def set_model(root, cid, engine_name_, model="", config=None, effort=None):
@@ -323,12 +331,12 @@ def messages(root, limit=80, cid=None):
     return out
 
 
-def with_thread(root, msgs, cid=None):
+def with_thread(root, msgs, cid=None, rid=None):
     """An item's conversation, as shown: its own words with everything said on the item itself (the working AI's
     reports and questions, the owner's answers, Jira, start/stop notes) woven in by time. Read, never copied, so
     nothing is said twice and an answer given anywhere shows here. The AI's step-by-step progress is left out: the bar
     above the box shows it. Only for the page; 小清's own context and unanswered() see its own words only."""
-    rid = (meta(root, cid) or {}).get("item") if cid else None
+    rid = ((meta(root, cid) or {}).get("item") if cid else None) or rid   # rid: an item whose conversation has not started yet
     if not rid:
         return msgs
     try:
@@ -341,6 +349,15 @@ def with_thread(root, msgs, cid=None):
               "ask": m["kind"] == "ask", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
               "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"]}
              for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
+    from . import xiaobo
+    saved = xiaobo.plan_of(root, rid) or {}
+    plan = saved.get("plan") or {}
+    if saved.get("state") == "waiting" and plan.get("goal"):
+        summary = xiaobo.plan_said(plan, True)
+        for message in reversed(extra):
+            if message["model"] == xiaobo.NAME and message["text"] in (summary[:4000], summary.splitlines()[0]):
+                message["current_plan"] = True
+                break
     key = lambda m: str(m.get("at") or "")[:19]   # same clock, same format (isoformat, seconds)
     return sorted([*msgs, *extra], key=key)
 
