@@ -341,7 +341,11 @@ function reset(item) {
   assert.doesNotMatch(acct,/token|cloudLogin\(/i);
   member = pane("member");
   for (const label of ["Pro","试用剩余 12 天","2 种 · 不限","42 件 · 不限","AI 点数","余额 900"]) assert.ok(member.includes(label), label);
-  assert.doesNotMatch(member,/升级 Pro|免费版与 Pro/, "a Pro account is not sold Pro");
+  assert.match(member,/购买 Pro/);
+  assert.match(evaluate("upgradeDialog()"),/购买 Pro/);
+  evaluate("D.settings.cloud.trial=false");
+  assert.match(pane("member"),/续费/); assert.match(evaluate("upgradeDialog()"),/续费/);
+  evaluate("D.settings.cloud.trial=true");
   let devs = pane("devices");
   for (const label of ["工作电脑","这台电脑","虚构的手机","手机 · 最近在线","添加手机","管理"]) assert.ok(devs.includes(label), label);
   assert.doesNotMatch(devs,/已下线/, "a device kicked out is not listed");
@@ -413,8 +417,8 @@ function reset(item) {
   assert.match(acct,/<b>邮箱<\/b><small>用验证码登录<\/small>[\s\S]*S.emailLogin=\{region:'cn'\}/);
   evaluate('S.emailLogin={region:"cn"}'); acct = pane("account");
   // 新账号送的 Pro 试用：弹一次「送你 N 天 Pro 试用」，只有「知道了」，同一账号同一台电脑不再弹
-  evaluate(`globalThis.localStorage=(()=>{const m={};return {getItem:k=>m[k]??null,setItem:(k,v)=>{m[k]=String(v)}};})(); var keepCloud=D.settings.cloud, keepOb=S.ob; S.ob=null; S.dlg=null; D.settings.cloud={...(keepCloud||{}),logged_in:true,trial:true,days_left:3,user_tail:"a1b2",device_id:"d1"}; trialNotice()`);
-  assert.equal(evaluate("S.dlg&&S.dlg.title"), "送你 3 天 Pro 试用"); assert.ok(evaluate("S.dlg.alert")); assert.equal(evaluate("S.dlg.confirmText"), "知道了"); assert.match(evaluate("renderDialog.toString()"), /d\.alert\?"":/, "an alert dialog has no 取消 button");
+  evaluate(`globalThis.localStorage=(()=>{const m={};return {getItem:k=>m[k]??null,setItem:(k,v)=>{m[k]=String(v)}};})(); var keepCloud=D.settings.cloud, keepOb=S.ob; S.ob=null; S.dlg=null; D.settings.cloud={...(keepCloud||{}),logged_in:true,trial:true,days_left:1,trial_days:3,trial_ends_at:"2026-12-03T12:00:00Z",user_tail:"a1b2",device_id:"d1"}; trialNotice()`);
+  assert.match(evaluate("S.dlg.body"), /送你 3 天 Pro 试用，12 月 3 日到期/); assert.ok(evaluate("S.dlg.alert")); assert.equal(evaluate("S.dlg.confirmText"), "知道了"); assert.match(evaluate("renderDialog.toString()"), /d\.alert\?"":/, "an alert dialog has no 取消 button");
   evaluate("S.dlg=null; trialNotice()"); assert.equal(evaluate("S.dlg"), null, "shown once per account on this computer");
   evaluate("D.settings.cloud=keepCloud; S.ob=keepOb; S.dlg=null");
   assert.match(acct,/id="em-addr" type="email"[\s\S]*id="em-send"[^>]*>获取验证码</); assert.doesNotMatch(acct,/id="em-addr"[^>]*onkeydown/, "Enter in the email box never sends a code: only the button does"); assert.doesNotMatch(acct,/id="em-code"/, "the code box comes once a code was sent");

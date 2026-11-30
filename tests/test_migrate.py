@@ -71,6 +71,29 @@ class MigrateTests(unittest.TestCase):
         with closing(sqlite3.connect(b / "state/items.db")) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM items").fetchone()[0], 3)
 
+    def test_restore_with_an_open_wal_preserves_committed_changes_in_backup(self):
+        source = make_root(self.a.name, items=3)
+        dest = make_root(self.b.name, items=1)
+        data, _ = migrate.make_bundle(source)
+        with closing(sqlite3.connect(dest / "state/items.db")) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("INSERT INTO items VALUES (42)")
+            db.commit()
+            result = migrate.restore_bundle(dest, data, replace=True)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM items").fetchone(), (3,))
+            with closing(sqlite3.connect(dest / "state" / result["backup"] / "items.db")) as old:
+                self.assertEqual(old.execute("SELECT id FROM items WHERE id=42").fetchone(), (42,))
+
+    def test_destination_with_only_memory_requires_confirmation(self):
+        source = make_root(self.a.name)
+        dest = Path(self.b.name)
+        note = dest / "state/memory/做事通用规矩.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("原有规矩")
+        with self.assertRaises(MatrixError):
+            migrate.restore_bundle(dest, migrate.make_bundle(source)[0])
+        self.assertEqual(note.read_text(), "原有规矩")
+
     def test_rejects_unsafe_and_broken_bundles(self):
         for bad in (b"not a bundle", gzip.compress(b"nope")):
             with self.assertRaises(MatrixError):

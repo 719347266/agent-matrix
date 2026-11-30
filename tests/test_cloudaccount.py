@@ -244,6 +244,17 @@ class CloudAccountTests(unittest.TestCase):
     def secrets_on_disk(self):
         return [p for p in (self.root / "state/cloud").rglob("*") if p.is_file() and p.name != ".lock"]
 
+    def test_trial_duration_uses_both_server_dates_even_when_opened_late(self):
+        from datetime import datetime, timedelta, timezone
+        self.login()
+        end = datetime.now(timezone.utc) + timedelta(hours=4)
+        cache = ca._read(self.root, "cache.json", {}) or {}
+        cache["membership"] = {"subscription": {"trial": True, "expires_at": end.isoformat(),
+                                                "period_started_at": (end - timedelta(days=5)).isoformat()}}
+        ca._write(self.root, "cache.json", cache)
+        view = ca.view(self.root, self.config)
+        self.assertEqual((view["days_left"], view["trial_days"], view["trial_ends_at"]), (1, 5, end.isoformat()))
+
     def test_sign_in_in_the_browser_registers_this_computer_and_keeps_secrets_private(self):
         self.assertFalse(ca.view(self.root, self.config)["logged_in"])
         self.assertEqual([m["provider"] for m in ca.methods(self.root, self.config, "cn")], ["dingtalk", "feishu", "wecom"],

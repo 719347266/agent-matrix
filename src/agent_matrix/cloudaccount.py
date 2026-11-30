@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -304,7 +305,7 @@ def email_code(root, config, region, address):
     if not EMAIL.match(address) and not (re.fullmatch(r"[a-z0-9_.-]{1,40}", address) and _test_login(root, config, region)):
         raise CloudError(400, "EMAIL_INVALID", "邮箱格式不对")
     try:
-        data = _http(_email_server(config, region), "POST", "/v1/auth/email/code", {"destination": address})
+        data = _http(_email_server(config, region), "POST", "/v1/auth/email/code", {"destination": address}, timeout=30)
     except CloudError as exc:
         raise _email_error(exc, True) from None
     return {"expires_in": int(data.get("expires_in") or 300)}
@@ -986,20 +987,24 @@ def view(root, config):
     if not cache.get("offline") and server_usage:
         usage["wechat"]["used"] = server_usage.get("wechat_conversations", usage["wechat"]["used"])
         usage["meetings"]["used"] = server_usage.get("monthly_meetings", usage["meetings"]["used"])
-    days = None
+    days = trial_days = trial_end = None
     if sub.get("expires_at"):
         try:
-            end = datetime.fromisoformat(str(sub["expires_at"]).replace("Z", "+00:00"))
-            days = max(0, (end - datetime.now(timezone.utc)).days + (1 if (end - datetime.now(timezone.utc)).seconds else 0))
-        except ValueError:
-            days = None
+            end = datetime.fromisoformat(sub["expires_at"].replace("Z", "+00:00"))
+            days = max(0, math.ceil((end - datetime.now(timezone.utc)).total_seconds() / 86400))
+            if sub.get("trial"):
+                trial_end = end.isoformat()
+                start = datetime.fromisoformat(sub["period_started_at"].replace("Z", "+00:00"))
+                trial_days = max(0, math.ceil((end - start).total_seconds() / 86400))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            pass  # older service responses can lack a period start
     out.update(deletion_at=(cache.get("profile") or {}).get("deletion_at"), region=acc.get("region"), provider=acc.get("provider"), provider_name=METHOD_NAMES.get(acc.get("provider"), ""),
                label=(f"{ident.get('subject')} · 测试账号 · 仅本机" if ident.get("tenant") == "dev-test"
                       else ident.get("email") or METHOD_NAMES.get(acc.get("provider"), "") + "账号"),
                test_account=ident.get("tenant") == "dev-test",
                user_tail=str(acc.get("user_id", ""))[-4:], device_id=acc.get("device_id"),
                plan=m.get("plan") or lim.get("plan"), plan_name=PLAN_NAMES.get(m.get("plan") or lim.get("plan"), ""),
-               trial=bool(sub.get("trial")), days_left=days, scheduled_plan=sub.get("scheduled_plan"),
+               trial=bool(sub.get("trial")), days_left=days, trial_days=trial_days, trial_ends_at=trial_end, scheduled_plan=sub.get("scheduled_plan"),
                credits={"remaining": credits.get("remaining"), "limit": credits.get("limit"), "used": credits.get("active_used", credits.get("used"))},
                warnings=[w.get("message") for w in m.get("warnings") or [] if isinstance(w, dict)],
                devices=cache.get("devices") or [], offline=bool(cache.get("offline")), error=cache.get("error", ""),

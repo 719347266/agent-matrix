@@ -4528,7 +4528,7 @@ async function setupAsk(what,cancel){
 /* ---------- 配置检查：每一项现在通没通，没通的下一步做什么 ---------- */
 function copyText(text,said){
   const done=()=>toast(said||"已复制");
-  const fallback=()=>{ const t=document.createElement("textarea"); t.value=text; document.body.appendChild(t); t.select(); try{ document.execCommand("copy"); done(); }catch(e){ toast("复制失败，请手动复制"); } t.remove(); };
+  const fallback=()=>{ const t=document.createElement("textarea"); t.value=text; document.body.appendChild(t); t.select(); try{ if(document.execCommand("copy")) done(); else toast("复制失败，请手动复制"); }catch(e){ toast("复制失败，请手动复制"); } t.remove(); };
   if(navigator.clipboard) navigator.clipboard.writeText(text).then(done,fallback); else fallback();
 }
 const cmdBox = c => `<div class="cmd"><code>${esc(c)}</code><button class="btn" data-cmd="${esc(c)}" onclick="copyText(this.dataset.cmd,'已复制，粘贴至终端运行即可')">复制</button></div>`;
@@ -4783,10 +4783,12 @@ async function updateNow(){
 const cloudSeen=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } };
 /* 新账号送的 Pro 试用：每个账号只在这台电脑上提示一次，说清送了几天、到期后怎样 */
 function trialNotice(){
-  const c=cloudView(); if(!c.logged_in||!c.trial||!(c.days_left>0)||S.dlg||S.ob) return;
+  const c=cloudView(); if(isWin()||!c.logged_in||!c.trial||!(c.days_left>0)||S.dlg||S.ob) return;
+  const end=new Date(c.trial_ends_at||""); if(!Number.isFinite(end.getTime())) return;
+  const gift=c.trial_days>0?`送你 ${c.trial_days} 天 Pro 试用`:"已开通 Pro 试用";
   const key="trial-notice:"+(c.user_tail||"")+":"+(c.device_id||"");
   try{ if(localStorage.getItem(key)) return; localStorage.setItem(key,"1"); }catch{ return; }
-  openConfirm({alert:true,title:`送你 ${c.days_left} 天 Pro 试用`,body:`新账号已开通 Pro，试用期内可使用全部功能。到期后自动回到免费版，不会扣费。`,confirmText:"知道了"});
+  openConfirm({alert:true,title:"Pro 试用已开通",body:`${gift}，${end.getMonth()+1} 月 ${end.getDate()} 日到期。到期后自动回到免费版，不会扣费。`,confirmText:"知道了"});
 }
 const cloudView=()=>(D.settings||{}).cloud||{servers:{},methods:{},usage:{wechat:{},meetings:{}},limits:{}};
 const CLOUD_ICON={google:"G",apple:"A"};
@@ -4884,7 +4886,7 @@ function emailRow(region,inGuide){
 function emailTick(){
   clearTimeout(emailTick.t); const e=S.emailLogin, b=$("#em-send"); if(!e) return;
   const left=emailLeft(e);
-  if(b&&b.textContent!==undefined){ b.textContent=left?`${left} 秒后重发`:"重新发送"; b.disabled=!!left||!!e.busy; }
+  if(b&&b.textContent!==undefined){ b.textContent=left?`${left} 秒后重发`:e.sent?"重新发送":"获取验证码"; b.disabled=!!left||!!e.busy; }
   const h=$("#em-hint"); if(h){ const k=left?`t${left}`:"r"; if(h.dataset.k!==k){ h.dataset.k=k; h.innerHTML=emailHint(left,e); } }
   if(left) emailTick.t=setTimeout(emailTick,1000);
 }
@@ -4893,8 +4895,8 @@ async function cloudEmailCode(){
   const addr=String($("#em-addr")?.value||"").trim();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(addr)&&!(emailTest(e.region)&&/^[A-Za-z0-9_.-]{1,40}$/.test(addr))){ Object.assign(e,{msg:"邮箱格式不对",bad:true}); render(); return $("#em-addr")?.focus?.(); }
   if(!LIVE){ Object.assign(e,{msg:"演示模式下暂不支持登录",bad:true}); return render(); }
-  Object.assign(e,{busy:true,addr,msg:"",bad:false}); render();
-  try{ const r=await cloudCall({op:"email_code",region:e.region,email:addr},30000);
+  Object.assign(e,{busy:true,addr,msg:"正在发送验证码…",bad:false}); render();
+  try{ const r=await cloudCall({op:"email_code",region:e.region,email:addr},40000);
     Object.assign(e,{sent:true,until:Date.now()+60000,msg:`验证码已发到 ${addr}，${Math.max(1,Math.round((r.expires_in||300)/60))} 分钟内有效`,bad:false}); }
   catch(err){ Object.assign(e,{msg:err.message||"验证码发送失败，请稍后再试",bad:true}); }
   e.busy=false; render(); emailTick(); if(e.sent) setTimeout(()=>$("#em-code")?.focus?.(),20);
@@ -4903,7 +4905,7 @@ async function cloudEmailLogin(){
   const e=S.emailLogin; if(!e||e.busy) return;
   const code=String($("#em-code")?.value||"").trim();
   if(!/^\d{6}$/.test(code)&&!(emailTest(e.region)&&/^\d{4,6}$/.test(code))){ Object.assign(e,{msg:"验证码是 6 位数字",bad:true}); render(); return $("#em-code")?.focus?.(); }
-  Object.assign(e,{busy:true,msg:"",bad:false}); render();
+  Object.assign(e,{busy:true,msg:"正在登录…",bad:false}); render();
   try{ await cloudCall({op:"email_login",region:e.region,email:e.addr,code},40000);
     S.emailLogin=null; ["em-addr","em-code"].forEach(k=>drafts.delete(k)); toast("已登录"); await load(); }
   catch(err){ Object.assign(e,{busy:false,msg:err.message||"登录没有成功，请稍后再试",bad:true}); render(); }
@@ -4940,6 +4942,10 @@ function mbCompare(){
   const rows=[["接入来源","2 种","不限"],["每月自动收进","30 件","不限"],["AI","不限","不限"],["手机 App","（开发中）","（开发中）"]];
   return `<div class="mb-compare" role="table" aria-label="免费版与 Pro 对比"><div class="mb-row head" role="row"><span></span><span>免费</span><span>Pro</span></div>${rows.map(([n,a,b])=>`<div class="mb-row" role="row"><span>${n}</span><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
 }
+function purchaseLabel(){
+  const c=cloudView(), plan=mbOf().plan||c.plan;
+  return c.logged_in&&plan&&plan!=="free"?(c.trial?"购买 Pro":"续费"):"升级 Pro";
+}
 function memberPage(){
   const c=cloudView(); cloudFresh(c); const mb=mbOf(), pro=(mb.plan||c.plan)&&(mb.plan||c.plan)!=="free"&&c.logged_in;
   const plan=c.logged_in?(pro?"Pro":"免费版"):"免费版";
@@ -4956,7 +4962,7 @@ function memberPage(){
   const held=c.selection_required||c.wechat_held?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>${c.selection_required?"微信会话超出额度":`${c.wechat_held} 个会话暂不读取`}</b><small>选择要保留的会话</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="cloudWechat()">选择</button></div>`:"";
   const waiting=c.meetings_waiting?`<div class="ai-line">${cloudIcon("meeting")}<span class="ai-line-info" style="cursor:default"><span><b>${c.meetings_waiting} 场会议等待额度</b><small>额度恢复后自动整理</small></span></span></div>`:"";
   const cr=c.credits||{}, credits=!c.logged_in?"":cr.limit>0?usageLine("AI 点数",cr.used??0,cr.limit,`余额 ${cr.remaining??0}`):"";
-  return `${c.logged_in?cloudOffline(c):""}<div class="ai-group"><h3>当前档位</h3><div class="ai-current">${cloudIcon("member")}<b>${esc(plan)}</b><span class="ai-current-state">${esc(left)}</span>${pro?"":`<button class="btn pri" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button>`}</div></div>
+  return `${c.logged_in?cloudOffline(c):""}<div class="ai-group"><h3>当前档位</h3><div class="ai-current">${cloudIcon("member")}<b>${esc(plan)}</b><span class="ai-current-state">${esc(left)}</span><button class="btn pri" onclick="S.cloudDlg={kind:'plans'};render()">${purchaseLabel()}</button></div></div>
     <div class="ai-group"><h3>本月用量</h3><div class="ai-list">${sources}${intake}${credits}${pick}${wx}${full}${held}${waiting}</div></div>
     ${srcRows}
     ${pro?"":`<div class="ai-group"><h3>免费版与 Pro</h3>${mbCompare()}${mbPrices(mb.prices)}</div>`}
@@ -4977,7 +4983,7 @@ function upgradeDialog(){
   const qr=up.qr?`<div class="mb-qr"><img src="${esc(up.qr)}" alt="微信二维码" width="168" height="154"></div>`:"";
   const wid=up.wechat_id?`<p class="mb-wid">微信号 <b>${esc(up.wechat_id)}</b></p>`:"";
   const none=!up.qr&&!up.wechat_id?`<p class="vendor-note">联系方式即将提供。</p>`:"";
-  return aiDialog("升级 Pro",`${mbCompare()}${mbPrices(mb.prices)}<div class="mb-pay">${qr}<div class="mb-pay-tx"><b>扫码加我微信，付款后开通</b>${wid}${none}<p class="vendor-note" style="margin:6px 0 8px">添加时发送你的账号 ID</p>${id?`<div class="cmd"><code>${esc(id)}</code><button class="btn" data-cmd="${esc(id)}" onclick="copyText(this.dataset.cmd,'已复制账号 ID')">复制账号 ID</button></div>`:""}</div></div>
+  return aiDialog(purchaseLabel(),`${mbCompare()}${mbPrices(mb.prices)}<div class="mb-pay">${qr}<div class="mb-pay-tx"><b>扫码加我微信，付款后开通</b>${wid}${none}<p class="vendor-note" style="margin:6px 0 8px">添加时发送你的账号 ID</p>${id?`<div class="cmd"><code>${esc(id)}</code><button class="btn" data-cmd="${esc(id)}" onclick="copyText(this.dataset.cmd,'已复制账号 ID')">复制账号 ID</button></div>`:""}</div></div>
     <div class="vendor-actions"><button class="btn pri" onclick="closeAiDialog()">知道了</button></div>`);
 }
 function devicesPage(){
@@ -4992,7 +4998,7 @@ function fmtSeen(iso){ const d=new Date(iso); if(isNaN(d)) return ""; const p=n=
 const CLOUD_ICONS={mail:'<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',phone:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',desktop:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',member:'<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/>',meeting:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',cloud:'<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>'};
 function cloudDialog(){
   const d=S.cloudDlg, c=cloudView();
-  if(d.kind==="plans") return upgradeDialog();
+  if(d.kind==="plans") return isWin()?"":upgradeDialog();
   if(d.kind==="sources"){ const mb=mbOf(), conn=(mb.sources?.connected||[]).filter(x=>x.kind!=="wechat"), lim=mb.max_sources||2, n=d.keep.length;
     const rows=conn.map(x=>`<label class="wx-pick"><input type="checkbox" ${d.keep.includes(x.kind)?"checked":""} ${n>=lim&&!d.keep.includes(x.kind)?"disabled":""} onchange="mbToggle('${x.kind}')"><span>${brandIcon(x.kind,18)} ${esc(x.name)}</span><small>${x.allowed?"正在读取":"暂停"}</small></label>`).join("");
     return aiDialog("选择继续读取的来源",`<p class="vendor-note">${isWin()?"当前额度最多读取":"免费版最多读取"} ${lim} 种来源。未选的暂停读取，授权和已有数据都保留${isWin()?"":"，升级 Pro 后恢复"}。</p><div class="wx-list">${rows}</div><div class="vendor-actions"><span class="hint" style="margin:0 auto 0 0">已选 ${n} / ${lim}</span><button class="btn" onclick="closeAiDialog()">取消</button><button class="btn pri" ${d.busy||n<1?"disabled":""} onclick="mbSaveSources()">保存</button></div>`); }
@@ -5017,7 +5023,10 @@ function cloudDialog(){
   }
   return "";
 }
-async function cloudCall(body,ms=20000){ const r=await api("/api/cloud",body,ms); if(r.cloud&&D.settings) D.settings.cloud=r.cloud; return r; }
+async function cloudCall(body,ms=20000){
+  try{ const r=await api("/api/cloud",body,ms); if(r.cloud&&D.settings) D.settings.cloud=r.cloud; return r; }
+  catch(e){ if(e.name==="AbortError"||e instanceof TypeError){ const err=new Error(e.name==="AbortError"?"等待超时，请稍后重试":"连接中断，请检查网络后重试"); err.status=503; throw err; } throw e; }
+}
 async function cloudDeleteAccount(){
   if(!(await openConfirm({title:"注销超级清单账号",body:"冷静期后删除云端账号、设备、权益与中转数据。Apple 授权将撤销。本机事项不会由此删除。",confirmText:"申请注销",danger:true}))) return;
   try{ const r=await cloudCall({op:"account_deletion"}); S.cloudDeletion=r; render(); }catch(e){ toast(e.message||"注销未提交，请稍后重试"); }
@@ -5052,15 +5061,17 @@ window.addEventListener("superlist-apple-revoked",async()=>{
 });
 async function cloudLogin(region,provider){
   if(!LIVE) return toast("演示模式下暂不支持登录");
-  try{ const r=await cloudCall({op:"login",region,provider}); S.cloudLogin={provider}; S.cloudLoginUrl=r.url; render(); cloudPoll(); }
-  catch(e){ toast(e.message||"登录未开始"); }
+  if(S.cloudLogin) return;
+  const attempt={provider}; S.cloudLogin=attempt; render();
+  try{ const r=await cloudCall({op:"login",region,provider}); if(S.cloudLogin!==attempt) return; S.cloudLoginUrl=r.url; render(); cloudPoll(); }
+  catch(e){ if(S.cloudLogin===attempt){ S.cloudLogin=null; render(); toast(e.message||"登录未开始"); } }
 }
 async function cloudPoll(){
-  clearTimeout(cloudPoll.t); if(!S.cloudLogin) return;
-  try{ const r=await cloudCall({op:"poll"});
+  clearTimeout(cloudPoll.t); const attempt=S.cloudLogin; if(!attempt) return;
+  try{ const r=await cloudCall({op:"poll"}); if(S.cloudLogin!==attempt) return;
     if(r.state==="done"){ S.cloudLogin=null; S.cloudLoginUrl=""; toast("已登录"); await load(); return; }
     if(r.state==="expired"){ S.cloudLogin=null; S.cloudLoginUrl=""; toast("授权已过期，请重新登录"); render(); return; } }
-  catch(e){ if(e.status!==503){ S.cloudLogin=null; S.cloudLoginUrl=""; toast(e.message||"登录未完成"); render(); return; } }
+  catch(e){ if(S.cloudLogin!==attempt) return; if(e.status!==503){ S.cloudLogin=null; S.cloudLoginUrl=""; toast(e.message||"登录未完成"); render(); return; } }
   cloudPoll.t=setTimeout(cloudPoll,2000);
 }
 async function cloudCancel(){ clearTimeout(cloudPoll.t); S.cloudLogin=null; S.cloudLoginUrl=""; render(); try{ await cloudCall({op:"cancel"}); }catch(e){} }

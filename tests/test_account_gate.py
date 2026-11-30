@@ -38,6 +38,12 @@ class GateTests(unittest.TestCase):
   gate._cache.clear()
   with patch.object(ca,'call',side_effect=ca.Unreachable()),patch.object(ca,'entitlement',return_value=None):
    self.assertEqual(gate.status(self.root)['state'],'offline');self.assertTrue(ca.account(self.root))
+ def test_offline_reads_share_network_attempt_but_recheck_the_credential(self):
+  self.authenticate();gate.bind(self.root,self.account)
+  with patch.object(ca,"call",side_effect=ca.Unreachable()) as network, patch.object(ca,"entitlement",side_effect=[{"exp":1},None]):
+   self.assertTrue(gate.status(self.root)["offline"])
+   self.assertEqual(gate.status(self.root)["state"],"offline")
+   network.assert_called_once()
  def test_confirmed_invalid_clears_session(self):
   self.authenticate()
   with patch.object(ca,'call',side_effect=ca.CloudError(401,'bad','invalid')):
