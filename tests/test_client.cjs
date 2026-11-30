@@ -358,6 +358,12 @@ function reset(item) {
     evaluate('mbToggle("feishu"); mbToggle("mail"); mbToggle("jira")'); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"], "never more than the plan allows");
     dlg=evaluate("cloudDialog()"); assert.match(dlg,/已选 2 \/ 2/); assert.match(dlg,/<input type="checkbox"  disabled onchange="mbToggle\('jira'\)/);
     evaluate("mbToggle('mail')"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu"]);
+    // 来源明细：在读/暂停原因、选保留哪几种、默认已保留提示、列表上的一句可点提示
+    evaluate(free({...base,sources:{connected:[{kind:"feishu",name:"飞书",allowed:true},{kind:"mail",name:"邮箱",allowed:true},{kind:"jira",name:"Jira",allowed:false},{kind:"wechat",name:"微信",allowed:false}],detail:[{kind:"feishu",name:"飞书",reading:true,paused:null},{kind:"mail",name:"邮箱",reading:true,paused:null},{kind:"jira",name:"Jira",reading:false,paused:"over_limit"},{kind:"wechat",name:"微信",reading:false,paused:"wechat_pro_only"}],choose_count:2,default_applied:true,limit:2,selection_required:false,wechat_locked:true,full:true},intake:{limit:30,used:3,full:false}}));
+    mem=pane("member");
+    for (const label of ["已接入的来源","正在读取","已暂停 · 超出免费版","已暂停 · 微信仅 Pro","已先帮你保留最早接入的 2 种，可以改","选择保留的 2 种","2 / 2"]) assert.ok(mem.includes(label), label);
+    assert.match(evaluate("quotaCard()"),/Jira 因免费版来源上限已暂停读取[\s\S]*去选择/);
+    evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"]);
     evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
   // over the WeChat quota: a card, and the owner picks which to keep (no more than the plan allows)
   evaluate('D.settings.cloud.wechat_held=2; S.cloudDlg={kind:"wechat",w:{limit:2,used:2,chats:[{id:"a",name:"虚构群甲",allowed:true},{id:"b",name:"虚构群乙",allowed:true},{id:"c",name:"虚构好友",allowed:false,held:true}],other:0},keep:["a","b"]}');

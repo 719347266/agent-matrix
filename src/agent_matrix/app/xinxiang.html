@@ -4726,8 +4726,11 @@ function memberPage(){
   const plan=c.logged_in?(pro?"Pro":"免费版"):"免费版";
   const left=!c.logged_in?"未登录":!pro?"":c.trial&&c.days_left!=null?`试用剩余 ${c.days_left} 天`:c.days_left!=null?`剩余 ${c.days_left} 天`:"长期有效";
   const src=mb.sources||{}, ink=mb.intake||{}, conn=src.connected||[];
-  const sources=usageLine("接入来源",conn.length,pro?null:mb.max_sources??2,pro?"按种类计，不限":"按来源种类计，同一来源多个账号算 1 个",pro?`${conn.length} 种 · 不限`:"");
+  const sources=usageLine("接入来源",(src.detail||[]).length?(src.detail.filter(x=>x.reading).length):conn.length,pro?null:mb.max_sources??2,pro?"按种类计，不限":"按来源种类计，同一来源多个账号算 1 个",pro?`${conn.length} 种 · 不限`:"");
   const intake=usageLine("本月自动收进",ink.used||0,pro?null:ink.limit??30,pro?"不限":"手动新建、合并进已有事项不计",pro?`${ink.used||0} 件 · 不限`:"");
+  const det=src.detail||[], reading=det.filter(x=>x.reading).length, canChoose=!pro&&src.choose_count&&det.filter(x=>x.kind!=="wechat").length>src.choose_count;
+  const PAUSED={over_limit:"已暂停 · 超出免费版",wechat_pro_only:"已暂停 · 微信仅 Pro"};
+  const srcRows=det.length?`<div class="ai-group"><h3>已接入的来源</h3><div class="ai-list">${det.map(x=>`<div class="ai-line">${brandIcon(x.kind,26)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(x.name)}</b><small>${x.reading?"正在读取":esc(PAUSED[x.paused]||"已暂停")}</small></span></span><span class="ai-dot ${x.reading?"ok":"bad"}" role="img" aria-label="${x.reading?"正在读取":"已暂停"}"></span></div>`).join("")}</div>${src.default_applied?`<p class="hint" style="margin:6px 2px 0">已先帮你保留最早接入的 ${src.choose_count} 种，可以改。</p>`:""}${canChoose?`<div class="vendor-actions"><button class="btn" onclick="mbPickSources()">选择保留的 ${src.choose_count} 种</button></div>`:""}</div>`:"";
   const pick=src.selection_required?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>来源超出免费版</b><small>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留</small></span></span><span class="ai-dot bad"></span><button class="btn pri" onclick="mbPickSources()">选择</button></div>`:"";
   const wx=src.wechat_locked?`<div class="ai-line">${brandIcon("wechat",26)}<span class="ai-line-info" style="cursor:default"><span><b>微信仅 Pro 可用</b><small>已暂停读取，数据和授权保留，升级后继续</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
   const full=ink.full&&!pro?`<div class="ai-line"><span class="ai-line-info" style="cursor:default"><span><b>本月自动收进已满 ${ink.limit} 件</b><small>已读到的消息会保留，升级后自动补上；手动新建不受限</small></span></span><button class="btn" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`:"";
@@ -4736,12 +4739,13 @@ function memberPage(){
   const cr=c.credits||{}, credits=!c.logged_in?"":cr.limit>0?usageLine("AI 点数",cr.used??0,cr.limit,`余额 ${cr.remaining??0}`):"";
   return `${c.logged_in?cloudOffline(c):""}<div class="ai-group"><h3>当前档位</h3><div class="ai-current">${cloudIcon("member")}<b>${esc(plan)}</b><span class="ai-current-state">${esc(left)}</span>${pro?"":`<button class="btn pri" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button>`}</div></div>
     <div class="ai-group"><h3>本月用量</h3><div class="ai-list">${sources}${intake}${credits}${pick}${wx}${full}${held}${waiting}</div></div>
+    ${srcRows}
     ${pro?"":`<div class="ai-group"><h3>免费版与 Pro</h3>${mbCompare()}${mbPrices(mb.prices)}</div>`}
     ${!c.logged_in?`<div class="vendor-actions"><button class="btn" onclick="S.setTab='account';render()">登录账号</button></div>`:""}`;
 }
 function mbPickSources(){
   const mb=mbOf(), conn=(mb.sources?.connected||[]).filter(x=>x.kind!=="wechat");
-  S.cloudDlg={kind:"sources",keep:conn.filter(x=>x.allowed).map(x=>x.kind).slice(0,mb.max_sources||2)}; render();
+  S.cloudDlg={kind:"sources",keep:conn.filter(x=>x.allowed).map(x=>x.kind).slice(0,mb.sources?.choose_count||mb.max_sources||2)}; render();
 }
 function mbToggle(kind){ const d=S.cloudDlg, lim=mbOf().max_sources||2, i=d.keep.indexOf(kind); if(i>=0) d.keep.splice(i,1); else if(d.keep.length<lim) d.keep.push(kind); render(); }
 async function mbSaveSources(){
@@ -4893,6 +4897,8 @@ async function cloudWxSave(){
 function quotaCard(){
   const c=cloudView(), mb=mbOf(), ink=mb.intake||{};
   if(mb.sources?.selection_required) return `<div class="sum bad quota-card"><div><b>来源超出免费版</b><br><span>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留。</span></div><button class="btn pri" onclick="mbPickSources()">选择</button></div>`;
+  const paused=(mb.sources?.detail||[]).filter(x=>x.paused==="over_limit");
+  if(mb.plan==="free"&&paused.length) return `<div class="mb-note" role="status"><span>${paused.map(x=>esc(x.name)).join("、")} 因免费版来源上限已暂停读取</span><button class="lnk quiet" onclick="S.setTab='member';go('sys')">去选择</button></div>`;
   if(mb.plan==="free"&&ink.full) return `<div class="mb-note" role="status"><span>本月自动收进已满 ${ink.limit} 件，升级 Pro 继续；已读到的消息会在升级后自动补上</span><button class="lnk quiet" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`;
   if(!(c.selection_required||c.wechat_held)) return "";
   const key=`${c.selection_required?"s":""}${c.wechat_held}`;
