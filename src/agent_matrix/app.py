@@ -916,6 +916,10 @@ def _cloud_view(root, config):
     try:
         from . import membership
         view["membership"] = membership.summary(root, config)
+        if membership.windows():   # Windows 版不放会员相关内容：套餐名、价格、天数、点数、微信二维码都不下发
+            view["windows_edition"] = True
+            for k in ("plan", "plan_name", "plan_label", "trial", "days_left", "credits", "prices", "upgrade", "limits"):
+                view.pop(k, None)
     except Exception as exc:
         activity.swallowed(root, "app.membership", exc)
     return view

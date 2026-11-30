@@ -578,6 +578,11 @@ def entitlement(root, acc=None, now=None):
     return credential_state(root, acc, now)[0]
 
 
+def windows():
+    """The Windows edition runs the same limits as anywhere (a paying member stays one) but shows nothing about plans."""
+    return os.name == "nt"
+
+
 def limits(root):
     """What this computer may read now: the signed credential's limits, else the free plan's."""
     acc = account(root)
@@ -932,7 +937,8 @@ def quota_notices(root, now=None):
         if not limit or used < limit * 0.8:
             continue
         unit = "个" if kind == "wechat" else "场"
-        text = f"{label}已用 {used} / {limit} {unit}（{name}），快到上限了\n{after}可在「设置 → 我的会员」查看。"
+        text = (f"{label}已用 {used} / {limit} {unit}，快到上限了\n{after}" if windows()
+                else f"{label}已用 {used} / {limit} {unit}（{name}），快到上限了\n{after}可在「设置 → 我的会员」查看。")
         key = f"quota80:{kind}:{plan}:{month}"
         told = _read(root, "quota_told.json", []) or []
         if key in told:
