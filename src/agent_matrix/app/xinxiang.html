@@ -1802,7 +1802,15 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 
 
 .app[data-auth="checking"] .side,.app[data-auth="checking"] .topbar,.app[data-auth="checking"] .content{visibility:hidden}
-.app[data-auth="locked"]{grid-template-columns:1fr}.app[data-auth="locked"] .side,.app[data-auth="locked"] .detail,.app[data-auth="locked"] .topbar,.app[data-auth="locked"] #demo,.app[data-auth="locked"] #actions{display:none}.app[data-auth="locked"] .main{margin:0;min-height:100vh;border-radius:0}.app[data-auth="locked"] .content{max-width:none;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:32px 20px}.login-page{width:100%;max-width:460px}.login-page h1{font-size:26px;margin:16px 0 8px}.login-page>p{color:var(--ink2);line-height:1.65;margin:0 0 24px}.login-brand{font-size:18px;font-weight:700}.login-brand span{display:block;font-size:12px;color:var(--brand);letter-spacing:.04em}.login-page>.btn{margin:8px 8px 0 0}.login-page .ai-line{padding:14px}.login-page .legal-line{margin-top:20px}
+.app[data-auth="locked"]{grid-template-columns:1fr}.app[data-auth="locked"] .side,.app[data-auth="locked"] .detail,.app[data-auth="locked"] .topbar,.app[data-auth="locked"] #demo,.app[data-auth="locked"] #actions{display:none}.app[data-auth="locked"] .main{margin:0;min-height:100vh;border-radius:0}.app[data-auth="locked"] .content{max-width:none;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:32px 20px}.login-page{width:100%;max-width:400px}.login-hero{display:flex;align-items:center;gap:14px;margin-bottom:8px}.login-hero .xb-live{width:56px;height:56px}
+.login-methods{display:grid;gap:10px}.login-methods .email-login{border:1px solid var(--line);border-radius:12px;background:var(--sheet);padding:14px}
+.apple-btn{display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border-radius:10px;border:1px solid #000;background:#000;color:#fff;font:600 16px/1 -apple-system,"SF Pro Text","PingFang SC",sans-serif;cursor:pointer;width:100%}
+.apple-btn svg{width:15px;height:19px}.apple-btn:hover:not(:disabled){opacity:.88}.apple-btn:focus-visible,.login-alt:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.apple-btn:disabled,.login-alt:disabled{opacity:.5;cursor:default}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .apple-btn{background:#fff;color:#000;border-color:#fff}}:root[data-theme=dark] .apple-btn{background:#fff;color:#000;border-color:#fff}
+.login-alt{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border-radius:10px;border:1px solid var(--line-strong,var(--line));background:var(--sheet);color:var(--ink);font-size:15px;font-weight:520;cursor:pointer;width:100%}.login-alt:hover:not(:disabled){background:var(--hover)}
+.login-or{display:flex;align-items:center;gap:12px;color:var(--ink3);font-size:12.5px}.login-or:before,.login-or:after{content:"";flex:1;height:1px;background:var(--line2)}
+.login-wait-row{display:flex;align-items:center;justify-content:center;gap:12px;height:46px;color:var(--ink2);font-size:14px}.login-wait,.login-none{color:var(--ink3)}
+.login-page{width:100%;max-width:400px}.login-page h1{font-size:26px;margin:16px 0 8px}.login-page>p{color:var(--ink2);line-height:1.65;margin:0 0 24px}.login-brand{font-size:18px;font-weight:700}.login-brand span{display:block;font-size:12px;color:var(--brand);letter-spacing:.04em}.login-page>.btn{margin:8px 8px 0 0}.login-page .ai-line{padding:14px}.login-page .legal-line{margin-top:20px}
 
 
 /* Primary navigation is stronger than its children; actions live in the right-hand project page. */
@@ -4576,6 +4584,39 @@ const cloudView=()=>(D.settings||{}).cloud||{servers:{},methods:{},usage:{wechat
 const CLOUD_ICON={google:"G",apple:"A"};
 function cloudIcon(p,size=26){ if(CLOUD_ICONS[p]) return `<span aria-hidden="true" class="ai-letter cloud-ic"><svg viewBox="0 0 24 24">${CLOUD_ICONS[p]}</svg></span>`; return brandIcon(p,size)||`<span aria-hidden="true" class="ai-letter">${esc(CLOUD_ICON[p]||String(p||"?").slice(0,1).toUpperCase())}</span>`; }
 function cloudRegion(c){ const have=Object.keys(c.servers||{}); return have.includes(S.cloudRegion)?S.cloudRegion:have.includes(c.region)?c.region:have[0]||"cn"; }
+const APPLE_LOGO='<svg viewBox="0 0 16 20" aria-hidden="true"><path fill="currentColor" d="M13.2 10.6c0-2.4 2-3.5 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1.9-4 2.4-1.7 2.9-.4 7.3 1.2 9.7.8 1.2 1.800 2.500 3.100 2.500 1.200 0 1.700-.8 3.200-.8 1.500 0 1.900.8 3.200.8 1.300 0 2.200-1.200 3-2.400.9-1.400 1.300-2.700 1.300-2.800 0 0-2.500-1-2.500-4zM10.800 3.500c.7-.8 1.100-1.900 1-3-1 0-2.100.7-2.800 1.500-.6.700-1.200 1.800-1 2.900 1.100.1 2.100-.6 2.800-1.400z"/></svg>';
+function loginMethods(region){
+  const c=cloudView(), wait=S.cloudLogin, M=S.cloudMethods||(S.cloudMethods={});
+  return (M[region]||[]).filter(m=>m.provider!=="email").map(m=>{
+    const native=m.provider==="apple"&&window.superlistApple?.available&&m.native&&(m.client_ids||[]).includes(window.superlistApple.bundleID);
+    const usable=m.configured&&(m.provider!=="apple"||native||m.browser);
+    return usable?{...m,native,busy:!!(wait&&wait.provider===m.provider)}:null;
+  }).filter(Boolean);
+}
+/* 专用登录页：品牌 + 小清；可用的登录方式才出现（没开通的整行不出现）；Apple 按官方样式；邮箱验证码展开成表单 */
+function loginCard(c){
+  const have=Object.keys(c.servers||{}), region=cloudRegion(c), wait=S.cloudLogin, M=S.cloudMethods||(S.cloudMethods={});
+  const head=`<div class="login-hero">${brandFace()}<div class="login-brand">超级清单<span>Hyper List</span></div></div>`;
+  const L=c.legal||{}, legal=L.terms&&L.privacy?`<p class="legal-line">登录即表示你同意<a href="${esc(L.terms)}" target="_blank" rel="noopener">《用户协议》</a>和<a href="${esc(L.privacy)}" target="_blank" rel="noopener">《隐私政策》</a></p>`:"";
+  if(!have.length) return `<section class="login-page">${head}<h1>账号服务暂时不可用</h1><p>请稍后重试。</p><button class="btn pri" onclick="load()">重试</button></section>`;
+  if(LIVE&&!(region in M)) emailOn(region);
+  const err=S.cloudMethodsError?.[region];
+  if(err) return `<section class="login-page">${head}<h1>暂时连不上账号服务</h1><p>${esc(err)}</p><button class="btn pri" onclick="delete S.cloudMethods['${region}'];delete S.cloudMethodsError['${region}'];render()">重试</button></section>`;
+  if(M[region]===null||M[region]===undefined) return `<section class="login-page">${head}<h1>登录超级清单</h1><p class="login-wait" role="status">正在连接账号服务…</p></section>`;
+  const seg=have.length>1?`<div class="vendor-segments cloud-regions" role="group" aria-label="地区">${have.map(r=>`<button aria-pressed="${r===region}" onclick="S.cloudRegion='${r}';render()">${esc((c.regions||{})[r]||r)}</button>`).join("")}</div>`:"";
+  const ms=loginMethods(region), email=emailOn(region);
+  const act=m=>m.native?`cloudAppleNative('${region}')`:`cloudLogin('${region}','${m.provider}')`;
+  const apple=ms.find(m=>m.provider==="apple"), others=ms.filter(m=>m.provider!=="apple");
+  const appleBtn=apple?(apple.busy?`<div class="login-wait-row" role="status"><span>${apple.native?"等待 Apple 授权…":"等待浏览器授权…"}</span><button class="lnk quiet" onclick="cloudCancel()">取消</button></div>`
+    :`<button type="button" class="apple-btn" ${wait?"disabled":""} onclick="${act(apple)}">${APPLE_LOGO}<span>通过 Apple 登录</span></button>`):"";
+  const otherBtns=others.map(m=>m.busy?`<div class="login-wait-row" role="status"><span>等待浏览器授权…</span><button class="lnk quiet" onclick="cloudCancel()">取消</button></div>`
+    :`<button type="button" class="login-alt" ${wait?"disabled":""} onclick="${act(m)}">${cloudIcon(m.provider,20)}<span>通过${esc(m.name)}登录</span></button>`).join("");
+  const e=S.emailLogin&&S.emailLogin.region===region?S.emailLogin:null;
+  const emailBlock=!email?"":e?emailRow(region,true):`<button type="button" class="login-alt" ${wait?"disabled":""} onclick="S.emailLogin={region:'${region}'};render();setTimeout(()=>$('#em-addr')?.focus?.(),20)">${cloudIcon("mail",20)}<span>使用邮箱验证码登录</span></button>`;
+  const none=!ms.length&&!email?`<p class="login-none">暂时没有可用的登录方式，请稍后重试。</p><button class="btn pri" onclick="delete S.cloudMethods['${region}'];render()">重试</button>`:"";
+  const divider=(appleBtn||otherBtns)&&emailBlock?`<div class="login-or" aria-hidden="true"><span>或</span></div>`:"";
+  return `<section class="login-page">${head}<h1>登录超级清单</h1><p>登录后开始使用，先连上你的工作来源。</p>${seg}<div class="login-methods">${appleBtn}${otherBtns}${divider}${emailBlock}${none}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}</section>`;
+}
 function cloudLoginRows(c,inGuide){
   const have=Object.keys(c.servers||{});
   if(!have.length) return `<div class="ai-list"><div class="ai-line">${cloudIcon("cloud")}<span class="ai-line-info" style="cursor:default"><span><b>账号服务尚未开通</b><small>按免费版在本机运行</small></span></span></div></div>`;
@@ -4586,7 +4627,8 @@ function cloudLoginRows(c,inGuide){
   const rows=(M[region]||[]).filter(m=>m.provider!=="email").map(m=>{
     const busy=wait&&wait.provider===m.provider, native=m.provider==="apple"&&window.superlistApple?.available&&m.native&&(m.client_ids||[]).includes(window.superlistApple.bundleID);
     const enabled=m.configured&&(m.provider!=="apple"||native||m.browser);
-    const note=!enabled?"暂未开通，可使用邮箱验证码":busy?(native?"等待 Apple 授权…":"等待浏览器授权…"):native?"使用这台 Mac 的 Apple 账户":"在浏览器中授权";
+    if(!enabled) return "";   // 没开通的登录方式整行不出现
+    const note=busy?(native?"等待 Apple 授权…":"等待浏览器授权…"):native?"使用这台 Mac 的 Apple 账户":"在浏览器中授权";
     return `<div class="ai-line">${cloudIcon(m.provider)}<span class="ai-line-info" style="cursor:default"><span><b>${esc(m.name)}</b><small>${note}</small></span></span>${busy?`<button class="btn" onclick="cloudCancel()">取消</button>`:`<button class="btn ${inGuide?"":"pri"}" ${wait||!enabled?"disabled":""} onclick="${native?`cloudAppleNative('${region}')`:`cloudLogin('${region}','${m.provider}')`}">${m.provider==="apple"?"通过 Apple 登录":"登录"}</button>`}</div>`;}).join("");
   const L=c.legal||{}, legal=L.terms&&L.privacy?`<p class="legal-line">登录即表示你同意<a href="${esc(L.terms)}" target="_blank" rel="noopener">《用户协议》</a>和<a href="${esc(L.privacy)}" target="_blank" rel="noopener">《隐私政策》</a></p>`:"";
   const methodError=S.cloudMethodsError?.[region];
@@ -7467,7 +7509,7 @@ function loginGatePage(){
   if(!D) return `<section class="login-page"><h1>超级清单</h1><p>${failing?"无法连接本机服务，请重试":"正在检查登录状态…"}</p>${failing?'<button class="btn" onclick="load()">重试</button>':""}</section>`;
   if(g?.state==="claim")return `<section class="login-page"><h1>确认本机资料归属</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="claimLocalData()">这些资料属于我，保留并继续</button><button class="btn" onclick="cloudLogout()">换个账号登录</button></section>`;
   if(g?.state==="different_account"||g?.state==="offline")return `<section class="login-page"><h1>${g.state==="offline"?"暂时无法验证登录":"请使用资料所属账号"}</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="load()">重试</button><button class="btn" onclick="cloudLogout()">退出登录</button></section>`;
-  return `<section class="login-page"><div class="login-brand">超级清单<span>Hyper List</span></div><h1>登录超级清单</h1><p>使用 Apple 账户或邮箱验证码登录</p>${cloudLoginRows(c,true)}</section>`;
+  return loginCard(c);
 }
 async function claimLocalData(){
   if(!(await openConfirm({title:"确认本机资料归属",body:"确认后会先备份已有本机数据，再将这个工作空间关联到当前账号。不会上传事项或记忆。",confirmText:"确认并继续"})))return;

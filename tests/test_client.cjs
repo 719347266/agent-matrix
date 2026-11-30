@@ -292,6 +292,20 @@ function reset(item) {
   assert.doesNotMatch(acct,/type="checkbox"[^>]*协议/, "nothing to tick, nothing in the way");
   assert.match(evaluate("loginGatePage()"),/登录即表示你同意[\s\S]*《隐私政策》/,"dedicated login page shows agreements before onboarding");
   evaluate('S.cloudLogin={provider:"apple"}'); assert.match(pane("account"),/等待浏览器授权[\s\S]*cloudCancel\(\)/); evaluate('S.cloudLogin=null');
+  { // 专用登录页：Apple 官方样式按钮；没开通的登录方式整行不出现；邮箱验证码展开成表单
+    evaluate('S._keepCloud=D.settings.cloud; S._keepM=S.cloudMethods; S._keepAuth=S._authUser; D.settings.cloud={...D.settings.cloud,servers:{cn:true},regions:{cn:"国内"}}; S._authUser=undefined; S.emailLogin=null; S.cloudMethods={cn:[{provider:"apple",configured:true,browser:true,native:false,name:"Apple"},{provider:"dingtalk",configured:false,name:"钉钉"},{provider:"email",configured:true,name:"邮箱"}]}');
+    let gate=evaluate("loginGatePage()");
+    assert.match(gate,/class="apple-btn"[^>]*onclick="cloudLogin\('cn','apple'\)"[\s\S]*通过 Apple 登录/);
+    assert.match(gate,/使用邮箱验证码登录/); assert.doesNotMatch(gate,/钉钉|暂未开通|灰色/, "a method that is not switched on is not shown at all");
+    assert.match(gate,/登录即表示你同意/); assert.doesNotMatch(gate,/>跳过<|游客|先试用/);
+    evaluate('S.cloudMethods={cn:[{provider:"apple",configured:false,name:"Apple"},{provider:"email",configured:true,name:"邮箱"}]}');
+    gate=evaluate("loginGatePage()"); assert.doesNotMatch(gate,/Apple|apple-btn/, "Apple not available here: no row, not a disabled button"); assert.doesNotMatch(gate,/login-or/);
+    evaluate('S.cloudMethods={cn:[{provider:"apple",configured:false}]}'); assert.match(evaluate("loginGatePage()"),/暂时没有可用的登录方式[\s\S]*重试/);
+    evaluate('S.cloudMethods={cn:null}'); assert.match(evaluate("loginGatePage()"),/正在连接账号服务/);
+    evaluate('S.cloudMethods={cn:[]}; S.cloudMethodsError={cn:"账号服务暂时无法连接，请稍后重试"}'); assert.match(evaluate("loginGatePage()"),/暂时连不上账号服务[\s\S]*重试/); evaluate('S.cloudMethodsError={}');
+    evaluate('S.cloudMethods={cn:[{provider:"apple",configured:true,browser:true,name:"Apple"},{provider:"email",configured:true}]}; S.emailLogin={region:"cn"}');
+    assert.match(evaluate("loginGatePage()"),/id="em-addr"/, "the email form opens in place");
+    evaluate('S.emailLogin=null; D.settings.cloud=S._keepCloud; S.cloudMethods=S._keepM; S._authUser=S._keepAuth; delete S._keepCloud; delete S._keepM; delete S._keepAuth'); }
   let member = pane("member");
   for (const label of ["免费版","未登录","接入来源","本月自动收进","免费版与 Pro","手机 App","（开发中）","升级 Pro"]) assert.ok(member.includes(label), label);
   assert.doesNotMatch(member,/会议（本月）|微信会话|基础会员|高级会员/, "per-channel quotas and the old tiers are gone");
