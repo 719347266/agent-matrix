@@ -323,6 +323,28 @@ def messages(root, limit=80, cid=None):
     return out
 
 
+def with_thread(root, msgs, cid=None):
+    """An item's conversation, as shown: its own words with everything said on the item itself (the working AI's
+    reports and questions, the owner's answers, Jira, start/stop notes) woven in by time. Read, never copied, so
+    nothing is said twice and an answer given anywhere shows here. The AI's step-by-step progress is left out: the bar
+    above the box shows it. Only for the page; 小清's own context and unanswered() see its own words only."""
+    rid = (meta(root, cid) or {}).get("item") if cid else None
+    if not rid:
+        return msgs
+    try:
+        from . import thread
+        said = (thread.history(root, [rid]).get(rid) or {}).get("messages") or []
+    except Exception:   # the conversation still opens
+        return msgs
+    who = {"ai": "执行 AI", "system": "系统", "jira": "Jira"}
+    extra = [{"id": f"t{k}", "at": m["iso_at"], "from": "me" if m["from"] == "me" else "xiaobo", "kind": "thread",
+              "ask": m["kind"] == "ask", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
+              "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"]}
+             for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
+    key = lambda m: str(m.get("at") or "")[:19]   # same clock, same format (isoformat, seconds)
+    return sorted([*msgs, *extra], key=key)
+
+
 def _reminder_notes(root, cid):
     """An item's conversation: what it was waiting for came (reminders.hit) is said here too, once."""
     rid = (meta(root, cid) or {}).get("item") if cid else None

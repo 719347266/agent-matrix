@@ -499,3 +499,23 @@ def setUpModule():
 
 def tearDownModule():
     _auth_allowed.stop();_auth_status.stop()
+
+
+class ItemThreadWovenIn(unittest.TestCase):
+    """An item's conversation shows what was said on the item itself (the working AI's question, the owner's answer)
+    in time order; steps stay out, and the owner's answers there are not words for 小清 to answer."""
+
+    def test_woven_in_by_time(self):
+        from agent_matrix import thread
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            cid = xiaobo_chat.for_item(root, "r118", 118, "人生模拟器")
+            xiaobo_chat._append(root, {"from": "me", "text": "怎么样了", "at": "2026-11-30T15:00:00+08:00"}, cid=cid)
+            thread.add(root, "r118", "ai", "step", "1/4 读资料", at="2026-11-30T15:01:00+08:00")
+            thread.add(root, "r118", "ai", "ask", "能改测试店数据吗？", driver="本机 Claude", at="2026-11-30T15:02:00+08:00")
+            thread.add(root, "r118", "me", "feedback", "可以，测完恢复", at="2026-11-30T15:03:00+08:00")
+            shown = xiaobo_chat.with_thread(root, xiaobo_chat.messages(root, cid=cid), cid)
+            self.assertEqual([m["text"] for m in shown], ["怎么样了", "等你答复：能改测试店数据吗？", "可以，测完恢复"])
+            self.assertEqual(shown[1]["model"], "本机 Claude")
+            self.assertEqual([m["text"] for m in xiaobo_chat.unanswered(root, cid)], ["怎么样了"])
+            self.assertEqual(xiaobo_chat.with_thread(root, [], None), [])   # 小清's own conversation: nothing woven in

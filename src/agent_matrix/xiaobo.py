@@ -297,6 +297,20 @@ def render(plan, skills=()):
     return "\n".join(out)
 
 
+def plan_said(plan, waiting):
+    """The plan as said on the item (and so in its conversation, for good): what, how, when it is done, what it assumes,
+    what the owner has to decide. Every version is said once, so an earlier plan can still be read after a newer one."""
+    bare = lambda t: str(t).rstrip("。；;. ")
+    out = [f"计划写好了，等你看一眼：{bare(plan['goal'])}。" if waiting else f"计划：{bare(plan['goal'])}。交给 AI 去做了。"]
+    out += ["", "**步骤**"] + [f"{k + 1}. {bare(x)}" for k, x in enumerate(plan.get("steps") or [])]
+    out += ["", "**做到这些算完**"] + [f"- {bare(x)}" for x in plan.get("done_when") or []]
+    if plan.get("assumptions"):
+        out += ["", "**先这样假设（不对就说）**"] + [f"- {bare(x)}" for x in plan["assumptions"]]
+    if plan.get("question"):
+        out += ["", f"**要你定**：{bare(plan['question'])}"]
+    return "\n".join(out)
+
+
 def brief_text(brief):
     """The brief as Markdown lines, the way the owner would be told it."""
     b = brief if isinstance(brief, dict) else {}

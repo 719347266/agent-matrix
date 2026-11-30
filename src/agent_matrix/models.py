@@ -150,7 +150,10 @@ class Config(BaseModel):
     # MCP tools the local Claude may use while working, e.g. ["mcp__claude_ai_Notion__notion-fetch"]. Empty = none
     # (safe mode). Non-empty: the owner's own hooks/plugins stay off, only these MCP tools are allowed.
     worker_mcp_tools: list[str] = Field(default_factory=lambda: ["*"])  # the owner's MCP, read-only (MCP_DENY)
-    worker_claudeai_mcp: bool = False  # also the claude.ai connectors (they shadow same-server plugins until signed in)
+    worker_claudeai_mcp: bool = False
+    # local Claude's sandbox may reach ports on this computer (an SSH tunnel to a dev database, a local dev server,
+    # a browser it starts). Still writes only inside its folder; off by default: it can then read and write any local service
+    worker_sandbox_local: bool = False  # also the claude.ai connectors (they shadow same-server plugins until signed in)
     # exact MCP tool names let through the send/create ban (e.g. Slack's send, for pr-notify); asked in 开发模式
     worker_mcp_send: list[str] = Field(default_factory=list)
     worker_concurrency: int = Field(default=10, ge=1, le=20)  # jobs the built-in GPT works on at the same time

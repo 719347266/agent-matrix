@@ -103,7 +103,10 @@ def from_note(root, record_id, text, *, stamp, driver=None):
     from hashlib import sha1
     sender, kind, body, url = classify(text)
     month, day, hm = stamp[:2], stamp[3:5], stamp[6:11]
-    at = f"{datetime.now(TZ).year}-{month}-{day}T{hm}:00+08:00"
+    now = datetime.now(TZ)
+    # live (stamped this minute): the real second, so it sorts after what the owner said earlier in the same minute;
+    # a backfilled line only knows its minute
+    at = _now() if stamp[:11] == now.strftime("%m-%d %H:%M") else f"{now.year}-{month}-{day}T{hm}:00+08:00"
     key = f"note:{record_id}:{stamp}:{sha1(str(text).encode()).hexdigest()[:12]}"
     import os
     driver = driver or os.environ.get("XINXIANG_DRIVER") or "本机 GPT"  # which AI is driving this process

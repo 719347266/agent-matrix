@@ -24,6 +24,21 @@ class LiveTests(unittest.TestCase):
             self.assertIn("--include-partial-messages", ClaudeRun(Config(), "/tmp", stream=True).argv())
             self.assertNotIn("--include-partial-messages", ClaudeRun(Config(), "/tmp").argv())
 
+    def test_claude_sandbox_reaches_local_ports_only_when_allowed(self):
+        import json
+        def network(config):
+            argv = ClaudeRun(config, "/tmp").argv()
+            sandbox = json.loads(argv[argv.index("--settings") + 1])["sandbox"]
+            self.assertTrue(sandbox["enabled"], "the sandbox stays on either way")
+            return sandbox["network"]
+        with unittest.mock.patch("agent_matrix.engines.claude_binary", lambda c: "/bin/claude"), \
+                unittest.mock.patch("agent_matrix.engines.owner_claude_memory", lambda: "/tmp/m"):
+            self.assertNotIn("localhost", network(Config())["allowedDomains"])
+            opened = network(Config(worker_sandbox_local=True))
+            self.assertIn("localhost", opened["allowedDomains"])
+            self.assertTrue(opened["allowLocalBinding"])
+            self.assertNotIn("localhost", network(Config())["allowedDomains"], "the class default is not changed")
+
     def test_codex_messages_and_commands(self):
         cmd = {"type": "item.started", "item": {"type": "command_execution", "command": "/bin/zsh -lc 'rg -n 118 计划'"}}
         self.assertEqual(CodexRun.live(cmd), [("step", "执行一步操作")])

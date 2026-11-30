@@ -897,7 +897,6 @@ details.later>summary{cursor:pointer;list-style:none}details.later>summary::-web
 .ixb .xc-bar button{display:none}
 .ixb-hello{display:flex;align-items:center;gap:10px;color:var(--ink3);font-size:13.5px;line-height:1.6}
 .ixb-hello .xb-av{width:28px;height:28px;flex:none}
-.ixb-live{color:var(--ink3)}
 .about-dv{margin-top:6px}
 .d-more{margin:12px 26px 0;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-md);background:var(--sheet);font-size:13.5px;display:flex;flex-direction:column;gap:8px}
 .d-more .mr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -966,6 +965,26 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 /* the box at the bottom (Cindy's composer): a card with the words, the files above them, 「+」 on the left, send on the right */
 .xc-foot{flex:none;z-index:3;padding:0 26px 18px;background:var(--sheet)}
 .xc-wrap{position:relative;max-width:780px;margin:0 auto;padding-top:10px}
+.xc-jobs{max-width:780px;margin:0 auto 6px;display:flex;flex-direction:column;gap:4px}
+.xc-job{display:flex;align-items:center;gap:8px;width:100%;padding:7px 12px;border:1px solid var(--line2);border-radius:var(--r-md);background:var(--sheet);font-size:13px;color:var(--ink2);text-align:left;cursor:pointer;min-width:0}
+.xc-job:hover{border-color:var(--line)}
+.xc-who{font-size:12px;color:var(--ink3);margin-bottom:2px}.xc-row.me .xc-who{text-align:right}
+.xc-ask .xc-text{border-left:2px solid var(--red-dot);padding-left:10px}
+/* AI 工作记录 in the narrow detail: tag · what, its buttons on the next line under the words */
+.sess .row.flat.ev{grid-template-columns:8px auto minmax(0,1fr);align-items:start}.sess .row.flat.ev>.acts{grid-column:3;justify-content:flex-start;flex-wrap:wrap}
+.xc-job.ask{flex-wrap:wrap}.xc-job.red{border-color:var(--red-soft,var(--line))}.xc-job-dot.ask{background:var(--red-dot);animation:none}.xc-job-dot.ask+b{color:var(--red)}
+.xc-job-q{flex-basis:100%;white-space:normal;color:var(--ink);font-size:13.5px;line-height:1.55}.xc-job-acts{display:flex;gap:6px;flex-basis:100%}.xc-job .inline{flex-basis:100%;margin:0}
+.xc-job.here{cursor:default}.xc-job.here .xc-job-w{margin-left:0}.composer .xc-jobs{margin:0 0 8px;max-width:none}
+.xc-job-n{font:12px var(--mono);color:var(--ink3);flex:none}
+.xc-job-ti{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.xc-job-w{display:flex;align-items:center;gap:6px;margin-left:auto;flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.xc-job-w b{font-weight:600;color:var(--blue)}
+.xc-job-ph{font:12px var(--mono);color:var(--ink3)}
+.xc-job-t{color:var(--ink3)}
+.xc-job-dot{width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none;animation:xcJob 1.4s ease-in-out infinite}
+.xc-job-dot.wait{background:var(--violet-dot);animation:none}.xc-job-dot.wait+b{color:var(--violet)}
+@keyframes xcJob{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.xc-job-dot{animation:none}}
 .xc-paused{max-width:780px;margin:0 auto 4px;padding-top:6px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;color:var(--ink2)}
 .xc-paused .xb-av{width:28px;height:28px}
 .xc-card{position:relative;display:flex;flex-direction:column;gap:4px;padding:13px 14px 9px;border-radius:var(--r-xl);border:1px solid var(--line-strong);background:var(--sheet);box-shadow:var(--shadow-xs);transition:border-color .15s,box-shadow .15s}
@@ -2459,19 +2478,40 @@ function act(n,k,ph,el){
   apply(n,k,null);
 }
 function say(n, from, kind, text){ (D.threads[n] ||= []).push({at:TODAY.slice(5)+" "+clock(), from, kind, text, driver: from==="ai"?"本机 GPT":""}); }
+const actWords=(k,arg)=>({rename:"标题改为："+arg,describe:"说明改为："+arg,undate:"清除截止日",delegate:"交给 "+arg,usable:"直接采用",elsewhere:"已自行处理",restore:"恢复",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日调整为 "+arg,link:"交付链接更新为 "+arg,first:"优先处理",cont:"按现有资料继续",block:"挂起等待："+arg})[k]||"";
+/* what the owner does on an item is said in its conversation at once (both 小清's page and the item's own chat);
+   the server's record replaces it as soon as the command is done */
+function itemSaid(n,text){
+  const i=byN(n); if(!i||!text) return;
+  const m={id:"local"+Date.now(),from:"me",kind:"thread",text,at:TODAY+"T"+clock()};
+  if(ITEM_XB[n]?.messages){ ITEM_XB[n]={...ITEM_XB[n],messages:[...ITEM_XB[n].messages,m]}; S.xbJump=n; }
+  if((XB_CHAT.conv||{}).item===i.rid) XB_CHAT={...XB_CHAT,messages:[...(XB_CHAT.messages||[]),m]};
+  render(); itemXbJump(n); if(S.view==="xiaobo") xbToEnd();
+}
+const XB_KICK={};   // n → when the owner just acted on it: said at once, until the worker's own state shows (at most 3 min)
+const xbKick=n=>{ XB_KICK[n]={at:Date.now(),plan:(byN(n)?.plan||{}).revision}; };
+const xbKicked=i=>{ const k=LIVE&&XB_KICK[i.n]; return !!k&&Date.now()-k.at<180000&&!(planWaits(i)&&i.plan.revision!==k.plan); };   // a new plan waiting is the real state too
+function itemSaidSync(n){
+  const i=byN(n), go=()=>{ if(ITEM_XB[n]?.cid) itemXbLoad(n); if(S.view==="xiaobo"&&i&&(XB_CHAT.conv||{}).item===i.rid) loadChat(); };
+  go(); setTimeout(go,2000);   // ponytail: once now, once after the command settles; the 15 s page refresh covers the rest
+  for(const ms of [1500,4000,8000]) setTimeout(load,ms);   // the worker was woken: its plan / step shows within seconds, not 15 s
+}
 async function apply(n,k,arg){
   if(k==="plan_ok") return approvePlan(n);
   if(k==="usable"||k==="elsewhere") planFeedback(n,k);   // what the owner said about it: 小清's score; then the action itself
   if(LIVE){
     if(pendingFor(n))return;
     const body=k==="answer"||k==="add"?{kind:"say",n,text:arg}:{kind:"cmd",text:CMD[k](n,arg)};
+    itemSaid(n,actWords(k,arg));
+    if(["add","answer","revise","reject","cont","ai","first"].includes(k)) xbKick(n);
     await submitCommand(body,[n]);
+    itemSaidSync(n);
     if(k==="cancel"&&byN(n)?.status==="取消"&&!pendingFor(n))
       toast(`#${n} 已取消`,"撤销",()=>submitCommand({kind:"cmd",text:CMD.restore(n)},[n]));
     return;
   }
   const i=byN(n);
-  const words={rename:"标题改为："+arg,describe:"说明改为："+arg,undate:"清除截止日",delegate:"交给 "+arg,usable:"直接采用",elsewhere:"已自行处理",restore:"恢复",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日调整为 "+arg,link:"交付链接更新为 "+arg,first:"优先处理",cont:"按现有资料继续",block:"挂起等待："+arg}[k];
+  const words=actWords(k,arg);
   say(n,"me","feedback",words);
   if(k==="restore"){ i.status="待确认"; i.finished=null; i.blocker=null; if(D.judgments) delete D.judgments[n]; }
   if(["cancel","done","approve"].includes(k) && n===DEMO_N){ S.working=false; clearInterval(demoWork.h); }
@@ -2500,8 +2540,9 @@ function planFeedback(n,verdict){
 async function approvePlan(n){
   const i=byN(n); if(!i||!i.plan) return;
   if(!LIVE){i.plan={...i.plan,state:"ok"};render();return toast("已确认计划（演示模式）");}
-  try{ await api("/api/plan",{rid:i.rid,op:"approve",revision:i.plan.revision}); toast("已确认计划，AI 将按计划开始执行"); }
-  catch(e){ toast(e.message||"操作失败，请刷新重试");openItem(n);S.tab="plan";render(); }
+  itemSaid(n,"照小清的计划做"); xbKick(n);
+  try{ await api("/api/plan",{rid:i.rid,op:"approve",revision:i.plan.revision}); toast("已确认计划，AI 将按计划开始执行"); itemSaidSync(n); }
+  catch(e){ toast(e.message||"操作失败，请刷新重试");itemSaidSync(n);openItem(n);S.tab="plan";render(); }
   load();
 }
 /* ---------- rows ---------- */
@@ -5661,6 +5702,7 @@ function advancedSection(st,s,w){
   return `<div class="list">`
     +setRow("本机 AI 执行", builtin?`本机 AI 将自动处理队列中的任务${useCindy?"（执行已交由 Cindy，本机仅负责整理）":"（最多并行 10 项）"}。`:"已关闭：本机暂停执行，仅等待外部 AI 领取任务。",toggle("builtin_driver",builtin))
     +setRow("允许本机 Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
+    +setRow("允许本机 Claude 连接本机端口", st.sandbox_local?"已允许：AI 可使用本机已开好的隧道（如跳板机连 dev 数据库）、本地服务与自己启动的浏览器，并可读写这些服务里的数据；仍只能写自己的工作文件夹。":"已关闭：AI 在沙箱中运行，连不上本机端口（如 localhost 上的隧道和本地服务）。需要连 dev 库或做页面测试时再打开。",toggle("sandbox_local",!!st.sandbox_local))
     +setRow("后台服务","负责消息同步、事项整理、提醒与数据备份。",`<span class="eng-state ${s.listener==="运行中"?"ok":"bad"}">${esc(s.listener||"未知")}</span>`)
     +`</div>`;
 }
@@ -6224,9 +6266,20 @@ function storeLine(t, mode){
 async function retryBackup(){ try{ await api("/api/backup/retry",{}); toast("已重新排队备份"); }catch(e){ toast("无法连接本地服务"); } load(); }
 
 /* ---------- one item: what it is, what to do now, the whole conversation ---------- */
-function openItem(n){ if(!byN(n)) return; if(S.item!==n){ S.tab=null; S.chip=null; S.editTitle=null; S.editDesc=null; } S.item=n; S.inline=null; markItemRead(n); render(); const d=$("#detail");
-  // opens at the top: where it stands and what can be done come first; the conversation is below
-  if(d) d.scrollTop=0; if(!wide()) window.scrollTo(0,0); }
+function openItem(n,toChat){ if(!byN(n)) return; if(S.item!==n){ S.tab=null; S.chip=null; S.editTitle=null; S.editDesc=null; } S.item=n; S.inline=null; markItemRead(n);
+  if(toChat||!S.tab) S.tab="progress";
+  if(S.tab==="progress") S.xbJump=n;   // opens on 进展 at the latest words; a plan waiting still shows its card and buttons above
+  if(ITEM_XB[n]?.cid) itemXbLoad(n);   // what was cached may be stale (a turn started or ended elsewhere)
+  render(); const d=$("#detail");
+  if(d) d.scrollTop=0; if(!wide()) window.scrollTo(0,0); itemXbJump(n); }
+/* the item's chat reads like a chat: opened at the very end of the latest words, and following new ones while you are down there */
+function itemXbGap(){   // how far the end of the latest words is below what can be seen (above the sticky box you type in); null: no chat shown
+  const last=$("#detail .ixb>.xc-row:last-child")||$(".solo .ixb>.xc-row:last-child"); if(!last) return null;
+  const sc=last.closest("#detail")||document.querySelector(".main"), box=sc&&sc.querySelector(".composer");
+  const lim=box?box.getBoundingClientRect().top:Math.min(window.innerHeight,sc?sc.getBoundingClientRect().bottom:window.innerHeight);
+  return {sc,gap:last.getBoundingClientRect().bottom+16-lim};
+}
+function itemXbJump(n){ if(S.xbJump!==n||S.item!==n) return; const g=itemXbGap(); if(g&&g.sc) g.sc.scrollTop+=g.gap; if(ITEM_XB[n]?.loaded) S.xbJump=null; }
 function closeItem(){ S.item=null; S.inline=null; render(); }
 function pastOf(i){
   const past=(D.history||{})[i.n]||[];
@@ -6247,24 +6300,6 @@ function logTab(i){
   const th=(D.threads[i.n]||[]).filter(m=>m.from==="system"||m.kind==="step");
   if(!th.length) return `<div class="hint" style="margin:0">暂无操作日志</div>`;
   return `<div class="log">${th.map(m=>`<div class="log-row ${m.kind==="closed"?"closed":""}"><span class="at">${esc(m.at)}</span><span>${m.kind==="step"?`<b>${esc(m.driver||"AI")}</b> `:""}${linkify(m.text)}</span></div>`).join("")}</div>`;
-}
-function thread(i){
-  const th=(D.threads[i.n]||[]).filter(m=>m.from!=="system"&&m.kind!=="step"), dv=D.deliverables[i.n]||[]; let out=[], steps=[], k=0;
-  const flush=()=>{ if(steps.length){ out.push(`<div class="m"><div class="who-line"><b>AI</b>执行步骤</div><div class="steps">${steps.map(s=>`${esc(s.at.slice(6))} ${esc(s.text)}`).join("　/　")}</div></div>`); steps=[]; } };
-  for(const m of th){
-    if(m.kind==="step"){ steps.push(m); continue; } flush();
-    if(m.from==="system"){ out.push(`<div class="sys ${m.kind==="closed"?"closed":""}">${m.kind==="closed"?"✓ ":""}${esc(m.at)}　${linkify(m.text)}</div>`); continue; }
-    if(m.kind==="note"){ out.push(`<div class="m me note"><div class="who-line"><b>你的备注</b>${esc(m.at)}</div><div class="bub">${linkify(m.text)}</div></div>`); continue; }
-    const who=m.from==="me"?"你":(m.driver||"AI");
-    let body=`<div class="bub">${linkify(m.text)}</div>`;
-    if(m.kind==="deliver"){ const v=dv[k]||{v:k+1,summary:m.text,url:m.url}; k++;
-      body=`<div class="dv-line"><b>交付 v${v.v}</b><span>${linkify(v.summary||"")}</span>${(v.url||m.url)?`<a href="${esc(v.url||m.url)}" target="_blank" rel="noopener">打开 ↗</a>`:""}</div>`; }
-    const orig=m.from==="jira"&&m.url?` <a href="${esc(m.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">原评论 ↗</a>`:"";
-    out.push(`<div class="m ${m.from==="me"?"me":""} ${m.kind==="ask"?"ask":""}"><div class="who-line"><b>${esc(who)}</b>${esc(m.at)}${orig}</div>${body}</div>`);
-  }
-  flush();
-  if(isWorking(i)){ const c=jobOf(i); out.push(`<div class="m"><div class="who-line"><b>${esc(c.driver||"AI")}</b>处理中</div><div class="steps">${esc(c.step||"执行中")}…</div></div>`); }
-  return out.length?`<div class="thread">${out.join("")}</div>`:`<div class="hint" style="margin:0">暂无对话记录。在下方输入要求即可让 AI 开始处理。</div>`;
 }
 function nowText(i){   // what is going on, in one line; the buttons say what can be done
   if(planWaits(i)) return ["AI 已拟好计划，确认后开始执行。","violet"];
@@ -6340,10 +6375,10 @@ function sessionsTab(i){
   const label={queued:"排队中，等待同步至 Cindy",delivered:"已同步至 Cindy，可在原对话中继续",error:"未收到 Cindy 送达回执，请打开原对话确认"}[i.cindy_pickup];
   const start=buddy?`<div class="callout"><div class="what">${esc(label||"如需手动接管此事项，背景资料、历史对话与已有交付将自动同步至 Cindy 对话中。")}</div><div class="acts"><button class="btn pri" onclick="pickUp(${i.n})">在 Cindy 中继续</button>${appPicker(i.n)}</div></div>`:`<div class="callout" style="margin:0 0 12px"><div class="what">如需手动接管此事项，可在 ${esc(pickupName())} 中继续：背景资料、历史对话与已有交付将自动同步，新会话也会绑定至此事项。</div><div class="acts"><button class="btn pri" onclick="pickUp(${i.n})">在 ${esc(pickupName())} 中继续</button>${appPicker(i.n)}</div></div>`;
   if(!list.length) return start+`<div class="hint" style="margin:0">暂未关联 AI 会话。可在左下角「AI 会话」中将进行中的对话关联至此事项。</div>`;
-  return `<div class="list">${list.map(s=>`<div class="row flat ev"><span class="ud"></span>${engineTag(s)}
+  return `<div class="list sess">${list.map(s=>`<div class="row flat ev"><span class="ud"></span>${engineTag(s)}
     <div style="min-width:0"><div class="t">${esc(s.local?s.title:s.driver)}${s.status==="open"?'　<span class="pill blue"><span class="live"></span>回复中</span>':""}</div>
       <div class="s">${s.doing?esc(s.doing)+"　":""}${s.first&&s.first!==s.started?`第一次 ${esc(s.first)}，`:""}${s.started?"最近 "+esc(s.started):""}${s.rounds>1?`，共 ${s.rounds} 轮`:""}</div></div>
-    <div></div><div class="acts">${s.can_open?sessionControl(s,"btn","继续原对话",true):'<span class="hint" style="margin:0">当前会话未记录可跳转链接</span>'}${s.local&&s.key?`<button class="btn ghost" data-key="${esc(s.key)}" onclick="unbind(this.dataset.key)">解除关联</button>`:""}</div></div>`).join("")}</div><div class="acts"><button class="btn ghost" onclick="pickUp(${i.n})">在 ${esc(pickupName())} 中接管</button>${appPicker(i.n)}</div>`;
+    <div class="acts">${s.can_open?sessionControl(s,"btn","继续原对话",true):'<span class="hint" style="margin:0">当前会话未记录可跳转链接</span>'}${s.local&&s.key?`<button class="btn ghost" data-key="${esc(s.key)}" onclick="unbind(this.dataset.key)">解除关联</button>`:""}</div></div>`).join("")}</div><div class="acts"><button class="btn ghost" onclick="pickUp(${i.n})">在 ${esc(pickupName())} 中接管</button>${appPicker(i.n)}</div>`;
 }
 function sourceTab(i){
   const parent=i.parent&&byN(i.parent), kids=D.items.filter(x=>x.parent===i.n);
@@ -6672,7 +6707,7 @@ function xbNearEnd(){ const m=document.querySelector(".xc-scroll")||document.que
 function xbToEnd(){ const m=document.querySelector(".xc-scroll")||document.querySelector(".main"); if(m) m.scrollTop=m.scrollHeight; }
 function chatText(t){   // plain words, with the bits of Markdown an AI writes: `code`, **bold**; #118 opens that item
   return linkify(t).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")
-    .replace(/(^|[\s（(，,、：:；;])#(\d{1,5})/g,(m,pre,n)=>byN(+n)?`${pre}<button class="lnk" onclick="openItem(${n})">#${n}</button>`:m).replace(/\n/g,"<br>");
+    .replace(/(^|[\s（(，,、：:；;])#(\d{1,5})/g,(m,pre,n)=>byN(+n)?`${pre}<button class="lnk" onclick="openItem(${n},true)">#${n}</button>`:m).replace(/\n/g,"<br>");
 }
 const xbSize=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
 const xbExt=n=>(String(n).match(/\.([a-z0-9]{1,6})$/i)||[,"文件"])[1].toUpperCase();
@@ -6761,8 +6796,8 @@ function xbWorkHead(rows,secs,live){
   return live?`<span class="xc-spin"></span><span class="xb-sr">正在工作…</span><span class="xc-quip">${esc(xbThinkQuip(secs))}</span><span class="xc-time">${secs}s</span>`
     :`${XI.layers}<span>已工作 ${took}${read?` · 读取 ${read} 个文件`:""}${find?` · 搜索 ${find} 次`:""}</span>${XI.chev}`;
 }
-function xbLiveInner(){
-  const t=XB_CHAT.live||{}, bl=t.blocks||[], secs=t.since?Math.max(0,Math.round((Date.now()-Date.parse(t.since))/1000)):0;
+function xbLiveInner(t=XB_CHAT.live||{}){   // also the item drawer's own chat
+  const bl=t.blocks||[], secs=t.since?Math.max(0,Math.round((Date.now()-Date.parse(t.since))/1000)):0;
   const last=bl[bl.length-1], answer=last&&last.k==="text"?last.t:"";
   const rows=bl.filter(b=>b!==(answer?last:null)).map(b=>b.k==="step"?b.t:"「"+b.t.trim()+"」").filter(r=>r!=="「」");
   const work=`<div class="xc-work live"><div class="xc-wh">${xbWorkHead(rows,secs,true)}</div>${rows.length?`<div class="xc-wl">${xbWorkRows(rows.slice(-5),!answer)}</div>`:""}</div>`;
@@ -6773,7 +6808,7 @@ function xbMe(m,waiting){
   const editing=S.xbEdit===m.id;
   const q=waiting?`<div class="xc-q">${editing?`<span>✎ 正在下方输入框编辑…</span>`:`<button class="lnk" onclick="S.xbQ=S.xbQ==='${esc(m.id)}'?null:'${esc(m.id)}';render()">排队中 ▾</button>`}
     ${S.xbQ===m.id&&!editing?`<div class="xc-qm"><button onclick="xbEditStart('${esc(m.id)}')">编辑</button><button onclick="xbWithdraw('${esc(m.id)}')">取消发送</button></div>`:""}</div>`:"";
-  return `<div class="xc-row me${waiting?" queued":""}"><div class="xc-mine">${files}${m.text?`<div class="xc-b">${chatText(m.text)}</div>`:""}${q}</div></div>`;
+  return `<div class="xc-row me${waiting?" queued":""}"><div class="xc-mine">${m.kind==="thread"?`<div class="xc-who">给执行 AI</div>`:""}${files}${m.text?`<div class="xc-b">${chatText(m.text)}</div>`:""}${q}</div></div>`;
 }
 function xbHim(m,newest){
   const rows=m.steps||[];
@@ -6782,8 +6817,9 @@ function xbHim(m,newest){
   const acts=shown.length?`<ul class="xc-acts">${shown.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}</li>`).join("")}</ul>`:"";
   const body=m.failed?`<div class="xc-err"><span>!</span><div>${chatText(m.text||"")}</div></div>`:m.text?`<div class="xc-text">${chatText(m.text)}</div>`:"";
   const ok=shown.length&&shown.every(a=>a.ok);
-  const face=!newest?`<span class="xb-face"></span>`:m.failed?xbAv("oops"):ok?xbOnce("happy"):xbLive("xb-av");
-  return `<div class="xc-row xb">${face}<div class="xc-turn">${work}${body}${acts}
+  const own=m.kind==="thread";   // said on the item itself (the working AI, system, Jira), woven in by the server
+  const face=own||!newest?`<span class="xb-face"></span>`:m.failed?xbAv("oops"):ok?xbOnce("happy"):xbLive("xb-av");
+  return `<div class="xc-row xb${own?" xc-th":""}${m.ask?" xc-ask":""}">${face}<div class="xc-turn">${own?`<div class="xc-who">${esc(m.model||"")}</div>`:""}${work}${body}${acts}
     <div class="xc-bar">${m.text&&!m.failed?`<button onclick="xbCopy('${esc(m.id||"")}')" title="复制">${XI.copy}</button>`:""}<span>${m.stopped?"已停止 · ":""}${m.model?esc(m.model)+" · ":""}${esc(String(m.at||"").slice(5,16).replace("T"," "))}</span></div></div></div>`;
 }
 function xbMenuItems(){
@@ -6801,6 +6837,30 @@ function xbMenuList(){
   return (files.length?head("添加")+files.map(x=>row(x,list.indexOf(x))).join(""):"")+(items.length?head("事项")+items.map(x=>row(x,list.indexOf(x))).join(""):"")
     +(list.length?"":`<div class="xc-mh">未找到匹配事项</div>`)
     +(S.xbMenu&&!S.xbMenu.at?`<div class="xc-mf"><button class="lnk" onmousedown="event.preventDefault()" onclick="xbSwapPref()">${xbPref()==="mod"?"⌘↩ 发送，Enter 换行":"Enter 发送，Shift+Enter 换行"}</button></div>`:"");
+}
+function xbJobRow(i,named){   // one item's AI progress (step, how long), its question for you, or its plan waiting; "" when none. named: with its number and title
+  const c=isWorking(i)&&jobOf(i), step=c&&String(c.step||""), ph=step&&step.match(/^(\d+\s*\/\s*\d+)\s*(.*)$/), ask=!c&&blockedAI(i);
+  const pj=!c&&LIVE&&((D.worker&&D.worker.doing)||[]).find(d=>d.kind==="plan"&&d.n===i.n);
+  if(c||pj) delete XB_KICK[i.n];   // the real state is here   // 小清 (re)writing its plan: new words from the owner make the old one stale
+  const what=c?`<span class="xc-job-dot"></span><b>${esc(c.driver||"AI")} 执行中</b>${ph?`<span class="xc-job-ph">第 ${esc(ph[1].replace(/\s/g,""))} 步</span>${esc(ph[2])}`:esc(step||"开工了")}${c.minutes?`<span class="xc-job-t">· ${c.minutes} 分钟</span>`:""}`
+    :xbKicked(i)?`<span class="xc-job-dot"></span><b>已收到</b>${planWaits(i)||(i.plan&&i.plan.state!=="ok")?"小清马上按你的话重写计划":"AI 马上开始"}`
+    :pj?`<span class="xc-job-dot"></span><b>${esc(pj.driver||"小清")} 在写计划</b>${esc(pj.step&&pj.step!=="领到了"?pj.step:"写好后完整计划会出现在对话里")}${pj.minutes?`<span class="xc-job-t">· ${pj.minutes} 分钟</span>`:""}`
+    :ask?`<span class="xc-job-dot ask"></span><b>AI 在等你答复</b>`
+    :planWaits(i)?`<span class="xc-job-dot wait"></span><b>计划等你确认</b>完整计划在对话里`:"";
+  if(!what) return "";
+  // the same 答复… / 不用等，继续 as the list row; its answer box opens here (at "xbc" in 小清's chat, "xbi" in the item's), not in the row
+  const acts=(ask||planWaits(i))&&!c&&!pj&&!xbKicked(i)?`<div class="xc-job-acts">${stepButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i,named?"xbc":"xbi")}`:"";
+  const q=(ask?`<div class="xc-job-q">${esc(i.blocker||"")}</div>`:"")+acts;
+  const head=named?`<span class="xc-job-n">#${i.n}</span><span class="xc-job-ti">${esc(String(i.title||"").slice(0,24))}</span>`:"";
+  return `<div class="xc-job${named?"":" here"}${acts?" ask":""}${ask?" red":""}" data-msg="${named?"xbc":"xbi"}"${named?` role="button" tabindex="0" onclick="openItem(${i.n},true)" onkeydown="if(event.key==='Enter'&&event.target===this)openItem(${i.n},true)"`:""}>${head}<span class="xc-job-w">${what}</span>${q}</div>`;
+}
+/* above the box: the items this conversation is about, while AI works on them (step, how long) or their plan waits for you */
+function xbJobs(ms){
+  const ns=[], add=n=>{ n=+n; if(n&&!ns.includes(n)&&byN(n)) ns.push(n); };
+  const rid=(XB_CHAT.conv||{}).item; if(rid) add(((D.items||[]).find(i=>i.rid===rid)||{}).n);
+  for(const m of ms.slice(-6).reverse()) for(const t of [m.text||"",...(m.actions||[]).map(a=>a.text||"")]) for(const x of String(t).matchAll(/#?(\d{1,5})\b/g)) if(/^#/.test(x[0])||t.startsWith("已照办："+x[1])) add(x[1]);
+  const rows=ns.map(byN).map(i=>xbJobRow(i,true)).filter(Boolean).slice(0,3);
+  return rows.length?`<div class="xc-jobs">${rows.join("")}</div>`:"";   // ponytail: refreshed with the page's own state (every few seconds), not its own poll
 }
 function xiaoboPage(){
   if(!XB_CHAT.loaded) setTimeout(loadChat,0);
@@ -6826,7 +6886,7 @@ function xiaoboPage(){
     if(wp) return `<div class="xcl">${xbSide()}<div class="xc-main">${wp}</div></div>`;
   }
   return `<div class="xcl">${xbSide()}<div class="xc-main">${xbHead()}<div class="xc-scroll"><div class="xc${empty?" empty-chat":" has-msg"}">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):hello+liveRow}</div></div>
-    <div class="xc-foot">${paused}<div class="xc-wrap">${menu}
+    <div class="xc-foot">${paused}${xbJobs(ms)}<div class="xc-wrap">${menu}
       <div class="xc-card${XB_CHAT.thinking?" busy":""}${S.xbEdit?" editing":""}" ondragenter="xbDrag(event,1)" ondragover="event.preventDefault()" ondragleave="xbDrag(event,-1)" ondrop="xbDropFiles(event)" onclick="xbBlank(event)">
         ${files}<textarea id="xbbox" data-draft="xb-chat" rows="1" placeholder="${esc(ph)}" oninput="xbInput(this)" onkeydown="xbKey(event)" onpaste="xbPaste(event)"></textarea>
         <div class="xc-tools"><div class="l"><button class="xc-plus${S.xbMenu&&!S.xbMenu.at?" on":""}" onmousedown="event.preventDefault()" onclick="xbMenuToggle()" title="更多操作" aria-label="操作菜单">${XI.plus}</button></div>
@@ -7008,7 +7068,8 @@ function quickDoc(i){   // the latest deliverable, for the sticky head once the 
 }
 function itemComposer(i){
   const n=i.n, busy=(ITEM_XB[n]||{}).thinking;
-  return `<div class="composer"><textarea id="saybox" data-draft="say-${n}" aria-label="跟小清说这件事" placeholder="跟小清说这件事：改要求、催进度、交给 AI、帮你回复…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();itemXbSend(${n})}"></textarea>
+  const job=xbJobRow(i,false);
+  return `<div class="composer">${job?`<div class="xc-jobs">${job}</div>`:""}<textarea id="saybox" data-draft="say-${n}" aria-label="跟小清说这件事" placeholder="跟小清说这件事：改要求、催进度、交给 AI、帮你回复…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();itemXbSend(${n})}"></textarea>
     <div class="bot"><span><button class="lnk" onclick="itemXbOpen(${n})">在小清中打开</button>${busy?"　小清正在回复…":""}</span><span class="btns"><button class="btn ghost" onclick="sendNote(false)" title="只记给自己看，不发给小清">仅记备注</button><button class="btn pri" onclick="itemXbSend(${n})">发送</button></span></div></div>`;
 }
 function composer(i){
@@ -7189,9 +7250,9 @@ async function saveDesc(n){
 }
 /* 分页：进展（和 AI 的来回 + 折叠的操作记录）、AI 计划、来源、AI 工作记录 */
 function progressTab(i){
-  const th=D.threads[i.n]||[], logs=th.filter(m=>m.from==="system"||m.kind==="step").length, past=th.filter(m=>m.from!=="system"&&m.kind!=="step").length;
+  const th=D.threads[i.n]||[], logs=th.filter(m=>m.from==="system"||m.kind==="step").length;
   const fold=(key,label,html)=>`<details class="log-fold"${S.fold===key+i.n?" open":""} ontoggle="S.fold=this.open?'${key}${i.n}':(S.fold==='${key}${i.n}'?null:S.fold)"><summary>${label}</summary>${html}</details>`;
-  return itemChat(i)+(past?fold("past",`和执行 AI 的往来（${past}）`,thread(i)+replyState(i)):"")+(logs?fold("log",`操作记录（${logs}）`,logTab(i)):"");
+  return itemChat(i)+replyState(i)+(logs?fold("log",`操作记录（${logs}）`,logTab(i)):"");   // what was said with the working AI is in the chat above (woven in by the server)
 }
 /* 事项里直接跟小清聊：每件事一段自己的对话（也在小清的对话列表里），小清带着这件事的全部背景回答、办事 */
 const ITEM_XB={};
@@ -7199,7 +7260,7 @@ function itemChat(i){
   const c=ITEM_XB[i.n];
   if(!c&&LIVE){ ITEM_XB[i.n]={loading:true}; setTimeout(()=>itemXbLoad(i.n),0); }
   const ms=(c&&c.messages)||[];
-  const live=c&&c.thinking?`<div class="xc-row xb xc-stage">${xbAv("thinking","stage-av")}<div class="xc-turn"><div class="xc-text ixb-live">${esc(((c.live||{}).text||"").slice(-160)||"小清正在处理…")}</div></div></div>`:"";
+  const live=c&&c.thinking?`<div class="xc-row xb xc-stage">${xbAv("thinking","stage-av")}<div class="xc-turn">${xbLiveInner(c.live||{})}</div></div>`:"";
   const hello=`<div class="ixb-hello">${xbAv("curious")}<span>关于这件事，跟我说就行：改要求、催进度、让 AI 接着做，或者帮你回复对方。</span></div>`;
   const err=c&&c.error?`<div class="hint" style="margin:6px 0 0;color:var(--red)">${esc(c.error)}</div>`:"";
   return `<div class="ixb">${ms.length?ms.map(m=>m.from==="me"?xbMe(m,false):xbHim(m,false)).join(""):(c&&c.loading?"":hello)}${live}${err}</div>`;
@@ -7211,7 +7272,8 @@ async function itemXbLoad(n,body){
     const r=await api("/api/xiaobo",body||(c.cid?{op:"messages",cid:c.cid}:{op:"item",n,rid:i.rid,title:i.title}),body?60000:20000);
     ITEM_XB[n]={cid:r.cid,messages:r.messages||[],thinking:!!r.thinking,live:r.live,loaded:true};
   }catch(e){ ITEM_XB[n]={...c,loading:false,error:e.message||"没能连上小清"}; }
-  if(S.item===n&&S.view!=="xiaobo") render();
+  if(S.item===n){ const g=itemXbGap(); if(g&&g.gap<=120) S.xbJump=n;   // at the end already: stay there as more comes in
+    if(S.view==="xiaobo"&&wide()) putHTML("#detail",itemView(byN(n))); else render(); itemXbJump(n); }   // over 小清's own page only the drawer is redrawn: its chat box keeps focus and IME
   clearTimeout(itemXbLoad.h); if(ITEM_XB[n]?.thinking&&S.item===n) itemXbLoad.h=setTimeout(()=>itemXbLoad(n),1200);
 }
 async function itemXbSend(n){
@@ -7221,7 +7283,7 @@ async function itemXbSend(n){
   if(!c.cid) await itemXbLoad(n);
   const cid=(ITEM_XB[n]||{}).cid; if(!cid) return toast("没能连上小清，请稍后再试");
   ITEM_XB[n]={...ITEM_XB[n],messages:[...(ITEM_XB[n].messages||[]),{id:"local",from:"me",text,at:clock()}],thinking:true};
-  box.value=""; drafts.delete("say-"+n); render();
+  box.value=""; drafts.delete("say-"+n); S.xbJump=n; render(); itemXbJump(n);
   await itemXbLoad(n,{op:"say",cid,n,text});
 }
 async function itemXbOpen(n){
