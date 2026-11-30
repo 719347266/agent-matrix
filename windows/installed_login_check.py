@@ -67,7 +67,7 @@ def check_page(page, password, root, uid, shots):
 
 
 def check_install(python, folder, shots):
-    root = folder / "client"
+    root = folder / "验收 client"
     settings = Settings(_env_file=None, environment="test", region="cn",
                         database_url=f"sqlite:///{(folder / 'account.db').as_posix()}",
                         jwt_secret=secrets.token_urlsafe(48), enabled_login_methods=[])
@@ -98,6 +98,17 @@ def check_install(python, folder, shots):
                 except OSError:
                     pass
                 time.sleep(1)
+            # Run the actual .cmd generated on startup, from outside this data directory.
+            probe = "from agent_matrix.instance_command import path_for; import sys; print(path_for(sys.argv[1]))"
+            callback = Path(subprocess.check_output([python, "-I", "-c", probe, str(root)], cwd=folder,
+                                                    env=env, text=True, encoding="utf-8").strip())
+            assert callback.is_file() and "instances" in callback.parts and callback.name == "xinxiang.cmd"
+            result = subprocess.check_output([str(callback), "status"], cwd=folder, env=env, timeout=30)
+            assert json.loads(result)["open"] == []
+            foreign = subprocess.run([str(callback), "status", "--config", str(folder / "other/config.yaml")],
+                                     cwd=folder, env=env, capture_output=True, timeout=30)
+            assert foreign.returncode and "数据目录" in foreign.stderr.decode("utf-8")
+            print("PASS installed per-instance .cmd called from another directory; foreign config rejected")
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(channel="msedge")
                 page = browser.new_page(viewport={"width": 1440, "height": 950})

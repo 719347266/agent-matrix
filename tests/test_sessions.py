@@ -75,7 +75,9 @@ class SessionTests(unittest.TestCase):
         sessions.bind(self.root, "round1", "wrong-thread", only_open=True)
         history = sessions.by_item(self.root)["rec12"]
         self.assertEqual({s["link"] for s in history}, {"cindy://session/first-chat", "cindy://session/next-chat"})
-        with patch.object(local_sessions, "open_native") as opened:
+        apps = self.root / "Applications"
+        (apps / "Cindy.app").mkdir(parents=True)
+        with patch.object(sessions, "APPS", apps), patch.object(local_sessions, "open_native") as opened:
             local_sessions.open_session(self.root, self.config, "round1", original=True)
             opened.assert_called_once_with("cindy://session/first-chat")
         self.assertIsNone(sessions.conversation_link("file:///private/file"))
@@ -85,7 +87,9 @@ class SessionTests(unittest.TestCase):
         job = self.job("builtin", "本机 Claude")
         sessions.bind(self.root, job["id"], "only-this-thread", engine="gpt")
         drive._close(self.root, job, "done")
-        with patch.object(local_sessions, "open_gpt_in_chatgpt", return_value={"opened": "codex"}) as opened:
+        apps = self.root / "Applications"
+        (apps / "ChatGPT.app").mkdir(parents=True)
+        with patch.object(sessions, "APPS", apps), patch.object(local_sessions, "open_gpt_in_chatgpt", return_value={"opened": "codex"}) as opened:
             self.assertEqual(local_sessions.open_session(self.root, self.config, job["id"], original=True), {"opened": "codex", "engine": "gpt"})
             opened.assert_called_once_with("only-this-thread")
 

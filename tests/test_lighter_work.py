@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from agent_matrix import drive, itemwork, pastwork, sessions, thread, xiaobo
+from agent_matrix.instance_command import command
 from agent_matrix.models import Config
 
 BRIEF = {"background": "王客户在群里问发票什么时候开。", "deliver": "回王客户一句：发票周五前开好。", "status": "还没回。", "gaps": []}
@@ -70,7 +71,7 @@ class TwoWays(unittest.TestCase):
         self.assertNotIn("git grep", reply)
         self.assertIn("git grep", code)
         self.assertNotIn('"reply"', code)
-        self.assertIn("xinxiang back --n 7", reply, "the number is filled in")
+        self.assertIn(command(self.root) + " back --n 7", reply, "the number is filled in")
 
 
 class ShortResults(unittest.TestCase):

@@ -171,7 +171,8 @@ class MailBackgroundTests(unittest.TestCase):
         self.assertIn("本人：【Re: 报价单】好的", text, "the owner's reply sits with the request")
         self.assertLess(text.index("税率需要改成"), text.index("好的，税率我改一下"))
         self.assertNotIn("无关的另一封", text, "the first exchange it came from is kept")
-        self.assertIn("mail thread lisi@client.invalid", text)
+        from agent_matrix.instance_command import argument, command
+        self.assertIn(command(self.root) + " mail thread " + argument("lisi@client.invalid"), text)
         self.assertIsNone(background.mail_exchange(self.root, {"record_id": "recChat"}), "an item from a chat: nothing here")
         chat_review.remember_mail_source(self.root, "recW", {"message_id": "wechat:x", "chat_id": "c|d"})
         self.assertIsNone(thread.setting(self.root, "mail-source:recW", None))

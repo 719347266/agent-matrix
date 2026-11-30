@@ -32,20 +32,42 @@ class PlanTests(unittest.TestCase):
 
     def test_concurrent_project_cache_writers_publish_complete_files(self):
         from concurrent.futures import ThreadPoolExecutor
-        from threading import Barrier
+        from threading import Barrier, local
 
         path = self.root / "本机项目.json"
         ready = Barrier(2)
         replace = Path.replace
+        writer = local()
 
         def publish(source, target):
-            ready.wait(timeout=5)
+            if not getattr(writer, "started", False):
+                writer.started = True
+                ready.wait(timeout=5)
             return replace(source, target)
 
         values = [json.dumps({"folders": [str(n)]}) for n in range(2)]
         with patch.object(Path, "replace", publish), ThreadPoolExecutor(2) as pool:
             list(pool.map(lambda value: xiaobo._write(path, value), values))
         self.assertIn(path.read_text(), values)
+        self.assertEqual(list(self.root.iterdir()), [path])
+
+    def test_windows_cache_publish_retries_a_transient_sharing_error(self):
+        path = self.root / "cache.json"
+        denied = PermissionError("file in use")
+        denied.winerror = 32
+        replace = Path.replace
+        attempts = []
+
+        def publish(source, target):
+            attempts.append(source)
+            if len(attempts) == 1:
+                raise denied
+            return replace(source, target)
+
+        with patch.object(Path, "replace", publish):
+            xiaobo._write(path, "new")
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(path.read_text(), "new")
         self.assertEqual(list(self.root.iterdir()), [path])
 
     def test_a_good_plan_passes_and_a_vague_one_is_sent_back_with_what_to_fix(self):
