@@ -1139,7 +1139,7 @@ function reset(item) {
     +'steps:["读项目 README","写玩法说明"],skills:["frontend-design"],folders:["/x/人生模拟器"],question:""}';
   evaluate(`D.items.push({n:118,rid:"rec118",title:"人生模拟器开脑洞",status:"未开始",who:"AI",plan:${PLAN}})`);
   assert.ok(evaluate("needsYou(byN(118))"), "a plan waiting for the owner is something to do");
-  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["开始执行","修改计划…","取消"]);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["查看计划","取消"], "a waiting plan is read before it is approved: lists only open it"); assert.deepEqual(plain("stepButtons(byN(118)).map(b=>b[0])"), ["开始执行","修改计划…"], "approving and changing stay in the item, under the plan");
   assert.match(evaluate("row(byN(118))"), /计划已生成，待确认/);
   let pv = evaluate("S.tab=null; itemView(byN(118))");   // a plan waiting for the owner: the detail opens on it
   for (const label of ["plan-card wait","小清","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","开始执行","修改计划…","frontend-design"])
@@ -1297,7 +1297,7 @@ function reset(item) {
     assert.ok(plain(`rowButtons(byN(${n})).length`) <= 2);
   }
   assert.deepEqual(plain("stepButtons(byN(131)).map(b=>b[0])"), ["开始执行","修改计划…"]);
-  assert.deepEqual(plain("rowButtons(byN(131)).map(b=>b[0])"), ["开始执行","修改计划…"]);
+  assert.deepEqual(plain("rowButtons(byN(131)).map(b=>b[0])"), ["查看计划"]);
   for (const n of [7,8]) { assert.deepEqual(plain(`detailButtons(byN(${n})).map(b=>b[1])`), ["restore"]); assert.match(evaluate(`itemView(byN(${n}))`), /class="d-done shut"[^>]*>恢复/); }
   // 按来源：左边的数字和右边分组的数字是同一个（总数）；待处理的单独写明，不再左边写待处理数、右边写总数
   { const shown = plain("D.items.filter(i=>!i.hidden&&topLevel(i))"), ents = plain(`entitiesOf(D.items.filter(i=>!i.hidden&&topLevel(i))).map(e=>[e.name,e.items.length,e.need])`);

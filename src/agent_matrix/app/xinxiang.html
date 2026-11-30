@@ -2341,7 +2341,9 @@ const CMD={usable:n=>`${n} 过`,elsewhere:n=>`${n} 完成`,restore:n=>`${n} 恢�
   done:n=>`${n} 完成`,link:(n,t)=>`${n} 交付链接 ${t}`,date:(n,t)=>`${n} ${t}`,first:n=>`${n} 先做`,cont:n=>`${n} 继续`,block:(n,t)=>`${n} 卡住 ${t}`,answer:(n,t)=>`${n} + ${t}`,
   rename:(n,t)=>`${n} 改名：${t}`,describe:(n,t)=>`${n} 说明：${String(t).replace(/\s*\n\s*/g," ")}`,undate:n=>`${n} 截止未定`,delegate:(n,t)=>`${n} 给 ${t}`};
 /* The next AI actions are shared with inbox cards; lists add permanent completion/cancel controls. */
-function rowButtons(i){ return stepButtons(i); }   // state-specific AI actions
+/* state-specific AI actions. A plan waiting for the owner is only opened from a list or card: it is approved or
+   changed in the item itself, after the whole plan has been read (开始执行 / 修改计划 stay there, under the plan). */
+function rowButtons(i){ return planWaits(i)?[["查看计划","view_plan","pri"]]:stepButtons(i); }
 /* Completion/cancel never depend on AI progress. Existing command submission handles all writes. */
 function listButtons(i){ return isOpen(i)?[...rowButtons(i),...(hinted(i)?[[TERM.act.notdone,"not_done",""]]:[]),["取消","cancel",""]]:[[TERM.act.restore,"restore",""]]; }
 /* Lists always offer 完成 / 取消; up to two AI decisions precede them.
@@ -2498,6 +2500,7 @@ function itemSaidSync(n){
 }
 async function apply(n,k,arg){
   if(k==="plan_ok") return approvePlan(n);
+  if(k==="view_plan") return openItem(n,true);   // the whole plan is in the item's conversation, with 开始执行 / 修改计划 under it
   if(k==="usable"||k==="elsewhere") planFeedback(n,k);   // what the owner said about it: 小清's score; then the action itself
   if(LIVE){
     if(pendingFor(n))return;
