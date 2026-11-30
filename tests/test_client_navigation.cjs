@@ -62,6 +62,9 @@ function harness({live=false,fetch,storage=new Map()}={}){
    assert.ok(row.includes('<span class="lab">'+name+'</span>')&&row.includes('class="group-arrow"'));
    assert.match(page,new RegExp('data-nav-key="'+key+'-open"[^>]+onclick="openListContext'));
    o.run("foldListNav('"+key+"')");assert.match(o.run('sideHTML()'),new RegExp('data-nav-key="'+key+'-fold"[^>]*aria-expanded="false"'));
+   assert.ok(!o.run('sideHTML()').includes('data-nav-key="'+key+'-open"'),'总览随分组收起');
+   assert.match(page,new RegExp('class="list-children"><button[^>]+data-nav-key="'+key+'-open"[^>]*><span class="lab">'+name+'总览</span>'));
+   assert.match(row,/class="group-arrow"[^>]*><\/span><span class="c">/);
    assert.equal(o.run('S.listContext'),null);
   }
   assert.match(o.run('sideHTML()'),/data-nav-key="daily-open" onclick="openListContext/);
