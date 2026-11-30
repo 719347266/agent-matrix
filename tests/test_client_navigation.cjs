@@ -45,7 +45,10 @@ function harness({live=false,fetch,storage=new Map()}={}){
   o.run('pickListSplit("need");foldProjectBlock(1)');assert.match(o.run('allPage()'),/aria-label="展开示例 App"[^>]*aria-expanded="false"/);
   assert.doesNotMatch(o.run('allPage()'),/data-project="1"[\s\S]*?class="list"[\s\S]*?<\/section>[\s\S]*proj-late/,'folded block lists no rows');
   const again=harness({storage});again.run('openListContext({kind:"category",id:"project"})');assert.match(again.run('allPage()'),/aria-label="展开示例 App"/);
-  // more than five → a link to the whole project; the project name opens it
+  const block=o.run('allPage()').match(/<div class="proj-block-h group-actions">([\s\S]*?)<\/div>/)[1];
+  assert.match(block,/<button[^>]+onclick="foldProjectBlock\(1\)"[^>]*>[^]*?group-arrow[^]*?<b>示例 App<\/b><span class="n">\d+<\/span>[^]*?<\/button>/);
+  assert.match(block,/<\/button><button[^>]+aria-label="打开项目 示例 App"[^>]+onclick="openListContext/);
+  // More than five rows keeps the additional link to the whole project.
   o.run('foldProjectBlock(1);D.items=[...D.items,...Array.from({length:6},(_,k)=>({n:900+k,title:"批量事项"+k,status:"进行中",who:"我",project:1,ownership:{kind:"project",project_id:1}}))];pickListSplit("all")');
   assert.match(o.run('allPage()'),/查看全部 \d+ 件/);assert.equal(o.plain('contextItems({kind:"project",id:1}).filter(i=>listMatches(i,"all")).length')>5,true);
   assert.equal((o.run('allPage()').match(/ondragstart="startItemDrag\(event,/g)||[]).length<=o.plain('D.projects.length')*5,true,'at most five rows per project');
@@ -53,6 +56,15 @@ function harness({live=false,fetch,storage=new Map()}={}){
   const side=o.run('sideHTML()');assert.ok(side.indexOf('全部事项')>-1&&side.indexOf('全部事项')<side.indexOf('<span class="lab">项目</span>'));
   o.run('openListAll()');assert.equal(o.run('S.listContext'),null);assert.match(o.run('sideHTML()'),/list-primary-row on[^>]*><button[^>]*openListAll\(\)[^>]*>[\s\S]*?全部事项/);
   assert.equal(o.run('contextItems(null,filteredListItems().filter(i=>listMatches(i,listSplit()))).length'),o.plain('listItems().filter(i=>listMatches(i,listSplit())).length'),'全部事项 = every item, split-filtered');
+  for(const [key,name] of [['projects','项目'],['clients','客户']]){
+   const page=o.run('sideHTML()'), row=page.match(new RegExp('<button[^>]+data-nav-key="'+key+'-fold"[^>]*>[\\s\\S]*?</button>'))[0];
+   assert.match(row,new RegExp('onclick="foldListNav\\(\''+key+'\'\\)"'));
+   assert.ok(row.includes('<span class="lab">'+name+'</span>')&&row.includes('class="group-arrow"'));
+   assert.match(page,new RegExp('data-nav-key="'+key+'-open"[^>]+onclick="openListContext'));
+   o.run("foldListNav('"+key+"')");assert.match(o.run('sideHTML()'),new RegExp('data-nav-key="'+key+'-fold"[^>]*aria-expanded="false"'));
+   assert.equal(o.run('S.listContext'),null);
+  }
+  assert.match(o.run('sideHTML()'),/data-nav-key="daily-open" onclick="openListContext/);
   o.run('pickPerspective("people")');assert.doesNotMatch(o.run('sideHTML()'),/全部事项/);
  }
  { // 企业微信外部联系人 ID（ww_… / …@qy_u）：就算会话带「微信 · 」前缀，也只进企业微信组，永不以原始 ID 作显示名
@@ -114,9 +126,16 @@ function harness({live=false,fetch,storage=new Map()}={}){
   assert.equal((h2.match(/data-contact-name="示例同事"/g)||[]).length,2,'a person with two sources appears under each channel as a reference');
   assert.equal(book.plain('D.people.filter(p=>p.name==="示例同事").length'),1,'but is one person');
   book.run('foldContactGroup("other")');assert.match(book.run('sideHTML()'),/data-channel="other"[^>]*>[\s\S]*?contact-group-body" hidden/);
-  book.run('foldContactGroup("feishu")');const kept=harness({storage:book.storage});kept.run('pickPerspective("people")');
+  const channel=h2.match(/<button[^>]+data-nav-key="contact-fold-feishu"[^>]*>[\s\S]*?<\/button>/)[0];
+  assert.match(channel,/aria-expanded="true" onclick="foldContactGroup\('feishu'\)"[^>]*>[\s\S]*?feishu.png[\s\S]*?飞书<\/span><span class="c">\d+<\/span><span class="group-arrow" aria-hidden="true">/);
+  assert.doesNotMatch(h2,/focusContactGroup|class="list-nav-fold"/);
+  book.run('filterContactNav("");foldContactGroup("feishu")');const kept=harness({storage:book.storage});kept.run('pickPerspective("people")');
   assert.match(kept.run('sideHTML()'),/aria-label="展开飞书"/,'fold is kept on this computer');
-  book.run('foldContactGroup("feishu");foldContactGroup("other")');
+  book.run('filterContactNav("零事项");filterContactNav("示例同事")');
+  assert.match(book.run('sideHTML()'),/data-nav-key="contact-fold-feishu"[^>]*aria-expanded="true"/,'search opens matching folded groups');
+  book.run('foldContactGroup("feishu")');assert.match(book.run('sideHTML()'),/data-nav-key="contact-fold-feishu"[^>]*aria-expanded="false"/,'search result groups can still fold');
+  book.run('filterContactNav("")');assert.match(book.run('sideHTML()'),/data-nav-key="contact-fold-feishu"[^>]*aria-expanded="false"/,'clearing search restores the saved fold');
+  book.run('filterContactNav("零事项")');
  }
  book.run('render()');assert.equal(book.run('S.listContext.name'),"零事项联系人");assert.equal(book.run('S.contactQ'),"零事项");
  book.run('pickPerspective("project")');assert.equal(book.run('S.listContext'),null);assert.doesNotMatch(book.run('sideHTML()'),/contact-search|data-contact-name/);assert.match(book.run('sideHTML()'),/会议记录/);

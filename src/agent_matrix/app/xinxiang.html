@@ -485,7 +485,15 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .who-q{width:100%;margin:0 0 10px;height:32px;padding:0 10px;font-size:13.5px;background:var(--sheet);border:1px solid var(--line);border-radius:8px;transition:border-color .15s var(--ease)}
 .who-q:focus{background:var(--sheet);border-color:var(--line-strong)}
 .proj-overview{display:flex;flex-direction:column;gap:18px;margin-top:6px}
-.proj-block-h{display:flex;align-items:center;gap:8px;padding:0 0 6px;border-bottom:1px solid var(--line2)}
+.proj-block-h{position:relative;border-bottom:1px solid var(--line2)}
+.proj-block-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:4px 8px;border:0;border-radius:8px;background:none;color:var(--ink);text-align:left;font-size:14px}
+.proj-block-toggle:hover{background:var(--hover)}.proj-block-toggle b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.proj-block-toggle .n,.proj-block-toggle .proj-late{flex:none}
+.group-arrow{flex:none;color:var(--ink3);font-size:12px}.group-arrow::before{content:"▸"}[aria-expanded="true"]>.group-arrow::before{content:"▾"}
+.group-open{position:absolute;inset-inline-end:3px;top:50%;transform:translateY(-50%);min-width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--ink2);opacity:0;pointer-events:none}
+.group-open:hover{background:var(--hover);color:var(--ink)}.group-actions{position:relative}
+.group-actions:is(:hover,:focus-within)>.group-open{opacity:1;pointer-events:auto}.group-actions>[aria-expanded]{padding-inline-end:36px}
+@media(hover:none),(pointer:coarse){.group-actions>.group-open{opacity:1;pointer-events:auto}}
+.proj-block-h button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .proj-title{display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:2px 4px;border-radius:var(--r-sm);font-size:14px;color:var(--ink);min-width:0;max-width:60%;text-align:left}
 .proj-title b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.proj-title:hover{background:var(--hover)}
 .proj-block-h .n{font:450 13px var(--mono);color:var(--ink3)}.proj-late{font-size:13px}
@@ -1818,7 +1826,7 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 
 
 /* Primary navigation is stronger than its children; actions live in the right-hand project page. */
-.list-nav{margin:4px 0 8px}.list-primary-row{display:flex;align-items:center;border-radius:9px;min-height:38px;margin:2px 0}.list-primary-row.on{background:var(--navsel)}.list-primary{display:flex;align-items:center;gap:9px;flex:1;min-width:0;min-height:38px;border:0;background:none;padding:7px 10px;color:var(--ink2);font:550 14px/1.5 var(--font);text-align:left;border-radius:9px}.list-primary:hover{background:var(--hover)}.list-primary-row.on .list-primary{color:var(--ink);font-weight:650}.list-primary svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.list-primary .lab{flex:1;min-width:0;white-space:nowrap}.list-primary .c{font-size:12px;color:var(--ink3);font-weight:450;font-variant-numeric:tabular-nums}.list-primary-row .list-nav-fold{flex:none;padding:8px 7px}.list-children{padding-left:25px;margin:0 0 5px}.list-children .list-nav-item{font-size:13px;font-weight:400;min-height:31px;height:31px;padding-left:9px;color:var(--ink2)}.list-children .pdot{width:6px;height:6px}.list-children .list-nav-item.on{font-weight:550}.list-children .c{font-size:11px;font-weight:450;background:none}.list-primary-row:focus-within{outline:2px solid var(--brand);outline-offset:1px}
+.list-nav{margin:4px 0 8px}.list-primary-row{display:flex;align-items:center;border-radius:9px;min-height:38px;margin:2px 0}.list-primary-row.on{background:var(--navsel)}.list-primary{display:flex;align-items:center;gap:9px;flex:1;min-width:0;min-height:38px;border:0;background:none;padding:7px 10px;color:var(--ink2);font:550 14px/1.5 var(--font);text-align:left;border-radius:9px}.list-primary:hover{background:var(--hover)}.list-primary-row.on .list-primary{color:var(--ink);font-weight:650}.list-primary svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.list-primary .lab{flex:1;min-width:0;white-space:nowrap}.list-primary .c{font-size:12px;color:var(--ink3);font-weight:450;font-variant-numeric:tabular-nums}.list-children{padding-left:25px;margin:0 0 5px}.list-children .list-nav-item{font-size:13px;font-weight:400;min-height:31px;height:31px;padding-left:9px;color:var(--ink2)}.list-children .pdot{width:6px;height:6px}.list-children .list-nav-item.on{font-weight:550}.list-children .c{font-size:11px;font-weight:450;background:none}.list-primary-row:focus-within{outline:2px solid var(--brand);outline-offset:1px}
 
 .usage-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.usage-controls input{max-width:180px;min-width:0}.usage-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin:20px 0}.usage-summary small{display:block;color:var(--ink3)}.usage-summary b{display:block;font-size:23px;font-weight:600;margin-top:4px}
 .contact-search{width:100%;min-width:0;margin:3px 0 8px;font-size:13px}.contact-entries>[hidden],.contact-nav>[hidden]{display:none}.contact-nav .list-nav-item{width:100%}@media(max-width:820px){.side-scroll>.contact-nav{display:block;flex-basis:100%;max-height:180px;overflow:auto}.contact-nav .contact-search{position:sticky;top:0;z-index:1}.contact-entries{min-width:0}}
@@ -1828,9 +1836,9 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 
 .folder-path{overflow-wrap:anywhere;font-size:13px;color:var(--ink2)}.folder-choice{border:1px solid var(--line);border-radius:10px;padding:12px;text-align:left;background:var(--sheet);display:flex;flex-direction:column;gap:5px}.folder-choice span,.folder-choice small{font-size:12px;color:var(--ink3);overflow-wrap:anywhere}
 .list-toolbar{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}.wait-tool{position:relative}.waiting-button{font-size:13px;height:32px;gap:5px}.waiting-dot{height:5px;width:5px;border-radius:50%;background:var(--amber)}.waiting-popover{position:absolute;right:0;top:40px;width:410px;max-width:calc(100vw - 36px);border:1px solid var(--line);border-radius:12px;background:var(--sheet);box-shadow:var(--shadow-md);z-index:25;padding:12px}.waiting-head{display:flex;justify-content:space-between;align-items:center;font-size:14px}.waiting-scroll{max-height:min(390px,60vh);overflow:auto}.waiting-scroll h3{font-size:12px;font-weight:600;color:var(--ink3);margin:10px 0 5px}.waiting-popover .rem-row{min-width:0}.waiting-popover .rem-acts{flex-wrap:wrap}@media(max-width:600px){.waiting-popover{position:fixed;left:12px;right:12px;top:auto;bottom:16px;width:auto;max-width:none}.waiting-scroll{max-height:60vh}}
-.contact-group{margin:2px 0 6px}.contact-group-h{display:flex;align-items:center;gap:2px}
+.contact-group{margin:2px 0 6px}.contact-group-h{width:100%}
 .contact-group-title{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;padding:7px 8px;border-radius:8px;font-size:14px;font-weight:550;color:var(--ink);text-align:left}.contact-group-title:hover{background:var(--hover)}.contact-group-title .lab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-group-title .c{font-size:12px;font-weight:450;color:var(--ink3);font-variant-numeric:tabular-nums}
-.contact-group-body{padding-left:26px}.contact-nav.searching .contact-group-body[hidden]{display:block}
+.contact-group-body{padding-left:26px}
 .contact-entry{flex-direction:row!important;align-items:center;gap:8px!important;font-size:13px;font-weight:420}.contact-entry .lab{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-entry .contact-role{font-size:11px;color:var(--ink3);flex:none}.contact-entry .c{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums;flex:none}
 .contact-entry{width:100%;padding:8px 9px;border:0;border-radius:8px;background:none;text-align:left;color:var(--ink2);display:flex;flex-direction:column;gap:4px}.contact-entry:hover{background:var(--hover)}.contact-entry.on{background:var(--navsel);color:var(--ink)}.contact-entry-top{display:flex;gap:8px;align-items:center;width:100%;font-size:13px}.contact-entry-top .lab{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-entry-top .c{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}.contact-entry-meta{display:flex;gap:5px;flex-wrap:wrap;align-items:center;font-size:10.5px;color:var(--ink3)}.contact-channel{display:inline-flex;align-items:center;gap:3px}.contact-role{padding-right:3px}.contact-entry:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 </style>
@@ -3028,6 +3036,10 @@ function setListGroup(key){
   document.querySelector("#list-display")?.focus?.();
 }
 function foldListNav(key){ const f=listPrefs().folds; f[key]=!f[key]; saveListPrefs(); render(); }
+const groupArrow='<span class="group-arrow" aria-hidden="true"></span>';
+function groupOpenButton(key,label,action){
+  return `<button type="button" class="group-open" data-nav-key="${key}-open" aria-label="${esc(label)}" title="${esc(label)}" onclick="${action}">→</button>`;
+}
 function listDrop(id){ return `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const n=+event.dataTransfer.getData('text/plain');if(n)moveItems([n],${id})"`; }
 function listNav(){
   const items=filteredListItems().filter(i=>listMatches(i,listSplit())),prefs=listPrefs();
@@ -3037,7 +3049,9 @@ function listNav(){
   const primary=(key,label,ctx,children="",directory="")=>{
     const home=key==="all", on=home?S.view==="all"&&!S.listContext&&!S.listDirectory:directory?S.listDirectory===directory:selected(ctx),count=directory==="meetings"?(D.meetings||[]).length:contextItems(home?null:ctx,items).length;
     const action=home?"openListAll()":directory?`openListDirectory('${directory}')`:`openListContext(${esc(JSON.stringify(ctx))})`;
-    return `<div class="list-nav-group"><div class="list-primary-row ${on?"on":""}"><button type="button" class="list-primary" data-nav-key="${key}-open" onclick="${action}">${glyph(key)}<span class="lab">${label}</span><span class="c">${count}</span></button>${children?`<button type="button" class="list-nav-fold" aria-label="${prefs.folds[key]?"展开":"折叠"}${label}" aria-expanded="${!prefs.folds[key]}" onclick="foldListNav('${key}')">${prefs.folds[key]?"▸":"▾"}</button>`:""}</div>${children&&!prefs.folds[key]?`<div class="list-children">${children}</div>`:""}</div>`;
+    const folded=!!prefs.folds[key], toggle=children?`aria-label="${folded?"展开":"折叠"}${label}" aria-expanded="${!folded}" onclick="foldListNav('${key}')"`:`onclick="${action}"`;
+    const open=children?groupOpenButton(key,`打开${label}总览`,action):"";
+    return `<div class="list-nav-group"><div class="list-primary-row ${on?"on":""}${children?" group-actions":""}"><button type="button" class="list-primary" data-nav-key="${key}-${children?"fold":"open"}" ${toggle}>${glyph(key)}<span class="lab">${label}</span><span class="c">${count}</span>${children?groupArrow:""}</button>${open}</div>${children&&!folded?`<div class="list-children">${children}</div>`:""}</div>`;
   };
   if(listPerspective()==="people"){
     // Directory membership is independent of the current status/search filter; only counts use it.
@@ -3047,18 +3061,23 @@ function listNav(){
       return `<div data-contact-name="${esc(p.name)}" ${matches(p)?"":"hidden"}><button type="button" class="contact-entry ${selected(ctx)?"on":""}" data-nav-key="${esc(contactKey(p))}" onclick="openListContext(${esc(JSON.stringify(ctx))})"><span class="lab">${esc(p.name)}</span><span class="contact-role">${esc(p.kind||"联系人")}</span><span class="c">${n}</span></button></div>`;};
     // 渠道一级、人二级：同一个人有多个来源就在各渠道各出现一次（只是引用，不复制资料）；没有来源的归「其他来源」
     const groups=[...Object.keys(SRC_LABELS),"other"].map(c=>({c,xs:people.filter(p=>c==="other"?!channelsOf(p).length:channelsOf(p).includes(c))})).filter(g=>g.xs.length);
-    const gFolds=prefs.folds.contacts||{};
+    const gFolds=q?(S.contactSearchFolds||{}):prefs.folds.contacts;
     const group=g=>{const label=g.c==="other"?"其他来源":SRC_LABELS[g.c],folded=gFolds[g.c]===true,hit=g.xs.some(matches);
-      return `<section class="contact-group" data-channel="${g.c}" ${hit?"":"hidden"}><div class="contact-group-h"><button type="button" class="list-nav-fold" aria-label="${folded?"展开":"折叠"}${label}" aria-expanded="${!folded}" onclick="foldContactGroup('${g.c}')">${folded?"▸":"▾"}</button><button type="button" class="contact-group-title" onclick="focusContactGroup('${g.c}')">${g.c==="other"?"":brandIcon(g.c,15)}<span class="lab">${label}</span><span class="c">${g.xs.length}</span></button></div><div class="contact-group-body" ${folded?"hidden":""}>${g.xs.map(entry).join("")}</div></section>`;};
+      return `<section class="contact-group" data-channel="${g.c}" ${hit?"":"hidden"}><button type="button" class="contact-group-h contact-group-title" data-nav-key="contact-fold-${g.c}" aria-label="${folded?"展开":"折叠"}${label}" aria-expanded="${!folded}" onclick="foldContactGroup('${g.c}')">${g.c==="other"?"":brandIcon(g.c,15)}<span class="lab">${label}</span><span class="c">${g.xs.length}</span>${groupArrow}</button><div class="contact-group-body" ${folded?"hidden":""}>${g.xs.map(entry).join("")}</div></section>`;};
     return `<div class="list-nav contact-nav ${q?"searching":""}"><input id="contact-search" class="contact-search" aria-label="搜索联系人" placeholder="搜索联系人" value="${esc(S.contactQ||"")}" oninput="filterContactNav(this.value)"><div class="contact-entries">${groups.map(group).join("")}</div><p class="list-nav-empty" id="contact-search-empty" ${people.some(matches)?"hidden":""}>${people.length?"没有匹配的联系人":"暂无已收录联系人"}</p></div>`;
   }
   const clients=[...new Set([...(D.people||[]).filter(p=>p.kind==="客户"&&!p.guessed).map(p=>p.name),...listItems().filter(i=>homeOf(i).kind==="client").map(i=>homeOf(i).client)])].filter(Boolean);
   const ps=(D.projects||[]).map(p=>cell(p.name,{kind:"project",id:p.id},listDrop(p.id),projDot(p))).join("");
   return `<div class="list-nav">${primary("all","全部事项",null)}${primary("projects","项目",{kind:"category",id:"project"},ps)}${primary("daily","日常工作",{kind:"project",id:0})}${primary("clients","客户",{kind:"category",id:"client"},clients.map(name=>cell(name,{kind:"client",name})).join(""))}${primary("meetings","会议记录",null,"","meetings")}<div class="sep"></div>${primary("personal","个人生活",{kind:"category",id:"personal"})}</div>`;
 }
-function foldContactGroup(c){ const f=listPrefs().folds; const m=f.contacts||(f.contacts={}); if(m[c])delete m[c]; else m[c]=true; saveListPrefs(); render(); }
-function focusContactGroup(c){ const m=listPrefs().folds.contacts; if(m&&m[c]){ delete m[c]; saveListPrefs(); render(); } document.querySelector(`[data-channel="${c}"]`)?.scrollIntoView?.({block:"start"}); }
+function foldContactGroup(c){
+  const searching=!!S.contactQ?.trim(), folds=searching?(S.contactSearchFolds||={}):listPrefs().folds.contacts;
+  folds[c]=!folds[c];
+  if(!searching)saveListPrefs();
+  render();
+}
 function filterContactNav(value){
+  if(value!==S.contactQ)S.contactSearchFolds={};
   S.contactQ=value;
   const q=String(value||"").trim().toLocaleLowerCase();let visible=0;
   document.querySelector(".contact-nav")?.classList?.toggle("searching",!!q);
@@ -3066,7 +3085,14 @@ function filterContactNav(value){
     row.hidden=!!q&&!row.dataset.contactName.toLocaleLowerCase().includes(q);
     if(!row.hidden)visible++;
   }
-  for(const g of document.querySelectorAll(".contact-group")) g.hidden=!!q&&![...g.querySelectorAll("[data-contact-name]")].some(r=>!r.hidden);
+  const folds=q?(S.contactSearchFolds||{}):listPrefs().folds.contacts;
+  for(const g of document.querySelectorAll(".contact-group")){
+    g.hidden=!!q&&![...g.querySelectorAll("[data-contact-name]")].some(r=>!r.hidden);
+    const folded=!!folds[g.dataset.channel], button=g.querySelector(".contact-group-h");
+    button.setAttribute("aria-expanded",String(!folded));
+    button.setAttribute("aria-label",(folded?"展开":"折叠")+button.querySelector(".lab").textContent);
+    g.querySelector(".contact-group-body").hidden=folded;
+  }
   const empty=document.querySelector("#contact-search-empty");if(empty)empty.hidden=visible>0;
 }
 function listDisplay(){
@@ -3157,7 +3183,7 @@ function projectsDirectory(){
     const late=xs.filter(i=>isOpen(i)&&hasDeadline(i)&&String(i.due).slice(0,10)<TODAY).length;
     if(!xs.length) return `<div class="proj-empty" data-project="${p.id}">${projDot(p)}<button type="button" class="proj-title" onclick="openListContext(${ctx})">${esc(p.name)}</button><span>· ${projectEmptyText()}</span></div>`;
     const folded=blocks[p.id]===true;
-    return `<section class="list-section proj-block" data-project="${p.id}" ${listDrop(p.id)}><div class="proj-block-h"><button type="button" class="list-nav-fold" aria-label="${folded?"展开":"折叠"}${esc(p.name)}" aria-expanded="${!folded}" onclick="foldProjectBlock(${p.id})">${folded?"▸":"▾"}</button><button type="button" class="proj-title" onclick="openListContext(${ctx})">${projDot(p)}<b>${esc(p.name)}</b></button><span class="n">${xs.length}</span>${late?`<span class="late proj-late">逾期 ${late}</span>`:""}</div>${folded?"":`<div class="list">${xs.slice(0,PROJECT_BLOCK_ROWS).map(i=>row(i,{drag:true})).join("")}</div>${xs.length>PROJECT_BLOCK_ROWS?`<button type="button" class="proj-more" onclick="openListContext(${ctx})">查看全部 ${xs.length} 件</button>`:""}`}</section>`;
+    return `<section class="list-section proj-block" data-project="${p.id}" ${listDrop(p.id)}><div class="proj-block-h group-actions"><button type="button" class="proj-block-toggle" data-nav-key="project-block-${p.id}" aria-label="${folded?"展开":"折叠"}${esc(p.name)}" aria-expanded="${!folded}" onclick="foldProjectBlock(${p.id})">${groupArrow}${projDot(p)}<b>${esc(p.name)}</b><span class="n">${xs.length}</span>${late?`<span class="late proj-late">逾期 ${late}</span>`:""}</button>${groupOpenButton("project-block-"+p.id,"打开项目 "+p.name,`openListContext(${ctx})`)}</div>${folded?"":`<div class="list">${xs.slice(0,PROJECT_BLOCK_ROWS).map(i=>row(i,{drag:true})).join("")}</div>${xs.length>PROJECT_BLOCK_ROWS?`<button type="button" class="proj-more" onclick="openListContext(${ctx})">查看全部 ${xs.length} 件</button>`:""}`}</section>`;
   }).join("")}</div>`;
 }
 function openListDirectory(kind){ S.listBack={directory:null,perspective:listPerspective(),split:listSplit()};S.projectMenu=false;clearListSelection(); S.listContext=null; S.listDirectory=kind; S.directoryQ=""; drafts.delete("directory-q"); go("all"); }
@@ -7585,7 +7611,6 @@ function render(){
   const contactNav=document.querySelector(".contact-nav");if(contactNav)contactNav.scrollTop=contactScroll;
   if(contactSelection){const input=document.querySelector("#contact-search");input?.focus?.({preventScroll:true});input?.setSelectionRange?.(...contactSelection);}
   const sideScroll=document.querySelector(".side-scroll"); if(sideScroll) sideScroll.scrollTop=sideTop;
-  if(navigationKey) [...document.querySelectorAll("[data-nav-key]")].find(e=>e.dataset.navKey===navigationKey)?.focus?.({preventScroll:true});
   const context=!solo&&!S.q&&S.view==="all"?contextTitle():"";
   const title=solo?`#${item.n}`:S.q?`搜索：${S.q}`:context||TITLES[S.view];
   const dateTag=!S.q&&!solo&&S.view==="all"&&!context&&/^\d{4}-\d{2}-\d{2}$/.test(TODAY)?`<span class="today-date">${Number(TODAY.slice(5,7))}月${Number(TODAY.slice(8,10))}日</span>`:"";
@@ -7598,6 +7623,7 @@ function render(){
   putHTML("#health",healthDot());
   const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
   let changed=putHTML("#main",healthPanel()+outageCard()+quotaCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
+  if(navigationKey) [...document.querySelectorAll("[data-nav-key]")].find(e=>e.dataset.navKey===navigationKey)?.focus?.({preventScroll:true});
   const waitingScroll=document.querySelector(".waiting-scroll");if(waitingScroll)waitingScroll.scrollTop=waitingScrollTop;
   const hp=document.querySelector(".health-panel"), hb=$("#health");
   if(hp&&hb&&scroller&&hb.getBoundingClientRect&&scroller.getBoundingClientRect){
