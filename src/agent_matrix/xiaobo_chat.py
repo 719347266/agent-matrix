@@ -188,7 +188,14 @@ def set_model(root, cid, engine_name_, model="", config=None, effort=None):
         offered = [v for v, _ in (available(config, root).get(engine_name_) or {}).get("models", [])]
         if model not in offered:
             raise ValueError("这个型号在这台电脑上没测通，换一个。")
-    levels = efforts(engine_name_, model)
+    if engine_name_ == "plan" and effort and config is not None:
+        from . import taskmodels
+        from .engines import engine_name, engine
+        base, cfg = taskmodels.resolve(root, config, "plan", engine(root, "sort"))
+        name = engine_name(base)
+        levels = efforts(name, getattr(cfg, taskmodels.modelcheck.FIELD.get(name, ""), ""))
+    else:
+        levels = efforts(engine_name_, model)
     effort = str(effort if effort is not None else meta(root, cid).get("effort") or "")
     if effort and levels and effort not in levels:
         effort = EFFORT_DEFAULT if EFFORT_DEFAULT in levels else levels[0]
@@ -275,14 +282,21 @@ def available(config, root=None):
 def model_label(root, config, cid=None):
     """What this conversation talks with, as the owner reads it: 「Claude · opus」."""
     from .engines import engine_name
-    Base, cfg = _run_for(root, config, cid)
+    from .taskmodels import ModelUnavailable
+    from .modelnames import display
+    try:
+        Base, cfg = _run_for(root, config, cid)
+    except ModelUnavailable as exc:
+        choice = exc.choice
+        return {"engine": choice["engine"], "model": choice["model"], "name": "规划模型",
+                "label": (display(choice["model"]) or choice["model"]) + " · 暂不可用", "efforts": [], "effort": ""}
     name = engine_name(Base)
     info = available(config, root).get(name) or {}
     model = {"claude": cfg.worker_claude_model, "codex": cfg.worker_model, "gemini": cfg.worker_gemini_model}.get(name, "")
     if name == "api":
         from .engines import api_target
         model = api_target(cfg)[2]
-    from .modelnames import EFFORT_DEFAULT, display, efforts
+    from .modelnames import EFFORT_DEFAULT, efforts
     label = next((lab for val, lab in info.get("models", []) if val == model), "") or display(model) or ("账号默认" if name == "claude" else "默认")
     levels = efforts(name, model)
     effort = meta(root, cid).get("effort") or (EFFORT_DEFAULT if EFFORT_DEFAULT in levels else "")

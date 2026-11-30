@@ -15,6 +15,13 @@ NAMES = {"claude": "Claude", "codex": "ChatGPT", "gemini": "Gemini"}
 UNAVAILABLE = "所选模型暂不可用，请重新连接账号或在 AI 计划里更换执行模型。"
 
 
+class ModelUnavailable(ValueError):
+    def __init__(self, role, choice):
+        self.choice = choice
+        message = "规划模型暂不可用，请在设置中更换规划模型或稍后重试。" if role == "plan" else UNAVAILABLE
+        super().__init__(message)
+
+
 def mode(root):
     from .xiaobo import execution_mode
     return execution_mode(root)
@@ -103,7 +110,7 @@ def resolve(root, cfg, role, base, rid=""):
     if not value:
         return base, cfg
     if not any(identity(p) == value and p.get("available", True) for p in choices):
-        raise ValueError(UNAVAILABLE)
+        raise ModelUnavailable(role, value)
     from .engines import run_class
     name, aid = value["engine"], value["account"]
     if name == "api":

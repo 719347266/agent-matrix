@@ -52,6 +52,22 @@ class StageModelTests(unittest.TestCase):
         taskmodels.select(self.root, self.cfg, "execute", self.opus, "i1")
         self.assertEqual(self.pick("execute", "i1")[1].worker_claude_model, "opus")
 
+    def test_chat_can_read_and_change_model_when_planning_account_is_unavailable(self):
+        from agent_matrix import xiaobo_chat as chat
+        self.enterContext(patch.object(chat, "available", return_value={
+            "claude": {"models": [["opus", "Opus"]]}, "codex": {"models": [["gpt-5.4-mini", "Mini"]]}
+        }))
+        chat.set_model(self.root, "", "plan", config=self.cfg)
+        chat.set_model(self.root, "", "plan", config=self.cfg, effort="high")
+        self.assertEqual(chat.meta(self.root)["engine"], "plan")
+        self.assertEqual(chat.model_label(self.root, self.cfg)["effort"], "high")
+        aistatus.mark(self.root, "claude", {"kind": "quota", "text": "达到限额"})
+        self.assertIn("暂不可用", chat.model_label(self.root, self.cfg)["label"])
+        with self.assertRaisesRegex(ValueError, "规划模型"):
+            chat._run_for(self.root, self.cfg, "")
+        chat.set_model(self.root, "", "codex", "gpt-5.4-mini", config=self.cfg)
+        self.assertEqual(chat.model_label(self.root, self.cfg)["label"], "Mini")
+
     def test_gate_direct_and_revision(self):
         r = self.root
         plan = {"tier":"直接做", "goal":"虚构验收"}

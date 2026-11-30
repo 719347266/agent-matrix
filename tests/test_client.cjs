@@ -1306,6 +1306,9 @@ function reset(item) {
     for(const role of ['规划用','执行用'])assert.ok(panel.includes('aria-label="'+role+'"'));
     assert.match(panel,/ChatGPT Mini · 推荐 · 暂不可用/);
     assert.match(evaluate('planTab({...byN(118),who:"AI",status:"进行中"})'),/此事项改用规划模型/);
+    const legacyItem=evaluate('planTab({...byN(118),who:"AI",status:"进行中",ai_for:"claude"})');
+    assert.match(legacyItem,/沿用此事项的 /);
+    assert.doesNotMatch(legacyItem,/此事项改用规划模型/);
     evaluate('delete D.settings.task_models');
   }
   // Phase 2 UI polish: unified AppDialog & Toast Stack (zero native browser confirm/prompt)

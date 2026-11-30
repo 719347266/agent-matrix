@@ -5394,7 +5394,9 @@ const sameTaskModel=(a,b)=>a&&b&&["engine","account","model"].every(k=>a[k]===b[
 function taskModelPicker(role,item=null){
   const t=D.settings?.task_models||{}, choices=t.choices||[], current=item?item.task_model:t[role];
   const recommended=!item&&!t.manual?.[role], selected=choices.findIndex(x=>sameTaskModel(x,current)), label=item?"此事项执行模型":role==="plan"?"规划用":"执行用";
-  return `<select aria-label="${label}" onchange="chooseTaskModel('${role}',this,${item?item.n:0})"><option value="" ${!current?"selected":""}>${item?"跟随已设执行模型":"沿用当前 AI 配置"}</option>${current&&selected<0?`<option disabled selected>${esc(current.model)} · 暂不可用</option>`:""}${choices.map((x,index)=>`<option value="${esc(JSON.stringify({engine:x.engine,model:x.model,account:x.account}))}" ${selected===index?"selected":""} ${x.available===false?"disabled":""}>${esc(x.label)}${recommended&&selected===index?" · 推荐":""}${x.available===false?" · 暂不可用":""}</option>`).join("")}</select>`;
+  const legacy=item?.ai_for&&(item.provider_for?engName("api:"+item.provider_for):engName(item.ai_for));
+  const inherited=item?(legacy?"沿用此事项的 "+legacy:"跟随已设执行模型"):"沿用当前 AI 配置";
+  return `<select aria-label="${label}" onchange="chooseTaskModel('${role}',this,${item?item.n:0})"><option value="" ${!current?"selected":""}>${esc(inherited)}</option>${current&&selected<0?`<option disabled selected>${esc(current.model)} · 暂不可用</option>`:""}${choices.map((x,index)=>`<option value="${esc(JSON.stringify({engine:x.engine,model:x.model,account:x.account}))}" ${selected===index?"selected":""} ${x.available===false?"disabled":""}>${esc(x.label)}${recommended&&selected===index?" · 推荐":""}${x.available===false?" · 暂不可用":""}</option>`).join("")}</select>`;
 }
 async function saveTaskModel(body,control){
   if(control)control.disabled=true;
@@ -6500,17 +6502,17 @@ function xbHead(){
 const EFFORT_ZH={minimal:"最小",low:"低",medium:"中",high:"高",xhigh:"超高",max:"最高",ultra:"极致"};
 function xbModelBtn(){
   const u=XB_CHAT.using; if(!u) return "";
-  const ch=XB_CHAT.choices||{}, open=S.xbModel, levels=u.efforts||[];
+  const ch=XB_CHAT.choices||{}, open=S.xbModel, follows=XB_CHAT.conv?.engine==="plan", levels=u.efforts||[];
   const effort=levels.length?`<div class="xc-eff"><div class="xc-eh"><span>推理强度</span><span class="ends">更快 ⟷ 更智能</span></div>
-      <div class="seg">${levels.map(l=>`<button class="${l===u.effort?"on":""}" onmousedown="event.preventDefault()" onclick="xbSetModel('${esc(u.engine)}','${esc(u.model||"")}','${l}')">${EFFORT_ZH[l]||l}</button>`).join("")}</div></div>`:"";
+      <div class="seg">${levels.map(l=>`<button class="${l===u.effort?"on":""}" onmousedown="event.preventDefault()" onclick="xbSetModel('${follows?'plan':esc(u.engine)}','${esc(follows?'':u.model||"")}','${l}')">${EFFORT_ZH[l]||l}</button>`).join("")}</div></div>`:"";
   const rows=Object.entries(ch).map(([e,info])=>{ const dn=info.down, hm=dn&&String(dn.until||"").slice(11,16);
     const note=dn?`<span class="xc-mn bad">${esc(TERM.health.down[dn.kind]||"不可用")}${hm?` · ${esc(hm)} 恢复`:""}</span>`:info.checking?`<span class="xc-mn">正在检测可用模型</span>`:"";
     return `<div class="xc-mh">${brandIcon(e,15)}<span>${esc(info.name)}</span>${note}</div>`+((info.models||[]).length?"":dn?`<div class="xc-mx">${esc(dn.text)}</div>`:"")+(info.models||[]).map(([v,l])=>{
-      const on=u.engine===e&&(u.model||"")===(v||"");
+      const on=!follows&&u.engine===e&&(u.model||"")===(v||"");
       return `<button class="xc-mi${on?" on":""}${dn?" out":""}" onmousedown="event.preventDefault()" onclick="xbSetModel('${esc(e)}','${esc(v)}')"><span>${esc(l)}</span>${on?`<i>✓</i>`:""}</button>`; }).join(""); }).join("");
   const now=`${esc(u.label||u.name||"")}${u.effort?`<em>${esc(EFFORT_ZH[u.effort]||u.effort)}</em>`:""}`;
   return `<div class="xc-model"><button class="xc-mp${open?" on":""}" onmousedown="event.preventDefault()" onclick="S.xbModel=!S.xbModel;S.xbMenu=null;render()" title="选择模型。当前：${esc(u.label||"")}${u.effort?`，推理强度：${esc(EFFORT_ZH[u.effort]||u.effort)}`:""}"><b>${now}</b>${XI.down}</button>
-    ${open?`<div class="xc-menu right"><button class="xc-mi" onclick="xbSetModel('plan','')">跟随规划模型</button>${effort}${rows||`<div class="xc-mh">本机暂无可用 AI 引擎</div>`}</div>`:""}</div>`;
+    ${open?`<div class="xc-menu right"><button class="xc-mi${follows?" on":""}" onclick="xbSetModel('plan','')">跟随规划模型${follows?"<i>✓</i>":""}</button>${effort}${rows||`<div class="xc-mh">本机暂无可用 AI 引擎</div>`}</div>`:""}</div>`;
 }
 document.addEventListener("mousedown",e=>{   // a click elsewhere closes the conversation list, model menu, and health popover
   const t=e.target; if(!t||!t.closest) return;
@@ -7161,7 +7163,7 @@ function planTab(i){
   const keep=S.planOpen; S.planOpen=i.n; const plan=planCard(i).replace(/<button class="lnk" onclick="S\.planOpen=[^"]*">[^<]*<\/button>/,""); S.planOpen=keep;   // the whole plan, no fold toggle
   const open=!["完成","取消"].includes(i.status);
   const w=i.work||{}, outline=w.waiting_outline?"":outlineCard(i);
-  const tm=D.settings?.task_models||{}, selected=i.task_model||tm.execute, missing=selected&&!(tm.choices||[]).some(x=>sameTaskModel(x,selected)&&x.available!==false);
+  const tm=D.settings?.task_models||{}, selected=i.task_model||(!i.ai_for&&tm.execute), missing=selected&&!(tm.choices||[]).some(x=>sameTaskModel(x,selected)&&x.available!==false);
   const alternate=missing&&tm.plan&&(tm.choices||[]).some(x=>sameTaskModel(x,tm.plan)&&x.available!==false)?`<button class="btn" onclick="saveTaskModel({role:'execute',rid:byN(${i.n}).rid,choice:D.settings.task_models.plan})">此事项改用规划模型</button>`:"";
   const rows=[...(i.who==="AI"&&open?[["执行模型",taskModelPicker("execute",i)+alternate]]:[]),...(open?[["执行策略",itemModeSeg(i)+(w.kind?`<span class="hint" style="margin:0">类型：${esc(w.kind)} · 规格：${esc(w.spec||"")}</span>`:"")]]:[])];
   const how=rows.length?`<div class="plan-how">${rows.map(([k,v])=>`<div class="mr"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}</div>`:"";
