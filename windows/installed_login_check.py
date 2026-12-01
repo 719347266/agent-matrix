@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import uvicorn
@@ -124,23 +125,22 @@ def check_page(page, codes, root, uid, shots):
 
 def check_switch(page, root, codes, port):
     """Data follows the account: another account signs in on this computer, then the first one again."""
-    def instance():
+    def ready_instance(previous=None):
         token = (root / "state/app-token").read_text().strip()
         req = Request(f"http://127.0.0.1:{port}/api/space-ready", headers={"X-Xinxiang-Token": token})
-        try:
-            with urlopen(req, timeout=2) as response:
-                return json.load(response)
-        except OSError:
-            return {}
-
-    def restarted(previous):
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
-            state = instance()
-            if state.get("ready") and state["instance"] != previous:
-                return
+            try:
+                with urlopen(req, timeout=2) as response:
+                    state = json.load(response)
+                if state["ready"] and state["instance"] and state["instance"] != previous:
+                    return state["instance"]
+            except HTTPError:
+                raise  # a live listener answered (including a rejected token)
+            except OSError:
+                pass  # the listener closes its socket while switching accounts
             time.sleep(0.1)
-        raise RuntimeError("The new account's listener did not become ready within 60 seconds")
+        raise RuntimeError("The account's listener did not become ready within 60 seconds")
 
     def sign_in_by_email(address):
         page.evaluate("async a => await api('/api/cloud', {op:'email_code', region:'cn', email:a})", address)
@@ -148,11 +148,11 @@ def check_switch(page, root, codes, port):
         return page.evaluate("async ([a, c]) => await api('/api/cloud', {op:'email_login', region:'cn', email:a, code:c})",
                              [address, code])
 
-    previous = instance()["instance"]
+    previous = ready_instance()
     page.evaluate("async () => await api('/api/cloud', {op:'logout'})")
     reply = sign_in_by_email("owner@example.com")
     assert reply.get("switch"), reply
-    restarted(previous)
+    previous = ready_instance(previous)
     page.reload()
     page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
     assert page.evaluate("D.items.length") == 0, "a new account starts with its own empty space"
@@ -161,11 +161,10 @@ def check_switch(page, root, codes, port):
     assert space.startswith("accounts/owner@example.com-") and (root / space / "config.yaml").is_file(), index
     assert "owner@example.com" in (root / "accounts/README.md").read_text(encoding="utf-8")
     print("PASS another account signs in: the background starts again in that account's own empty space")
-    previous = instance()["instance"]
     page.evaluate("async () => await api('/api/cloud', {op:'logout'})")
     reply = sign_in_by_email(ADDRESS)
     assert reply.get("switch"), reply
-    restarted(previous)
+    ready_instance(previous)
     page.reload()
     page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
     assert page.evaluate("D.items.some(i => i.title === '验收用的新任务')"), "the first account's data is back as it was"
