@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import tempfile
 import threading
@@ -36,6 +37,13 @@ class Startup(unittest.TestCase):
         with patch.object(winstartup,"probe",return_value="down"),patch.object(winclient,"start_listener",return_value=proc):
             self.assertFalse(keeper.start(wait=0,receipt=receipt))
             self.assertEqual(keeper.failure,"timeout")
+
+    def test_steps_append_while_window_has_file_open(self):
+        receipt = winstartup.Receipt(self.root, "c" * 32)
+        with receipt.path.open(encoding="ascii") as reader:
+            self.assertEqual(json.loads(reader.readline())["step"], 0)
+            receipt.mark("checked", 1)
+            self.assertEqual(json.loads(reader.readline())["step"], 1)
 
     def test_shareable_diagnostics_exclude_free_text(self):
         path = self.root/"logs/listen.log"

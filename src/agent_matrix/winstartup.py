@@ -73,7 +73,7 @@ class Receipt:
         if not re.fullmatch("[a-f0-9]{32}", attempt):
             raise ValueError("Invalid startup attempt")
         self.root = Path(root)
-        self.path = self.root / "logs" / "startup" / (attempt + ".json")
+        self.path = self.root / "logs" / "startup" / (attempt + ".jsonl")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.data = {"step": 0, "times": {}}
         self.mark("python")
@@ -86,10 +86,10 @@ class Receipt:
             self.data["step"] = step
         self.data["times"][name] = round(time.time() * 1000)
         self.data.update(fields)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data), encoding="ascii")
-        # A polling reader opens with file sharing on Windows.
-        tmp.replace(self.path)
+        # One writer per launch. A Windows reader (or scanner) can prevent replacing
+        # an open file; an append-only stream lets it consume the last complete line.
+        with self.path.open("ab") as journal:
+            journal.write(json.dumps(self.data).encode("ascii") + b"\n")
 
     def fail(self, code, **fields):
         self.mark("failure", failure=code, log=safe_tail(self.root), **fields)

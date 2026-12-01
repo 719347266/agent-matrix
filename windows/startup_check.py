@@ -37,7 +37,10 @@ def wait(check, timeout=90):
 
 def read(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        raw = path.read_text(encoding="utf-8-sig")
+        if path.suffix == ".jsonl":
+            return json.loads(raw.split("\n")[-2]) if "\n" in raw else {}
+        return json.loads(raw)
     except (OSError, ValueError):
         return {}
 
@@ -149,7 +152,7 @@ def faults(root):
                 if kind == "exit":
 
                     def child():
-                        for f in (root / "logs/startup").glob("*.json"):
+                        for f in (root / "logs/startup").glob("*.jsonl"):
                             d = read(f)
                             if d.get("pid") and not d.get("failure") and d["times"]["python"] >= begin - 20:
                                 return psutil.Process(d["pid"])

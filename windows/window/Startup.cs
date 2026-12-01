@@ -105,18 +105,27 @@ internal sealed partial class XinxiangWindow
         try {
             var id=Guid.NewGuid().ToString("N");
             var dir=Path.Combine(Logs,"startup"); Directory.CreateDirectory(dir);
-            receipt=Path.Combine(dir,id+".json");
+            receipt=Path.Combine(dir,id+".jsonl");
             var info=new ProcessStartInfo(Path.Combine(runtime,"pythonw.exe"),"-I -X utf8 -m agent_matrix.winclient --startup-id "+id+(repair?" --repair":"")) {
                 UseShellExecute=false, CreateNoWindow=true, WorkingDirectory=runtime };
             client=Process.Start(info); clock.Start(); Draw();
         } catch(Exception) { Fail("components"); }
     }
 
-    // Allow atomic replacement while the worker publishes the next stage.
+    // Share the file with the worker. Ignore an unfinished trailing journal entry.
     private Dictionary<string,object> Read(string path)
     {
         using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
-        using(var reader=new StreamReader(f)) return json.Deserialize<Dictionary<string,object>>(reader.ReadToEnd());
+        using(var reader=new StreamReader(f)) {
+            var content=reader.ReadToEnd();
+            if(path.EndsWith(".jsonl")) {
+                var last=content.LastIndexOf('\n');
+                if(last<0) return null;
+                var previous=last==0?-1:content.LastIndexOf('\n',last-1);
+                content=content.Substring(previous+1,last-previous-1);
+            }
+            return json.Deserialize<Dictionary<string,object>>(content);
+        }
     }
 
     private void Poll()
@@ -125,6 +134,7 @@ internal sealed partial class XinxiangWindow
         try {
             if(File.Exists(receipt)) {
                 var r=Read(receipt);
+                if(r==null) return;
                 foreach(var kv in (Dictionary<string,object>)r["times"]) marks[kv.Key]=Convert.ToInt64(kv.Value);
                 step=Math.Max(step,Convert.ToInt32(r["step"]));
                 object value;
