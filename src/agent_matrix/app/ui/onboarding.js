@@ -319,7 +319,7 @@ function loginGatePage(){
   if(!D) return `<section class="login-page"><h1>超级清单</h1><p>${failing?"无法连接本机服务，请重试":"正在检查登录状态…"}</p>${failing?'<button class="btn" onclick="load()">重试</button>':""}</section>`;
   if(S.switchingSpace||g?.state==="switch"){   // signed in with another account: its own data opens (nothing to confirm)
     if(g?.state==="switch") setTimeout(openOwnSpace,0);
-    return `<section class="login-page"><h1>正在打开你的资料</h1><p>每个账号的资料各自存放，换账号登录就打开这个账号自己的那一份，其他账号的资料不动。</p></section>`;
+    return `<section class="login-page"><h1 role="status">正在打开你的资料</h1></section>`;
   }
   if(g?.state==="offline")return `<section class="login-page"><h1>暂时无法验证登录</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="load()">重试</button><button class="btn" onclick="cloudLogout()">退出登录</button></section>`;
   return loginCard(cloudView());

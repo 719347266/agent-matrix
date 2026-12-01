@@ -11,6 +11,9 @@ def owner_key(account):return spaces.key(account['server'],account['user_id'])
 def status(root,verify=True):
  from pathlib import Path
  root=Path(root);acc=ca.account(root)
+ # A previous listener may still be draining. It must never serve its old data or rotate its session.
+ if spaces.current(spaces.base_of(root)).resolve()!=root.resolve():
+  return {'allowed':False,'state':'switch','message':'正在打开你的资料','user':None}
  if not acc:return {'allowed':False,'state':'login','message':'请先登录超级清单','user':None}
  key=owner_key(acc);cache_key=str(root.resolve())
  with _lock:

@@ -31,6 +31,14 @@ class GateTests(unittest.TestCase):
   other=spaces.current(self.root)
   self.assertNotEqual(other.resolve(),self.root.resolve());self.assertEqual(ca.account(other)['user_id'],'other')
   self.assertEqual([r['标题'] for r in itemstore.rows(self.root)],['first account only']);self.assertEqual(itemstore.rows(other),[])
+ def test_stale_listener_cannot_show_or_refresh_previous_account(self):
+  from agent_matrix import spaces
+  self.authenticate()
+  spaces.for_login(self.root,self.account['server'],self.account['user_id'])
+  spaces.for_login(self.root,self.account['server'],'other')
+  with patch.object(ca,'call') as outbound:
+   self.assertEqual(gate.status(self.root)['state'],'switch')
+   outbound.assert_not_called()
  def test_logout_preserves_data(self):
   self.authenticate();itemstore.create(self.root,{'标题':'stays'})
   ca._signed_out(self.root);self.assertEqual(gate.status(self.root)['state'],'login');self.assertTrue(itemstore.rows(self.root))
