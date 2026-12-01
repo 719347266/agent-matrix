@@ -149,6 +149,23 @@ def _tick(root, config, job, item, seen):
         item.show("在做", text)
 
 
+def _memories_used(root, workdir):
+    """The memories the AI says it used (结果.json "used"), counted once per run: what is never used drops to the index."""
+    import json
+    from . import briefing
+    try:
+        result = json.loads((Path(workdir) / "结果.json").read_text(encoding="utf-8"))
+        manifest = json.loads((Path(workdir) / briefing.MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if manifest.get("counted"):
+        return []
+    hit = briefing.used(root, workdir, result)
+    (Path(workdir) / briefing.MANIFEST).write_text(json.dumps({**manifest, "counted": True, "used": hit}, ensure_ascii=False, indent=1),
+                                                    encoding="utf-8")
+    return hit
+
+
 ITEM_DIR_ENV = "XINXIANG_ITEM_DIR"   # the item's own folder (its brief, result, deliverable), for an AI running elsewhere
 
 
@@ -251,6 +268,7 @@ def run_item_job(root, config, job):
         run = relayed(Run(config, item.workdir, thread=thread, guard=guard)).run(prompt, on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
         folder_changes(root, item.rid, folder, before)
         before = ownerdir.snapshot(folder)
+        _memories_used(root, item.workdir)
         if not run.stopped and not stop() and thread and not run.messages and not run.timed_out and run.returncode:
             # the old conversation cannot be resumed: start a new one, the history comes with the instructions
             thread_file.unlink(missing_ok=True)

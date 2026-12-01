@@ -284,6 +284,13 @@ async function setRoute(n,mode){
   itemSaidSync(n); load();
 }
 /* 验收卡上：小清核对的结论、计划里每条做到没有、这次照你以前的哪几条要求做了 */
+/* 这一轮带给 AI 的记忆：每条是什么、哪一层、多大、用没用到（不折叠） */
+function carriedView(i){
+  const c=i.carried; if(!c||!c.summary) return "";
+  const tier={must:"必带",full:"全文",index:"目录"}, used=new Set(c.used||[]);
+  const rows=(c.items||[]).map(x=>`<li><b>${tier[x.tier]||""}</b>${esc(x.name)}<span class="src">${x.chars?`　${x.chars} 字`:""}${used.has(x.name)?"　用到了":""}</span></li>`).join("");
+  return `<div class="carried"><p class="hint">${esc(c.summary)}</p>${rows?`<ul class="ck-ev">${rows}</ul>`:""}</div>`;
+}
 function checkView(i){
   const p=i.plan; if(!p||i.status!=="待验收"||!p.check) return "";
   const c=p.check, mark={做到:"✓",没做到:"✗",没法验证:"?"};
@@ -337,7 +344,7 @@ function itemInfo(i){
     const judgment=notes.map(m=>`<p class="judgment-note">${linkify(m.text.slice(3))}</p>`).join("");
     body=(planWaits(i)?"":planTab(i))+judgment+reachLine(i)+lessonLine(i)+dvKind(i)+aiPickView(i)+workTab(i);
   }
-  if(key==="result") body=(documentRow(i,false)||`<p class="hint">暂无交付结果</p>`)+dvReview(i)+checkView(i);
+  if(key==="result") body=(documentRow(i,false)||`<p class="hint">暂无交付结果</p>`)+dvReview(i)+checkView(i)+carriedView(i);
   if(key==="versions") body=dvVersions(i,list,true);
   const buttons=sections.map(([k,label])=>`<button type="button" aria-expanded="${k===key}" onclick="toggleItemInfo(${i.n},'${k}')">${label}${k==="versions"?` <span>${list.length}</span>`:""}</button>`).join("");
   return `<div class="item-info"><div class="info-tabs" role="group" aria-label="事项资料">${buttons}</div>${body?`<section class="info-pane" aria-label="${key==="source"?"来源":sections.find(([k])=>k===key)?.[1]||""}">${body}</section>`:""}</div>`;

@@ -539,6 +539,7 @@ def _ready_state(root, gate, recent_commands):
     for item in items:
         item["version"] = in_version.get(item["rid"])
         item["plan"] = part("小清的计划", lambda: xiaobo.view(root, item["rid"]), None)
+        item["carried"] = part("带给 AI 的记忆", lambda: _carried(root, item["rid"]), None)
         item["cindy_pickup"] = pickups.get(item["rid"])
         item["ai_for"] = handed.get(item["rid"])   # handed to one AI on its own; None = the AI chosen in settings
         item["provider_for"] = provider_assignments.get(item["rid"])
@@ -717,6 +718,18 @@ def _xiaobo_view(root):
     skills = xiaobo.installed_skills_cached()
     return {"name": xiaobo.NAME, "access": xiaobo.access(root), "folders": xiaobo.folders(root), "skills": len(skills), "scores": xiaobo.scores(root),
             "skill_names": [s["name"] for s in skills][:300], "dossiers": [d["name"] for d in xiaobo.dossiers(root)]}
+
+
+def _carried(root, rid):
+    """What the last run of this item was given (briefing manifest), for its result: a summary and each memory."""
+    from . import briefing
+    from .itemwork import record_copy
+    try:
+        data = json.loads((record_copy(root, rid) / briefing.MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return {"summary": briefing.summary(data), "used": data.get("used") or [],
+            "items": [{k: x.get(k) for k in ("name", "tier", "chars", "path")} for x in data.get("items") or []][:40]}
 
 
 def _specs_module():

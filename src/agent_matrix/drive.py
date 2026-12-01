@@ -1396,7 +1396,7 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
         write_guides(root, item.workdir)
         base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
-    base = folders_note(root, item.rid, item.workdir) + base + owner_context(root, item.rid, item.title)
+    base = folders_note(root, item.rid, item.workdir) + base + carried(root, item, row)
     extra = []
     if history:
         extra += ["", "## 这件事之前的对话（小清保存；可能是别的 AI 做的，接着往下，不要从头来）", history]
@@ -1445,6 +1445,19 @@ def folders_note(root, rid, own):
             "要交的 交付.md、结果.json、原型/ 等，都在这里，读写都用这个完整路径；这些文件不要写进本人的文件夹。\n\n")
 
 
+def carried(root, item, row):
+    """Which memories go with the work, and how much (briefing): the rest of the instructions after the brief and the
+    template. What was given is kept in the item's folder and shown with its result."""
+    from . import briefing, memory, ownerdir
+    from .background import _one
+    kind = (__import__("agent_matrix.specs", fromlist=["x"]).read_plan(item.workdir) or {}).get("kind") or ""
+    profile = " ".join(str(memory.profile(root).get("text") or "").split())[:120]
+    text, manifest = briefing.pack(root, item.rid, title=item.title or _one(row.get("标题")), kind=kind,
+                                   folder=ownerdir.work_folder(root, item.rid), workdir=item.workdir, profile=profile)
+    briefing.record(root, item.workdir, manifest)
+    return "\n\n" + text if text else ""
+
+
 def owner_context(root, rid, title=""):
     """What the owner's other AIs keep that bears on this item (memories, rules, skills, what they said), found in the
     local index, as a direct chat with their AI would have it. "" when none."""
@@ -1460,7 +1473,7 @@ def habits_text(root, kind, folder, rid=None):
     folder, for the round after and for 小清's check."""
     from . import habits, projects
     project = (projects.project_for_item(root, rid) or {}).get("name") if rid else None   # that project's way, and the shared one
-    text = "\n\n".join(x for x in (habits.block(root, kind, project=project), habits.FLOOR,
+    text = "\n\n".join(x for x in (habits.block(root, kind, project=project, examples=False), habits.FLOOR,
                                      habits.WIREFRAME_HOWTO.format(cmd=_cmd(root)) if habits.prototype_wanted(root, kind) else "") if x)
     try:
         (Path(folder) / "习惯.md").write_text(text + "\n", encoding="utf-8")

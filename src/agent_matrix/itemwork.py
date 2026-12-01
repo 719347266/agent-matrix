@@ -556,7 +556,7 @@ class Item:
         self.done_status(HANDED, nxt[:28], tokens)
         return {"record_id": self.rid, "result": "handed"}
 
-    KEPT = ("交付.md", "结果.json", "事件.md", "任务单.md", "背景.md", "提纲.md", "自审.md", "规格.md", "习惯.md", ".plan.json",
+    KEPT = ("交付.md", "结果.json", "事件.md", "任务单.md", "背景.md", "提纲.md", "自审.md", "规格.md", "习惯.md", "带了什么.json", ".plan.json",
             ".thread", ".claude-session", ".gemini-session", ".seen.json")
 
     def keep_files(self):

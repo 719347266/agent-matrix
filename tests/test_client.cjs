@@ -1549,6 +1549,11 @@ function reset(item) {
   for (const label of ["从你自己写的东西里提炼","出处（2）","《需求文档模板》 ↗","本人在 Cindy 里交代的（12-01）","我要的是背景、目标、需求、验收这个框架","改动记录（第 2 版）",
                        "第 2 版","#176 你说：要画原型","「必有内容」加了 「每个状态一张原型图」","specUndo(&quot;需求文档&quot;,2)"]) assert.ok(tpl.includes(label), label);
   assert.ok(tpl.includes("specUndo(&quot;需求文档&quot;,1)"), "what was distilled can be taken back too");
+  const carried = evaluate(`carriedView({carried:{summary:"这次带给 AI 的记忆：必带 2 条、全文 1 条、只给目录 3 条，记忆正文共 1,200 字；整份说明 9,000 字",used:["Cindy · 小组件按苹果规范"],
+    items:[{name:"本人的「需求文档」写法",tier:"must",chars:800},{name:"Cindy · 小组件按苹果规范",tier:"full",chars:400},{name:"上一版交付",tier:"index",chars:0}]}})`);
+  for (const label of ["必带 2 条、全文 1 条、只给目录 3 条","<b>必带</b>本人的「需求文档」写法","800 字","<b>全文</b>Cindy · 小组件按苹果规范","用到了","<b>目录</b>上一版交付"]) assert.ok(carried.includes(label), label);
+  assert.ok(!carried.includes("<details"), "what was given is shown, not folded away");
+  assert.equal(evaluate("carriedView({})"), "");
   const told = evaluate(`xbHim({id:"t1",from:"xiaobo",kind:"thread",model:"系统",text:"改了「需求文档」记忆模板的「必有内容」，加了一句：「每个状态一张原型图」。不对的话点「撤销」改回去。",undo:{kind:"需求文档",v:2}},false)`);
   assert.match(told, /改了「需求文档」记忆模板[\s\S]*onclick="specUndo\(&quot;需求文档&quot;,2\)">撤销</, "said in the conversation, with 撤销 right there");
   assert.match(evaluate(`xbHim({id:"m9",from:"xiaobo",text:"好",actions:[{ok:true,text:"改了「需求文档」记忆模板的「标题」",undo:{kind:"需求文档",v:3}}]},false)`), /specUndo\(&quot;需求文档&quot;,3\)/);
