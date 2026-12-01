@@ -13,6 +13,7 @@ from . import account_gate, membership, memories
 from .config import load
 from .models import MatrixError
 from .sources import context_auth as auth, context_readers as readers
+from .sources import notes_read
 from .state import exclusive_lock
 
 
@@ -72,9 +73,15 @@ def _change(root, owner, kind, update, *, revision=None):
         auth.write_private(auth.store_path(root), store)
 
 
+def _read(kind, creds):
+    if kind in notes_read.KINDS:
+        return notes_read.read(kind, creds)
+    return readers.read(kind, creds)
+
+
 def _connect(root, owner, cfg, kind, creds, revision):
     _allowed(root, owner, cfg, kind, adding=True)
-    records = readers.read(kind, creds)
+    records = _read(kind, creds)
 
     def save(old):
         _allowed(root, owner, cfg, kind, adding=True)
@@ -105,7 +112,7 @@ def sync(root, cfg, owner, kind, *, force=False):
             creds = auth.refresh(cfg, kind, entry["credentials"])
             if creds != entry["credentials"]:
                 _change(root, owner, kind, lambda old: dict(old, credentials=creds), revision=rev)
-            records = readers.read(kind, creds)
+            records = _read(kind, creds)
 
             def publish(old):
                 _allowed(root, owner, cfg, kind)
@@ -175,6 +182,8 @@ def calendar_briefs(root, allowed, now=None):
 
 
 def _manual(kind, body):
+    if kind in notes_read.KINDS:
+        return notes_read.credentials(kind, body)
     if kind == "obsidian":
         return {"folder": str(body.get("folder") or "").strip()}
     token = str(body.get("token") or "").strip()
@@ -226,7 +235,7 @@ def action(root, body, port):
         return {"ok": True, **memories.source_page(root, owner, tab, max(0, int(body.get("offset") or 0)))}
     if kind not in readers.LABELS:
         raise MatrixError("不支持此来源。")
-    if op in {"connect", "resume", "authorize", "folder"}:
+    if op in {"connect", "resume", "authorize", "folder", "notebooks"}:
         ok, code, why = membership.check_connect(root, cfg, kind)
         if not ok:
             return {"ok": False, "code": code, "reply": why, "upgrade": not membership.windows()}
@@ -237,6 +246,8 @@ def action(root, body, port):
         return {"ok": True, "url": url}
     if op == "folder" and kind == "obsidian":
         return {"ok": True, "folder": choose_folder()}
+    if op == "notebooks" and kind == "siyuan":
+        return {"ok": True, "notebooks": notes_read.notebooks(str(body.get("token") or ""))}
     if op == "connect":
         creds = _manual(kind, body)
         revision = _entries(root, owner).get(kind, {}).get("revision", "")

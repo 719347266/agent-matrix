@@ -1383,10 +1383,13 @@ const BG_SOURCES={
   salesforce:["S","读取联系人、公司、商机和最近往来。"],
   hubspot:["H","读取联系人、公司、商机和最近往来。"],
   zoho:["Z","按账号所在数据中心读取客户和商机。"],
+  yuque:["雀","读取所选知识库或文档中的人物和项目资料。"],
+  siyuan:["思","从这台电脑上的思源读取所选笔记本。"],
 };
 function backgroundSourceRows(st){
   const states=st.context_sources||{};
-  return Object.keys(BG_SOURCES).filter(k=>states[k]).map(k=>{
+  const groups=[["会议",["google_workspace","microsoft_workspace","tencent_meeting"]],["客户",["salesforce","hubspot","zoho","wecom_customers","fxiaoke","xiaoshouyi"]],["笔记",["notion_pages","obsidian","yuque","siyuan"]]];
+  const row=k=>{
     const x=states[k], [icon,desc]=BG_SOURCES[k];
     const button=(action,label)=>`<button class="btn" onclick="contextAction('${k}','${action}')">${label}</button>`;
     const toggle=switchCtl(x.enabled,`contextAction('${k}','${x.enabled?"pause":x.connected?"resume":"form"}')`);
@@ -1394,8 +1397,8 @@ function backgroundSourceRows(st){
     let form="";
     if(S.ctxForm===k){
       const input=(id,label,type="text")=>`<label class="ob-field"><span>${label}</span><input id="ctx-${id}" type="${type}" autocomplete="off"></label>`;
-      const token=["hubspot","notion_pages"].includes(k)?input("token",k==="hubspot"?"Private app 访问令牌":"只读集成令牌","password"):"";
-      const pages=k==="notion_pages"?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物页面":"项目页面"}（每行一个页面 ID）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):"";
+      const token=["yuque","siyuan","hubspot","notion_pages"].includes(k)?input("token",k==="hubspot"?"Private app 访问令牌":"访问令牌","password"):"";
+      const pages=["notion_pages","yuque"].includes(k)?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物资料":"项目资料"}（每行一个${k==="yuque"?"知识库或文档链接":"页面 ID"}）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):k==="siyuan"?button("notebooks","选择笔记本")+'<div id="ctx-books"></div>':"";
       const folder=k==="obsidian"?input("folder","笔记库或文件夹")+button("folder","选择文件夹"):"";
       const dc=k==="zoho"?`<label>数据中心 <select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].filter(([v])=>!x.regions?.length||x.regions.includes(v)).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
       const auth=x.oauth?button("authorize","通过账号授权"):!folder&&!pages?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
@@ -1404,6 +1407,10 @@ function backgroundSourceRows(st){
     const status=x.error?`<span role="status">${esc(x.error)}</span>`:x.count!=null?`上次读到 ${esc(String(x.count))} 条资料`:"";
     const title=`<span aria-hidden="true" class="src-monogram">${icon}</span> ${esc(x.name)}`;
     return setRow(title,desc+(status?`<div class="d">${status}</div>`:""),more+toggle, form);
+  };
+  return groups.map(([name,keys])=>{
+    const available=keys.filter(k=>states[k]&&BG_SOURCES[k]);
+    return available.length?`<h3 class="src-group-hd">${name}</h3>`+available.map(row).join(""):"";
   }).join("");
 }
 async function contextAction(kind,op){
@@ -1413,10 +1420,12 @@ async function contextAction(kind,op){
   if(op==="forget"&&!await openConfirm({title:"移除这个来源？", body:"同时移除从这里读取的本机资料。",confirmText:"移除",danger:true})) return;
   const val=id=>$("#ctx-"+id)?.value?.trim()||"";
   const body={op,kind};
+  if(op==="notebooks") body.token=val("token");
   if(op==="authorize") body.dc=val("dc")||"us";
   if(op==="connect"){
     body.token=val("token"); body.folder=val("folder");
     body.pages=["person","project"].flatMap(type=>val(type).split(/\s+/).filter(Boolean).map(id=>({kind:type,id})));
+    if(kind==="siyuan") body.pages=Array.from(document.querySelectorAll("#ctx-books select")).filter(el=>el.value).map(el=>({id:el.dataset.book,kind:el.value}));
   }
   const owner=S._authUser;
   S.ctxBusy=true;
@@ -1424,6 +1433,11 @@ async function contextAction(kind,op){
     const r=await api("/api/context",body,op==="folder"?190000:120000);
     if(owner!==S._authUser||S._locked) return;
     if(!r.ok) throw Error(r.reply||"读取失败，请重试。");
+    if(op==="notebooks"){
+      const box=$("#ctx-books");
+      if(box)box.innerHTML=(r.notebooks||[]).map(b=>`<label class="ob-field"><span>${esc(b.name)}</span><select data-book="${esc(b.id)}"><option value="">不导入</option><option value="person">人物资料</option><option value="project">项目资料</option></select></label>`).join("")||"请先在思源打开一个笔记本。";
+      return;
+    }
     if(op==="folder"){if(r.folder&&$("#ctx-folder")) $("#ctx-folder").value=r.folder;return;}
     S.ctxForm=null; S.ctxData=null;
     toast(op==="authorize"?"请在系统浏览器完成授权。":r.count!=null?`读到 ${r.count} 条资料。`:"已保存");

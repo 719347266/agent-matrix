@@ -18,6 +18,8 @@ LABELS = {
     "salesforce": "Salesforce",
     "hubspot": "HubSpot",
     "zoho": "Zoho CRM",
+    "yuque": "语雀",
+    "siyuan": "思源笔记",
 }
 ZOHO_DOMAINS = {
     "us": "com",
@@ -37,14 +39,22 @@ class NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def exchange(url, *, headers=None, form=None):
+def exchange(url, *, headers=None, form=None, payload=None):
+    body = parse.urlencode(form).encode() if form is not None else None
+    headers = {"Accept": "application/json", **(headers or {})}
+    if payload is not None:
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        headers["Content-Type"] = "application/json"
     req = request.Request(
         url,
-        headers={"Accept": "application/json", **(headers or {})},
-        data=parse.urlencode(form).encode() if form is not None else None,
+        headers=headers,
+        data=body,
     )
+    handlers = [NoRedirect()]
+    if parse.urlsplit(url).hostname == "127.0.0.1":
+        handlers.append(request.ProxyHandler({}))
     try:
-        with request.build_opener(NoRedirect()).open(req, timeout=20) as reply:
+        with request.build_opener(*handlers).open(req, timeout=20) as reply:
             raw = reply.read(8_000_001)
             if len(raw) > 8_000_000:
                 raise MatrixError("来源返回的数据过大，请缩小授权范围。")
