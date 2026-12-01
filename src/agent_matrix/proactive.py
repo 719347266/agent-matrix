@@ -72,8 +72,9 @@ def _agenda(root):
         rows = db.execute("SELECT key, value FROM kv WHERE key='meeting_agenda_snapshot' OR key LIKE 'outside:agenda:%'").fetchall()
         db.close()
     except sqlite3.Error:
-        return []
-    out = []
+        rows = []
+    from . import memories
+    out = memories.source_events(root)
     for key, value in rows:
         try:
             out += json.loads(value).get("events", [])

@@ -247,10 +247,10 @@ def sync(config, client, state, now, *, api=call, translate=None):
         if key not in open_issues:
             continue
         theirs = _comments(config, client, state, key, row, open_issues[key], api)
-        if _reopen(gateway, row, theirs):
+        if _reopen(gateway, row, theirs, client.root):
             woken.append((key, row, "完成后又有新回复，已重新打开"))
         elif what := _parked(config, client, state, gateway, key, row, api):   # parked by the owner
-            woken.append((key, row, what + "，不用再等了，放回待确认"))
+            woken.append((key, row, what + "，已贴进对话，还在等你决定"))
     # Rows this sync made and still open (``tracked`` above). Merged rows keep the owner's own judgment.
     closed_rows, edited = [], []
     for key, row in tracked.items():
@@ -352,14 +352,19 @@ def _moment(value):
         return None
 
 
-def _reopen(gateway, row, theirs):
-    """完成 in 小清, still open in Jira, and someone else wrote after it was finished → back to 待确认."""
+def _reopen(gateway, row, theirs, root=None):
+    """完成 in 小清, still open in Jira, and someone else wrote after it was finished → back to 待确认, and why is said
+    in the item's conversation."""
     from ..brief_migration import single
     done = _moment(row.get("完成时间"))
     if single(row.get("状态")) != "完成" or not theirs or not done or theirs <= done:
         return False
     gateway.update(row, {"状态": ["待确认"], "进度": "0/1 待确认", "完成时间": None, "交付情况": None, "验收结果": None},
                    f"jira-reopen:{row['record_id']}:{theirs.isoformat()}", "jira")
+    if root is not None:
+        from ..thread import add
+        add(root, row["record_id"], "system", "say", "完成后 Jira 又有新回复，重新打开，待你确认。",
+            dedupe=f"jira-reopen:{row['record_id']}:{theirs.isoformat()}")
     return True
 
 
@@ -374,8 +379,9 @@ def _snapshot(config, state, key, api):
 
 def _parked(config, client, state, gateway, key, row, api):
     """A row the owner set to 卡住: remember the issue the first time, then compare each round. Something changed →
-    the row goes back to 待确认 and the words for the notice come back; else None. Only the owner's own 卡住
-    (进度 本人挂起): an AI stuck on a question, or a step waiting on an AI child, is left alone."""
+    it is said in the item's conversation (the reply itself is there already) and the words for the notice come back;
+    the row stays 卡住: the owner decides whether to go on (the page marks it 「对方已回复」). Else None. Only the
+    owner's own 卡住 (进度 本人挂起): an AI stuck on a question, or a step waiting on an AI child, is left alone."""
     from ..brief_migration import single
     from ..reply import PARKED
     hold = "jira:hold:" + key
@@ -396,7 +402,12 @@ def _parked(config, client, state, gateway, key, row, api):
         return None
     what = f"状态变成了「{seen['status']}」" if seen["status"] != before.get("status") else "有新回复"   # caller adds the outcome
     tag = sha1(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:10]
-    gateway.update(row, {"状态": ["待确认"], "进度": "0/1 待确认", "卡点": None}, f"jira-wake:{row['record_id']}:{tag}", "jira")
+    try:
+        from ..thread import add
+        add(client.root, row["record_id"], "system", "say", f"Jira {what}。这件事还在等，状态没动：看完决定接着做还是继续等。",
+            dedupe=f"jira-wake:{row['record_id']}:{tag}")
+    except Exception as exc:
+        activity.swallowed(client.root, f"sources.jira.parked {key}", exc)
     state.set(hold, None)
     return what
 

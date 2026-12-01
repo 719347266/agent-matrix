@@ -33,23 +33,46 @@ def check_page(page, password, root, uid, shots):
         field.fill(password)
     except Exception:
         raise RuntimeError("Could not enter the disposable test password") from None
+    # Measure the first authenticated refresh as seen by Edge, including delivery of the body.
+    # The UI and the subsequent direct read must both meet the regular 12-second request budget.
+    states = []
+
+    def record_state(response):
+        if response.url.endswith("/api/state"):
+            states.append(response)
+
+    page.on("response", record_state)
     submit.click()
-    page.wait_for_function("D?.gate?.allowed === true", timeout=60000)
+    page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
+    page.remove_listener("response", record_state)
+    first = next(r for r in states if r.ok and r.json()["gate"]["allowed"])
+    first_ms = first.request.timing["responseEnd"]
+    assert 0 <= first_ms < 12000, f"First authenticated state took {first_ms:.0f} ms"
+
     account = json.loads((root / "state/cloud/account.json").read_text(encoding="utf-8"))
     assert account["provider"] == "password" and account["user_id"] == uid
-    cloud = page.evaluate("cloudView()")
+    cloud, read_ms = page.evaluate("""async () => {
+        const start = performance.now();
+        const state = await api('/api/state');
+        return [state.settings.cloud, performance.now() - start];
+    }""")
+    print(f"Installed /api/state: first authenticated {first_ms:.0f} ms, immediate reread {read_ms:.0f} ms")
+
     assert cloud["windows_edition"] and "prices" not in cloud and "upgrade" not in cloud
     limits = cloud["membership"]
     assert limits["wechat_allowed"] and limits["max_sources"] is None and limits["intake"]["limit"] is None
     print("PASS correct password binds the expected user and applies signed Pro entitlements")
 
     # The guide has its own smoke test. Prepare only synthetic list data through the local API.
-    page.evaluate("async () => await api('/api/settings', {onboarded:true, guide_version:GUIDE_VERSION})")
+    page.evaluate("async () => await api('/api/settings', {onboarded:true})")
     created = page.evaluate("async () => await api('/api/item/new', {title:'验收用的新任务',who:'我'})")
     assert created["ok"]
     page.reload()
-    page.wait_for_function("D?.gate?.allowed === true")
-    page.evaluate("openListHome()")
+    page.wait_for_function("window.D?.gate?.allowed === true")
+    news = page.get_by_role("dialog", name="版本更新说明")
+    if news.is_visible():
+        news.get_by_role("button", name="知道了").click()
+    page.locator(".app-brand").click()
     expect(page.locator('[data-list-split=all]')).to_have_attribute("aria-pressed", "true")
     page.locator('[data-list-split=new]').click()
     expect(page.locator('[data-list-split=new]')).to_have_attribute("aria-pressed", "true")
@@ -67,7 +90,7 @@ def check_page(page, password, root, uid, shots):
 
 
 def check_install(python, folder, shots):
-    root = folder / "client"
+    root = folder / "验收 client"
     settings = Settings(_env_file=None, environment="test", region="cn",
                         database_url=f"sqlite:///{(folder / 'account.db').as_posix()}",
                         jwt_secret=secrets.token_urlsafe(48), enabled_login_methods=[])
@@ -98,6 +121,17 @@ def check_install(python, folder, shots):
                 except OSError:
                     pass
                 time.sleep(1)
+            # Run the actual .cmd generated on startup, from outside this data directory.
+            probe = "from agent_matrix.instance_command import path_for; import sys; print(path_for(sys.argv[1]))"
+            callback = Path(subprocess.check_output([python, "-I", "-c", probe, str(root)], cwd=folder,
+                                                    env=env, text=True, encoding="utf-8").strip())
+            assert callback.is_file() and "instances" in callback.parts and callback.name == "xinxiang.cmd"
+            result = subprocess.check_output([str(callback), "status"], cwd=folder, env=env, timeout=30)
+            assert json.loads(result)["open"] == []
+            foreign = subprocess.run([str(callback), "status", "--config", str(folder / "other/config.yaml")],
+                                     cwd=folder, env=env, capture_output=True, timeout=30)
+            assert foreign.returncode and "数据目录" in foreign.stderr.decode("utf-8")
+            print("PASS installed per-instance .cmd called from another directory; foreign config rejected")
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(channel="msedge")
                 page = browser.new_page(viewport={"width": 1440, "height": 950})

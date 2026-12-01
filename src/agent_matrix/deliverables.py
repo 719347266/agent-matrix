@@ -37,7 +37,12 @@ def change(root, n, op, *, version=None, url=None, summary=None):
         # delivered before versions were kept: what the page shows as v1 becomes a real v1 first
         thread.add_deliverable(root, rid, summary=str(row.get("预做结果摘要") or "交付")[:300], url=old)
     if op == "add":
-        thread.add_deliverable(root, rid, summary=text or "你加的交付", url=_url(url))
+        link = _url(url)
+        known = {d.get("url") for d in (thread.history(root, [rid]).get(rid) or {}).get("deliverables") or []}
+        v = thread.add_deliverable(root, rid, summary=text or "你加的交付", url=link)
+        if link not in known:   # a new version: said once, as the owner's line in the notebook (the AI sees it too)
+            from .prework import add_note
+            add_note(root, rid, f"本人加了交付 v{v}：{text + ' ' if text else ''}{link}")
     elif op == "edit":
         if not thread.edit_deliverable(root, rid, int(version or 0), url=_url(url) if url is not None else None, summary=text):
             raise MatrixError("找不到这一版交付。")

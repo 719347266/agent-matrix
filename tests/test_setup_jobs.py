@@ -26,7 +26,7 @@ class SetupJobs(unittest.TestCase):
             job = drive.next_job(self.root, None, "Antigravity")
         self.assertEqual((job["kind"], job["title"]), ("setup", "接入飞书"))
         self.assertIn("doctor --only feishu", job["instructions"])
-        self.assertIn("say --job", drive.public(job)["instructions"])
+        self.assertIn("say --job", drive.public(self.root, job)["instructions"])
         self.assertIsNone(drive._prepare_setup(self.root, None, "Antigravity"), "one at a time")
 
     def test_what_it_says_is_shown_and_it_is_done_only_when_it_really_works(self):

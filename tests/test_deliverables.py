@@ -41,6 +41,17 @@ class DeliverableTests(unittest.TestCase):
         out = deliverables.change(self.root, self.n, "remove", version=1)
         self.assertEqual((out["versions"], self.link()), (0, None))          # nothing left: the item has no link either
 
+    def test_a_version_added_by_hand_is_said_once_in_the_conversation_as_the_owners(self):
+        said = lambda: [(m["from"], m["kind"], m["text"], m["driver"]) for m in (thread.history(self.root).get(self.rid) or {}).get("messages") or []]
+        deliverables.change(self.root, self.n, "add", url="https://example.com/docx/A", summary="AI 写的初稿")
+        deliverables.change(self.root, self.n, "add", url="https://example.com/docx/B")
+        deliverables.change(self.root, self.n, "add", url="https://example.com/docx/A")   # already v1: nothing new happened
+        self.assertEqual(said(), [("me", "note", "加了交付 v1：AI 写的初稿 https://example.com/docx/A", None),
+                                  ("me", "note", "加了交付 v2：https://example.com/docx/B", None)])
+        self.assertEqual([m["url"] for m in thread.history(self.root)[self.rid]["messages"]], ["https://example.com/docx/A", "https://example.com/docx/B"])
+        from agent_matrix.prework import read_notes
+        self.assertIn("本人加了交付 v2：https://example.com/docx/B", read_notes(self.root, self.rid))   # the AI working on it sees it too
+
     def test_a_link_from_before_versions_were_kept_is_v1_and_is_not_lost(self):
         from agent_matrix.feishu import Feishu
         from agent_matrix.snapshot import save_snapshot

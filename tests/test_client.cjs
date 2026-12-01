@@ -1,10 +1,7 @@
 // Run with: node tests/test_client.cjs (no browser or npm dependencies).
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const vm = require("node:vm");
-const html = fs.readFileSync(path.join(__dirname, "../src/agent_matrix/app/xinxiang.html"), "utf8");
-const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const {html, loadClient} = require("./client_modules.cjs");
 const fixture = {
   today: "2026-11-17", demo: true, generated_at: "10:00", settings: {}, judgments: {},
   items: [], threads: {}, deliverables: {}, inbox: [], worker: {}, system: {}
@@ -16,13 +13,45 @@ const context = vm.createContext({ location:{hash:""},
   matchMedia: () => ({matches: false, addEventListener(){}}),
   window: {scrollTo(){}, addEventListener(){}, matchMedia: () => ({matches: false, addEventListener(){}})},
 });
-vm.runInContext(source.replace("/*__DATA__*/null", JSON.stringify(fixture)), context);
 const evaluate = s => vm.runInContext(s, context);
 const plain = s => JSON.parse(JSON.stringify(evaluate(s)));
 function reset(item) {
   evaluate(`D.items = [${JSON.stringify(item)}]; D.threads = {}; D.judgments = {}; S.working = false; S.view = "todo"; S.stage = null;`);
 }
 (async () => {
+  await loadClient(context, fixture);
+  assert.doesNotMatch(html,/<select\b/i,"all picker entry points use the shared control");
+  context.Event=Event;
+  evaluate(`globalThis.keyFixture=()=>{
+    const rows=[["confirm","确认"],["old","不可用",{disabled:true}],["direct","直接执行"]];
+    const text={textContent:"确认"}, events=[];
+    const field={value:"confirm",dataset:{choices:JSON.stringify(rows)},isConnected:true,querySelector:()=>text,
+      focus(){this.focused=true},setAttribute(){},removeAttribute(){},dispatchEvent(e){if(e.type==="change")events.push(this.value)}};
+    const children=rows.map(([v],i)=>({id:"test-choice-"+i,classList:{add(){},remove(){}},getAttribute:()=>String(v==="old")}));
+    opened={button:field,rows,index:0,observer:{disconnect(){}},menu:{children,setAttribute(){},remove(){}}};
+    return {field,text,events};
+  }; globalThis.pressChoice=key=>choiceKeys({key,preventDefault(){},stopPropagation(){}})`);
+  evaluate('globalThis.pick=keyFixture();pressChoice("ArrowDown")');assert.equal(evaluate("opened.index"),2);
+  evaluate('pressChoice("ArrowUp")');assert.equal(evaluate("opened.index"),0);
+  evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.deepEqual(plain("pick.events"),["direct"]);
+  assert.equal(evaluate("pick.text.textContent"),"直接执行");assert.equal(evaluate("pick.field.focused"),true);
+  evaluate('globalThis.pick=keyFixture();pressChoice("ArrowDown");pressChoice("Escape")');
+  assert.deepEqual(plain("pick.events"),[]);assert.equal(evaluate("pick.field.value"),"confirm");
+  {
+    const previousApi=context.api, previousLoad=context.load, writes=[];
+    try {
+      context.api=async(path,body)=>{writes.push([path,body.mode]);return {ok:true};};
+      context.load=async()=>{};
+      const change=evaluate("taskModelSection(D.settings)").match(/aria-label="执行方式"[^>]*onchange="([^"]+)"/)[1];
+      evaluate('globalThis.pick=keyFixture();pick.field.dataset.initial="confirm";pick.field.dispatchEvent=function(){globalThis.saveAttempt='+change+'}');
+      evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.equal(await evaluate("saveAttempt"),true);
+      assert.deepEqual(writes,[["/api/task-model","direct"]]);assert.equal(evaluate("pick.field.value"),"direct");
+      context.api=async()=>{throw Error("网络暂时不可用");};
+      evaluate('globalThis.pick=keyFixture();pick.field.dataset.initial="confirm";pick.field.dispatchEvent=function(){globalThis.saveAttempt='+change+'}');
+      evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.equal(await evaluate("saveAttempt"),false);
+      assert.equal(evaluate("pick.field.value"),"confirm");assert.equal(evaluate("pick.text.textContent"),"确认");
+    } finally {context.api=previousApi;context.load=previousLoad;}
+  }
   reset({n:45,title:"测试事项",status:"待确认",who:"AI"});
   assert.match(evaluate("sideHTML()"),/go\('calendar'\)/);
   assert.equal(evaluate('rowDate({created:"2026-11-27T09:00"})'),"", "no due date: the row says nothing about dates");
@@ -68,8 +97,9 @@ function reset(item) {
   // the menu says what is chosen now, and a page only shows what follows from the choices made
   evaluate('D.settings={engine:"cindy",engine_sort:"codex",intake_mode:"manual"}; D.system={record:{feishu_ready:false,mode:"device"},store:{local:true}}');
   const menu = evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0];
-  for (const label of ["账号","我的会员","设备","未登录","免费版","AI 引擎","数据接入","运行时间","AI 执行","数据与通知","运行日志","问题反馈","版本与更新","更多","未接入","Cindy","仅本地存储","平衡"]) assert.ok(menu.includes(label), label);
-  assert.equal((menu.match(/class="cell /g)||[]).length, 13, "thirteen places in the settings (账号、会员、设备 first), no more");
+  for (const label of ["账号","我的会员","设备","未登录","免费版","AI 引擎","数据接入","AI 访问","运行时间","AI 执行","数据与通知","运行日志","问题反馈","版本与更新","更多","未接入","Cindy","仅本地存储","平衡"]) assert.ok(menu.includes(label), label);
+  assert.equal((menu.match(/class="cell /g)||[]).length, 14, "fourteen places in the settings (账号、会员、设备 first; AI 访问 right under 数据接入), no more");
+  assert.ok(menu.indexOf("数据接入") < menu.indexOf("AI 访问") && menu.indexOf("AI 访问") < menu.indexOf("运行时间"), "AI 访问 is a top-level entry near the top, right under 数据接入");
   // 运行时间: the same grouped rows as every settings page. Two ways; the days, hours and the after-hours switch only for 上班时间
   evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 没设上班时间",detail:"还没设上班时间，现在 24 小时都在运行。"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');
@@ -92,14 +122,16 @@ function reset(item) {
   // whether 小清 runs now: a line at the bottom left, a few words; the whole sentence on hover; nothing next to the title
   evaluate('D.system.listener="运行中"'); assert.match(evaluate("runLine()"),/class="run-line off" onclick="S.setTab='run';go\('sys'\)" title="下班了，已停；明天 08:30 开始[^"]*"><i><\/i><span>已停 · 明天 08:30 开始/);
   assert.match(evaluate("sideHTML()"),/run-line/); assert.doesNotMatch(evaluate("healthDot(0)")||"",/run/);
-  // 下班了：事项页最上面一句话；开了「盯着要紧事」说急事会通知，没开说不再收新事；你在用就先照常做；上班或一直运行时不出现
+  // 下班了：顶部栏一枚小标签，一句短话；开了「盯着要紧事」说只提醒急事，没开说暂停收新消息；你在用就照常做；上班或一直运行时不出现
   evaluate(`D.settings.run={...D.settings.run,mode:"work",chosen:true,state:{on:false,why:"after_hours",when:"明天 08:30",text:"已停 · 明天 08:30 开始"}}`);
-  assert.match(evaluate("offHoursBar()"),/已下班，不再扫描新消息、不收新事项。明天 08:30 自动恢复/);
-  assert.doesNotMatch(evaluate('S.view="all"; S.listSplit="all"; allPage()'),/class="offhours"/);assert.match(evaluate("sideHTML()"),/已下班/);
+  assert.match(evaluate("offHoursBar()"),/class="duty" onclick="S\.setTab='run';go\('sys'\)" title="已下班，暂停扫描新消息、不收新事项；明天 08:30 自动恢复。[^"]*"><svg[^]*<b>小清已下班<\/b><span class="why">，暂停收新消息<\/span><span class="when"> · 明天 08:30 上班<\/span>/);
+  assert.doesNotMatch(evaluate('S.view="all"; S.listSplit="all"; allPage()'),/class="duty"/, "it is in the top bar, not in the list");
+  assert.match(evaluate("sideHTML()"),/<span class="ai-lbl">已下班<\/span>/, "bottom left: a word that fits");
   evaluate(`D.settings.run.mode="urgent"; D.settings.run.state={...D.settings.run.state,urgent:true}`);
-  assert.match(evaluate("offHoursBar()"),/已下班。有紧急消息（@你、私聊、催你的）我会通知你。明天 08:30/);
+  assert.match(evaluate("offHoursBar()"),/title="已下班。有紧急消息（@你、私聊、催你的）会通知你；明天 08:30 正常开始。[^]*<b>小清已下班<\/b><span class="why">，只提醒急事<\/span><span class="when"> · 明天 08:30 上班/);
+  assert.doesNotMatch(evaluate("sideHTML()"),/已下班·/, "the bottom left stays short");
   evaluate(`D.settings.run.state={on:true,why:"owner",when:"明天 08:30"}`);
-  assert.match(evaluate("offHoursBar()"),/现在是下班时间，你在用，小清先照常做；你离开后只盯紧急消息/);
+  assert.match(evaluate("offHoursBar()"),/title="下班时间，你在用，小清先照常做；你离开后只盯紧急消息[^]*<b>下班时间<\/b><span class="why">，你在用，小清照常做<\/span><span class="when"><\/span>/);
   evaluate(`D.settings.run.state={on:true,why:"",text:"运行中 · 18:30 下班"}`); assert.equal(evaluate("offHoursBar()"),"");
   evaluate(`D.settings.run.mode="always"; D.settings.run.state={on:true,why:""}`); assert.equal(evaluate("offHoursBar()"),""); evaluate(`D.settings.run.mode="work"`);
   evaluate(`D.settings.run.state={on:true,text:"运行中 · 18:30 下班",detail:"上班时间，正常运行"}`); assert.match(evaluate("runLine()"),/class="run-line on"[\s\S]*运行中 · 18:30 下班/);
@@ -183,8 +215,8 @@ function reset(item) {
   const grid=evaluate('providerDialog()');
   assert.match(grid, /vendor-grid[\s\S]*智谱/);
   assert.match(grid, /title="Kimi（月之暗面）"[^>]*>[\s\S]*?src="\/brands\/kimi.png"[\s\S]*?class="vendor-grid-label">Kimi<\/span>/);
-  for(const [id,letter] of [["ark","火"],["tencent","腾"],["mimo","小"],["siliconflow","硅"],["minimax","M"],["custom","自"]]){
-    assert.match(evaluate(`aiIcon("${id}")`),new RegExp('class="ai-letter">'+letter+'</span>'));
+  for(const [id] of vendors.filter(([id])=>id!=="kimi")){
+    assert.equal(evaluate(`aiIcon("${id}")`), evaluate('brandIcon("api",26)'));
   }
   evaluate('providerPick("provider","kimi")'); assert.match(evaluate('providerDialog()'), /<b>Kimi（月之暗面）<\/b>/);
   evaluate('providerPick("provider","zhipu")'); assert.match(evaluate('providerDialog()'), /vendor-segments[\s\S]*订阅/);
@@ -192,7 +224,8 @@ function reset(item) {
   const offered=evaluate("providerDialog()");
   assert.match(offered,/placeholder="粘贴当前套餐的 Key"/);
   assert.ok(offered.indexOf("fictional-model（推荐）")<offered.indexOf("from-list"));
-  assert.equal((offered.match(/<option value="fictional-model"/g)||[]).length,1);
+  const providerRows=JSON.parse(offered.match(/id="provider-model"[^>]*data-choices="([^"]+)"/)[1].replaceAll("&quot;",'"'));
+  assert.equal(providerRows.filter(([v])=>v==="fictional-model").length,1);
   for (const id of ["wecom","dingtalk","mail","telegram"]){
     assert.ok(evaluate('OB.find(s=>s.key==="tools").body(D.settings,D.system)').includes("obSource('"+id+"')"));
     assert.equal(evaluate("setupChecks().some(c=>c.key==="+JSON.stringify(id)+")"),true);
@@ -223,7 +256,7 @@ function reset(item) {
   assert.doesNotMatch(check,/复制给 AI 的话|copySetupPrompt|不用自己动手/, "nothing here an AI can do: no prompt to copy");
   assert.doesNotMatch(check,/npm install|install-listen|class="cmd"/, "the owner is not handed commands: the AI gets them");
   assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">[^<]* · 待配置 1 项/, "the menu counts each page's own: 称呼 is not the AI's");
-  assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/还需完成 2 项配置/);
+  assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/有 2 件事要你处理[\s\S]*不处理会影响使用/);
   evaluate('D.system.here.client=true'); assert.match(evaluate("checkList()"),/从开始菜单重新启动/); evaluate('D.system.here.client=false');
   // what an AI can fix has one button: 小清's own AI (a subscription) does it; with no AI yet, a prompt to copy
   evaluate('D.settings.engine="claude"; S.subs=null; D.system.problems={scopes:["vc:note:read"]}');
@@ -240,7 +273,7 @@ function reset(item) {
   assert.doesNotMatch(pane("ai"),/系统权限|打开系统设置/);
   evaluate('D.system.wechat={}; D.settings.engine="codex"');
   evaluate('D.settings.me={name:"王小明",aliases:[]}; D.settings.engine_tests={codex:{ok:true,seconds:3,at:"11-20 10:00"}}; D.system.engines.codex=true; D.system.listener="运行中"');
-  assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/配置完成，可正常使用/); assert.doesNotMatch(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/还需完成/);
+  assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/配置完成，可正常使用/); assert.doesNotMatch(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/件事要你处理/);
   evaluate('D.settings.engine_tests={}'); assert.match(evaluate("checkList()"),/testEngine\('codex'\)">测试连接/);
   evaluate('D.settings.intake_mode="manual"; D.settings.me={name:""}; D.settings.engine_tests={codex:{ok:true,seconds:3,at:"x"}}; D.system.record.feishu_ready=false');
   assert.deepEqual(plain("setupProblems()"),[], "nothing connected and manual: the name is not needed");
@@ -251,15 +284,27 @@ function reset(item) {
   let step = evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)');
   for (const label of ["setSetting('want_feishu',true)","setSetting('want_slack',true)","setSetting('want_wechat',true)",">飞书<",">Slack<",">微信<"]) assert.ok(step.includes(label), label);
   assert.doesNotMatch(step,/Token|后台程序|实时/, "nothing a newcomer cannot read");
+  // 勾了 Slack 但没接完：不算待处理，顶部不亮红点；只在数据接入那一行标「未完成」，给「继续接入」和「不接了」
   evaluate('D.settings.want_slack=true');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 Slack/);
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[], "a source started but not finished is not a problem");
+  assert.equal(evaluate("healthDot()"),"", "nothing red at the top for it");
+  assert.doesNotMatch(evaluate('S.health=true; healthPanel()'),/待处理/); evaluate('S.health=false');
+  assert.match(evaluate("checkList()"),/开始接入但没完成：Slack，不影响使用/); assert.doesNotMatch(evaluate("checkList()"),/还需完成/);
+  const slackCard=evaluate('srcCard("slack","Slack",D.settings,D.system,slackRow(D.system))');
+  assert.match(slackCard,/Slack<span class="beta-tag"[^>]*>未完成<\/span>/); assert.match(slackCard,/继续接入/);
+  assert.match(evaluate('S.srcOpen={slack:true}; srcCard("slack","Slack",D.settings,D.system,slackRow(D.system))'),/setSetting\('want_slack',false\)">不接了/); evaluate('S.srcOpen={}');
+  evaluate('D.settings.want_wecom=true'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[], "企业微信 started, not finished: not a problem");
+  evaluate('D.settings.want_wecom=false; D.system.wecom={enabled:true,status:{ok:false,error:"登录已过期"}}');
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["wecom"], "connected, then broken: a problem");
+  assert.match(evaluate("checkList()"),/企业微信已接入，但现在读不到新内容：登录已过期/);
+  evaluate('D.system.wecom=null');
   evaluate('D.settings.want_slack=false; D.system.record.feishu_ready=true; D.settings.sources={meetings:true,chats:true,tasks:false}');
   step = evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)');
   for (const label of ["飞书 · 已接入","setSetting('want_slack',true)"]) assert.ok(step.includes(label), label);
   assert.doesNotMatch(step,/后台程序|实时|want_feishu/);
   evaluate('D.system.record.feishu_ready=false; D.settings.sources={}');
   // WeChat: wanted is a step for the AI; installed and on shows whether it can be read
-  evaluate('D.settings.want_wechat=true'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 微信/);
+  evaluate('D.settings.want_wechat=true'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[]); assert.match(evaluate("checkList()"),/开始接入但没完成：微信/);
   assert.match(pane("tool"),/setupAsk\('wechat'\)/);
   evaluate('D.settings.want_wechat=false; D.settings.me={name:"王小明"}; D.system.wechat={installed:true,enabled:true,status:{ok:true,at:"11-20 14:00",behind:true}}');
   let wx = pane("tool");
@@ -269,10 +314,14 @@ function reset(item) {
   evaluate('D.system.wechat.stale=0');
   assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/数据接入<\/span><span class="val">微信/);
   evaluate('D.system.wechat.status={ok:false,error:"微信没有打开",at:"11-20 14:02"}');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["tools"]); assert.match(pane("tool"),/微信没有打开/);
+  // 接好的微信现在读不到：这才是待处理，说清是什么、影响什么、点一下去哪
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["wechat-read"]); assert.match(pane("tool"),/微信没有打开/);
+  assert.match(evaluate("healthDot()"),/待处理 1 项/);
+  const wxPanel=evaluate('S.health=true; healthPanel()'); evaluate('S.health=false');
+  assert.match(wxPanel,/待处理：微信读取异常[\s\S]*微信没有打开[\s\S]*新消息暂时收不进来[\s\S]*openFix\('wechat-read'\)">去处理/);
   evaluate('D.system.wechat=null; D.settings.me={name:""}');
-  evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 飞书/);
+  evaluate('D.settings.want_feishu=true');   // the owner started on Feishu and stopped: not a step, and no name is asked for yet
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[]); assert.match(evaluate("checkList()"),/开始接入但没完成：飞书/);
   evaluate('D.settings.want_feishu=false');
   assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","store","ai","done"], "login comes first on its own page; then a name, one work source, where the data is kept, the AI that drives 小清, and the finish page");
   // 超级清单账号: sign-in by region in the browser; signed out it runs as the free plan on this computer
@@ -339,7 +388,11 @@ function reset(item) {
   assert.doesNotMatch(acct,/token|cloudLogin\(/i);
   member = pane("member");
   for (const label of ["Pro","试用剩余 12 天","2 种 · 不限","42 件 · 不限","AI 点数","余额 900"]) assert.ok(member.includes(label), label);
-  assert.doesNotMatch(member,/升级 Pro|免费版与 Pro/, "a Pro account is not sold Pro");
+  assert.match(member,/购买 Pro/);
+  assert.match(evaluate("upgradeDialog()"),/购买 Pro/);
+  evaluate("D.settings.cloud.trial=false");
+  assert.match(pane("member"),/续费/); assert.match(evaluate("upgradeDialog()"),/续费/);
+  evaluate("D.settings.cloud.trial=true");
   let devs = pane("devices");
   for (const label of ["工作电脑","这台电脑","虚构的手机","手机 · 最近在线","添加手机","管理"]) assert.ok(devs.includes(label), label);
   assert.doesNotMatch(devs,/已下线/, "a device kicked out is not listed");
@@ -373,7 +426,7 @@ function reset(item) {
     assert.match(evaluate("quotaCard()"),/Jira 因免费版来源上限已暂停读取[\s\S]*去选择/);
     assert.ok(!evaluate("quotaCard()").includes("微信仅 Pro")&&!mem.includes("已暂停 · 微信"),"no WeChat line in the sources list or on the items page");
     // 微信仅 Pro：只在微信绑定处一个小「Pro」，点了才说明并给升级入口
-    assert.match(evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)'),/微信<small class="pro-tag">Pro<\/small>[\s\S]*onclick="wxProHint\(\)"|onclick="wxProHint\(\)"[\s\S]*微信<small class="pro-tag">Pro<\/small>/);
+    assert.match(evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)'),/微信<small class="beta-tag pro">Pro<\/small>[\s\S]*onclick="wxProHint\(\)"|onclick="wxProHint\(\)"[\s\S]*微信<small class="beta-tag pro">Pro<\/small>/);
     evaluate("wxProHint()"); assert.equal(evaluate("S.cloudDlg.kind"),"plans"); assert.doesNotMatch(evaluate("cloudDialog()"),/<span>微信<\/span>/,"the upgrade comparison has no WeChat line");
     evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"]);
     evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
@@ -410,7 +463,12 @@ function reset(item) {
   acct = pane("account");
   assert.match(acct,/<b>邮箱<\/b><small>用验证码登录<\/small>[\s\S]*S.emailLogin=\{region:'cn'\}/);
   evaluate('S.emailLogin={region:"cn"}'); acct = pane("account");
-  assert.match(acct,/id="em-addr" type="email"[\s\S]*id="em-send"[^>]*>发送验证码</); assert.doesNotMatch(acct,/id="em-code"/, "the code box comes once a code was sent");
+  // 新账号送的 Pro 试用：弹一次「送你 N 天 Pro 试用」，只有「知道了」，同一账号同一台电脑不再弹
+  evaluate(`globalThis.localStorage=(()=>{const m={};return {getItem:k=>m[k]??null,setItem:(k,v)=>{m[k]=String(v)}};})(); var keepCloud=D.settings.cloud, keepOb=S.ob; S.ob=null; S.dlg=null; D.settings.cloud={...(keepCloud||{}),logged_in:true,trial:true,days_left:1,trial_days:3,trial_ends_at:"2026-12-03T12:00:00Z",user_tail:"a1b2",device_id:"d1"}; trialNotice()`);
+  assert.match(evaluate("S.dlg.body"), /送你 3 天 Pro 试用，12 月 3 日到期/); assert.ok(evaluate("S.dlg.alert")); assert.equal(evaluate("S.dlg.confirmText"), "知道了"); assert.match(evaluate("renderDialog.toString()"), /d\.alert\?"":/, "an alert dialog has no 取消 button");
+  evaluate("S.dlg=null; trialNotice()"); assert.equal(evaluate("S.dlg"), null, "shown once per account on this computer");
+  evaluate("D.settings.cloud=keepCloud; S.ob=keepOb; S.dlg=null");
+  assert.match(acct,/id="em-addr" type="email"[\s\S]*id="em-send"[^>]*>获取验证码</); assert.doesNotMatch(acct,/id="em-addr"[^>]*onkeydown/, "Enter in the email box never sends a code: only the button does"); assert.doesNotMatch(acct,/id="em-code"/, "the code box comes once a code was sent");
   evaluate('S.emailLogin={region:"cn",addr:"wang@example.com",sent:true,until:Date.now()+60000,msg:"验证码已发到 wang@example.com，5 分钟内有效"}'); acct = pane("account");
   assert.match(acct,/id="em-send"[^>]* disabled [^>]*>60 秒后重发</); assert.match(acct,/id="em-code"[^>]*maxlength="6"[\s\S]*cloudEmailLogin\(\)">登录/);
   assert.match(acct,/id="em-hint"[^>]*>没收到？看看垃圾邮件，或 \d+ 秒后重发</);
@@ -494,10 +552,18 @@ function reset(item) {
   assert.match(evaluate("sessionsTab(byN(9))"),/S\.pickApp=9;render\(\)">切换应用/); assert.doesNotMatch(evaluate("sessionsTab(byN(9))"),/go\('sys'\)/);
   const finishedChat = {driver:"Cindy", job:"finished-job", status:"done", can_open:true};
   const finishedItem = {...evaluate("byN(9)"),status:"完成",sessions:[finishedChat]};
-  const reopen = evaluate("itemView("+JSON.stringify(finishedItem)+")");
+  const reopen = evaluate("S.tab='source'; itemView("+JSON.stringify(finishedItem)+")");
   assert.match(reopen,/data-job="finished-job"[^>]+openSession\(this.dataset.job,true\)">继续原对话/);
   const roundList = {...finishedItem,sessions:[finishedChat,{...finishedChat,job:"older-job"}]};
-  assert.match(evaluate("originalChat("+JSON.stringify(roundList)+")"),/查看原对话（2）/);
+  // 「在 X 中接着聊」: one button, named after where it really opens; nothing when nothing here can open it
+  for (const [w,label] of [["chatgpt","在 ChatGPT 中接着聊 ↗"],["claude","在 Claude 中接着聊 ↗"],["cindy","在 Cindy 中接着聊 ↗"],["terminal","在终端中接着聊 ↗"]])
+    assert.match(evaluate(`chatOnBtn({job:"j1",can_open:true,open_with:"${w}"})`), new RegExp(`data-job="j1"[^>]*continueChat\\(this.dataset.job\\)">${label}<`), w);
+  assert.equal(evaluate('chatOnBtn({job:"j1",can_open:true,open_with:""})'), "", "nothing here opens it: no button");
+  assert.match(evaluate('chatOnBtn({id:"j2",can_open:true,open_with:"chatgpt"},"xs-chat",true)'), /data-job="j2"[^>]*>接着聊 ↗</, "小清's narrow list: the row already says which AI");
+  { const it={...finishedItem,status:"进行中",who:"AI",sessions:[{...finishedChat,open_with:"chatgpt",engine:"gpt"}]};
+    const v=evaluate("S.tab=null; itemView("+JSON.stringify(it)+")");
+    assert.ok(v.indexOf("在 ChatGPT 中接着聊 ↗")>0 && v.indexOf("在 ChatGPT 中接着聊 ↗")<v.indexOf('class="stage"')+3000 && v.indexOf("在 ChatGPT 中接着聊 ↗")<v.indexOf('class="info-tabs"'),
+      "the original conversation is on the first screen, beside the progress"); }
   const chooser = evaluate("sessionsTab("+JSON.stringify(roundList)+")");
   assert.ok(chooser.indexOf("继续原对话") < chooser.indexOf("pickUp("));
   assert.match(chooser,/data-job="older-job"/);
@@ -530,7 +596,7 @@ function reset(item) {
   evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"王小明"},engine_tests:{codex:{ok:true,at:"x"}}}; D.system={listener:"运行中",engines:{codex:true},record:{feishu_ready:true,mode:"feishu",feishu_broken:{why:"飞书登录过期了，要重新登录一次",since:"11-20 14:36"}},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["feishu"]);
   for (const label of ["还需完成 1 项配置","飞书登录过期了","11-20 14:36","暂无法同步"]) assert.ok(evaluate("checkList()").includes(label), label);
-  assert.match(pane("tool"),/飞书读取异常/); assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/还需完成 1 项配置/);
+  assert.match(pane("tool"),/飞书读取异常/); assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/有 1 件事要你处理/);
   assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/飞书（无法读取）/);
   evaluate('D.system.record.feishu_broken=null'); assert.deepEqual(plain("setupProblems()"),[]); assert.doesNotMatch(pane("tool"),/飞书读取异常/);
   // 数据接入：折叠式来源卡——接好且正常的默认收起（只看状态），未接入/异常的默认展开，点一下能展开或收起
@@ -551,8 +617,11 @@ function reset(item) {
   assert.match(raw,/class="src-card/); assert.match(raw,/class="src-head"/, "每个来源一张可折叠卡");
   assert.ok(raw.includes("飞书</span>")&&raw.includes("已接入"), "接好的飞书显示状态");
   assert.match(raw,/toggleSrc\('wechat'/, "点卡头可展开/收起");
-  // 已接入的置顶且默认收起，未接入的聚在下方且默认收起（按需点开）
-  assert.ok(raw.indexOf("已接入")>=0 && raw.indexOf("更多可接入")>raw.indexOf("已接入"), "已接入在上，未接入在下");
+  // 一份列表、一种卡片：按用途分组（聊天与邮件、会议与日历、任务、客户、笔记），组内已接入的在前；不再分「已接入 / 更多可接入」两段
+  assert.doesNotMatch(raw,/更多可接入|日历、客户与笔记|src-monogram/, "no second list or second style");
+  assert.ok(raw.indexOf(">聊天与邮件<")>=0 && raw.indexOf(">任务<")>raw.indexOf(">聊天与邮件<"), "grouped by what the source is for");
+  assert.match(raw,/>聊天与邮件<\/span><span class="cnt"[^>]*>2\/7</, "the group says how many of its sources are connected");
+  assert.ok(raw.indexOf('data-src="slack"')<raw.indexOf('data-src="wechat"'), "connected ones first within a group");
   assert.ok(raw.indexOf('data-src="feishu"')>=0 && raw.indexOf('data-src="jira"')>raw.indexOf('data-src="feishu"'));
   const fOpen = evaluate('srcIsOpen("feishu",D.settings,D.system)'), jOpen = evaluate('srcIsOpen("jira",D.settings,D.system)');
   assert.equal(fOpen,false,"接好的飞书默认收起"); assert.equal(jOpen,false,"未接入的 Jira 默认收起，按需点开");
@@ -614,6 +683,12 @@ function reset(item) {
   evaluate('D.memory={library:[{name:"做事通用规矩",description:"每件事动手前都读",sections:["先给结论"],raw:"name：做事通用规矩\\ndescription：每件事动手前都读\\n\\n## 先给结论\\n第一屏给结论"}],waiting:[{id:7,text:"年卡要不要打折",wait_for:"付费数据",source:"周会",at:"11-19"}],recent:[]}; S.memTab="rules"');
   evaluate('S.memTab=null'); let mem = evaluate("memPage()"); const memLib = evaluate('S.memTab="lib"; memPage()'); evaluate('S.memTab=null');
   assert.match(mem,/关于你/); assert.match(mem,/<textarea id="prof"/, "nothing written yet: a box to write it, with an example");
+  // three kinds the owner understands, each with its own few pages
+  assert.match(mem,/role="tab" aria-selected="true"[^>]*>关于人<[\s\S]*>关于做法<[\s\S]*>关于事情</, "关于人 / 关于做法 / 关于事情");
+  assert.match(mem,/class="seg mem-sub">[\s\S]*>关于你<[\s\S]*>身边的人</, "关于人: 关于你 and 身边的人");
+  assert.match(memLib,/aria-selected="true"[^>]*>关于做法</); assert.match(memLib,/class="seg mem-sub">[\s\S]*>经验<[\s\S]*>我的交付物</);
+  const memProj = evaluate('S.memTab="proj"; memPage()'); evaluate('S.memTab=null');
+  assert.match(memProj,/aria-selected="true"[^>]*>关于事情</); assert.doesNotMatch(memProj,/mem-sub/, "one page: no second row");
   evaluate('D.memory.profile={text:"岗位：产品经理",at:"11-21 10:00"}'); let mem2 = evaluate("memPage()");
   assert.match(mem2,/岗位：产品经理/); assert.doesNotMatch(mem2,/<textarea id="prof"/); assert.match(mem2,/S\.profEdit=true/);
   // 让 AI 认识我: tick the places, agree, the AI looks; its draft waits for the owner
@@ -759,7 +834,10 @@ function reset(item) {
   assert.ok(t2.includes("返回按钮加上了") && t2.includes("未完成"), "done, with the words that show it");
   assert.doesNotMatch(t2,/269 分钟/, "no system notice in the list");
   // the status dot: the system's own trouble, handled in the background
+  assert.doesNotMatch(evaluate("healthDot()"),/待处理/, "an engine not yet tested is not something to do");
+  evaluate('S._eng=D.system.engines; D.system.engines={...(D.system.engines||{}),codex:false}');   // a real problem only the owner can solve: the engine is not installed
   assert.match(evaluate("healthDot()"),/待处理 \d+ 项/, "what only the owner can do comes first");
+  evaluate('D.system.engines=S._eng');
   assert.match(evaluate("healthDot(0)"),/异常 1 项/); assert.doesNotMatch(evaluate("healthDot(0)"),/自动修复/);
   assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查/); assert.doesNotMatch(evaluate("healthPanel()"),/无需处理|自动重试|自动修复/, "no promise nobody keeps"); evaluate("S.health=false");
   // a failure from the log says which step, why, how often, when last
@@ -778,7 +856,7 @@ function reset(item) {
   assert.match(card,/useMainAi\(&quot;codex&quot;\)">切换为 Codex（ChatGPT）/); assert.doesNotMatch(card,/切换为 Claude Code/, "not the one that is out");
   assert.match(card,/暂不切换（21:30 自动恢复）/);
   hp = evaluate("S.health=true; healthPanel()"); assert.doesNotMatch(hp,/class="outage"/, "on the page already: not twice"); evaluate("S.health=false");
-  assert.doesNotMatch(evaluate("todayTop()"),/还需完成/, "nothing competes with it");
+  assert.doesNotMatch(evaluate("todayTop()"),/件事要你处理/, "nothing competes with it");
   evaluate(`S.outageWait=D.system.ai_down.claude.until`); assert.equal(evaluate("outageCard()"),"", "先等着: off the page");
   assert.match(evaluate("S.health=true; healthPanel()"),/class="outage"/, "still there from the dot"); evaluate("S.health=false; S.outageWait=null; S.subs=null; D.items.pop(); D.system.ai_waiting=''");
   assert.doesNotMatch(plain("setupProblems().map(x=>x.key)").join(),/engine/, "set up fine, just out for now: not a setup step, said once");
@@ -866,6 +944,13 @@ function reset(item) {
   evaluate('D.items.push({n:990,title:"12-05 前发报价单",status:"未开始",who:"我"})');
   assert.doesNotMatch(evaluate("allPage()"),/<b>12-05 前发报价单<\/b>/, "made into an item: no longer suggested");
   evaluate('D.items=D.items.filter(i=>i.n!==990)');
+  // worked out from the items and reminders (contacts.live): an item opens, a wait is only listed, the rest can become one
+  evaluate('D.people[0].text+="\\n- #11：把报价单发给王总（12-05 前）\\n- 在等：王总确认预算 → 再报价\\n- 看要不要回TA 11-30 发来的：「价格能再谈吗」（还没收成事项）"');
+  const worked = evaluate("allPage()");
+  assert.match(worked,/<a href="#" onclick="openItem\(11\);return false">#11<\/a> 把报价单发给王总（12-05 前）<\/b><\/div><\/div>/, "already an item: it opens, no 记成事项");
+  assert.match(worked,/<b>在等<\/b><span[^>]*>王总确认预算 → 再报价<\/span><\/div><\/div>/, "a wait is listed, not made into an item");
+  assert.match(worked,/<b>看要不要回TA 11-30 发来的<\/b>[\s\S]*?记成事项/, "a message not taken in yet can become an item");
+  evaluate('D.people[0].text=D.people[0].text.split("\\n- #11")[0]');
   evaluate('S.kdAsk={name:"王总",busy:true}'); assert.match(evaluate("allPage()"),/小清在改…/);
   evaluate('S.kdAsk={name:"王总",busy:false,reply:"好，改好了。",acts:["王总的「生日」记为 03-14（每年），提前 7 天提醒你"]}');
   assert.match(evaluate("allPage()"),/王总的「生日」记为 03-14（每年），提前 7 天提醒你　好，改好了。/, "what 小清 did and said, under the box");
@@ -949,7 +1034,7 @@ function reset(item) {
   evaluate("S.ob=null");
   evaluate('S.item=45; byN(45).status="进行中"; document.querySelector("#saybox").value="电话确认了"; sendNote(true)');
   assert.equal(evaluate("byN(45).closed.by"),"你");
-  assert.match(evaluate("thread(byN(45))"),/电话确认了/);
+  assert.ok(plain("(D.threads[45]||[]).some(m=>m.kind==='note'&&m.text==='电话确认了')"), "the note is on the item's record, which the conversation shows");
   assert.match(evaluate("closedText(byN(45))"),/你标记完成/);
 
   // A brief in the inbox opens in place as the whole report: groups, lines, each item's status NOW and its buttons.
@@ -1013,9 +1098,18 @@ function reset(item) {
   evaluate(`D.items=[{n:1,title:"标签调研",status:"完成",who:"AI",created:"2026-11-10",after:[2],before:[],related:[]},
     {n:2,title:"标签需求文档",status:"待验收",who:"AI",created:"2026-11-12",before:[1],after:[],related:[3],url:"https://x/docx/OLD"},
     {n:3,title:"标签上线排期",status:"未开始",who:"我",created:"2026-11-14",before:[],after:[],related:[2]}]; S.item=2; S.linking=null;`);
-  let view=evaluate("itemView(byN(2))");   // the line it is on is right there in 「这件事」, no tap needed
+  let view=evaluate("S.detailInfo=null; itemView(byN(2))");   // 背景与要求 is open when the item opens
   assert.match(view,/前置事项[\s\S]*#1 标签调研/); assert.match(view,/可能相关[\s\S]*#3 标签上线排期[\s\S]*关联/); assert.match(view,/class="ds-file"[^>]*href="https:\/\/x\/docx\/OLD"[\s\S]*?更换文档/, "the deliverable is one file strip, replaceable right there");
   assert.match(evaluate('S.chip={n:3,kind:"add"}; itemView(byN(3))'),/dvOpen\(3,0\)">交付链接/); evaluate("S.chip=null");
+  assert.match(view,/maybeHide\(2,3\)/);
+  evaluate("maybeHide(2,3)");
+  assert.doesNotMatch(evaluate("chainLine(byN(2))"),/可能相关/);
+  assert.doesNotMatch(evaluate("chainLine(byN(3))"),/可能相关/);
+  evaluate('byN(2).plan={brief:{related:[{title:"参考手册",url:"https://example.com/guide"}]}};S.dmenu=2');
+  assert.match(evaluate("headMore(byN(2))"), /相关资料（1）/);
+  assert.doesNotMatch(evaluate("documentRow(byN(2),false)"), /参考手册/);
+  evaluate('act(2,"related_docs")'); assert.match(evaluate("itemInfoModal()"), /参考手册/);
+  evaluate("S.relView=null;S.dmenu=null");
   await evaluate("linkByAge(2,3)");
   assert.deepEqual(plain("[byN(2).after,byN(3).before]"),[[3],[2]],"the item created first is the earlier step");
   await evaluate("setLink(1,2,false)");
@@ -1095,29 +1189,37 @@ function reset(item) {
   assert.doesNotMatch(outline, /不用等，继续/, "an outline waits for 按提纲写, not a generic continue");
   assert.deepEqual(plain("rowButtons(byN(71)).map(b=>b[0])"), ["按提纲写","修改提纲…"]);
   const donePlan = evaluate("S.tab='plan'; itemView(byN(72))"), done = evaluate("S.tab='progress'; itemView(byN(72))");
-  for (const label of ["周报","规格：草稿","策略：仔细","v1","本周周报","待你确认","下周计划要不要加评审","自审 2 项，已修正 1 处","打开文档 ↗","通过","让 AI 再改"]) assert.ok((done+donePlan).includes(label), label);
-  const cardAt = done.indexOf(">通过<", done.indexOf("打开文档 ↗"));
-  assert.ok(done.indexOf("打开文档 ↗") > 0 && cardAt > 0 && cardAt < done.indexOf('class="tabs"'), "the delivery and what to do with it are one card, above the conversation");
-  assert.match(done, /class="d-quick acts"><a class="btn" href="[^"]+"[^>]*>打开 v1 ↗<\/a>[^]*>通过</, "the latest document and the same buttons wait in the sticky head for when the card scrolls away");
-  assert.doesNotMatch(done, /执行策略<\/span>|跟随全局|执行引擎/, "how the AI works is under 「AI 计划」, not in the way");
-  assert.match(donePlan, /执行策略/); assert.doesNotMatch(done, />更多</, "no 更多 drawer any more");
-  const shown = h => h.replace(/<div class="d-quick acts">[^]*?<\/div>/, "");   // the head copy shows only once the card has scrolled away
-  assert.equal((shown(done).match(/>通过</g)||[]).length, 1, "deciding on it is in one place");
+  for (const label of ["周报","规格：草稿","策略：仔细","v1","本周周报","待你确认","下周计划要不要加评审","通过","让 AI 再改"]) assert.ok((done+donePlan).includes(label), label);
+  const cardAt=done.indexOf(">通过<");
+  assert.ok(done.indexOf('class="item-doc-row"')>0 && done.indexOf("更换文档")<cardAt && cardAt<done.indexOf('class="d-body'), "inspect the latest delivery before accepting");
+  assert.doesNotMatch(done,/自审 2 项|执行策略<\/span>|跟随全局|执行引擎/);
+  assert.match(evaluate("toggleItemInfo(72,'result'); itemView(byN(72))"),/自审 2 项，已修正 1 处/);
+  assert.match(donePlan,/执行策略/);
+  assert.equal((done.match(/>通过</g)||[]).length,1);
   assert.match(donePlan, /aria-checked="true" onclick="event.stopPropagation\(\);setWorkMode\('careful'/, "this item's own mode is shown as chosen");
   assert.match(donePlan, /确认后开工 · 每项均先出提纲 · 每项加审一轮/, "and what it means");
   assert.match(evaluate("S.tab='plan'; itemView(byN(71))"), /跟随全局/); evaluate("S.tab='progress'");
-  assert.equal((shown(outline).match(/按提纲写/g)||[]).length, 1, "one place for each button");
+  assert.equal((outline.match(/按提纲写/g)||[]).length, 1, "one place for each button");
   assert.match(evaluate('row({n:99,title:"交付",status:"待验收",who:"AI",url:"https://x.test/d"})'), /class="doc-link" href="https:\/\/x.test\/d"[^>]*>文档 ↗</, "the deliverable opens straight from the row");
   assert.doesNotMatch(evaluate('row({n:98,title:"无",status:"未开始",who:"我"})'), /doc-link/);
   // 事项详情：标题、说明、截止、负责都能就地改；「这件事」在 AI 内容之上；分页是 进展 / AI 计划 / 来源 / AI 工作记录
   evaluate(`D.items.push({n:130,rid:"rec130",title:"发报价给陈总",status:"未开始",who:"我",due:"2026-12-04",next:"先确认折扣再发",quote:"陈总：周五前把报价发我",source:"微信",criterion:"陈总回复收到"})`);
   let dview = evaluate("S.tab=null; S.chip=null; itemView(byN(130))");
-  assert.match(dview, /class="d-title editable"[^>]*onclick="editTitle\(130\)"/); assert.match(dview, /<section class="cz">[\s\S]*先确认折扣再发[\s\S]*原话[\s\S]*陈总：周五前把报价发我[\s\S]*做到什么算完[\s\S]*陈总回复收到/);
-  assert.ok(dview.indexOf('class="cz"') < dview.indexOf('class="tabs"'), "the item itself comes before the tabs");
-  assert.deepEqual(plain(`[...itemView(byN(130)).matchAll(/role="tab"[^>]*>([^<]+)/g)].map(m=>m[1])`), ["进展","来源","AI 工作记录"], "my own item: no AI plan tab");
-  assert.deepEqual(plain(`[...itemView({...byN(130),who:"AI"}).matchAll(/role="tab"[^>]*>([^<]+)/g)].map(m=>m[1])`), ["进展","AI 计划","来源","AI 工作记录"]);
+  assert.match(dview, /class="d-title editable"[^>]*onclick="editTitle\(130\)"/);
+  assert.match(dview,/先确认折扣再发/); assert.doesNotMatch(dview,/陈总：周五前把报价发我|AI 工作记录/);
+  assert.match(dview,/aria-expanded="true"[^>]*>背景与要求<[\s\S]*class="info-pane" aria-label="背景与要求"[\s\S]*验收标准[\s\S]*陈总回复收到/, "背景与要求 is open by default");
+  assert.doesNotMatch(evaluate('itemView({...byN(130),n:131,criterion:"",next:""})'), /class="info-pane"|暂无背景与要求/, "nothing to show: it stays closed");
+  assert.match(dview,/AI 判断<\/button>/);
+  assert.ok(dview.indexOf('class="dm source-chip"')<dview.indexOf('class="stage"') && dview.indexOf('class="info-tabs"')<dview.indexOf('class="d-body'));
+  assert.match(evaluate("toggleItemInfo(130,'source'); itemView(byN(130))"), /原话[\s\S]*陈总：周五前把报价发我/);
+  const bg=evaluate("toggleItemInfo(130,'background'); itemView(byN(130))");   // from 来源 back to 背景与要求
+  assert.match(bg,/验收标准[\s\S]*陈总回复收到/); assert.doesNotMatch(bg,/陈总：周五前把报价发我/);
+  assert.doesNotMatch(evaluate("toggleItemInfo(130,'background'); itemView(byN(130))"), /class="info-pane"/);
   assert.doesNotMatch(dview, />更多</); assert.doesNotMatch(dview, />对话</); assert.doesNotMatch(dview, />AI 会话</, "one name for each thing");
-  assert.match(evaluate("S.tab='talk'; itemView(byN(130))"), /aria-selected="true" onclick="S.tab='progress'/, "old tab names still land on 进展"); evaluate("S.tab=null");
+  assert.match(evaluate("S.tab='talk'; itemView(byN(130))"), /class="d-body/, "old tab names still land on the conversation"); evaluate("S.tab=null");
+  evaluate('D.threads[130]=[{from:"system",kind:"log",text:"收进事项",at:"11-30 09:00"}]; S.dmenu=130');
+  { const v=evaluate("itemView(byN(130))"); assert.doesNotMatch(v.replace(/<div class="d-menu"[^]*?<\/div>/,""), /操作记录/, "操作记录 is not in the conversation"); assert.match(v, /class="d-menu"[^]*操作记录（1）/, "it is in 「⋯」"); }
+  evaluate('act(130,"log_view"); S.dmenu=null'); assert.match(evaluate("itemInfoModal()"), /#130 操作记录[\s\S]*收进事项/); evaluate("S.logView=null; D.threads[130]=[]");
   evaluate("editTitle(130)"); assert.match(evaluate("itemView(byN(130))"), /id="d-title-in"[^>]*value="发报价给陈总"/);
   evaluate("document.querySelector('#d-title-in').value='周五前发报价给陈总'"); await evaluate("saveTitle(130)"); evaluate("document.querySelector('x').value=''");
   assert.equal(evaluate("byN(130).title"), "周五前发报价给陈总"); assert.equal(evaluate("CMD.rename(130,'x')"), "130 改名：x");
@@ -1127,6 +1229,13 @@ function reset(item) {
   assert.match(chipMenuView, /type="date" value="2026-12-04"/);
   evaluate("toggleChip(130,'who')"); chipMenuView = evaluate("itemView(byN(130))");
   assert.match(chipMenuView, /class="cm-opt on"[^>]*>我负责<\/button>/); assert.match(chipMenuView, /交给 AI/); assert.match(chipMenuView, /交给别人…/);
+  // ＋ menu: calls carrying quotes (key:"background", => …) stay inside the attribute; no code leaks into the label
+  evaluate("toggleChip(130,'add')"); chipMenuView = evaluate("itemView(byN(130))");
+  const addMenu = chipMenuView.slice(chipMenuView.indexOf('class="chip-menu add-menu"'));
+  const addLabels = [...addMenu.matchAll(/<button class="cm-opt[^"]*" onclick="[^"]*">([^<]*)<\/button>/g)].map(m => m[1]);
+  assert.ok(addLabels.includes("关联其他事项") && addLabels.some(t => /人物$/.test(t)), addLabels.join("|"));
+  assert.ok(addLabels.every(t => !/[()$'=;]/.test(t)), "菜单文字里混进了代码：" + addLabels.join("|"));
+  assert.match(addMenu, /onclick="S\.chip=null;S\.detailInfo=\{n:130,key:&quot;background&quot;\};S\.linking=130;render\(\);setTimeout\(\(\)=&gt;\$\('#link-pick'\)\?\.focus\(\),30\)">关联其他事项</);
   evaluate("S.chip=null");
   // 小清's plan: one to look at first waits for the owner, shows what it will make, for whom, and when it is done
   const PLAN='{state:"waiting",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"中"},goal:"定下第三阶段玩法",reader:"本人和设计同事",'
@@ -1134,16 +1243,21 @@ function reset(item) {
     +'steps:["读项目 README","写玩法说明"],skills:["frontend-design"],folders:["/x/人生模拟器"],question:""}';
   evaluate(`D.items.push({n:118,rid:"rec118",title:"人生模拟器开脑洞",status:"未开始",who:"AI",plan:${PLAN}})`);
   assert.ok(evaluate("needsYou(byN(118))"), "a plan waiting for the owner is something to do");
-  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["开始执行","修改计划…","取消"]);
+  assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["查看计划","取消"], "a waiting plan is read before it is approved: lists only open it"); assert.deepEqual(plain("stepButtons(byN(118)).map(b=>b[0])"), ["查看计划"], "everywhere but under the plan: 查看计划");
   assert.match(evaluate("row(byN(118))"), /计划已生成，待确认/);
   let pv = evaluate("S.tab=null; itemView(byN(118))");   // a plan waiting for the owner: the detail opens on it
+  assert.match(pv, /class="stage"[^>]*>[\s\S]*class="st done">写计划[\s\S]*class="st on">确认计划<\/span>[\s\S]*class="st ">AI 执行/, "the top shows where it is now and who it waits for");
+  assert.deepEqual(plain('stageOf({...byN(130)}).steps'), ["收进","进行中","完成"], "my own item: a short way");
+  assert.match(pv,/查看计划/); assert.doesNotMatch(pv,/id="plan-118"|>开始执行</);
+  pv=evaluate("viewPlan(118); itemView(byN(118))");
   for (const label of ["plan-card wait","小清","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","开始执行","修改计划…","frontend-design"])
     assert.ok(pv.includes(label), label);
-  assert.ok(pv.indexOf('class="op"') < pv.indexOf("plan-card"), "where it stands and what to do come first, then the plan");
-  assert.equal(pv.split(">开始执行<").length - 1, 2, "照计划做 once in the panel (and once in the sticky head), not again in the plan");
+  assert.ok(pv.indexOf("查看计划") < pv.indexOf('id="plan-118"'), "the top says a plan waits and offers 查看计划; the full plan opens when requested");
+  assert.equal(pv.split(">开始执行<").length - 1, 1, "开始执行 only under the plan: it is read before it is approved");
+  assert.ok(pv.indexOf('id="plan-118"') < pv.indexOf(">开始执行<") && pv.indexOf(">开始执行<") < pv.indexOf(">修改计划…<"), "开始执行 / 修改计划 come right after the plan");
   await evaluate("approvePlan(118)"); pv = evaluate("S.tab=null; itemView(byN(118))");
   assert.ok(!evaluate("needsYou(byN(118))")); assert.doesNotMatch(pv, /验收标准/, "an agreed plan is out of the way, under its tab");
-  assert.match(pv, /onclick="S.tab='plan';render\(\)">AI 计划/); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /验收标准/); evaluate("S.tab=null");
+  assert.match(pv, /AI 判断<\/button>/); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /验收标准/); evaluate("S.tab=null; S.fold=null");
   evaluate("byN(118).plan={state:'skipped',why:'x'}"); assert.match(evaluate("S.tab='plan'; itemView(byN(118))"), /计划尚未生成[\s\S]*重新规划/); evaluate("S.tab=null");
   assert.deepEqual(plain('inboxText({kind:"plan",title:"小清 · #118 的计划写好了，等你看一眼\\n定下",refs:[118]},byN(118)).slice(0,2)'), ["小清的计划","amber"]);
   // no 小清 block in AI 做事: what it may read is allowed once, all of it, in the guide (and can be taken back in 更多)
@@ -1176,12 +1290,16 @@ function reset(item) {
   evaluate("S.xbModel=false");
   assert.match(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",at:"2026-11-27T15:01",model:"Claude · Opus",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /Claude · Opus · 11-27 15:01/);
   assert.doesNotMatch(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /xc-acts/, "the project shows on top, not as a done line");
+  // the owner's words on the item go to the working AI; a note or what the owner did by hand (挂起、换链接) is only on record
+  assert.match(evaluate(`xbMe({id:"t1",from:"me",kind:"thread",text:"退回：少了定价"},false)`), /class="xc-row me"[\s\S]*>给执行 AI<[\s\S]*退回：少了定价/);
+  const kept = evaluate(`xbMe({id:"t2",from:"me",kind:"thread",note:true,text:"挂起：等法务确认第 3 条"},false)`);
+  assert.match(kept, /class="xc-row me"[\s\S]*>记录<[\s\S]*挂起：等法务确认第 3 条/); assert.doesNotMatch(kept, /给执行 AI/);
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}');
   let xc = evaluate("xiaoboPage()");
   for (const label of ["你好，我是小清","今天有哪些待处理事项？","以后给管理层看的文档","向小清提问或下达指令",'class="xc-send"','title="更多操作"','id="xbfile"']) assert.ok(xc.includes(label), label);
   evaluate('XB_CHAT={loaded:true,thinking:true,messages:[{from:"me",text:"#118 先别做原型",at:"2026-11-27T15:00"},{from:"xiaobo",text:"好，#118 只写玩法说明。",at:"2026-11-27T15:01",actions:[{ok:true,text:"已照办：118 + 不做原型"},{ok:false,text:"没办成（command）：x"}]}]}');
   xc = evaluate("xiaoboPage()");
-  assert.match(xc, /xc-row me[\s\S]*先别做原型/); assert.match(xc, /onclick="openItem\(118\)">#118</, "an item named in the talk opens with one click");
+  assert.match(xc, /xc-row me[\s\S]*先别做原型/); assert.match(xc, /onclick="openItem\(118,true\)">#118</, "an item named in the talk opens with one click, on its conversation");
   assert.match(xc, /✓ 已照办：118 \+ 不做原型/); assert.match(xc, /class="bad">! 没办成/); assert.match(xc, /id="xc-live"[\s\S]*正在工作…/);
   // the words come as they are said; what it does on the way shows under 「正在工作」; words sent meanwhile wait, and can be edited or taken back
   evaluate(`XB_CHAT={loaded:true,thinking:true,queued:["a","b"],live:{since:new Date(Date.now()-12000).toISOString(),answers:["a"],blocks:[{k:"text",t:"我先查一下"},{k:"step",t:"读 r118.json"},{k:"text",t:"#118 在等你验收"}]},
@@ -1220,25 +1338,92 @@ function reset(item) {
   assert.match(evaluate("xiaoboPage()"), /\/xiaobo\/oops.svg[\s\S]*没回上来/);
   evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[]}`);
   assert.match(evaluate("xiaoboPage()"), /class="xb-live xb-av big" data-mood="[a-z]+" src="\/xiaobo\/[a-z]+\.svg"/, "the greeting is the live 小清");
-  assert.match(evaluate("S.tab='progress'; itemView(byN(118))"), /itemXbOpen\(118\)[^>]*>在小清中打开</, "the way to 小清 is the composer itself (no second 问小清 button in the head)"); evaluate("S.tab=null");
+  assert.match(evaluate("window.innerWidth=1200;S.tab='progress'; itemView(byN(118))"), /itemXbOpen\(118\)[^>]*>在左边的对话里聊这件事</, "over 小清's own page the item's chat is the one on the left: no second box"); evaluate("S.tab=null;delete window.innerWidth");
+  // 事项里的聊天区就是小清对话页那一份：同一个输入框、模型切换、思考过程；没说过话的事项不在小清的对话列表里留空对话
+  evaluate(`S.view="all"; XB_HOME=undefined; XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[],cid:"home1",using:{engine:"codex",label:"GPT",name:"本机 GPT"},choices:{}}`);
+  { const v=evaluate("itemView(byN(118))");
+    assert.match(v, /class="d-body d-chat"[\s\S]*id="xbbox"[\s\S]*class="xc-model"/, "the item's chat is 小清's chat column: box, model switch");
+    assert.doesNotMatch(v, /id="saybox"/, "no second, simpler box");
+    assert.match(v, /itemXbOpen\(118\)[^>]*>在小清中打开</); }
+  assert.deepEqual(plain("xbReq()"), {item:"rec118",n:118,title:evaluate("byN(118).title")}, "not started yet: asked for by the item, started by the first words");
+  evaluate("closeItem()"); assert.equal(evaluate("XB_CHAT.cid"), "home1", "closing the item gives 小清's page its own conversation back"); assert.equal(evaluate("XB_CHAT.item"), null);
   evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /xc-ref">#118 /, "asked from an item: that item rides along as a chip");
   evaluate('S.xbN=null; S.view="all"');
   // 小清's brief comes first on the item: why, what to hand in, where it stands (the real material), what is missing
   evaluate(`byN(118).plan={state:"ok",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"高"},goal:"想一个能讨论的玩法",reader:"本人",done_when:["讲清三件事"],steps:["读会议记录"],
     brief:{background:"11-26 例会上田沐说第三阶段太难，[会议记录](https://x/minutes?t=1)",deliver:"本周带一个能讲清的想法去讨论",status:"本人在写草稿",material:{url:"https://x/mine",title:"我的草稿",who:"本人"},gaps:["没写用户带走什么"]}}; byN(118).status="进行中"`);
   let pc = evaluate("planCard(byN(118))");
-  assert.match(pc, /背景[\s\S]*href="https:\/\/x\/minutes\?t=1"[\s\S]*交付目标[\s\S]*本周带一个[\s\S]*当前进展[\s\S]*我的草稿 ↗[\s\S]*待补齐[\s\S]*没写用户带走什么/);
+  assert.match(pc, /背景[\s\S]*href="https:\/\/x\/minutes\?t=1"[\s\S]*交付目标[\s\S]*本周带一个[\s\S]*当前进展[\s\S]*我的草稿[\s\S]*editReference\(118\)[\s\S]*更换文档[\s\S]*待补齐[\s\S]*没写用户带走什么/);
   assert.ok(!pc.includes("验收标准"), "the plan for the AI stays folded under the brief");
   evaluate(`byN(118).plan={state:"ok",owner:true,at:"11-27 18:00",project:{name:"人生模拟器",kind:"项目"},brief:byN(118).plan.brief}`);
   pc = evaluate("planCard(byN(118))");
   assert.match(pc, /已跟进进度[\s\S]*当前进展/); assert.ok(!pc.includes("查看计划"), "the owner's own item: just the brief");
   evaluate("byN(118).plan=null");
+  // 交给你接着聊: the AI did its part; the owner talks it through in that AI's own conversation, then hands it back
+  evaluate(`D.items.push({n:301,rid:"rec301",title:"人生模拟器开脑洞",status:"卡住",who:"AI",progress:"交给你接着聊",blocker:"交给你接着聊",
+    sessions:[{job:"item-rec301-a",driver:"本机 GPT",engine:"gpt",can_open:true,open_with:"chatgpt"}],
+    handed:{job:"item-rec301-a",next:"三个玩法里选一个往下展开",choices:["人生倒带：从结局往回过","平行人生：同一天两种选择"],returned:false}})`);
+  { const h=evaluate("byN(301)");
+    assert.equal(evaluate("statusOf(byN(301))[0]"),"交给你接着聊"); assert.equal(evaluate("blockedAI(byN(301))"),false,"not 待答复");
+    assert.equal(evaluate("needsYou(byN(301))"),true); assert.doesNotMatch(evaluate("pill(byN(301))"),/待验收|待答复/);
+    const v=evaluate("S.tab=null; S.detailInfo=null; itemView(byN(301))");
+    assert.match(v,/class="d-decide violet"[\s\S]*先做到这里，交给你接着聊：<b>三个玩法里选一个往下展开<\/b>[\s\S]*在 ChatGPT 中接着聊 ↗[\s\S]*聊完了，接着做/);
+    assert.match(v,/chatDone\(301,'选这个方向：'\+this.dataset.c\)">人生倒带：从结局往回过/, "the directions are picked right there");
+    assert.equal((v.match(/在 ChatGPT 中接着聊 ↗/g)||[]).length,1,"once on the first screen");
+    assert.match(evaluate("stageBar(byN(301))"),/AI 执行<em>交给你接着聊<\/em>/);
+    // in its conversation: the hand-off line carries the same buttons
+    evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,conv:{item:"rec301"},messages:[{id:"t1",from:"xiaobo",kind:"thread",handoff:true,model:"本机 GPT",text:"先做到这里，交给你接着聊。"}]}`);
+    const chat=evaluate("xbChatCol(byN(301))");
+    assert.match(chat,/先做到这里，交给你接着聊。[\s\S]*class="xc-hand"[\s\S]*在 ChatGPT 中接着聊 ↗[\s\S]*聊完了，接着做[\s\S]*平行人生/);
+    // and in 小清's own page, the item's row says so with the same buttons
+    assert.match(evaluate("xbJobRow(byN(301),true)"),/交给你接着聊[\s\S]*在 ChatGPT 中接着聊 ↗[\s\S]*聊完了，接着做/);
+    assert.equal(evaluate("xbJobRow(byN(301),false)"),"","in the item the card says it once");
+    evaluate("byN(301).handed.returned=true"); assert.doesNotMatch(evaluate("itemView(byN(301))"),/选这个方向/,"handed back: no more picking");
+    evaluate("D.items=D.items.filter(x=>x.n!==301); XB_CHAT={messages:[],thinking:false,loaded:true}"); }
+  // 挂起的事对方回了（Jira 评论）、AI 交付了等验收：小清页的进度条直接说、直接点；事项里只在「下一步」卡说一次、按钮只有一份
+  { evaluate(`D.items.push({n:302,rid:"rec302",title:"等法务回复合同",status:"卡住",progress:"本人挂起",who:"我",blocker:"等法务回复"},{n:303,rid:"rec303",title:"写本周周报",status:"待验收",who:"AI"});
+      D.threads={...(D.threads||{}),302:[{from:"jira",driver:"王律师 · Jira",text:"先挂着吧",at:"11-30 09:00"},{from:"me",kind:"note",text:"挂起：等法务回复",at:"11-30 10:00"},{from:"jira",driver:"王律师 · Jira",text:"第 3 条改好了，请看",at:"11-30 11:00",url:"https://jira.example/browse/LG-1"}]};
+      D.deliverables={...(D.deliverables||{}),303:[{v:2,at:"11-30 12:00",summary:"本周周报",url:"https://x.feishu.cn/docx/w2"}]}`);
+    assert.equal(evaluate("heardBack(byN(302)).text"),"第 3 条改好了，请看", "what they said after it was parked, not before"); assert.equal(evaluate("needsYou(byN(302))"),true);
+    evaluate('D.threads[3025]=D.threads[302].slice(0,2)'); assert.equal(evaluate("heardBack({...byN(302),n:3025})"),null, "they spoke, then the owner parked it: nothing new");
+    assert.equal(evaluate("statusOf(byN(302))[0]"),"等待中 · 对方已回复".replace("等待中",evaluate("TERM.status.blocked")));
+    const heard=evaluate("xbJobRow(byN(302),true)");
+    assert.match(heard,/class="xc-job ask red"[\s\S]*对方已回复<\/b>王律师 · Jira[\s\S]*第 3 条改好了，请看[\s\S]*>继续执行<[\s\S]*keepWaiting\(302\)">继续等/);
+    const review=evaluate("xbJobRow(byN(303),true)");
+    assert.match(review,/AI 已交付，待你验收<\/b>本周周报[\s\S]*href="https:\/\/x.feishu.cn\/docx\/w2"[^>]*>打开文档 v2 ↗/, "小清页：待验收就能打开文档");
+    assert.equal(evaluate("xbJobRow(byN(302),false)"),"","in the item the card says it"); assert.equal(evaluate("xbJobRow(byN(303),false)"),"");
+    const d302=evaluate("S.tab=null; S.detailInfo=null; itemView(byN(302))"), d303=evaluate("itemView(byN(303))");
+    assert.match(d302,/对方已回复（王律师 · Jira）：<b>第 3 条改好了，请看<\/b>[\s\S]*keepWaiting\(302\)">继续等/);
+    assert.equal((d302.match(/>继续等</g)||[]).length,1,"one 继续等"); assert.equal((d303.match(/href="https:\/\/x.feishu.cn\/docx\/w2"/g)||[]).length,1,"one way to open the delivery"); assert.equal((d303.match(/>通过</g)||[]).length+(d303.match(/>可以用</g)||[]).length,1);
+    evaluate('byN(302).progress=""'); assert.equal(evaluate("heardBack(byN(302))"),null,"only a parked item waits for the other side");
+    evaluate('byN(302).progress="本人挂起"; D.threads[302].push({from:"me",text:"看过对方的回复，继续等",at:"11-30 11:05"})');
+    assert.equal(evaluate("heardBack(byN(302))"),null,"answered or kept waiting: the mark goes");
+    // 对话里：交付带「打开文档 vN」和待你确认；Jira 消息带「查看原文」；没有链接的不出按钮
+    const dv=evaluate(`xbHim({id:"t9",from:"xiaobo",kind:"thread",model:"交付",v:2,url:"https://x.feishu.cn/docx/w2",confirm:"要不要加评审",text:"交付 v2：本周周报"},false)`);
+    assert.match(dv,/class="xc-link"><a class="btn pri" href="https:\/\/x.feishu.cn\/docx\/w2" target="_blank" rel="noopener">打开文档 v2 ↗<\/a><span class="hint"[^>]*>待你确认：要不要加评审/);
+    assert.match(evaluate(`xbHim({id:"t10",from:"xiaobo",kind:"thread",model:"王律师 · Jira",url:"https://jira.example/browse/LG-1",text:"第 3 条改好了"},false)`),/<a class="btn" href="https:\/\/jira.example\/browse\/LG-1"[^>]*>查看原文 ↗/);
+    assert.doesNotMatch(evaluate(`xbHim({id:"t11",from:"xiaobo",text:"好"},false)`),/xc-link/);
+    assert.match(html,/\.xc-link\{display:flex/);
+    evaluate("D.items=D.items.filter(x=>![302,303].includes(x.n))"); }
+  // 小清's plan puts directions to the owner: picked right in the plan, and that starts it
+  evaluate(`byN(118).plan={state:"waiting",revision:"r1",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"高"},goal:"想一个能讨论的玩法",reader:"本人",done_when:["讲清三件事"],steps:["读会议记录"],
+    handoff:{mode:"先做几步再交给你",why:"开脑洞",stop_at:"列出 3 个玩法后交给你",choices:["人生倒带","平行人生"]}}; byN(118).status="未开始"; byN(118).who="AI"`);
+  assert.match(evaluate("planPending(byN(118))"),/选一个方向开始[\s\S]*approvePlan\(118,this.dataset.c\)">人生倒带/);
+  assert.match(evaluate("planPending(byN(118))"),/走哪条路[\s\S]*aria-checked="true"[^>]*>先做几步再交给你<[\s\S]*列出 3 个玩法后交给你[\s\S]*开脑洞/, "which way it goes, and where the AI stops, read before saying go");
+  assert.match(evaluate("planPending(byN(118))"),/setRoute\(118,'后台做完'\)">后台做完</, "the owner can change the way");
+  evaluate("byN(118).plan.handoff={mode:'AI 做完'}"); assert.match(evaluate("routeView(byN(118))"),/aria-checked="true"[^>]*>后台做完</, "an older plan went all the way");
+  evaluate("byN(118).plan.handoff={mode:'先做几步再交给你',why:'开脑洞',stop_at:'列出 3 个玩法后交给你',choices:['人生倒带','平行人生']}");
+  evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,conv:{item:byN(118).rid},messages:[{id:"p1",from:"xiaobo",kind:"thread",current_plan:true,model:"小清",text:"计划写好了，等你看一眼：想一个能讨论的玩法。\\n\\n**步骤**\\n1. 读会议记录"}]}`);
+  { const c=evaluate("xbChatCol(byN(118))"); assert.match(c,/计划写好了，等你看一眼[\s\S]*查看完整计划[\s\S]*approvePlan\(118,this.dataset.c\)">平行人生/); assert.doesNotMatch(c,/读会议记录/, "the whole plan stays under 查看计划"); }
+  evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; byN(118).plan=null');
   // the acceptance card: what 小清's check found, each point of the plan, and which of the owner's earlier words were followed
   evaluate(`byN(118).plan=${PLAN}; byN(118).plan.state="ok"; byN(118).status="待验收"; D.deliverables[118]=[{v:1,summary:"原型三屏",url:"https://x/d"}];
     byN(118).plan.basis.push({text:"给老板看的先讲用途",from:"#45 退回意见"});
     byN(118).plan.check={state:"passed",round:1,summary:"三屏都能点，写清了为什么做",problems:[]};
     byN(118).plan.evidence=[{item:"写清第三阶段为什么做",status:"做到",where:"## 为什么做"},{item:"出 3 屏原型",status:"没法验证",why:"设计稿没权限"}]`);
-  pv = evaluate("itemView(byN(118))");
+  pv = evaluate("S.tab='progress'; itemView(byN(118))");
+  assert.match(pv,/原型三屏/); assert.doesNotMatch(pv,/核对通过：三屏都能点/);
+  pv=evaluate("toggleItemInfo(118,'result'); itemView(byN(118))");
   for (const label of ["核对通过：三屏都能点","✓</b>写清第三阶段为什么做","## 为什么做","?</b>出 3 屏原型","设计稿没权限","本次已遵循以下历史要求","给老板看的先讲用途","通过","让 AI 再改"])
     assert.ok(pv.includes(label), label);
   assert.deepEqual(plain("listButtons(byN(118)).map(b=>b[0])"), ["通过","让 AI 再改","取消"]);
@@ -1291,8 +1476,8 @@ function reset(item) {
     assert.ok(steps.length <= 2 && !steps.includes("done") && !steps.includes("cancel"), `#${n} 决定按钮：${steps}`);
     assert.ok(plain(`rowButtons(byN(${n})).length`) <= 2);
   }
-  assert.deepEqual(plain("stepButtons(byN(131)).map(b=>b[0])"), ["开始执行","修改计划…"]);
-  assert.deepEqual(plain("rowButtons(byN(131)).map(b=>b[0])"), ["开始执行","修改计划…"]);
+  assert.deepEqual(plain("stepButtons(byN(131)).map(b=>b[0])"), ["查看计划"]);
+  assert.deepEqual(plain("rowButtons(byN(131)).map(b=>b[0])"), ["查看计划"]);
   for (const n of [7,8]) { assert.deepEqual(plain(`detailButtons(byN(${n})).map(b=>b[1])`), ["restore"]); assert.match(evaluate(`itemView(byN(${n}))`), /class="d-done shut"[^>]*>恢复/); }
   // 按来源：左边的数字和右边分组的数字是同一个（总数）；待处理的单独写明，不再左边写待处理数、右边写总数
   { const shown = plain("D.items.filter(i=>!i.hidden&&topLevel(i))"), ents = plain(`entitiesOf(D.items.filter(i=>!i.hidden&&topLevel(i))).map(e=>[e.name,e.items.length,e.need])`);
@@ -1310,8 +1495,9 @@ function reset(item) {
     evaluate(`D.settings.task_models={mode:"confirm",plan:{engine:"claude",account:"",model:"opus"},execute:{engine:"codex",account:"a",model:"mini"},choices:[{engine:"claude",account:"",model:"opus",label:"Claude Opus"},{engine:"codex",account:"a",model:"mini",label:"ChatGPT Mini",available:false}]}`);
     const panel=evaluate('taskModelSection(D.settings)');
     assert.match(panel,/先出方案，确认后执行/);
+    assert.match(panel,/class="ai-group task-split" id="set-task-models"><h3>任务分工<\/h3><div class="ai-list">/, "the same card as the AI lists above it");
     for(const role of ['规划用','执行用'])assert.ok(panel.includes('aria-label="'+role+'"'));
-    assert.match(panel,/ChatGPT Mini · 推荐 · 暂不可用/);
+    assert.match(panel,/ChatGPT Mini[^<]*推荐 · 暂不可用[^<]*disabled&quot;:true/);
     assert.match(evaluate('planTab({...byN(118),who:"AI",status:"进行中"})'),/此事项改用规划模型/);
     const legacyItem=evaluate('planTab({...byN(118),who:"AI",status:"进行中",ai_for:"claude"})');
     assert.match(legacyItem,/沿用此事项的 /);
@@ -1337,7 +1523,15 @@ function reset(item) {
   }
   assert.match(evaluate('S.fdaCheck={error:"仍未获得权限"}; wxFdaRow("/x.app")'), /仍未获得权限/);
   evaluate('S.fdaCheck=null; S.fdaOpened=false');
-  assert.ok(html.includes(".row-subline .s.kid{flex:none;margin-left:auto"), "AI 备材料的状态固定靠右");
+  assert.ok(html.includes(".row>.acts .kid-link{flex:none;white-space:nowrap"), "AI 备材料的状态固定靠右，不折行");
+  // 不出现滚动条：全站隐藏，弹出框按内容和窗口伸缩
+  assert.ok(html.includes("*{scrollbar-width:none}") && html.includes("*::-webkit-scrollbar{display:none"), "no scroll bars anywhere");
+  assert.doesNotMatch(html, /scrollbar-width:thin|scrollbar-color:/, "no place brings a scroll bar back");
+  assert.match(html, /\.xc-menu\.right\{[^}]*width:max-content[^}]*max-height:calc\(100vh/, "the model menu is as wide as its contents and as tall as the window allows");
+  const keepItems=evaluate("JSON.stringify(D.items)");
+  assert.match(evaluate('D.items=[{n:301,title:"父",status:"未开始",who:"我"},{n:302,title:"子",status:"待验收",who:"AI",parent:301}]; row(byN(301))'),
+    /<div class="acts"><button class="lnk kid-link"[^>]*openItem\(302\)[^>]*>AI 已备好材料，待验收 ›<\/button><button[^>]*>取消</, "on the same line as the row's buttons, not in the line under the title");
+  evaluate("D.items="+keepItems);
   // 立即同步：顶栏常驻一个按钮；同步中按钮转圈、不能重复点
   assert.ok(html.includes('id="sync-btn" onclick="syncNow()"'), "立即同步 is in the top bar");
   assert.ok(/<span>立即同步<\/span>/.test(html));
@@ -1356,5 +1550,159 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems().map(x=>x.key)").filter(k=>k==="wechat-keys"),[],"blocked is not an actionable problem");
   evaluate('S.wxRenew=null');
   assert.ok(!evaluate('wxStale({wechat:{enabled:true,stale:0,status:{stale:0}}})'));
-  console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");
+  evaluate('D.settings.context_sources={obsidian:{name:"Obsidian",connected:true,enabled:true,count:0},zoho:{name:"Zoho CRM",oauth:false},hubspot:{name:"HubSpot",connected:true,enabled:true,error:"授权已过期"},microsoft_workspace:{name:"Microsoft 365"},google_workspace:{name:"Google Workspace"}}; S.ctxForm="zoho"');
+  assert.match(evaluate('contextRows("obsidian",D.settings)'),/上次读到 0 条资料[\s\S]*立即读取[\s\S]*role="switch" aria-checked="true"/);
+  const zohoRows=evaluate('contextRows("zoho",D.settings)');
+  assert.match(zohoRows,/Zoho CRM[\s\S]*数据中心[\s\S]*先配置 Zoho CRM 的开发者应用/); assert.doesNotMatch(zohoRows,/通过账号授权/);
+  const allSrc=evaluate('S.ctxForm=null; S.srcOpen={}; S.setTab="tool"; sysPage()');
+  for (const [id,group] of [["obsidian","笔记"],["zoho","客户"],["hubspot","客户"]]) {
+    assert.match(allSrc,new RegExp(`<div class="src-card[^"]*" data-src="${id}">\\s*<button class="src-head"`), id+" is a source card like the others");
+    assert.ok(allSrc.lastIndexOf(">"+group+"<",allSrc.indexOf(`data-src="${id}"`))>allSrc.lastIndexOf('class="src-group-hd"',allSrc.indexOf(`data-src="${id}"`))-60, id+" sits in "+group);
+  }
+  assert.doesNotMatch(allSrc,/待实测/);
+  assert.match(allSrc,/data-src="microsoft_workspace">[\s\S]*?<span class="src-name">Microsoft 365</, "the card shows the name the service gives: Microsoft 365");
+  assert.match(allSrc,/data-src="google_workspace">[\s\S]*?<span class="src-name">Google Workspace</);
+  for(const source of ["tencent_meeting","google_workspace","microsoft_workspace","salesforce","hubspot","zoho","fxiaoke","xiaoshouyi","obsidian","yuque","siyuan"]){
+    const path="/brands/"+source.replaceAll("_","")+".png";
+    assert.ok(evaluate("brandIcon("+JSON.stringify(source)+",22)").includes(path),source);
+    assert.ok(require("fs").existsSync(require("path").join(__dirname,"../src/agent_matrix/app",path)),path);
+  }
+  // 原来接好、现在断了的新来源：是待处理，卡片变红并展开
+  assert.ok(plain("setupProblems().map(x=>x.key)").includes("hubspot"));
+  assert.match(allSrc,/class="src-card attn" data-src="hubspot"/); assert.equal(evaluate('srcIsOpen("hubspot",D.settings,D.system)'),true);
+  evaluate('delete D.settings.context_sources');
+  evaluate('S._authUser="new"; S.ctxData={tab:"people",owner:"old",rows:[{name:"other-account"}]}');
+  assert.doesNotMatch(evaluate('contextMemory("people")'),/other-account/);
+  // 允许 AI 访问：关着时只有开关；开着时有连接提示词（无密钥）、逐个撤销的授权、收起的高级；关之前先确认
+  evaluate('S.mcp={ok:true,enabled:false,link:{connected:false}}; S.mcpConfirmOff=false; S.mcpToken=null');
+  let mcpOff=evaluate("accessPage()");
+  assert.match(mcpOff,/允许 AI 访问[\s\S]*role="switch" aria-checked="false"[\s\S]*mcpAct\('on'\)/);
+  assert.doesNotMatch(mcpOff,/有效授权|连接提示词/);
+  evaluate(`S.mcp={ok:true,enabled:true,online:true,link:{connected:true},resource:"https://mcp.example/mcp",prompt:"请帮我把「超级清单」连接为远程 MCP。地址：https://mcp.example/mcp",
+    grants:[{id:"g1",kind:"oauth",label:"Claude",created_at:"2026-12-01T08:00:00",last_used_at:null},{id:"g2",kind:"pat",label:"个人访问令牌",created_at:"2026-12-01T09:00:00",last_used_at:null}]}`);
+  let mcpOn=evaluate("accessPage()");
+  assert.match(mcpOn,/这台电脑已连上/);
+  assert.match(mcpOn,/发给 AI 的连接提示词[\s\S]*地址：https:\/\/mcp.example\/mcp[\s\S]*复制/);
+  assert.match(mcpOn,/Claude[\s\S]*还没用过[\s\S]*mcpAct\('revoke',\{id:'g1'\}\)/);
+  evaluate(`S.mcp.grants[0].last_used_at=new Date(Date.now()-5*60000).toISOString().replace("Z","+00:00")`);
+  assert.match(evaluate("accessPage()"),/最近使用 5 分钟前/, "the server's UTC time is read with its zone");
+  assert.match(mcpOn,/<details\s+ontoggle="S.mcpAdv=this.open"><summary class="set-sum">高级<\/summary>[\s\S]*远程地址[\s\S]*个人访问令牌[\s\S]*mcpAct\('revoke',\{id:'g2'\}\)/);
+  assert.ok(mcpOn.indexOf("Claude") < mcpOn.indexOf('<summary class="set-sum">高级'), "oauth clients are listed before the collapsed advanced part");
+  await evaluate("mcpAct('off')");
+  assert.match(evaluate("accessPage()"),/关闭后立刻断开，已授权的 AI 全部失效[\s\S]*确认关闭/);
+  evaluate("mcpCancelOff()");
+  assert.doesNotMatch(evaluate("accessPage()"),/确认关闭/);
+  const accessPg=evaluate('S.setTab="access"; sysPage()');
+  assert.match(accessPg,/<h2 class="set-title">AI 访问<\/h2>[\s\S]*id="set-mcp"/, "the switch has its own page in settings");
+  assert.match(accessPg,/AI 访问<\/span><span class="val">已开启 · 1 个 AI/, "the menu says whether it is on");
+  assert.match(evaluate('S.setTab="mcp"; sysPage()'),/<h2 class="set-title">AI 访问/, "old links land on the new page");
+  assert.doesNotMatch(evaluate('S.setTab="tool"; sysPage()'),/id="set-mcp"|允许 AI 访问/, "数据接入 does not repeat it");
+  assert.match(evaluate("aiAccessPill()"),/onclick="S.health=false;S.setTab='access';go\('sys'\)"[^>]*><i><\/i>AI 访问已开启/, "on: a small mark at the top goes straight there");
+  evaluate('S.mcp.enabled=false'); assert.equal(evaluate("aiAccessPill()"),"", "off: nothing at the top");
+  evaluate('S.mcp={ok:true,unavailable:true,enabled:false,link:{}}');
+  assert.doesNotMatch(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/AI 访问/, "not in the menu until the account service offers it");
+  assert.match(evaluate("accessPage()"),/还没开放这个功能/);
+  // 整个检查过程中，没有哪个页面区是靠兜底才画出来的（兜底不能掩盖真实的报错）
+  assert.deepEqual(plain("CLIENT_ERRORS.map(e=>e.where+': '+e.message)"),[], "no part of the page failed to draw during these checks");
+
+  // 页面某个区画的时候出错：那一区换成说明卡，其他区照常；刷新计时照样排上；错误报给后台；下一轮正常了页面就恢复
+  {
+    const posts=[], timers=[], els=new Map(); let reloads=0, uiReloads=0, statePage="v1";
+    const state={gate:{allowed:true,user:"owner",state:"ready"},today:"2026-11-17",items:[{n:1,title:"测试事项",status:"进行中",who:"我"}],threads:{},deliverables:{},inbox:[],worker:{},settings:{},judgments:{},commands:[]};
+    const doc={documentElement:{dataset:{}},addEventListener(){},activeElement:null,hidden:false,querySelectorAll:()=>[],querySelector:q=>{
+      if(!els.has(q)) els.set(q,{innerHTML:"",value:"",dataset:{},classList:{add(){},remove(){},toggle(){}},textContent:""}); return els.get(q); }};
+    const live=vm.createContext({console,Date,URL,AbortController,crypto:require("node:crypto").webcrypto,document:doc,
+      fetch:async(url,opts)=>{ if(url==="/api/client-error") posts.push(JSON.parse(opts.body)); return {ok:true,status:200,json:async()=>url==="/api/state"?{...JSON.parse(JSON.stringify(state)),page:statePage}:{ok:true}}; },
+      sessionStorage:{getItem(){},setItem(){}},location:{hash:"",search:"",reload(){reloads++;}},window:{innerWidth:1440,scrollTo(){},addEventListener(){}},
+      reloadUiVersion:()=>{uiReloads++;}, setTimeout:(fn,ms)=>{timers.push([fn,ms]);return timers.length;},clearTimeout(){},setInterval:()=>1,clearInterval(){},
+      matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1});
+    await loadClient(live,state,{live:true,start:false,page:"v1"});
+    const run=x=>vm.runInContext(x,live), main=()=>els.get("#main").innerHTML;
+    run('S.ob=null; S.news=false; S.view="all"; globalThis.__allPage=allPage; allPage=()=>{ throw new Error("boom in page"); }');
+    timers.length=0; await run("load()");
+    assert.match(main(),/这一页没显示出来[\s\S]*onclick="location.reload\(\)">重新加载/, "the broken page says so, with a reload button");
+    assert.ok(els.get("#side").innerHTML.length>100, "the sidebar still works");
+    assert.equal(timers.at(-1)[0],run("load"), "the next refresh is still scheduled"); assert.equal(timers.at(-1)[1],15000);
+    assert.equal(posts.length,1, "the error is reported once");
+    assert.equal(posts[0].where,"render:page:all"); assert.equal(posts[0].message,"boom in page"); assert.equal(posts[0].view,"all"); assert.equal(posts[0].page,"v1");
+    assert.match(posts[0].stack,/boom in page/); assert.doesNotMatch(JSON.stringify(posts[0]),/测试事项/, "nothing of the items goes with it");
+    await run("load()"); assert.equal(posts.length,1, "the same error is not sent again and again");
+    assert.equal(reloads+uiReloads,0, "same version on the server: no reload loop");
+    // 另一个区坏了，主区照常画
+    run('allPage=globalThis.__allPage; globalThis.__health=healthDot; healthDot=()=>{ throw new Error("boom in health"); }');
+    await run("load()");
+    assert.doesNotMatch(main(),/这一页没显示出来/); assert.match(main(),/list-tabs/, "one region failing does not take the page down");
+    assert.equal(posts.at(-1).where,"render:health");
+    // 下一轮正常：页面恢复，计时照旧
+    run("healthDot=globalThis.__health"); timers.length=0;
+    await run("load()");
+    assert.doesNotMatch(main(),/这一页没显示出来/); assert.match(main(),/测试事项/); assert.equal(timers.at(-1)[0],run("load"));
+    // 画不出来、后台已经是新版本（正在输入时不会直接刷新）：换新版本页面
+    run('S.adding=true; allPage=()=>{ throw new Error("boom again"); }'); statePage="v2";
+    await run("load()");
+    assert.equal(reloads,0, "typing: the plain version reload waits"); assert.equal(uiReloads,1, "but a page that cannot draw is replaced by the new version");
+    assert.equal(timers.at(-1)[0],run("load"));
+    // 连取数据都出错（比如渲染以外的地方抛错）：下一次刷新仍然排上
+    run('S.adding=false; allPage=globalThis.__allPage; globalThis.__cmds=commands; commands=()=>{ throw new Error("boom in timer"); }'); statePage="v1"; timers.length=0;
+    await run("load()"); assert.equal(timers.at(-1)[1],15000, "even when working out the next delay fails"); run("commands=globalThis.__cmds");
+    // AI 在做打开的这件事：还是这一个计时器，只是 4 秒一次；有新消息就重读它的对话
+    run('S.item=1; D.items[0].who="AI"; D.worker={doing:[{n:1,kind:"work"}]}'); timers.length=0;
+    state.worker={doing:[{n:1,kind:"work"}]}; state.items[0].who="AI";
+    const refresh=()=>timers.filter(t=>t[0]===run("load")).map(t=>t[1]), reread=()=>timers.filter(t=>t[1]===2000).length;
+    await run("load()"); assert.deepEqual(refresh(),[4000], "one refresh timer, every 4 s while the AI works on the open item"); assert.equal(reread(),0);
+    state.threads={1:[{from:"ai",text:"第 1 步做完",at:"11-17 10:00"}]}; timers.length=0;
+    await run("load()"); assert.deepEqual(refresh(),[4000], "still one refresh timer"); assert.equal(reread(),1, "news on the open item: its conversation is read again (once more after 2 s, no new poll)");
+    timers.length=0; await run("load()"); assert.equal(reread(),0, "nothing new: not read again");
+    state.worker={}; state.items[0].who="我"; timers.length=0;
+    await run("load()"); assert.deepEqual(refresh(),[15000], "back to 15 s when nothing runs on it"); run("S.item=null");
+  }
+  // 滚动只发生在各栏自己的内容区：展开来源卡、打开计划、对话追加消息之后，整个文档和 .app 的 scrollTop 始终为 0。
+  // 这里的假页面有层级和尺寸；它的 scrollIntoView 像真浏览器一样把所有祖先（连同 .app 和整个文档）一起滚，谁再用它就会被抓到
+  {
+    const rects=new Map(); let intoViews=0;
+    const make=(cls,{parent=null,offset=0,height=40,scrollHeight=0,clientHeight=0,overflowY="visible",position="static"}={})=>{
+      const e={className:cls,parentElement:parent,offset,height,scrollHeight,clientHeight,_st:0,__oy:overflowY,__pos:position,innerHTML:"",value:"",dataset:{},textContent:"",
+        classList:{contains:c=>cls.split(" ").includes(c),add(){},remove(){},toggle(){}},style:{setProperty(){},getPropertyValue(){return ""}},
+        get scrollTop(){return this._st;}, set scrollTop(v){ this._st=Math.max(0,Math.min(Number(v)||0,Math.max(0,(this.scrollHeight||0)-(this.clientHeight||0)))); },
+        scrollTo(o){ this.scrollTop=o.top; },
+        scrollIntoView(){ intoViews++; for(let p=this.parentElement;p;p=p.parentElement) p._st+=500; },   // 真浏览器：所有能滚的祖先都会动
+        getBoundingClientRect(){ const top=rectTop(this); return {top,bottom:top+this.height,height:this.height,left:0,right:100,width:100}; },
+        querySelectorAll:()=>[], querySelector:()=>null, contains:x=>{ for(let n=x;n;n=n.parentElement) if(n===e) return true; return false; }, focus(){}};
+      return e;
+    };
+    const rectTop=e=>!e.parentElement?-e._st:e.__pos==="sticky"?rectTop(e.parentElement):rectTop(e.parentElement)+e.offset-e.parentElement._st;
+    const docEl=make("html",{height:832}), body=make("body",{parent:docEl,height:832}), app=make("app",{parent:body,height:832,scrollHeight:832,clientHeight:832,overflowY:"clip"});
+    const main=make("main",{parent:app,offset:28,height:796,scrollHeight:3000,clientHeight:796,overflowY:"auto"});
+    const detail=make("detail",{parent:app,offset:28,height:796,scrollHeight:4000,clientHeight:796,overflowY:"auto"});
+    const card=make("src-card",{parent:main,offset:2500,height:120}), head=make("d-head",{parent:detail,offset:0,height:150,position:"sticky"});
+    const plan=make("plan-pending",{parent:detail,offset:2000,height:300}), dchat=make("d-chat",{parent:detail,offset:900,height:2000});
+    detail.querySelectorAll=sel=>sel.includes(".d-head")?[head]:[];
+    const known={".app":app,".main":main,"#detail":detail,'.src-card[data-src="siyuan"]':card,"#plan-15":plan,"#detail .d-chat":dchat,".solo .d-chat":null,".xc-scroll":null};
+    const generic=new Map();
+    const fdoc={documentElement:docEl,scrollingElement:docEl,body,activeElement:null,hidden:false,addEventListener(){},querySelectorAll:()=>[],
+      querySelector:q=>q in known?known[q]:(generic.get(q)||(generic.set(q,make("x "+q)),generic.get(q)))};
+    const timers=[];
+    const ctx=vm.createContext({console,Date,URL,AbortController,crypto:require("node:crypto").webcrypto,document:fdoc,location:{hash:"",search:""},
+      window:{innerWidth:1311,innerHeight:832,scrollTo(){},addEventListener(){}},getComputedStyle:e=>({overflowY:e.__oy||"visible",position:e.__pos||"static"}),
+      sessionStorage:{getItem(){},setItem(){}},setTimeout:(fn,ms)=>{timers.push([fn,ms]);return timers.length;},clearTimeout(){},setInterval:()=>1,clearInterval(){},
+      matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1});
+    await loadClient(ctx,{...fixture,items:[{n:15,rid:"r15",title:"想活动玩法",status:"进行中",who:"AI"}],settings:{context_sources:{siyuan:{name:"思源笔记"}}}},{start:false});
+    const run=x=>vm.runInContext(x,ctx), outer=()=>[docEl.scrollTop,app.scrollTop];
+    run('S.ob=null; S.news=false; S.view="sys"; S.setTab="tool"');
+    run("toggleSrc('siyuan',false)");
+    assert.deepEqual(outer(),[0,0], "展开来源卡：整个文档和 .app 不动");
+    assert.ok(main.scrollTop>0&&rectTop(card)+card.height<=rectTop(main)+main.height+1, "只滚设置这一栏，卡片露出来");
+    timers.length=0; run("viewPlan(15)"); for(const [fn,ms] of timers.splice(0)) if(ms===80) fn();
+    assert.deepEqual(outer(),[0,0], "打开计划：整个文档和 .app 不动");
+    assert.equal(rectTop(plan),rectTop(detail)+head.height, "只滚详情这一栏，计划停在详情头部下面");
+    run('XB_CHAT={...XB_CHAT,conv:{item:"r15"},messages:[]}; S.item=15'); run('itemSaid(15,"这个事情完成了")');
+    assert.deepEqual(outer(),[0,0], "对话追加消息：整个文档和 .app 不动");
+    assert.equal(detail.scrollTop,detail.scrollHeight-detail.clientHeight, "对话跟到详情这一栏的底部");
+    assert.equal(intoViews,0, "没有任何地方再用会连带滚动外层的 scrollIntoView");
+    assert.match(html,/@media \(min-width:821px\)\{\s*html,body\{overflow:hidden;overflow:clip;overscroll-behavior:none\}\s*\.app\{position:relative;overflow:hidden;overflow:clip\}/, "外层在宽窗口下裁掉、不可滚");
+    assert.match(html,/\.xc-work\.live\{position:relative\}/, "读屏用的「正在工作…」以对话行为准定位，不撑高整个页面");
+    assert.match(html,/\.main,\.detail,\.side-scroll,\.xc-scroll[^{]*\{overscroll-behavior:contain\}/, "滚到头不带着外层一起滚");
+    assert.doesNotMatch(html,/\.scrollIntoView\(/, "界面代码里不再直接调用 scrollIntoView");
+  }
+  console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox, a region that fails to draw, scrolling stays inside each pane.");
 })().catch(e => { console.error(e); process.exitCode=1; });

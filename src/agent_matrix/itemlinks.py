@@ -66,13 +66,13 @@ def _walk(root, record_id, direction, limit, edges=None):
     return out[:limit]
 
 
-def upstream(root, record_id, limit=6):
+def upstream(root, record_id, limit=6, *, edges=None):
     """Everything this item builds on, nearest first (the whole line, not only the direct one)."""
-    return [r for r, _ in _walk(root, record_id, "up", limit)]
+    return [r for r, _ in _walk(root, record_id, "up", limit, edges)]
 
 
-def downstream(root, record_id, limit=6):
-    return [r for r, _ in _walk(root, record_id, "down", limit)]
+def downstream(root, record_id, limit=6, *, edges=None):
+    return [r for r, _ in _walk(root, record_id, "down", limit, edges)]
 
 
 def direct(root, record_id):

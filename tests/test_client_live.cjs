@@ -1,25 +1,25 @@
 // Live request state, using mocked transport; no real tasks are changed.
 const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("node:vm"), path=require("node:path");
-const raw=fs.readFileSync(path.join(__dirname,"../src/agent_matrix/app/xinxiang.html"),"utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+const {loadClient}=require("./client_modules.cjs");
 const clone=x=>JSON.parse(JSON.stringify(x));
 const base={gate:{allowed:true,user:"test-owner",state:"ready"},today:"2026-11-17",items:[{n:1,title:"测试",status:"进行中",who:"我"}],threads:{},deliverables:{},inbox:[],worker:{},settings:{},judgments:{},commands:[]};
-function harness(fetch,storage=new Map()){
+async function harness(fetch,storage=new Map()){
   const elements=new Map();
   const document={documentElement:{dataset:{}},addEventListener(){},activeElement:null,querySelectorAll:()=>[],querySelector:s=>{
+    if(s.endsWith(".ixb>.xc-row:last-child"))return null; // This fixture has no rendered conversation rows.
     if(!elements.has(s))elements.set(s,{innerHTML:"",value:"",dataset:{},classList:{add(){},remove(){},toggle(){}},textContent:""});
     return elements.get(s);
   }};
   const context=vm.createContext({console,Date,URL,crypto:require('node:crypto').webcrypto,AbortController,fetch,document,
     sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}, location:{hash:""},window:{innerWidth:1440,scrollTo(){},addEventListener(){}},
     setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){}});
-  vm.runInContext(raw.replace("/*__DATA__*/null",JSON.stringify(base)).replace("const LIVE = !D;","const LIVE = true;")
-    .replace("if(LIVE){ load(); } else render();","render();"),context);
+  await loadClient(context,base,{live:true});
   return {run:s=>vm.runInContext(s,context),elements,storage};
 }
 const response=data=>({ok:true,status:200,json:async()=>clone(data)});
 (async()=>{
   let remote=clone(base), posts=[], resolvePost;
-  const h=harness(async(url,opts)=>{
+  const h=await harness(async(url,opts)=>{
     if(url==="/api/state")return response(remote);
     posts.push(JSON.parse(opts.body));
     return new Promise(resolve=>resolvePost=resolve);
@@ -44,7 +44,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
 
   // POST response lost after acceptance: GET reconciles it, and the item stays locked.
   remote=clone(base);posts=[];
-  const loss=harness(async(url,opts)=>{
+  const loss=await harness(async(url,opts)=>{
     if(url==="/api/state")return response(remote);
     const body=JSON.parse(opts.body);posts.push(body);
     remote.commands=[{...command,id:body.request_id}];
@@ -65,10 +65,10 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
     remote.commands=[{...command,id:body.request_id}];
     return response({command:remote.commands[0]});
   };
-  const lost=harness(fetch,storage);
+  const lost=await harness(fetch,storage);
   await lost.run('apply(1,"done",null)');
   assert.equal(lost.run('pendingFor(1).status'),"unknown");
-  const reloaded=harness(fetch,storage);
+  const reloaded=await harness(fetch,storage);
   assert.equal(reloaded.run('pendingFor(1).status'),"unknown");
   connected=true;
   await reloaded.run('retryCommand(pendingFor(1).id)');
@@ -78,14 +78,14 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   // A delayed older /state response must not resurrect the running status.
   let oldResolve, gets=0;
   const old=clone(base),fresh=clone(base);fresh.items[0].status="完成";
-  const race=harness(async()=>++gets===1?new Promise(r=>oldResolve=r):response(fresh));
+  const race=await harness(async()=>++gets===1?new Promise(r=>oldResolve=r):response(fresh));
   const oldLoad=race.run("load()");
   await race.run("load()");
   oldResolve(response(old));await oldLoad;
   assert.equal(race.run('byN(1).status'),"完成");
 
   // macOS can leave a textarea focused when a navigation button is clicked.
-  const navigation=harness(async()=>response(clone(base)));
+  const navigation=await harness(async()=>response(clone(base)));
   navigation.run('openItem(1); document.activeElement={tagName:"TEXTAREA",value:"尚未发送",dataset:{draft:"say-1"},closest:()=>true}; S.view="all"; render();');
   assert.match(navigation.elements.get("#ttl").innerHTML,/事项/);
   let writes=0, markup=navigation.elements.get("#main").innerHTML;
@@ -93,7 +93,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   navigation.run('for(let i=0;i<20;i++)render()');
   assert.equal(writes,0,"unchanged polling must not replace the page DOM");
 
-  const live=harness(async()=>response(clone(base)));
+  const live=await harness(async()=>response(clone(base)));
   live.run('D.items[0].who="AI"; D.threads[1]=[{from:"me",kind:"feedback",text:"改一下"}]; D.worker.queue=[2,1]');
   assert.match(live.run('replyState(byN(1))'), /已排队，前面有 1 件/);
   live.run('D.worker.doing=[{n:1,kind:"item",driver:"Claude",step:"2/4 阅读资料"}]; D.threads[1].push({from:"ai",kind:"step",text:"阅读资料"});');
@@ -122,7 +122,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.doesNotMatch(live.run('replyState(byN(1))'),/留言已等/);
   // Opening a brief marks it read on the server; its buttons send the same command as the list.
   const sent=[], box=[{id:3,kind:"brief",title:"早报",text:"",refs:[1],read:false,blocks:[{type:"section",title:"今天你要做 · 1 件",rows:[{head:"#1 测试",hint:"今天到期",url:null,actions:[],refs:[1]}],more:""}]}];
-  const brief=harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),inbox:box}); sent.push([url,JSON.parse(opts.body)]); return response({command:{id:"c1",numbers:[1],status:"running",message:"正在处理",created:Date.now()/1000}}); });
+  const brief=await harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),inbox:box}); sent.push([url,JSON.parse(opts.body)]); return response({command:{id:"c1",numbers:[1],status:"running",message:"正在处理",created:Date.now()/1000}}); });
   brief.run(`D.inbox=${JSON.stringify(box)}; S.view="inbox"`);
   brief.run("openMsg(3)");
   assert.deepEqual(sent[0],["/api/read",{ids:[3]}]);
@@ -131,24 +131,24 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.equal(sent[1][1].text,"1 完成");
   assert.match(brief.run("inboxPage()"),/disabled/,"the brief's button waits like the list's");
   // the page says why it cannot show anything: the service answered with an error (its own words), or is not there at all
-  const broken=harness(async url=>url==="/api/state"?{ok:false,status:500,json:async()=>({error:"KeyError: 'superseded'"})}:response({}));
+  const broken=await harness(async url=>url==="/api/state"?{ok:false,status:500,json:async()=>({error:"KeyError: 'superseded'"})}:response({}));
   await broken.run("load()");
   assert.match(broken.run("demoBar()"),/清单暂时读取失败/);
-  const gone=harness(async()=>{ throw new TypeError("Failed to fetch"); });
+  const gone=await harness(async()=>{ throw new TypeError("Failed to fetch"); });
   await gone.run("load()");
   assert.match(gone.run("demoBar()"),/暂时连不上这台电脑上的超级清单/);
   let slow=true;
-  const timeout=harness(async()=>{if(slow)throw Object.assign(new Error("aborted"),{name:"AbortError"});return response(clone(base));});
+  const timeout=await harness(async()=>{if(slow)throw Object.assign(new Error("aborted"),{name:"AbortError"});return response(clone(base));});
   await timeout.run("load()");
   assert.match(timeout.run("demoBar()"),/清单刷新超时。当前显示上次的清单。.*onclick="load\(\)">重试/);
   slow=false;await timeout.run("load()");assert.equal(timeout.run("demoBar()"),"");
-  const partly=harness(async url=>response({...base,broken:{"本机 AI 会话":"OSError: no such folder"}}));
+  const partly=await harness(async url=>response({...base,broken:{"本机 AI 会话":"OSError: no such folder"}}));
   await partly.run("load()");
   assert.match(partly.run("demoBar()"),/以下 1 项数据加载失败：本机 AI 会话（OSError: no such folder）/);
   // 发给 AI is never swallowed: an old failed request does not hold the item, and an empty box says so
   const failed={id:"old-fail",numbers:[1],text:"1 + 旧的",status:"failed",message:"没保存成功",created:Date.now()/1000-60};
   const says=[];
-  const chat=harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),commands:[failed]}); const b=JSON.parse(opts.body); says.push([url,b]);
+  const chat=await harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),commands:[failed]}); const b=JSON.parse(opts.body); says.push([url,b]);
     return response(url==="/api/commands"?{command:{id:b.request_id,numbers:[1],text:b.text,status:"queued",message:"已收到，等待处理",created:Date.now()/1000}}:{ok:true}); });
   await chat.run("load()");
   chat.run("S.item=1; render()");
@@ -163,7 +163,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.ok(says.some(([u,b])=>u==="/api/commands/dismiss"&&b.id==="old-fail"), "the old failure is put away");
   assert.match(chat.run("composer(byN(1))"),/将此事项交由 AI 执行/, "on the owner's item it says the AI will take it");
   // refused (the page carries a token of a copy that is gone): it loads itself again once, then says why
-  const refused=harness(async url=>({ok:false,status:403,json:async()=>({error:"forbidden"})}));
+  const refused=await harness(async url=>({ok:false,status:403,json:async()=>({error:"forbidden"})}));
   refused.run("var reloads=0; location.reload=()=>{reloads++}");
   await refused.run("load()");
   assert.equal(refused.run("reloads"),1,"the page reloads itself to get the token");
@@ -173,7 +173,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   // The management dialog uses the same account and model routes as settings.
   const aiRemote=clone(base), calls=[], localSubs=["codex","claude"].map(name=>({name,installed:true,state:name==="codex"?"第三方中转":"订阅",relay:name==="codex"?"fictional.invalid":"",accounts:[{id:"",label:"默认账号",chosen:true,state:"订阅"},{id:"a2",label:"测试账号",state:"订阅"}]}));
   aiRemote.settings={engine:"claude",models:{codex:"m1",claude:"m1"},model_lists:{codex:{models:[{value:"m1",label:"m1"},{value:"m2",label:"m2"}]},claude:{models:[{value:"m2",label:"m2"}]}}};
-  const local=harness(async(url,opts)=>{
+  const local=await harness(async(url,opts)=>{
     if(url==="/api/state")return response(aiRemote);
     const body=JSON.parse(opts.body);calls.push([url,body]);
     if(url==="/api/subs")return response({ok:true,subs:localSubs});
@@ -203,7 +203,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   const providerRemote=clone(base), providerPosts=[];
   let modelResponse={models:['fictional-chat'],error:''};
   providerRemote.settings.provider_setup={default:'',profiles:[],catalog:[{id:'custom',name:'自定义',plans:{custom:{label:'自定义接入',format:'chat',endpoints:{},models:[],docs:[],note:''}}}]};
-  const provider=harness(async(url,opts)=>{
+  const provider=await harness(async(url,opts)=>{
     if(url==='/api/state')return response(providerRemote);
     const body=JSON.parse(opts.body); providerPosts.push(body);
     if(body.action==='models')return response({ok:true,...modelResponse});
@@ -231,7 +231,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(form(),/id="provider-save"[^>]*disabled/,"a model is still required");
   const lookup=provider.run("fetchProviderModels()");
   assert.match(form(),/正在获取模型/); await lookup;
-  assert.match(form(),/<option value="fictional-chat" selected>/);
+  assert.match(form(),/id="provider-model"[^>]+value="fictional-chat"/);
   assert.doesNotMatch(form(),/id="provider-save"[^>]*disabled/);
   modelResponse={models:[],error:"此地址没有模型列表，请核对接入地址或手动输入模型名。"};
   provider.run('providerInput("key","fake-private-1234")'); await provider.run("fetchProviderModels()");
@@ -255,7 +255,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   // 超级清单账号: sign-in opens the browser, the page asks until it is done; WeChat picks and the phone QR go to the same endpoint
   const cloudState=clone(base), cloudPosts=[]; let polls=0;
   cloudState.settings={cloud:{servers:{cn:true},regions:{cn:"国内"},methods:{cn:[{provider:"feishu",name:"飞书"}]},logged_in:false,limits:{},usage:{wechat:{},meetings:{}}}};
-  const cloud=harness(async(url,opts)=>{
+  const cloud=await harness(async(url,opts)=>{
     if(url==="/api/state")return response(cloudState);
     const b=JSON.parse(opts.body); cloudPosts.push(b);
     if(b.op==="login")return response({ok:true,url:"http://127.0.0.1:8000/dev/authorize/feishu?state=x",provider:"feishu"});
@@ -289,7 +289,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   // Native Apple uses server-declared audiences and only sends Apple credentials to the local bridge.
   const appleState=clone(base),applePosts=[];
   appleState.settings={cloud:{servers:{cn:true},regions:{cn:"国内"},methods:{},logged_in:false,limits:{},usage:{wechat:{},meetings:{}}}};
-  const apple=harness(async(url,opts)=>{
+  const apple=await harness(async(url,opts)=>{
     if(url==="/api/state")return response(appleState);
     const b=JSON.parse(opts.body);applePosts.push(b);
     if(b.op==="methods")return response({ok:true,methods:[{provider:"apple",name:"Apple",configured:true,native:true,browser:false,client_ids:["com.agent-matrix.monitor"]},{provider:"email",name:"邮箱",configured:true}]});
@@ -312,7 +312,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   // 在等的事: 已告知 / 还没好 / a new one go to /api/reminders, and the list shows the change at once
   const remState=clone(base), remPosts=[];
   remState.reminders=[{id:5,kind:"wait",wait_for:"App 审核通过",then_do:"告诉马豪铭",status:"hit",hit:{where:"邮件",at:"2026-11-29 15:02"},days:1,source:"聊天"}];
-  const rem=harness(async(url,opts)=>{ if(url==="/api/state")return response(remState); remPosts.push([url,JSON.parse(opts.body)]); return response({ok:true,id:9}); });
+  const rem=await harness(async(url,opts)=>{ if(url==="/api/state")return response(remState); remPosts.push([url,JSON.parse(opts.body)]); return response({ok:true,id:9}); });
   await rem.run("load()");
   await rem.run("remAct(5,'notyet')");
   assert.deepEqual(remPosts.at(-1),["/api/reminders",{op:"notyet",id:5}]);
@@ -323,7 +323,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   // 邮箱验证码登录 against a stand-in local service: send the code, sign in, signed in shows
   const emState=clone(base), emPosts=[];
   emState.settings={cloud:{servers:{cn:true},regions:{cn:"国内"},methods:{cn:[]},logged_in:false,limits:{},usage:{wechat:{},meetings:{}}}};
-  const em=harness(async(url,opts)=>{
+  const em=await harness(async(url,opts)=>{
     if(url==="/api/state")return response(emState);
     const b=JSON.parse(opts.body); emPosts.push(b);
     if(b.op==="methods")return response({ok:true,methods:[{provider:"email",name:"邮箱",configured:true}]});
@@ -346,13 +346,22 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   await em.run("cloudEmailCode()"); assert.equal(emPosts.filter(b=>b.op==="email_code").length,2, "no second send while counting down");
   em.run('document.querySelector("#em-code").value="12345"'); await em.run("cloudEmailLogin()"); assert.equal(em.run("S.emailLogin.msg"),"验证码是 6 位数字");
   em.run('document.querySelector("#em-code").value="000000"'); await em.run("cloudEmailLogin()"); assert.equal(em.run("S.emailLogin.msg"),"验证码不对，还可以再试 4 次");
+  em.run('S.emailLogin.until=0; document.querySelector("#em-code").value="000000"; drafts.set("em-code","000000")');
+  await em.run("cloudEmailCode()");
+  assert.equal(em.run('document.querySelector("#em-code").value'), "", "resend clears the previous code from the visible input");
+  assert.equal(em.run('drafts.has("em-code")'), false, "a redraw cannot restore the previous code");
+  const beforeEmpty=emPosts.length;
+  await em.run("cloudEmailLogin()"); assert.equal(emPosts.length,beforeEmpty,"empty input never spends an attempt");
+  em.run('document.querySelector("#em-addr").value="other@example.com"; document.querySelector("#em-code").value="123456"');
+  await em.run("cloudEmailLogin()"); assert.equal(emPosts.length,beforeEmpty,"do not verify against a hidden previous address");
+  em.run('document.querySelector("#em-addr").value="wang@example.com"');
   em.run('document.querySelector("#em-code").value="123456"'); await em.run("cloudEmailLogin()");
   assert.deepEqual(emPosts.at(-1),{op:"email_login",region:"cn",email:"wang@example.com",code:"123456"});
   assert.equal(em.run("S.emailLogin"),null); assert.match(em.run("accountPage()"),/wang@example.com[\s\S]*退出登录/);
   // the local test environment (the server says test_login): Miles / 8888 goes through to it
   const tlState=clone(base), tlPosts=[];
   tlState.settings={cloud:{servers:{cn:true},regions:{cn:"国内"},methods:{cn:[]},logged_in:false,limits:{},usage:{wechat:{},meetings:{}}}};
-  const tl=harness(async(url,opts)=>{
+  const tl=await harness(async(url,opts)=>{
     if(url==="/api/state")return response(tlState);
     const b=JSON.parse(opts.body); tlPosts.push(b);
     if(b.op==="methods")return response({ok:true,methods:[{provider:"email",name:"邮箱",configured:true,test_login:true}]});
@@ -368,7 +377,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(tl.run("accountPage()"),/Miles · 测试账号 · 仅本机/);
   // Required login gate: no stale items, deep-link views or onboarding before verified login.
   const gatedState=clone(base);gatedState.gate={allowed:false,state:"login",user:null};gatedState.settings={onboarded:true,cloud:{servers:{cn:true},methods:{},regions:{cn:"国内"}}};
-  const gated=harness(async(url,opts)=>url==="/api/state"?response(gatedState):response({ok:true,methods:[{provider:"email",configured:true}]}));
+  const gated=await harness(async(url,opts)=>url==="/api/state"?response(gatedState):response({ok:true,methods:[{provider:"email",configured:true}]}));
   await gated.run("load()");gated.run('S.item=1;S.view="mem";S.ob={step:0};render()');
   assert.match(gated.elements.get("#main").innerHTML,/真正的AI待办，自动收，直接办。/);assert.doesNotMatch(gated.elements.get("#main").innerHTML,/认识你|测试事项/);assert.equal(gated.elements.get("#side").innerHTML,"");
   gatedState.gate={allowed:true,state:"ready",user:"one"};gatedState.settings={onboarded:false,guide_version:7};await gated.run("load()");assert(gated.run("S.ob"));
@@ -378,15 +387,15 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   gated.run('D.settings.engine="driver:External";D.settings.drivers=[{name:"External",online:true}]');assert.equal(gated.run("obReady(setupSteps())"),true);
   gated.run('D.settings.drivers=[];D.settings.api={};D.settings.engine_tests={}');assert.equal(gated.run("obReady(setupSteps())"),false);
   gatedState.gate={allowed:false,state:"different_account",user:"two",message:"另一账号的资料"};await gated.run("load()");assert.match(gated.elements.get("#main").innerHTML,/另一账号的资料/);assert.equal(gated.run("S.item"),null);
-  const saveFailure=harness(async(url)=>url==="/api/state"?response({...clone(base),settings:{onboarded:false,engine:"claude",engine_tests:{claude:{ok:true}}}}):{ok:false,status:500,json:async()=>({error:"保存失败"})});
+  const saveFailure=await harness(async(url)=>url==="/api/state"?response({...clone(base),settings:{onboarded:false,engine:"claude",engine_tests:{claude:{ok:true}}}}):{ok:false,status:500,json:async()=>({error:"保存失败"})});
   await saveFailure.run("load()");saveFailure.run('S.ob={step:OB.findIndex(x=>x.key==="done")};D.system={listener:"没在运行"}');await saveFailure.run("obDone()");assert(saveFailure.run("S.ob"));assert.equal(saveFailure.run("D.settings.onboarded"),false);
-  const usage=harness(async(url)=>url==="/api/state"?response(base):response({requests:1,complete_requests:0,incomplete_requests:1,totals:{input:null,output:null},costs:[{kind:"model_reference",currency:"USD",amount:"0.1234"}],groups:[],rows:[],history_note:"历史不完整"}));
+  const usage=await harness(async(url)=>url==="/api/state"?response(base):response({requests:1,complete_requests:0,incomplete_requests:1,totals:{input:null,output:null},costs:[{kind:"model_reference",currency:"USD",amount:"0.1234"}],groups:[],rows:[],history_note:"历史不完整"}));
   await usage.run("load()");usage.run('S.view="sys";S.setTab="usage"');await usage.run("loadUsage()");
   assert.match(usage.run("usagePage()"),/未知/);assert.match(usage.run("usagePage()"),/订阅模型计价参考（非扣费）/);assert.match(usage.run("usagePage()"),/历史不完整/);
   usage.run('S.usage={requests:0,totals:{input:null,output:null},costs:[],groups:[],rows:[]}');assert.match(usage.run("usagePage()"),/暂无法估算/);assert.doesNotMatch(usage.run("usagePage()"),/已扣费/);
   // 运行时段：点了立刻选中；账号服务没连上（401）→ 退回、原因写在这个界面里；gate 没就绪时不弹引导
   const runSettings=run=>({...clone(base),settings:{onboarded:true,guide_version:99,run}});
-  const runFail=harness(async(url)=>url==="/api/state"?response(runSettings({chosen:false,mode:"always",days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{}})):{ok:false,status:401,json:async()=>({error:"请先登录",code:"LOGIN_REQUIRED"})});
+  const runFail=await harness(async(url)=>url==="/api/state"?response(runSettings({chosen:false,mode:"always",days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{}})):{ok:false,status:401,json:async()=>({error:"请先登录",code:"LOGIN_REQUIRED"})});
   await runFail.run("load()");
   assert.match(runFail.run("runChooser(D.settings,true)"),/class="chip on" onclick="saveRun\(\{run_mode:'work'\}\)">上班时间<small class="rec">推荐/,"recommended and selected before any choice");
   const runSaving=runFail.run("saveRun({run_mode:'work'})");
@@ -394,15 +403,15 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   await runSaving;
   assert.equal(runFail.run("D.settings.run.chosen"),false,"rolled back");
   assert.match(runFail.run("runChooser(D.settings,true)"),/class="form-err" role="alert">账号服务暂时没有连上，设置没有保存/,"the reason is in the same panel");
-  const okRun=harness(async(url)=>url==="/api/state"?response(runSettings({chosen:true,mode:"work",days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{}})):response({ok:true}));
+  const okRun=await harness(async(url)=>url==="/api/state"?response(runSettings({chosen:true,mode:"work",days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{}})):response({ok:true}));
   await okRun.run("load()");assert.match(okRun.run("runChooser(D.settings,true)"),/工作日[\s\S]*工作时段/,"after the choice the days and hours open");
-  const lockedGate=harness(async()=>response({...clone(base),gate:{allowed:false,state:"offline",message:"暂时无法验证登录"},settings:{}}));
+  const lockedGate=await harness(async()=>response({...clone(base),gate:{allowed:false,state:"offline",message:"暂时无法验证登录"},settings:{}}));
   await lockedGate.run("load()");assert.equal(lockedGate.run("S.ob"),undefined,"a not-ready account service never opens the guide");
   // 新手引导：每屏一件事；名字必填；至少连一个来源才能往下走；完成时没选过运行时段就默认上班时间
   const posts2=[];
-  const guide=harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:false,guide_version:7,me:{name:"小王"},want_feishu:true,engine:"claude",engine_tests:{claude:{ok:true}},run:{chosen:false}}}); posts2.push([url,JSON.parse(opts.body)]); return response({ok:true}); });
+  const guide=await harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:false,guide_version:7,me:{name:"小王"},want_feishu:true,engine:"claude",engine_tests:{claude:{ok:true}},run:{chosen:false}}}); posts2.push([url,JSON.parse(opts.body)]); return response({ok:true}); });
   await guide.run("load()");
-  assert.deepEqual(JSON.parse(JSON.stringify(guide.run("OB.map(o=>o.key)"))),["me","tools","ai","done"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(guide.run("OB.map(o=>o.key)"))),["me","tools","store","ai","done"]);
   guide.run('S.ob={step:0}'); assert.doesNotMatch(guide.run("obView()"),/ob-alias|常用别名/,"one input: the name");
   guide.run('S.ob={step:1}'); assert.match(guide.run("obView()"),/连一个工作来源/);
   guide.run('D.settings.want_feishu=false;D.settings.want_wechat=false'); assert.match(guide.run("obView()"),/disabled onclick="obGo\(1\)">先连一个来源/,"no source yet: cannot go on");
@@ -414,13 +423,13 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.deepEqual([final[1].guide_version,final[1].run_mode],[7,"work"],"nothing chosen for the run time: 上班时间 by default");
   // 「AI 提示词驱动」已停用：选过它的旧用户自动切回 AI 订阅套餐使用，一句话说明，不报错
   const dropPosts=[];
-  const dropped=harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:true,guide_version:99,engine:"driver:Antigravity",engine_sort:"driver:Antigravity"}}); if(url==="/api/subs")return response({subs:[{name:"claude",installed:true,state:"订阅",label:"Claude Code"}]}); dropPosts.push([url,JSON.parse(opts.body)]); return response({ok:true}); });
+  const dropped=await harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:true,guide_version:99,engine:"driver:Antigravity",engine_sort:"driver:Antigravity"}}); if(url==="/api/subs")return response({subs:[{name:"claude",installed:true,state:"订阅",label:"Claude Code"}]}); dropPosts.push([url,JSON.parse(opts.body)]); return response({ok:true}); });
   await dropped.run("load()"); await new Promise(r=>setImmediate(r)); await new Promise(r=>setImmediate(r));
   assert.deepEqual(dropPosts.find(([u])=>u==="/api/settings")[1],{engine:"claude",engine_sort:"claude"},"moved back to the signed-in subscription");
   // 引导里的真实读回：只用 /api/readstats 的数字；0 或没读过就「正在读取…」，Jira 只显示最近读取时间
   let rs={ok:true,hours:24,total:7,sources:[{kind:"feishu",name:"飞书",count:7,latest_message_at:"2026-11-30T09:00:00+08:00",last_read_at:"2026-11-30T09:05:00+08:00"},{kind:"mail",name:"邮箱",count:0,latest_message_at:null,last_read_at:null},{kind:"jira",name:"Jira",count:0,latest_message_at:null,last_read_at:"2026-11-30T09:10:00+08:00"}]};
   const rsPaths=[];
-  const readback=harness(async(url)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:false,guide_version:7,want_feishu:true,want_mail:true,mail_enabled:true,jira:{},engine:"claude"}}); rsPaths.push(url); return response(rs); });
+  const readback=await harness(async(url)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:false,guide_version:7,want_feishu:true,want_mail:true,mail_enabled:true,jira:{},engine:"claude"}}); rsPaths.push(url); return response(rs); });
   await readback.run("load()");
   readback.run('S.ob={step:OB.findIndex(x=>x.key==="tools")}'); readback.run("obView()");
   await new Promise(r=>setImmediate(r)); await new Promise(r=>setImmediate(r));
@@ -432,5 +441,20 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   rsHtml=readback.run("readBlock()"); assert.match(rsHtml,/<div class="rs-h">正在读取…/); assert.doesNotMatch(rsHtml,/读到了/,"nothing read yet: no number");
   readback.run("D.settings.want_jira=true"); readback.run("S.rsAt=0"); readback.run("readBlock()"); await new Promise(r=>setImmediate(r)); await new Promise(r=>setImmediate(r));
   assert.match(readback.run("readBlock()"),/Jira<\/span><b>已连接，最近读取 \d{2}:\d{2}/,"Jira has only a last-read time");
+  const cold=await harness(async()=>{throw new Error("offline");});
+  await cold.run("D=null; load()");
+  assert.match(cold.elements.get("#main").innerHTML,/无法连接本机服务[\s\S]*重试/);
+  const oneSuggestion={id:"a".repeat(64),title:"核对报价",source:"隔离聊天",quote:"下周可能需要报价"};
+  let suggested=[oneSuggestion], decisions=0;
+  const intake=await harness(async(url,opts)=>{
+    if(url==="/api/state") return response({...base,suggestions:suggested});
+    assert.equal(url,"/api/intake/decision");
+    assert.deepEqual(JSON.parse(opts.body),{id:oneSuggestion.id,action:"accept"});
+    decisions++; suggested=[]; return response({ok:true});
+  });
+  await intake.run("load()");
+  assert.match(intake.run("suggestionList()"),/核对报价[\s\S]*收进事项/);
+  await intake.run('globalThis.b={disabled:false,parentElement:{querySelectorAll:()=>[b]}};Promise.all([decideSuggestion(b,D.suggestions[0].id,"accept"),decideSuggestion(b,D.suggestions[0].id,"accept")])');
+  assert.equal(decisions,1);assert.equal(intake.run("suggestionList()"),"");
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

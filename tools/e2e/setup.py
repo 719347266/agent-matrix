@@ -26,7 +26,7 @@ def live_fingerprint():
         with closing(sqlite3.connect(f"file:{live / 'state' / name}?mode=ro", uri=True, timeout=30)) as db:
             tables = [t for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
             out["dbs"][name] = {t: db.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in tables}
-    shim = Path.home() / ".agent-matrix/bin/xinxiang"
+    shim = path_for(live)
     out["shim_sha256"] = hashlib.sha256(shim.read_bytes()).hexdigest() if shim.exists() else None
     out["config_sha256"] = hashlib.sha256((live / "config.yaml").read_bytes()).hexdigest()
     with closing(sqlite3.connect(f"file:{live / 'state/activity.db'}?mode=ro", uri=True)) as db:
@@ -50,6 +50,7 @@ for extra in ("tasks.json",):
 
 sys.path.insert(0, str(live / "src"))
 from agent_matrix.config import load, save  # noqa: E402
+from agent_matrix.instance_command import path_for  # noqa: E402
 
 config = load(live / "config.yaml")
 config.lark_binary = str(fake)

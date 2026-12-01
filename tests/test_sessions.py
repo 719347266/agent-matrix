@@ -75,7 +75,9 @@ class SessionTests(unittest.TestCase):
         sessions.bind(self.root, "round1", "wrong-thread", only_open=True)
         history = sessions.by_item(self.root)["rec12"]
         self.assertEqual({s["link"] for s in history}, {"cindy://session/first-chat", "cindy://session/next-chat"})
-        with patch.object(local_sessions, "open_native") as opened:
+        apps = self.root / "Applications"
+        (apps / "Cindy.app").mkdir(parents=True)
+        with patch.object(sessions, "APPS", apps), patch.object(local_sessions, "open_native") as opened:
             local_sessions.open_session(self.root, self.config, "round1", original=True)
             opened.assert_called_once_with("cindy://session/first-chat")
         self.assertIsNone(sessions.conversation_link("file:///private/file"))
@@ -85,8 +87,10 @@ class SessionTests(unittest.TestCase):
         job = self.job("builtin", "本机 Claude")
         sessions.bind(self.root, job["id"], "only-this-thread", engine="gpt")
         drive._close(self.root, job, "done")
-        with patch.object(local_sessions, "open_gpt_in_chatgpt", return_value={"opened": "codex"}) as opened:
-            self.assertEqual(local_sessions.open_session(self.root, self.config, job["id"], original=True), {"opened": "codex"})
+        apps = self.root / "Applications"
+        (apps / "ChatGPT.app").mkdir(parents=True)
+        with patch.object(sessions, "APPS", apps), patch.object(local_sessions, "open_gpt_in_chatgpt", return_value={"opened": "codex"}) as opened:
+            self.assertEqual(local_sessions.open_session(self.root, self.config, job["id"], original=True), {"opened": "codex", "engine": "gpt"})
             opened.assert_called_once_with("only-this-thread")
 
     def test_original_cindy_pickup_survives_a_changed_route_without_resending(self):
@@ -117,7 +121,7 @@ class SessionTests(unittest.TestCase):
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript("CREATE TABLE sessions(id,list_preview,hidden_at,last_activity_at);"
                              "CREATE TABLE schedules(id,name); CREATE TABLE schedule_runs(session_id,schedule_id,fired_at,finished_at);")
-            db.execute("INSERT INTO schedules VALUES(1,?)", (local_sessions.SCHEDULE_NAME,))
+            db.execute("INSERT INTO schedules VALUES(1,?)", (local_sessions.schedule_name(self.root),))
             for sid, preview in [("one", "小清 #12 原始标题 已交付"), ("two", "小清 #12 原始标题 修改")]:
                 db.execute("INSERT INTO sessions VALUES(?,?,NULL,?)", (sid, preview, claimed + 1000))
                 db.execute("INSERT INTO schedule_runs VALUES(?,1,?,?)", (sid, claimed - 1000, claimed + 1000))

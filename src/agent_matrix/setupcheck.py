@@ -26,7 +26,7 @@ SETTABLE = {"owner_name", "owner_aliases", "engine", "engine_sort", "intake_mode
             "wecom_enabled", "dingtalk_enabled", "mail_enabled", "want_wecom", "want_dingtalk", "want_mail", "cindy_project", "prework_enabled", "onboarded"}
 
 
-from .setupshim import _cmd, install_shim, prompt, shim_path, work_cmd  # noqa: F401
+from .setupshim import _cmd, install_shim, prompt, work_cmd  # noqa: F401
 
 
 def _local(name, job, found, tests, here, cmd):
@@ -106,7 +106,7 @@ def report(root):
             "如果你就是 Cindy 里的 AI：直接照下面这段话做。否则请本人把这段话粘贴到 Cindy 里发送：\n" + cindy_setup_text(root)]}
 
     from . import aidrivers
-    xin = work_cmd()
+    xin = work_cmd(root)
     takeover = (f"最省事的办法：你自己来当小清的 AI，不用装别的。运行 `{xin} hello --name \"<你的名字>\" --app \"<你所在的客户端>\" --model \"<你用的模型>\"`，"
                 f"再照 `{xin} guide` 建一个每 5 分钟、带前置检查 gate 的定时任务来领活。做了这一步，这一项下面的步骤就不用做了。")
 
@@ -299,6 +299,8 @@ def main(argv=None):
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     p.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
+    from .instance_command import check_config
+    check_config(p, a.config)
     root = a.config.resolve().parent
     if a.command == "prompt":
         print(prompt(root))

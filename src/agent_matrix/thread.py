@@ -11,10 +11,12 @@ lock). The Feishu task table stays the source of truth for the item itself; this
 Everything that writes the item notebook (prework.add_note) also lands here, so owner replies,
 merges, AI steps, blockers and deliveries all show up without each caller knowing about it.
 """
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime
 import json
 from pathlib import Path
 import re
+import threading
 
 from . import db as database
 from .timeutil import TZ
@@ -47,6 +49,12 @@ def add(root, record_id, sender, kind, text, *, url=None, driver=None, at=None, 
 
 
 URL = re.compile(r"https?://[^\s；;，,)）]+")
+# What the owner did by hand, as its writer puts it in the notebook: reply.Applier.write (挂起, 换交付链接 with its
+# version), deliverables.change (加了交付 vN) and drive.hand_over(by="本人"). The owner's, as a note: an action, not words to the AI, so it does not wait for a reply
+# (reply_timing, the detail's reply state) and is not a correction for the lessons job (it reads 本人 feedback).
+OWNER_ACTS = ("本人挂起：", "本人把交付链接换成", "本人加了交付", "本人把这件事交给了", "本人 把这件事交给了")
+# What happened to a run, not something the AI said: stopped (worker), not done and retried later (itemwork.defer)
+RUN_EVENTS = ("这一轮超时", "GPT 没有启动", "本轮已停止", "没做成，已尝试")
 
 
 def closed(root, record_id, by, how, note=None, at=None):
@@ -86,13 +94,15 @@ def classify(text):
         return "me", "feedback", t[2:], None
     if t.startswith("（整理自"):
         return "me", "feedback", t, None
+    if t.startswith(OWNER_ACTS):
+        return "me", "note", t.removeprefix("本人").lstrip(), url
     if t.startswith("进度："):
         return "ai", "step", t[3:], None
     if t.startswith("卡住："):
         return "ai", "ask", t[3:], None
     if t.startswith("已交付"):  # "已交付：<url>；…" or "已交付 v2：<url>；…"
         return "ai", "deliver", t.split("；", 1)[-1] if "；" in t else t, url
-    if "开始处理" in t or "并入（" in t or t.startswith(("这一轮超时", "GPT 没有启动")):
+    if "开始处理" in t or "并入（" in t or t.startswith(RUN_EVENTS) or ("。已排队，将在" in t and t.endswith("重试。")):
         return "system", "say", t, None
     return "ai", "say", t, url
 
@@ -177,15 +187,19 @@ def history(root, record_ids=None):
         out = {}
         for rid, at, sender, kind, text, url, driver, dedupe in db.execute(
                 "SELECT record_id, at, sender, kind, text, url, driver, dedupe FROM messages" + q + " ORDER BY at, id", args):
-            if sender == "ai" and kind == "say" and (dedupe or "").startswith("note:") and text.startswith("本人要改："):
-                sender, kind, text, url = classify(text)
-                driver = None
+            if sender == "ai" and kind == "say" and (dedupe or "").startswith("note:"):
+                # a notebook line stored before classify knew it (the owner's own action, a run event): shown as
+                # whoever it really came from, without the AI's name on it
+                fixed = classify(text)
+                if fixed[0] != "ai":
+                    sender, kind, text, url = fixed
+                    driver = None
             out.setdefault(rid, {"messages": [], "deliverables": []})["messages"].append(
                 {"at": at[5:16].replace("T", " "), "iso_at": at, "from": sender, "kind": kind, "text": text, "url": url, "driver": driver})
         for rid, version, at, summary, url, confirm, assumptions, sources in db.execute(
                 "SELECT record_id, version, at, summary, url, confirm, assumptions, sources FROM deliverables" + q + " ORDER BY version", args):
             out.setdefault(rid, {"messages": [], "deliverables": []})["deliverables"].append(
-                {"v": version, "at": at[5:16].replace("T", " "), "summary": summary, "url": url, "confirm": confirm,
+                {"v": version, "at": at[5:16].replace("T", " "), "iso_at": at, "summary": summary, "url": url, "confirm": confirm,
                  "assumptions": json.loads(assumptions or "[]"), "sources": json.loads(sources or "[]")})
         return out
     finally:
@@ -237,13 +251,27 @@ def backfill(root):
 
 # ---- owner switches and the AI's judgments on new items -------------------------------------------------
 
+_readers = threading.local()
+
+
+@contextmanager
+def settings_reader(root):
+    """Reuse the page request's SQLite connection. Autocommit reads still see newly saved choices."""
+    previous = getattr(_readers, "current", None)
+    with closing(_db(root)) as db:
+        _readers.current = (Path(root), db)
+        try:
+            yield
+        finally:
+            _readers.current = previous
+
+
 def setting(root, key, default=None):
-    db = _db(root)
-    try:
+    reader = getattr(_readers, "current", None)
+    connection = nullcontext(reader[1]) if reader and reader[0] == Path(root) else closing(_db(root))
+    with connection as db:
         row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
         return json.loads(row[0]) if row else default
-    finally:
-        db.close()
 
 
 def set_setting(root, key, value):

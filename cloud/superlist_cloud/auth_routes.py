@@ -27,34 +27,42 @@ def email_open(request):
         fail(503, "LOGIN_NOT_CONFIGURED", "邮箱登录暂未开通，请选择其它登录方式")
 
 
-@router.post("/email/code")
-def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
+def issue_email_code(db, request, destination):
+    """生成并发出一个邮箱验证码。登录页和远程 MCP 授权页共用同一套限频和有效期。"""
     settings = request.app.state.settings
     email_open(request)
+    if destination == dedicated.LOGIN_NAME:   # 开发者账号的专用地址不收信，只能用密码登录
+        fail(400, "PASSWORD_ONLY", "这个地址只能用专用账号密码登录")
     rate_limit(
         db,
-        "identity:" + digest(body.destination),
+        "identity:" + digest(destination),
         settings.otp_hour_limit or settings.auth_account_hour_limit,
         settings.otp_interval,
     )
     code = f"{secrets.randbelow(1000000):06d}"
     db.execute(
-        update(OTP).where(OTP.identity == body.destination).values(consumed=True)
+        update(OTP).where(OTP.identity == destination).values(consumed=True)
     )
     db.add(
         OTP(
-            identity=body.destination,
-            code_hash=code_hash(settings, body.destination, code),
+            identity=destination,
+            code_hash=code_hash(settings, destination, code),
             expires_at=now() + timedelta(seconds=settings.otp_seconds),
         )
     )
     # 先提交限频和验证码；发送失败也消耗发送额度，避免下游被无限调用。
     db.commit()
     try:
-        request.app.state.code_sender.send(body.destination, code)
+        request.app.state.code_sender.send(destination, code)
     except Exception as exc:   # 日志里没有验证码，邮箱打码
-        log.warning("验证码发送失败 to=%s error=%s", mask(body.destination), type(exc).__name__)
+        log.warning("验证码发送失败 to=%s error=%s", mask(destination), type(exc).__name__)
         fail(503, "DELIVERY_UNAVAILABLE", "验证码发送失败，请稍后再试")
+
+
+@router.post("/email/code")
+def send_code(body: CodeRequest, request: Request, db=Depends(get_db)):
+    settings = request.app.state.settings
+    issue_email_code(db, request, body.destination)
     return {
         "message": "验证码已发送，请在有效期内输入",
         "expires_in": settings.otp_seconds,

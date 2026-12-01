@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from agent_matrix import setupcheck, thread
+from agent_matrix.instance_command import command
 
 BARE = {"listener": "没在运行", "engines": {"codex": False, "claude": False, "gemini": False}, "slack": None,
         "record": {"feishu_ready": False}, "here": {"platform": "mac", "npm": False, "lark_cli": False, "client": False, "python": "/x/python"}}
@@ -19,9 +20,7 @@ class SetupCheckTests(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         (self.root / "state").mkdir()
         (self.root / "config.yaml").write_text("intake_mode: all\n", encoding="utf-8")
-        shim = patch("agent_matrix.setupshim.install_shim", return_value="/x/bin/xinxiang-setup")
-        shim.start()
-        self.addCleanup(shim.stop)
+        self.setup_cmd = command(self.root, "xinxiang-setup")
 
     def report(self, system):
         with patch("agent_matrix.app.system_info", return_value=system):
@@ -33,14 +32,14 @@ class SetupCheckTests(unittest.TestCase):
         self.assertFalse(rep["ready"])
         self.assertEqual([x["key"] for x in rep["items"] if x["need"] and not x["ok"]], ["listener", "engine"])
         steps = "\n".join(by["engine"]["steps"])
-        for words in ("Node.js", "npm install -g @openai/codex", "codex login", "/x/bin/xinxiang-setup test codex"):
+        for words in ("Node.js", "npm install -g @openai/codex", "codex login", self.setup_cmd + " test codex"):
             self.assertIn(words, steps)
         self.assertIn("install-listen.sh", by["listener"]["steps"][0])
         self.assertFalse(by["me"]["need"])                                # nothing is read yet: the name can wait
         self.assertTrue(by["feishu"]["ok"])                               # not wanted: not a step
         said = setupcheck.text(rep)
         self.assertIn("【要处理】做事的 AI：本机 GPT", said)
-        self.assertIn("/x/bin/xinxiang-setup doctor", said)
+        self.assertIn(self.setup_cmd + " doctor", said)
 
     def test_wanting_feishu_makes_it_a_step_and_asks_for_the_name(self):
         thread.set_setting(self.root, "want_feishu", True)
@@ -159,7 +158,7 @@ class SetupCheckTests(unittest.TestCase):
 
     def test_the_message_for_the_owners_ai_and_what_it_may_set(self):
         said = setupcheck.prompt(self.root)
-        for words in ("/x/bin/xinxiang-setup doctor", "不要让我自己去敲", "不要在对话里问我要密码", "hello --name", "next --driver",
+        for words in (self.setup_cmd + " doctor", "不要让我自己去敲", "不要在对话里问我要密码", "hello --name", "next --driver",
                       "gate --driver", "定时任务", "不要用 --wait 守着"):
             self.assertIn(words, said)
         self.assertNotIn("--wait 600", said)                                    # nobody is asked to stay on the line

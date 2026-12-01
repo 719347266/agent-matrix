@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import secrets
+import gzip
 import subprocess
 import sys
 import threading
@@ -33,10 +34,12 @@ from .timeutil import TZ
 
 POLL_CHOICES = (1, 5, 10, 15, 30, 60)  # 多久读一次聊天, minutes
 
+from . import uiassets
+
 PAGE = Path(__file__).with_name("app") / "xinxiang.html"
 
 
-OWNER_ACTS = {"/api/commands", "/api/cmd", "/api/say", "/api/plan", "/api/item/new", "/api/item/ai", "/api/session/start",
+OWNER_ACTS = {"/api/commands", "/api/cmd", "/api/say", "/api/plan", "/api/item/new", "/api/item/ai", "/api/session/start", "/api/item/chat-done",
               "/api/session/pickup"}   # the owner asks 小清 to do something: it runs now, whatever the hours
 
 
@@ -182,6 +185,17 @@ def _full_at(value, now=None):
     return text[:16]
 
 
+def _handed_view(root, item):
+    from .itemwork import handed_of
+    h = handed_of(root, item["rid"]) or {}
+    if not h:
+        return None
+    s = next((x for x in item.get("sessions") or [] if x.get("job") == h.get("job")), None)
+    return {"at": str(h.get("at") or "")[5:16].replace("T", " "), "done": h.get("done") or "", "next": h.get("next") or "",
+            "choices": h.get("choices") or [], "job": h.get("job"), "returned": bool(h.get("returned")),
+            "open_with": (s or {}).get("open_with") or "", "can_open": bool(s and s.get("can_open"))}
+
+
 def _conversations(root, items, running, external):
     """对话中心: 小清's own chats and ALL AI sessions working (or that worked) on items (Claude / Codex / Cindy / Gemini),
     each tagged with its real unified project name, status, item number, and native open link so every task run can be
@@ -258,7 +272,7 @@ def _conversations(root, items, running, external):
             "at": at, "project": meta["project"], "initiator": meta["initiator"],
             "items": meta["items"], "engine": s.get("engine") or "", "driver": s.get("driver") or "",
             "status": "回复中" if working else "已结束",
-            "working": working, "local": bool(s.get("local")),
+            "working": working, "local": bool(s.get("local")), "open_with": s.get("open_with") or "",
             "can_open": bool(s.get("can_open") or s.get("native_job") or s.get("job")),
         })
     item_convs.sort(key=lambda x: x["at"], reverse=True)               # newest first,
@@ -368,11 +382,20 @@ def login_state(root,gate):
     return {"gate":gate,"page":page_version(),"today":datetime.now(TZ).date().isoformat(),"items":[],"threads":{},"deliverables":{},"inbox":[],"worker":{},"settings":{"cloud":cloud},"commands":[]}
 
 
-def build_state(root):
+def build_state(root, *, recent_commands=None):
+    from . import account_gate, thread
+    root = Path(root)
+    gate = account_gate.status(root)
+    if not gate["allowed"]:
+        return login_state(root, gate)
+    with thread.settings_reader(root):
+        return _ready_state(root, gate, recent_commands)
+
+
+def _ready_state(root, gate, recent_commands):
     from . import inbox, positioning, thread, task_calendar
     from .snapshot import _snapshot
     from .workenv import is_running, read_status
-    root = Path(root)
     broken = {}
 
     def part(name, fn, default):
@@ -387,10 +410,8 @@ def build_state(root):
             activity.swallowed(root, f"app.build_state.{name}", exc)
             print(f"超级清单页面「{name}」出错：", traceback.format_exc(), file=sys.stderr, flush=True)
             return default
-    from .account_gate import status as account_status
-    gate=account_status(root)
-    if not gate['allowed']:
-        return login_state(root,gate)
+    # A command may finish while items are being read. An older item snapshot must never certify it as done.
+    commands = recent_commands() if recent_commands is not None else []
     snap = part("事项", lambda: _snapshot(root), {})
     rows = snap.get("rows") or []
     n_of = {r.get("record_id"): _num(r.get("编号")) for r in rows}
@@ -407,7 +428,6 @@ def build_state(root):
     items, threads, deliverables = [], {}, {}
     try:  # which items the owner strung together, and which look related but are not linked yet
         from . import itemlinks
-        from .textmatch import similarity
         linked = itemlinks.pairs(root)
         by_ai = {pair for pair, who in itemlinks.made_by(root).items() if who == "AI"}
     except Exception:
@@ -424,10 +444,14 @@ def build_state(root):
 
     parent_of = {r.get("record_id"): _first(r.get("父事项")) for r in rows}
 
+    from .textmatch import pairs, subject, overlap
+    title_pairs = {rid: pairs(subject(title)) for rid, title in titled}
+
     def suggest(rid, title):
+        signature = title_pairs.get(rid) or pairs(subject(title))
         joined = {x for pair in linked if rid in pair for x in pair}
         joined |= {parent_of.get(rid)} | {c for c, p in parent_of.items() if p == rid}  # its own 备材料 / parent
-        scored = sorted(((similarity(title, t), other) for other, t in titled if other != rid and other not in joined), reverse=True)
+        scored = sorted(((overlap(signature, title_pairs[other]), other) for other, t in titled if other != rid and other not in joined), reverse=True)
         return [n_of[other] for score, other in scored[:3] if score >= 0.45]
     def add_item(r):   # one item at a time: a broken record is left out and named, the rest still shows
         n = n_of.get(r.get("record_id"))
@@ -495,6 +519,8 @@ def build_state(root):
         item["provider_for"] = provider_assignments.get(item["rid"])
         item["task_model"] = item_models.get(item["rid"])
         item["sessions"] = sessions_of.get(item["rid"], [])
+        if item["progress"] == "交给你接着聊":   # itemwork.HANDED: handed to the owner to talk through: what to decide, which conversation it was
+            item["handed"] = part("交给你接着聊", lambda: _handed_view(root, item), None)
     part("来源和人", lambda: _origins(root, rows, items), None)
     from . import organization
     part("事项归属", lambda: organization.decorate(root, rows, items, project_list, placed), None)
@@ -523,15 +549,19 @@ def build_state(root):
             "blocks": m["blocks"], "at": str(m.get("at") or "")[:19], "read": m["read"]}  # blocks: the whole message, opened in place
            for m in part("动态", lambda: inbox.messages(root, 150), [])]
     judged = {n_of[rid]: j for rid, j in part("判断记录", lambda: thread.judgments(root), {}).items() if n_of.get(rid)}
+    from .config import load as load_config
+    cfg = part("本机配置", lambda: load_config(root / "config.yaml"), None)
     settings = {"auto_assign": bool(thread.setting(root, "auto_assign", False)),
                 "builtin_driver": True if not aidrivers_external() else bool(thread.setting(root, "builtin_driver", True)),
                 "engine": thread.setting(root, "engine", "codex"),
                 "onboarded": bool(thread.setting(root, "onboarded", False)),
                 "guide_version": int(thread.setting(root, "guide_version", 0) or 0),   # which first-run guide the owner went through
-                "prework_enabled": _config_flag(root, "prework_enabled"),
-                "worker_mcp": _config_flag(root, "worker_mcp_tools"),
-                "worker_sandbox": _config_flag(root, "worker_sandbox")}
+                "prework_enabled": bool(getattr(cfg, "prework_enabled", False)),
+                "worker_mcp": bool(getattr(cfg, "worker_mcp_tools", False)),
+                "worker_sandbox": bool(getattr(cfg, "worker_sandbox", False))}
     settings["engine_sort"] = thread.setting(root, "engine_sort", settings["engine"] if settings["engine"] != "cindy" else "codex")
+    from . import context_sources
+    settings["context_sources"] = part("资料来源", lambda: context_sources.view(root, cfg, gate.get("user")), {}) if cfg else {}
     settings["pickup_buddy"] = (root / "state/cindy-pickup.json").is_file()
     settings["cindy_project"] = thread.setting(root, "cindy_project", "")
     from . import approvals
@@ -569,9 +599,7 @@ def build_state(root):
         settings["wake"] = {}
     try:  # where conversations open and items are picked up (设置 → AI 对话)
         from . import local_sessions
-        from .config import load as load_config
-        found = local_sessions.apps(load_config(root / "config.yaml"))
-        cfg = load_config(root / "config.yaml")
+        found = local_sessions.apps(cfg)
         settings["models"] = {"codex": cfg.worker_model, "claude": cfg.worker_claude_model, "gemini": cfg.worker_gemini_model}
         from . import modelcheck, taskmodels
         settings["task_models"] = taskmodels.view(root, cfg)
@@ -614,30 +642,35 @@ def build_state(root):
                         gpt_open=local_sessions.gpt_open_choice(root, found))
     except Exception as exc:
         activity.swallowed(root, "app.build_state", exc)
-    return {"demo": False, "gate":gate, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
+    from .intake_suggestions import pending as pending_suggestions
+    return {"demo": False, "commands": commands, "suggestions": part("收进建议", lambda: pending_suggestions(root), []), "gate":gate, "page": page_version(), "today": datetime.now(TZ).date().isoformat(), "generated_at": datetime.now(TZ).strftime("%H:%M:%S"),
             "settings": settings, "judgments": judged, "reply_timing_summary": timing_summary,
             "guide": "",   # 同上：接入说明不再对页面公开
             **part("记忆", lambda: memory_view(root, items), {}),
             **part("通讯录", lambda: _contacts_view(root, items), {"people": [], "meetings": []}),
-            "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) else [],
+            "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) or any(settings["context_sources"].get(k, {}).get("enabled") for k in ("google_workspace", "microsoft_workspace")) else [],
             "snapshot_at": str(snap.get("at") or "")[11:16], "items": items, "projects": project_list, "threads": threads, "deliverables": deliverables,
             "worker": worker, "approvals": waiting, "inbox": box, "running": running_sessions, "local_sessions": external,
-            "settling_chats": part("正在沟通中", lambda: _settling_chats(root), []),
+            "settling_chats": part("正在沟通中", lambda: _settling_chats(root, cfg), []),
             "reminders": part("在等的事", lambda: _reminders_view(root, snap.get("rows") or []), []),
             "conversations": part("对话中心", lambda: _conversations(root, items, running_sessions, external), []),
-            "system": {**part("系统状态", lambda: system_info(root), {}), "store": part("存储", lambda: store_info(root), {}),
+            "system": {**part("系统状态", lambda: system_info(root, cfg), {}), "store": part("存储", lambda: store_info(root), {}),
                        "update": part("版本更新", lambda: _update_status(root), {})}, "bugs": _bugs(root), "build": _build_info(), "broken": broken}
 
 
 def _work_views(root, items):
     """item["work"]: the kind of deliverable, how settled its spec is, the 做事方式, and what the AI handed in besides the
     deliverable: the outline waiting for the owner, the review it did (自审), from the item's kept folder."""
-    from . import specs
+    from . import specs, thread
+    overrides = thread.setting(root, "work_mode:items", {}) or {}
+    default_mode = specs.mode(root)
     for item in items:
+        own = overrides.get(item["rid"], "")
+        mode = own if own in specs.MODES else default_mode
         folder = Path(root) / "state/work" / item["rid"]
         p = specs.read_plan(folder) if folder.is_dir() else None
         if not p:
-            item["work"] = {"mode": specs.mode(root, item["rid"]), "own_mode": _own_mode(root, item["rid"])}
+            item["work"] = {"mode": mode, "own_mode": own}
             continue
         def read(name):
             try:
@@ -646,9 +679,9 @@ def _work_views(root, items):
                 return ""
         review = [ln.strip() for ln in read("自审.md").splitlines() if ln.strip() and not ln.startswith("#")]
         kind = p.get("kind") or ""
-        item["work"] = {"kind": kind, "spec": specs.state(root, kind)["label"] if kind else "", "mode": specs.mode(root, item["rid"]),
+        item["work"] = {"kind": kind, "spec": specs.state(root, kind)["label"] if kind else "", "mode": mode,
                         "lessons": specs.lessons(root, kind) if kind and item.get("status") not in ("完成", "取消") else [],
-                        "own_mode": _own_mode(root, item["rid"]), "outline": read("提纲.md")[:6000],
+                        "own_mode": own, "outline": read("提纲.md")[:6000],
                         "waiting_outline": bool(p.get("outline")) and bool(read("提纲.md")) and item.get("status") == "卡住",
                         "review": review[:30], "fixed": sum(1 for ln in review if "改" in ln[:6])}
 
@@ -659,11 +692,6 @@ def _xiaobo_view(root):
     skills = xiaobo.installed_skills_cached()
     return {"name": xiaobo.NAME, "access": xiaobo.access(root), "folders": xiaobo.folders(root), "skills": len(skills), "scores": xiaobo.scores(root),
             "skill_names": [s["name"] for s in skills][:300], "dossiers": [d["name"] for d in xiaobo.dossiers(root)]}
-
-
-def _own_mode(root, rid):
-    from .thread import setting
-    return (setting(Path(root), "work_mode:items", {}) or {}).get(rid, "")
 
 
 def _specs_module():
@@ -681,9 +709,18 @@ def _contacts_view(root, items):
         p=item.get("participants") or {}
         extra.extend([p.get("initiator"),p.get("executor"),p.get("feedback"),*(p.get("related") or []),(item.get("ownership") or {}).get("client")])
     asked = contacts._get(root, contacts.ASKED)
-    people = contacts.directory(root, contacts.self_names(root), [x for x in extra if x])
+    from . import reminders
+    me = contacts.self_names(root)
+    people = contacts.directory(root, me, [x for x in extra if x])
+    now, waiting = datetime.now(TZ), reminders.listing(root)
     for p in people:
-        p["text"] = re.sub(r"^#\s+.*\n+", "", contacts.understanding(root, p["name"]).strip())
+        kept = re.sub(r"^#\s+.*\n+", "", contacts.strip_live(contacts.understanding(root, p["name"])).strip())
+        try:   # what is going on with them and how to follow up: worked out now, from the items and chats
+            going = contacts.live(root, p, items, now, me, dates.get(p["name"]) or [], waiting)
+        except Exception as exc:
+            activity.swallowed(root, "app.contacts_live", exc)
+            going = ""
+        p["text"] = "\n\n".join(x for x in (kept, going) if x)
         p["asked"] = p["name"] in asked
         p["enough"] = contacts.enough(p)
         p["style"] = contacts.style(root, p["name"])
@@ -805,10 +842,9 @@ def _take_waiting_tasks(root, config, commands):
 
 
 def page_version():
-    """Changes whenever the page file changes, so an open window can notice and reload itself."""
-    from hashlib import sha256
+    """Fingerprint of the shell, stylesheet and the complete module graph."""
     try:
-        return sha256(PAGE.read_bytes()).hexdigest()[:12]
+        return uiassets.snapshot(PAGE).version
     except OSError:
         return ""
 
@@ -927,7 +963,7 @@ def _cloud_view(root, config):
         view["membership"] = membership.summary(root, config)
         if membership.windows():   # Windows 版不放会员相关内容：套餐名、价格、天数、点数、微信二维码都不下发
             view["windows_edition"] = True
-            for k in ("plan", "plan_name", "plan_label", "trial", "days_left", "credits", "prices", "upgrade", "limits"):
+            for k in ("plan", "plan_name", "plan_label", "trial", "days_left", "trial_days", "trial_ends_at", "credits", "prices", "upgrade", "limits"):
                 view.pop(k, None)
     except Exception as exc:
         activity.swallowed(root, "app.membership", exc)
@@ -1140,7 +1176,7 @@ def outside_view(root, config):
     return out
 
 
-def system_info(root):
+def system_info(root, config=None):
     import sqlite3
     names = {"im.message.receive_v1": "飞书回复", "card.action.trigger": "卡片按钮", "task.task.update_user_access_v2": "飞书任务",
              "vc.meeting.participant_meeting_ended_v1": "会议结束", "vc.note.generated_v1": "纪要生成"}
@@ -1158,15 +1194,6 @@ def system_info(root):
         db.close()
     except Exception:
         status, beat, slack, jira, notion_url, wechat_status, wechat_watch, poll_intervals, feishu_health = {}, None, None, None, None, None, [], {}, None
-    if jira:
-        try:
-            from .config import load
-            cfg = load(Path(root) / "config.yaml")
-            jira["others"], jira["unassigned"] = cfg.jira_others, cfg.jira_unassigned_projects
-            jira["owner_field"] = cfg.jira_owner_field.get("name", "")
-            jira["title_fields"] = list(dict.fromkeys(x["name"] for x in cfg.jira_title_fields))
-        except Exception:
-            jira["others"], jira["unassigned"], jira["owner_field"] = [], [], ""
     alive = False
     try:
         alive = datetime.now(TZ) - datetime.fromisoformat(beat) < timedelta(minutes=3)
@@ -1175,7 +1202,14 @@ def system_info(root):
     from .config import load
     from .workenv import claude_binary, codex_binary, gemini_binary
     try:
-        config = load(Path(root) / "config.yaml")
+        config = config or load(Path(root) / "config.yaml")
+        if jira:
+            try:
+                jira["others"], jira["unassigned"] = config.jira_others, config.jira_unassigned_projects
+                jira["owner_field"] = config.jira_owner_field.get("name", "")
+                jira["title_fields"] = list(dict.fromkeys(x["name"] for x in config.jira_title_fields))
+            except (TypeError, AttributeError, KeyError):
+                jira["others"], jira["unassigned"], jira["owner_field"], jira["title_fields"] = False, [], "", []
         found = {"codex": bool(codex_binary(config)), "claude": bool(claude_binary(config)), "gemini": bool(gemini_binary(config))}
         mode = {"local": "feishu", "feishu": "feishu"}.get(config.item_store, config.item_store)
         record = {"review_every": config.chat_review_every_minutes, "settle_minutes": getattr(config, "chat_settle_minutes", 3),
@@ -1247,13 +1281,12 @@ def run_command(root, text):
     return {"ok": "✓" in reply, "reply": reply}
 
 
-def _settling_chats(root):
+def _settling_chats(root, cfg=None):
     """Active conversations currently inside the quiet settle window (正在沟通中，暂缓成单)."""
     import sqlite3
     from . import chat_review
     from .config import load as load_config
     try:
-        cfg = load_config(Path(root) / "config.yaml")
         with closing(database.read(Path(root) / "state/state.db")) as db:
             rows = db.execute("SELECT message_id,chat_id,chat_name,chat_mode,sender_id,sender_name,sent_at,text,context,kind "
                               "FROM chat_candidates WHERE status='pending' ORDER BY sent_at").fetchall()
@@ -1262,6 +1295,10 @@ def _settling_chats(root):
     if not rows:
         return []
     keys = ("message_id", "chat_id", "chat_name", "chat_mode", "sender_id", "sender_name", "sent_at", "text", "context", "kind")
+    try:
+        cfg = cfg or load_config(Path(root) / "config.yaml")
+    except (OSError, ValueError):
+        return []
     _, settling = chat_review.partition_settling(cfg, [dict(zip(keys, r)) for r in rows], datetime.now(TZ))
     return settling
 
@@ -1332,14 +1369,6 @@ def _recent_chats(root, limit=30):
         return []
 
 
-def _config_flag(root, name):
-    from .config import load
-    try:
-        return bool(getattr(load(root / "config.yaml"), name))
-    except Exception:
-        return False
-
-
 def say(root, n, text):
     """The owner talks to an item's AI conversation: recorded as an addition, and the AI picks it up."""
     from . import thread
@@ -1369,9 +1398,14 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, kind="application/json; charset=utf-8", cache=False):
         if isinstance(body, (dict, list)):
             body = _product_words(body, code)   # nothing technical reaches the page: product words only, detail to logs/debug.log
-        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         try:
             self.send_response(code)
+            if len(data) > 8192 and (self.path == "/api/state" or kind.startswith(("text/html", "text/css", "text/javascript"))):
+                self.send_header("Vary", "Accept-Encoding")
+                if any(v.strip().lower() == "gzip" for v in self.headers.get("Accept-Encoding", "").split(",")):
+                    data = gzip.compress(data, compresslevel=1)
+                    self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
@@ -1387,14 +1421,36 @@ class Handler(BaseHTTPRequestHandler):
         if not self._ok_host():
             return self._send(403, {"error": "forbidden"})
         path = urlparse(self.path).path
+        if path == "/api/startup":
+            from hashlib import sha256
+            return self._send(200, sha256(("startup:" + self.server.token).encode()).hexdigest().encode(), "text/plain")
         if path in {"/", "/index.html"}:
-            page = PAGE.read_text(encoding="utf-8")
-            page = page.replace("/*__PAGE__*/\"\"", json.dumps(page_version())).replace("/*__TOKEN__*/\"\"", json.dumps(self.server.token))
-            return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+            page = uiassets.snapshot(PAGE)
+            self.server.ui_page = page  # immutable assets pinned by this shell
+            return self._send(200, page.html(self.server.token).encode(), "text/html; charset=utf-8")
+        if path.startswith("/ui/"):
+            page = getattr(self.server, "ui_page", None)
+            asset = page.asset(path) if page else None
+            if asset is None:
+                asset = uiassets.snapshot(PAGE).asset(path)
+            if asset is None:
+                return self._send(404, {"error": "not found"})
+            return self._send(200, *asset, cache=True)
         if path not in {"/api/state"} and not path.startswith(("/xiaobo/","/brands/","/icon","/favicon")):
             from .account_gate import status as account_status
             gate=account_status(self.server.root)
             if not gate['allowed']:return self._send(401,{"error":gate['message'],"code":"LOGIN_REQUIRED"})
+        if path == "/oauth/context":
+            from . import context_sources
+            from .models import MatrixError
+            try:
+                message = context_sources.callback(self.server.root, self.path)
+                code = 200
+            except MatrixError as exc:
+                code, message = 400, str(exc)
+            except Exception:
+                code, message = 500, "未能完成只读授权，请返回超级清单重试。"
+            return self._send(code, message.encode("utf-8"), "text/plain; charset=utf-8")
         if path == "/oauth/mail":   # back from Google / Microsoft's consent page (the state ties it to the click here)
             return self._send(200, _mail_oauth_back(self.server.root, self.path).encode("utf-8"),
                               "text/html; charset=utf-8")
@@ -1428,7 +1484,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, icon.read_bytes(), "image/png")
             return self._send(404, {"error": "no icon"})
         if path == "/api/xiaobo/file":   # a picture the owner added, shown in the conversation (only 小清's own 附件)
-            from urllib.parse import parse_qs
             from . import xiaobo_chat
             q = parse_qs(urlparse(self.path).query)
             if not secrets.compare_digest((q.get("t") or [""])[0], self.server.token):
@@ -1441,7 +1496,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/readstats":   # 新手引导「读到了 N 条最近消息」：各来源最近读到的条数与最后读取时间（本机真实记录，只读）
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
-            from urllib.parse import parse_qs
             from . import readstats
             q = parse_qs(urlparse(self.path).query)
             try:
@@ -1452,7 +1506,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/runlog":   # 运行日志: the background program's own log file (every timer run, worker step, detection, error)
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
-            from urllib.parse import parse_qs
             q = parse_qs(urlparse(self.path).query)
             try:
                 after = int((q.get("after") or ["0"])[0])
@@ -1483,9 +1536,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return self._send(403, {"error": "forbidden"})
             try:
-                data=build_state(self.server.root)
-                commands = self.server.commands.recent() if data.get("gate",{}).get("allowed") else []
-                return self._send(200, {**data, "commands": commands})
+                return self._send(200, build_state(self.server.root, recent_commands=self.server.commands.page_receipts))
             except Exception as exc:
                 import traceback
                 print("超级清单页面数据出错：", traceback.format_exc(), file=sys.stderr, flush=True)   # into logs/listen.log
@@ -1495,7 +1546,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
-        if urlparse(self.path).path != "/api/cloud":
+        if urlparse(self.path).path not in {"/api/cloud", "/api/client-error"}:   # a page error is reported even before sign-in
             from .account_gate import status as account_status
             gate=account_status(self.server.root)
             if not gate['allowed']:return self._send(401,{"ok":False,"reply":gate['message'],"code":"LOGIN_REQUIRED"})
@@ -1523,6 +1574,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
         try:
+            if path == "/api/client-error":   # 页面画的时候出错了：页面自己报上来，写进 logs/debug.log，不含事项内容
+                from . import client_errors
+                return self._send(200, {"ok": True, "written": client_errors.record(root, body)})
             if path in {"/api/commands", "/api/cmd", "/api/say"}:
                 if path == "/api/say":
                     body = {**body, "kind": "say"}
@@ -1534,6 +1588,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/commands/dismiss":
                 self.server.commands.dismiss(str(body.get("id") or ""))
                 return self._send(200, {"ok": True})
+            if path == "/api/mcp":   # 允许 AI 访问（远程 MCP）：开关、连接提示词、有效授权、个人访问令牌
+                from . import mcp_link
+                return self._send(200, mcp_link.handle(root, body))
             if path == "/api/hymem":  # 检索增强: save the owner's endpoint and key, test them, or search (for AI jobs)
                 from . import hymem
                 from .config import load as load_config, save as save_config
@@ -1631,11 +1688,19 @@ class Handler(BaseHTTPRequestHandler):
                                         "reply": "；".join(failed.values())[:200], "left": len(tidy.updates(root))})
             if path == "/api/chatlog":  # what became of each chat line read (设置 → 聊天判断)
                 return self._send(200, {"ok": True, "lines": chatlog(root)})
+            if path == "/api/intake/decision":
+                from .intake_suggestions import decide
+                from .models import MatrixError
+                try:
+                    decide(root, body.get("id"), body.get("action"))
+                except MatrixError as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
+                return self._send(200, {"ok": True})
             if path == "/api/item/new":  # the owner adds an item by hand
                 from . import manual
                 from .models import MatrixBusy, MatrixError
                 try:
-                    return self._send(200, {"ok": True, **manual.add(root, body.get("title"), body.get("who") or "我", body.get("due"), body.get("note"))})
+                    return self._send(200, {"ok": True, **manual.add(root, body.get("title"), body.get("who") or "我", body.get("due"), body.get("note"), request_id=body.get("request_id"))})
                 except MatrixBusy:
                     return self._send(400, {"ok": False, "reply": "后台正忙，过几秒再点一次。"})
                 except MatrixError as exc:
@@ -1829,6 +1894,13 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from .config import load as load_config
                     from .workenv import kick
+                    if body.get("op") == "route":   # the owner says which way it goes: 后台做完 / 先做几步再交给你
+                        if xiaobo.set_route(root, rid, str(body.get("mode") or "")):
+                            thread.add(root, rid, "me", "feedback", f"改成：{xiaobo.route_of(xiaobo.plan_of(root, rid)['plan'])}")
+                        return self._send(200, {"ok": True})
+                    if body.get("op") == "reference":
+                        xiaobo.change_reference(root, rid, body.get("revision"), body.get("url"))
+                        return self._send(200, {"ok": True})
                     if body.get("op") == "retry":
                         p = xiaobo.plan_of(root, rid) or {}
                         if p.get("state") != "skipped":
@@ -1841,12 +1913,13 @@ class Handler(BaseHTTPRequestHandler):
                         from .config import load
                         from .engines import item_engine
                         taskmodels.resolve(root, load(root / "config.yaml"), "execute", item_engine(root, rid), rid)
-                    done = xiaobo.approve(root, rid, body.get("revision")) if body.get("op") == "approve" else None
+                    choice = body.get("choice") if isinstance(body.get("choice"), str) else None   # a direction picked right in the plan
+                    done = xiaobo.approve(root, rid, body.get("revision"), choice) if body.get("op") == "approve" else None
                 except ValueError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 if not done:
                     return self._send(400, {"ok": False, "reply": "这份计划已经不在等你了，刷新看看。"})
-                thread.add(root, rid, "me", "feedback", "照小清的计划做")
+                thread.add(root, rid, "me", "feedback", f"照小清的计划做，方向选：{choice}" if choice else "照小清的计划做")
                 threading.Thread(target=kick, args=(root, load_config(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
                 return self._send(200, {"ok": True})
             if path == "/api/xiaobo":   # 小清 may read these folders (only these), and which ones there are to pick from
@@ -1861,9 +1934,17 @@ class Handler(BaseHTTPRequestHandler):
                             xiaobo_chat.new(root)
                         elif op == "switch":
                             xiaobo_chat.switch(root, body.get("cid") or "")
-                        if op == "item":   # one item's own conversation with 小清 (its detail page), found or started
-                            body = {**body, "cid": xiaobo_chat.for_item(root, body.get("rid"), body.get("n"), body.get("title") or "")}
-                        cid = xiaobo_chat._cid(root, body.get("cid") if op not in ("new", "switch") and body.get("cid") is not None else None)
+                        item = body.get("rid") if op == "item" else body.get("item")
+                        if (item is not None or op == "item") and body.get("cid") is None:
+                            cid = xiaobo_chat.for_item(root, item, body.get("n"), body.get("title") or "",
+                                                       create=op in ("say", "model"))
+                            if cid is None:  # Preview the thread without reading the currently open chat or creating an empty one.
+                                return self._send(200, {"ok": True, "cid": None, "messages": xiaobo_chat.with_thread(root, [], rid=str(item)),
+                                                        "thinking": False, "live": None, "queued": [], "paused": False,
+                                                        "convs": xiaobo_chat.conversations(root), "conv": {"item": str(item), "n": body.get("n"), "engine": xiaobo_chat.meta(root).get("engine", "")},
+                                                        "using": xiaobo_chat.model_label(root, config), "choices": xiaobo_chat.available(config, root)})
+                        else:
+                            cid = xiaobo_chat._cid(root, None if op in ("new", "switch") else body.get("cid"))
                         if op == "model":
                             xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"), config=config,
                                                   effort=body.get("effort") if isinstance(body.get("effort"), str) else None)
@@ -2437,6 +2518,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not module:
                     return self._send(400, {"ok": False, "reply": "不认识要试的是什么。"})
                 return self._send(200, module.check(load(root / "config.yaml")))
+            if path == "/api/context":
+                from . import context_sources
+                from .models import MatrixError
+                try:
+                    result = context_sources.action(root, body, self.server.server_address[1])
+                except MatrixError as exc:
+                    result = {"ok": False, "reply": str(exc)}
+                except Exception:
+                    result = {"ok": False, "reply": "读取失败，请核对所选资料与访问权限，再重试。"}
+                return self._send(200, result)
             if path == "/api/mail":   # 邮箱：加一个、试一下、关掉 / 打开、删掉
                 return self._send(200, _mail_api(root, body))
             if path == "/api/telegram":   # 电报：填 token 并试一下、试读、关掉 / 打开、移除
@@ -2588,6 +2679,13 @@ class Handler(BaseHTTPRequestHandler):
                                                                history=_history_text(root, row["record_id"], 40), **extra)})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/item/chat-done":   # 聊完了，接着做: the owner talked it through in the AI's own conversation
+                from .models import MatrixError
+                from .drive import chat_returned
+                try:
+                    return self._send(200, chat_returned(root, str(body.get("rid") or ""), by="me", summary=str(body.get("summary") or "")))
+                except MatrixError as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/session/open":
                 from .config import load
                 from .models import MatrixError
@@ -2641,6 +2739,8 @@ class _Server(ThreadingHTTPServer):
 
 def make_server(root, port):
     from . import api_profiles
+    from .instance_command import install
+    install(root)
     api_profiles.migrate_gemini(root)
     server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
@@ -2691,10 +2791,9 @@ def setup_view(root):
 def start_background(root, config):
     """Called by the listener: serve the client from the always-on process. A second copy just skips."""
     try:
-        from . import drive, inbox, thread
+        from . import inbox, thread
         thread.backfill(root)
         inbox.import_history(root)
-        drive.install_shim(root)  # `~/.agent-matrix/bin/xinxiang`: the command any AI calls
         try:
             from . import update
             update.settle(root)   # an update that was under way has landed

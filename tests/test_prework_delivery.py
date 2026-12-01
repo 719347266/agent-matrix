@@ -146,6 +146,32 @@ class PreworkDeliveryTests(unittest.TestCase):
         self.assertEqual((self.client.created, self.client.updated, len(self.client.sent)), (1, 1, 1))
         self.assertFalse(prework.check(self.config, self.client, self.state)["run_model"])
 
+    def test_a_short_result_waits_for_the_owner_without_a_document(self):
+        self.discover_and_prepare()
+        rows = self.rows
+
+        class Gateway:   # the table write itself is covered elsewhere: here, which fields a short result writes
+            def __init__(self, *a):
+                pass
+
+            def rows(self):
+                return rows
+
+            def update(self, row, fields, key, why):
+                next(r for r in rows if r["record_id"] == row["record_id"]).update(fields)
+        answer = self.root / "交付.md"
+        answer.write_text("回王客户：发票周五前开好。", encoding="utf-8")
+        result = {"summary": "回复写好了", "confirmation": ""}
+        with patch("agent_matrix.workflow.Gateway", Gateway):
+            published = prework.publish_inline(self.config, self.client, self.state, "rec_test", self.version, answer, result, title="回复")
+        self.assertEqual(published["url"], "")
+        self.assertEqual(self.rows[0]["状态"], ["待验收"])
+        self.assertNotIn("AI草稿链接", self.rows[0], "no document, no link written")
+        self.assertEqual(self.client.created, 0)
+        with patch("agent_matrix.workflow.Gateway", Gateway):
+            self.assertEqual(prework.publish_inline(self.config, self.client, self.state, "rec_test", self.version, answer, result, title="回复"),
+                             published, "once per version")
+
     def test_markdown_base_url_readback_supports_publish_resume_and_notify(self):
         self.prepared()
         self.client.readback_link = lambda url: f"[{url}]({url})"

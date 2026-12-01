@@ -361,8 +361,8 @@ def mail_exchange(root, row, limit=MAIL_LINES):
         got = []
     peer = src["chat_id"].split("|", 1)[1]
     lines = [f"- [{str(at or '')[5:16]}] {'本人' if who == '我' else who}：{text}" for at, who, text in reversed(got)]
-    from .workenv import shim_path
-    return lines + ["", f"全文和更早的往来：`{shim_path()} mail thread {peer}`；读一封全文：`{shim_path()} mail read <id>`（只读）"]
+    from .instance_command import argument, command
+    return lines + ["", f"全文和更早的往来：`{command(root)} mail thread {argument(peer)}`；读一封全文：`{command(root)} mail read <id>`（只读）"]
 
 
 def build(root, client, rows, row, now, *, notes="", previous=None, skip_urls=(), copy_to=None, budget=BUDGET):
@@ -431,14 +431,7 @@ def build(root, client, rows, row, now, *, notes="", previous=None, skip_urls=()
                 sections.append((EXAMPLES, "## 检索增强找到的相关历史（按意思从以往会议、交付和评审里找的，只作参考；和简报冲突时以简报为准）", [f"- {x}" for x in recalled]))
     except Exception:
         pass
-    try:  # 记忆层: earlier meetings on the same topic (decisions, open questions, what it was waiting for)
-        from .memory import recall_lines
-        talked = recall_lines(root, _one(row.get("标题")) + " " + _one(row.get("下一步动作")), limit=5,
-                              exclude_source_id=_meeting_id(row))
-    except Exception:
-        talked = []
-    if talked:
-        sections.append((PAST, "## 这个话题以前讨论过（按相关程度排）", talked))
+    # 以前的会上定过的相关事 is in 事件.md (eventbrief._earlier): the same moments are not listed twice
     similar = related_items(rows, row)
     if similar:
         sections.append((DOCS, "## 以前和现在的同类事项（做过的交付可以直接参考）", similar))
@@ -460,9 +453,9 @@ def source_pointer(root, row, folder):
     """Save the item's source fields in its folder; return the lines telling the AI how to fetch the conversation."""
     source = Path(folder) / "来源.json"
     source.write_text(json.dumps(row, ensure_ascii=False, default=str), encoding="utf-8")
-    from .workenv import shim_path   # installed by 小清 at start (drive.install_shim)
-    cmd = shim_path()
-    return [f"`\"{cmd}\" context --source \"{source}\" --hours 3`",
+    from .instance_command import argument, command   # installed by 小清 at start (drive.install_shim)
+    cmd = command(root)
+    return [f"`{cmd} context --source {argument(source)} --hours 3`",
             "取回从原话前 3 小时到**现在**的来源会话：会议原话、来源聊天、之后的相关聊天。下面几节是程序按标题猜着摘的，"
             "可能过时、可能不全，以这条命令取回的为准；不够就按返回末尾的提示把 --hours 翻倍再取，取到够为止。"]
 

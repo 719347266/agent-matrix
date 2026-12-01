@@ -1,22 +1,17 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const base=require('./fixtures/navigation.cjs'), clone=x=>JSON.parse(JSON.stringify(x));
-const html=fs.readFileSync(require('node:path').join(__dirname,'../src/agent_matrix/app/xinxiang.html'),'utf8');
-const raw=html.match(/<script>([\s\S]*?)<\/script>/)[1];
-new Function(raw);
-function harness({live=false,fetch,storage=new Map()}={}){
+const {html,loadClient}=require("./client_modules.cjs");
+async function harness({live=false,fetch,storage=new Map()}={}){
  const elements=new Map(),events=new Map(),timers=new Map();let tick=0;
  const el=key=>{if(!elements.has(key))elements.set(key,{innerHTML:'',textContent:'',value:'',dataset:{},classList:{add(){},remove(){},toggle(){}},focus(){this.focused=true},getAttribute(){return null}});return elements.get(key)};
  const document={documentElement:{dataset:{}},activeElement:null,hidden:false,querySelector:el,querySelectorAll:()=>[],addEventListener:(k,fn)=>{const xs=events.get(k)||[];xs.push(fn);events.set(k,xs)}};
  const c=vm.createContext({console,Date,URL,AbortController,fetch,document,location:{hash:''},window:{innerWidth:1440,scrollTo(){},addEventListener(){}},matchMedia:()=>({matches:false,addEventListener(){}}),localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},sessionStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,ms)=>{timers.set(++tick,{fn,ms});return tick},clearTimeout:n=>timers.delete(n),setInterval:()=>1,clearInterval(){}});
- let source=raw.replace('/*__DATA__*/null',JSON.stringify(clone(base)));
- if(live)source=source.replace('const LIVE = !D;','const LIVE = true;');
- source=source.replace(/if\(LIVE\)\{\s*document\.addEventListener\("visibilitychange",[\s\S]*?\}\s*else render\(\);\s*$/,'render();');
- vm.runInContext(source,c);vm.runInContext('S.ob=null; S.news=false',c);
+ await loadClient(c,base,{live,start:false});vm.runInContext('S.ob=null; S.news=false',c);
  return {run:s=>vm.runInContext(s,c),plain:s=>JSON.parse(JSON.stringify(vm.runInContext(s,c))),elements,events,storage};
 }
 (async()=>{
  const legacy=new Map([['xinxiang.space','personal'],['xinxiang.dim','people'],['xinxiang.all','已结束'],['xinxiang.proj','2']]);
- const h=harness({storage:legacy});
+ const h=await harness({storage:legacy});
  {
   const row={n:168,who:"我",source:"聊天",status:"待确认",source_url:"https://applink.feishu.cn/client/chat/open?openChatId=oc_test",origin:{kind:"聊天",group:"小李",person:"小李",friend:true,sender:"我",recipient:"小李"},association_evidence:{source_person:"小李"}};
   const i=JSON.stringify(row);
@@ -28,7 +23,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
  assert.deepEqual(h.plain('LIST_SPLITS.map(([k])=>[k,listItems().filter(i=>listMatches(i,k)).length])'),[['all',13],['new',13],['need',6],['due',7],['ai',3],['done',2]]);
  assert.deepEqual(h.plain('listItems().map(i=>i.n)'),[1,2,3,4,5,6,7,8,9,10,13,14,15,16,17]);
  {
-  const fresh=harness();
+  const fresh=await harness();
   fresh.run('D.items.forEach(i=>i.created="2026-11-13"); Object.assign(byN(9),{created:TODAY+"T09:30:00",due:null});byN(2).created=TODAY+"T10:00:00";byN(3).created=addDays(TODAY,-2);byN(6).created=addDays(TODAY,-3);byN(7).created=addDays(TODAY,1);byN(13).created=TODAY;byN(1).updated=TODAY;pickListSplit("new")');
   assert.deepEqual(fresh.plain('sortListRows(contextItems().filter(i=>listMatches(i,"new"))).map(i=>i.n)'),[2,9,3]);
   assert.match(fresh.run('allPage()'),/示例产品周会/);
@@ -46,7 +41,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
  }
  h.run('pickListSplit("need");setListGroup("source");pickListSplit("all");setListGroup("project");pickListSplit("need")');assert.equal(h.run('listGroup()'),'source');
  { // 项目总览：每个项目一个区块，随顶部分栏过滤；总数与顶部分栏同一口径
-  const storage=new Map(),o=harness({storage}),count=(sel)=>(o.run('allPage()').match(sel)||[]);
+  const storage=new Map(),o=await harness({storage}),count=(sel)=>(o.run('allPage()').match(sel)||[]);
   o.run('pickListSplit("need");openListContext({kind:"category",id:"project"})');assert.equal(o.run('S.listDirectory'),'projects');
   const need=o.plain('contextItems({kind:"category",id:"project"}).filter(i=>listMatches(i,"need")).length');
   assert.match(o.run('allPage()'),new RegExp('data-list-split="need"[^>]*>等我处理<span class="n">'+need+'<'));
@@ -61,7 +56,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
   // fold is remembered across reloads
   o.run('pickListSplit("need");foldProjectBlock(1)');assert.match(o.run('allPage()'),/aria-label="展开示例 App"[^>]*aria-expanded="false"/);
   assert.doesNotMatch(o.run('allPage()'),/data-project="1"[\s\S]*?class="list"[\s\S]*?<\/section>[\s\S]*proj-late/,'folded block lists no rows');
-  const again=harness({storage});again.run('openListContext({kind:"category",id:"project"})');assert.match(again.run('allPage()'),/aria-label="展开示例 App"/);
+  const again=await harness({storage});again.run('openListContext({kind:"category",id:"project"})');assert.match(again.run('allPage()'),/aria-label="展开示例 App"/);
   const block=o.run('allPage()').match(/<div class="proj-block-h group-actions">([\s\S]*?)<\/div>/)[1];
   assert.match(block,/<button[^>]+onclick="foldProjectBlock\(1\)"[^>]*>[^]*?group-arrow[^]*?<b>示例 App<\/b><span class="n">\d+<\/span>[^]*?<\/button>/);
   assert.match(block,/<\/button><button[^>]+aria-label="打开项目 示例 App"[^>]+onclick="openListContext/);
@@ -88,7 +83,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
   o.run('pickPerspective("people")');assert.doesNotMatch(o.run('sideHTML()'),/全部事项/);
  }
  { // 企业微信外部联系人 ID（ww_… / …@qy_u）：就算会话带「微信 · 」前缀，也只进企业微信组，永不以原始 ID 作显示名
-  const w=harness(),RAW="ww_2_1970324947461591_7881300719951602@qy_u";
+  const w=await harness(),RAW="ww_2_1970324947461591_7881300719951602@qy_u";
   w.run('D.items.push({n:901,title:"外部合同确认",status:"进行中",who:"我",quote:"[微信 · '+RAW+'] 合同发我一下",source:"聊天",origin:{kind:"聊天",group:"微信 · '+RAW+'",person:"'+RAW+'",friend:true},ownership:{kind:"daily"}});D.people.push({name:"'+RAW+'",kind:"同事",sources:["wechat"],meetings:[],chats:[]});pickPerspective("people")');
   assert.equal(w.run('itemChannel(byN(901))'),'wecom');
   const side=w.run('sideHTML()');
@@ -99,7 +94,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
   const wechatGroup=side.match(/data-channel="wechat"[\s\S]*?<\/section>/);
   assert.ok(!wechatGroup||!/企业微信联系人|ww_/.test(wechatGroup[0]),'not in the 微信 group');
  }
- const reload=harness({storage:legacy});assert.equal(reload.run('listSplit()'),'all');reload.run('pickListSplit("need")');assert.equal(reload.run('listGroup()'),'source');
+ const reload=await harness({storage:legacy});assert.equal(reload.run('listSplit()'),'all');reload.run('pickListSplit("need")');assert.equal(reload.run('listGroup()'),'source');
  h.run('pickListSplit("all");S.space="personal";S.who="旧联系人";S.ent="m:旧会议";openListContext({kind:"project",id:1})');
  assert.equal(h.run('S.who'),null);assert.equal(h.run('S.ent'),null);
  assert.deepEqual(h.plain('contextItems().filter(isOpen).map(i=>i.n)'),[3,7,8,17]);
@@ -132,7 +127,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
  assert.doesNotMatch(h.run('allPage()'),/事项主视角|事项状态|截止日期筛选|按通讯录/);
  assert.match(h.run('allPage()'),/data-list-split="need"/);
  // The contact perspective directly lists every already-known person, including zero-count contacts.
- const book=harness();
+ const book=await harness();
  book.run('D.people.push({name:"零事项联系人",kind:"好友",note:"保留的资料",meetings:[],chats:[]});D.people.push(...Array.from({length:80},(_,i)=>({name:"列表联系人 "+i,kind:"同事",meetings:[],chats:[]})));pickPerspective("people")');
  assert.doesNotMatch(book.run('sideHTML()'),/openListDirectory\('people'\)|>通讯录</);
  assert.match(book.run('sideHTML()'),/零事项联系人<\/span><span class="contact-role">好友<\/span><span class="c">0</);
@@ -150,7 +145,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
   assert.match(channel,/class="list-primary contact-group-h"/);
   assert.match(channel,/aria-expanded="true" onclick="foldContactGroup\('feishu'\)"[^>]*>[\s\S]*?feishu.png[\s\S]*?飞书<\/span><span class="c">\d+<\/span><span class="group-arrow" aria-hidden="true">/);
   assert.doesNotMatch(h2,/focusContactGroup|class="list-nav-fold"/);
-  book.run('filterContactNav("");foldContactGroup("feishu")');const kept=harness({storage:book.storage});kept.run('pickPerspective("people")');
+  book.run('filterContactNav("");foldContactGroup("feishu")');const kept=await harness({storage:book.storage});kept.run('pickPerspective("people")');
   assert.match(kept.run('sideHTML()'),/aria-label="展开飞书"/,'fold is kept on this computer');
   book.run('filterContactNav("零事项");filterContactNav("示例同事")');
   assert.match(book.run('sideHTML()'),/data-nav-key="contact-fold-feishu"[^>]*aria-expanded="true"/,'search opens matching folded groups');
@@ -162,11 +157,11 @@ function harness({live=false,fetch,storage=new Map()}={}){
  book.run('pickPerspective("project")');assert.equal(book.run('S.listContext'),null);assert.doesNotMatch(book.run('sideHTML()'),/contact-search|data-contact-name/);assert.match(book.run('sideHTML()'),/会议记录/);
  book.run('pickPerspective("people");filterContactNav("")');assert.equal(book.run('S.contactQ'),"");
  let contactRemote=clone(base);contactRemote.people.push({name:"空联系人",kind:"好友",meetings:[],chats:[]});
- const refreshed=harness({live:true,fetch:async()=>({ok:true,json:async()=>clone(contactRemote)})});
+ const refreshed=await harness({live:true,fetch:async()=>({ok:true,json:async()=>clone(contactRemote)})});
  await refreshed.run('load()');refreshed.run('pickPerspective("people");openPerson("空联系人");S.contactQ="空";document.querySelector(".side-scroll").scrollTop=240');
  await refreshed.run('load()');assert.equal(refreshed.run('S.listContext.name'),"空联系人");assert.equal(refreshed.run('S.contactQ'),"空");assert.equal(refreshed.elements.get('.side-scroll').scrollTop,240);
  // Legacy source associations remain references, never fabricated participant roles or title guesses.
- const legacyPeople=harness();legacyPeople.run('D.people=[{id:"wx-1",name:"同名联系人",kind:"好友",sources:["wechat"],note:"微信资料",meetings:[],chats:[]},{id:"fs-1",name:"同名联系人",kind:"同事",sources:["feishu"],note:"飞书资料",meetings:[],chats:[]},{name:"多来源联系人",kind:"客户",sources:["wechat","feishu"],meetings:[],chats:[],text:"保留历史画像"}];D.items=[{n:31,title:"微信事项",status:"未开始",who:"我",origin:{kind:"聊天",person:"同名联系人",person_id:"wx-1",friend:true},participants:{related:[]}},{n:32,title:"飞书事项",status:"未开始",who:"别人",source:"飞书任务",origin:{kind:"聊天",person:"同名联系人",person_id:"fs-1",group:"飞书任务"}},{n:33,title:"提到多来源联系人但没有关联",status:"未开始",who:"我"}];S.listSplit="all";pickPerspective("people")');
+ const legacyPeople=await harness();legacyPeople.run('D.people=[{id:"wx-1",name:"同名联系人",kind:"好友",sources:["wechat"],note:"微信资料",meetings:[],chats:[]},{id:"fs-1",name:"同名联系人",kind:"同事",sources:["feishu"],note:"飞书资料",meetings:[],chats:[]},{name:"多来源联系人",kind:"客户",sources:["wechat","feishu"],meetings:[],chats:[],text:"保留历史画像"}];D.items=[{n:31,title:"微信事项",status:"未开始",who:"我",origin:{kind:"聊天",person:"同名联系人",person_id:"wx-1",friend:true},participants:{related:[]}},{n:32,title:"飞书事项",status:"未开始",who:"别人",source:"飞书任务",origin:{kind:"聊天",person:"同名联系人",person_id:"fs-1",group:"飞书任务"}},{n:33,title:"提到多来源联系人但没有关联",status:"未开始",who:"我"}];S.listSplit="all";pickPerspective("people")');
  const legacySide=legacyPeople.run('sideHTML()');assert.match(legacySide,/wechat.png/);assert.match(legacySide,/feishu.png/);assert.match(legacySide,/微信/);assert.match(legacySide,/飞书/);assert.equal((legacySide.match(/data-contact-name="同名联系人"/g)||[]).length,2);
  legacyPeople.run('openListContext({kind:"person",name:"同名联系人",id:"wx-1"})');assert.deepEqual(legacyPeople.plain('contextItems().map(i=>i.n)'),[31]);assert.match(legacyPeople.run('allPage()'),/微信资料/);assert.doesNotMatch(legacyPeople.run('allPage()'),/飞书资料/);
  assert.deepEqual(legacyPeople.plain('personRoles(byN(31),"同名联系人")'),["来源关联"]);assert.equal(legacyPeople.run('participantsOf(byN(31)).initiator'),null);
@@ -174,15 +169,15 @@ function harness({live=false,fetch,storage=new Map()}={}){
  legacyPeople.run('openPerson("多来源联系人")');assert.equal(legacyPeople.run('contextItems().length'),0);assert.match(legacyPeople.run('allPage()'),/保留历史画像/);
  legacyPeople.run('D.items.push({n:34,title:"本人发出的群消息",status:"未开始",origin:{person:null,kind:"聊天"}})');assert.equal(legacyPeople.run('peopleFor(byN(34)).length'),0);
  // Context titles and project editing exist only in the actual top bar.
- const layout=harness();layout.run('openListContext({kind:"project",id:1});S.listSplit="due";render()');
+ const layout=await harness();layout.run('openListContext({kind:"project",id:1});S.listSplit="due";render()');
  assert.match(layout.elements.get('#ttl').innerHTML,/title-back[\s\S]*示例 App/);
  assert.doesNotMatch(layout.run('allPage()'),/class="list-context"|返回事项|绑定目录|重命名|删除项目|class="offhours"/);
  assert.match(layout.run('projectTopMenu()'),/aria-label="项目操作"/);
  layout.run('S.projectMenu=true;render()');assert.match(layout.run('projectTopMenu()'),/项目资料位置[\s\S]*重命名[\s\S]*删除项目[\s\S]*新建项目/);
  for(const fn of layout.events.get('keydown'))fn({key:'Escape'});assert.equal(layout.run('S.projectMenu'),false);assert(layout.elements.get('#project-menu-button').focused);
  assert.doesNotMatch(layout.run('listBar(contextItems())'),/class="late"|逾期/);assert.match(layout.run('allPage()'),/逾期 1 项/);
- layout.run('D.settings.run={mode:"urgent",state:{why:"after_hours",on:false,urgent:true,when:"明天 09:00",detail:"明天恢复"}};D.system.listener="运行中"');
- assert.match(layout.run('sideHTML()'),/已下班·关注紧急消息/);assert.doesNotMatch(layout.run('allPage()'),/class="offhours"/);
+ layout.run('D.settings.run={mode:"urgent",chosen:true,state:{why:"after_hours",on:false,urgent:true,when:"明天 09:00",detail:"明天恢复"}};D.system.listener="运行中"');
+ assert.match(layout.run('sideHTML()'),/<span class="ai-lbl">已下班<\/span>/);assert.doesNotMatch(layout.run('allPage()'),/class="duty"/);assert.match(layout.run('offHoursBar()'),/小清已下班[^]*只提醒急事[^]*明天 09:00 上班/);
  layout.run('S.aiOpen=true');assert.match(layout.run('sideHTML()'),/调整运行时段/);
  // One lightweight reminder button; one list, triggered first, matching the selected context.
  layout.run('openListHome();D.reminders=Array.from({length:8},(_,i)=>({id:100+i,status:i===0?"hit":"open",kind:"wait",n:i<3?3:2,person:i<3?"示例同事":"示例玻璃公司",wait_for:"虚构等待 "+i,days:2,hit:i===0?{quote:"已收到",where:"虚构邮件"}:null}))');
@@ -195,7 +190,7 @@ function harness({live=false,fetch,storage=new Map()}={}){
  // In-flight and rejected commands never masquerade as completion/cancellation.
  for(const status of ['failed','unknown','queued','done'])for(const action of ['done','cancel']){
   let remote=clone(base),calls=0;
-  const live=harness({live:true,fetch:async(url,opts)=>{
+  const live=await harness({live:true,fetch:async(url,opts)=>{
    if(url==='/api/state')return {ok:true,json:async()=>clone(remote)};
    if(url==='/api/commands'){
     calls++;const body=JSON.parse(opts.body),command={id:body.request_id,numbers:[1],text:body.text,status:status==='failed'?'failed':status==='unknown'?'unknown':status,message:status==='failed'?'保存失败':status==='done'?'处理完成':'正在核对',created:Date.now()/1000};

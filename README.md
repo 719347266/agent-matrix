@@ -33,7 +33,8 @@
 - **停止与恢复**：新进来、正在做的事项都能点「不做」或「已完成」。本机驱动会停止当前运行及其命令；外部驱动下次调用会收到 `cancelled`，必须停止。点「恢复」回到新进来，历史对话和交付继续保留。
 - **数据存放**：对话、交付版本、判断记录存在本机 `state/xinxiang.db`，消息存在 `state/inbox.db`，都不进 Git。
 - **改回飞书通知**：在 `config.yaml` 里写 `notify_channel: feishu`。
-- **谁来驱动，不限**：任何 AI 都能接入。用 `~/.agent-matrix/bin/xinxiang next --driver "名字"` 领活，在交回的文件夹里干活（来源会话用 `xinxiang context --source 来源.json --hours 3` 取，只读、不拿锁，沙箱里也能跑），再用 `xinxiang submit --job ID` 交活；完整说明运行 `xinxiang guide` 查看，或在小清系统页一键复制。本机 GPT 是内置的驱动，也可以在系统页关掉。
+- **谁来驱动，不限**：任何 AI 都能接入。用 该实例的完整命令路径加 `next --driver "名字"` 领活，在交回的文件夹里干活（来源会话用 `xinxiang context --source 来源.json --hours 3` 取，只读、不拿锁，沙箱里也能跑），再用 `xinxiang submit --job ID` 交活；完整说明运行 `xinxiang guide` 查看，或在小清系统页一键复制。本机 GPT 是内置的驱动，也可以在系统页关掉。
+- **旧定时任务迁移**：在要领活的实例复制新版驱动说明，用其中的完整路径更新该任务的前置检查和领活、交活命令，并使用说明里的实例专属任务名。已打开的旧 AI 对话也要告知新路径。新版保留原有 `~/.agent-matrix/bin/xinxiang` 供旧客户端沿用；旧入口已失效时直接改用新版路径。内置作业可通过 `XINXIANG_CMD` 读取本实例的绝对路径。
 
 ## 架构
 

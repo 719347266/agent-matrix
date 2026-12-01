@@ -8,6 +8,8 @@ app_port="$("${SUPERLIST_PYTHON:-$root/.venv/bin/python}" -c 'import sys; from p
 build="$(mktemp -d)/超级清单.app"
 mkdir -p "$build/Contents/MacOS" "$build/Contents/Resources"
 cp AppIcon.icns "$build/Contents/Resources/AppIcon.icns"  # redraw with: python make_icon.py
+cp ../native/startup/startup.html "$build/Contents/Resources/startup.html"
+cp ../src/agent_matrix/app/xiaobo/curious.png "$build/Contents/Resources/startup-face.png"
 swiftc -O -parse-as-library -target arm64-apple-macos14 AgentMatrixMonitor.swift ClientLinks.swift AppleLoginBridge.swift ../native/apple/AppleSignIn.swift -o "$build/Contents/MacOS/AgentMatrixMonitor"
 cat > "$build/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

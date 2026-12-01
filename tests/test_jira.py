@@ -159,7 +159,11 @@ class JiraSyncTests(unittest.TestCase):
         self.assertEqual(self.sync()["woken"], 0)            # the owner's own reply is not news
         self.jira.issues["LL-1"]["comments"] = ["sherm", "me", "sherm"]
         self.assertEqual(self.sync()["woken"], 1)
-        self.assertEqual((row["状态"], row["卡点"]), (["待确认"], None))
+        # still parked: the reply and why are said in the conversation, the owner decides
+        self.assertEqual((row["状态"], row["卡点"]), (["卡住"], "等客服回复"))
+        from agent_matrix import thread
+        said = [m["text"] for m in thread.history(self.client.root, [row["record_id"]])[row["record_id"]]["messages"] if m["from"] == "system"]
+        self.assertIn("Jira 有新回复。这件事还在等，状态没动：看完决定接着做还是继续等。", said)
 
         row.update({"状态": ["卡住"], "进度": "本人挂起"})
         self.sync()
@@ -197,6 +201,9 @@ class JiraSyncTests(unittest.TestCase):
         self.assertEqual(self.sync()["woken"], 1)
         self.assertEqual((row["状态"], row["完成时间"], row["交付情况"]), (["待确认"], None, None))
         self.assertIn("LL-1 完成后又有新回复，已重新打开", sent[-1])
+        from agent_matrix import thread
+        self.assertIn("完成后 Jira 又有新回复，重新打开，待你确认。",
+                      [m["text"] for m in thread.history(self.client.root, [row["record_id"]])[row["record_id"]]["messages"]])
         cancelled = self.made("LL-2")
         cancelled.update({"状态": ["取消"]})
         self.jira.issues["LL-2"]["comments"] = ["purva"]

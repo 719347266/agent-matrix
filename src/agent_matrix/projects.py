@@ -283,7 +283,7 @@ def place(root, rows):
         if picked.get(rid) in live:   # the AI tidying the memory put it there: still a guess, the owner can say 对 or move it
             out[rid] = (picked[rid], GUESS)
             continue
-        line = {rid} | set(itemlinks.upstream(root, rid, 20) if edges else []) | set(itemlinks.downstream(root, rid, 20) if edges else [])
+        line = {rid} | set(itemlinks.upstream(root, rid, 20, edges=edges) if edges else []) | set(itemlinks.downstream(root, rid, 20, edges=edges) if edges else [])
         near = next((mine[x] for x in line if mine.get(x) in live), None)  # strung to an item that has a project
         if near:
             out[rid] = (near, GUESS)

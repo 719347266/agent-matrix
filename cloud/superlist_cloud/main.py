@@ -32,6 +32,9 @@ from . import (
     federated_routes,
     qr_routes,
     apple_notifications,
+    mcp_oauth,
+    mcp_hub,
+    mcp_server,
 )
 
 log = logging.getLogger("superlist")
@@ -62,6 +65,13 @@ def create_app(
         for f in logging.getLogger("uvicorn.access").filters
     ):
         logging.getLogger("uvicorn.access").addFilter(RedactAccessQuery())
+    # 远程 MCP 的调用记录（客户端、工具、耗时、大小，不含内容）要真的写进服务日志：uvicorn 默认不输出应用的 INFO。
+    mcp_log = logging.getLogger("superlist.mcp")
+    mcp_log.setLevel(logging.INFO)
+    if not mcp_log.handlers and not logging.getLogger().handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        mcp_log.addHandler(handler)
     # 外部平台有些接口只能把短期 app token 放查询参数，禁止 HTTP 库记录 URL。
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
@@ -125,6 +135,9 @@ def create_app(
         federated_routes,
         qr_routes,
         apple_notifications,
+        mcp_oauth,
+        mcp_hub,
+        mcp_server,
     ):
         app.include_router(module.router)
 
@@ -175,7 +188,8 @@ def create_app(
         response.headers["Permissions-Policy"] = (
             "camera=(), microphone=(), geolocation=()"
         )
-        if request.url.path not in {"/docs", "/redoc"}:
+        if request.url.path not in {"/docs", "/redoc"} and "content-security-policy" not in response.headers:
+            # 远程 MCP 授权页自带更细的策略（内联样式、表单提交到客户端回调）。
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; frame-ancestors 'none'"
             )

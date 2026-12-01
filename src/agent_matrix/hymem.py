@@ -189,14 +189,18 @@ def search(root, config, query, limit=8):
     from .usage import unknown
     unknown(root,"记忆检索/向量",provider="memory-api",model=config.memory_embed_model)
     found = client(root, config).search(str(query)[:500], user_ids=[USER], limit=limit)
-    mem = (found or {}).get("memories") or {}
     lines = []
-    for channel in ("profile", "normal", "proactive"):
-        for m in mem.get(channel) or []:
-            text = " ".join(str(m.get("content") or "").split())
-            if text and text not in lines:
-                lines.append(text)
+    for m in hits(found):
+        text = " ".join(str(m.get("content") or "").split())
+        if text and text not in lines:
+            lines.append(text)
     return lines[:limit]
+
+
+def hits(found):
+    """The memories a search found, in the order 小清 uses them (also what tools/eval_recall.py scores)."""
+    mem = (found or {}).get("memories") or {}
+    return [m for channel in ("profile", "normal", "proactive") for m in mem.get(channel) or []]
 
 
 def search_via_app(root, query, limit=8, timeout=40):
@@ -275,12 +279,17 @@ def _remember_profile_old(root, text, previous=""):
         db.close()
 
 
+def moment_text(m):
+    """How a meeting moment is written into Hy Memory (backfill and tools/eval_recall.py)."""
+    return f"{m.get('at', '')[:10]} {m.get('source_title') or ''}：{m.get('text')}"
+
+
 def backfill(root):
     """When 检索增强 is switched on: queue what 小清 already knows, so Hy Memory does not start empty."""
     from . import memory
     n = 0
     for m in memory.moments(root, limit=300):
-        n += remember(root, "moment", f"{m.get('at', '')[:10]} {m.get('source_title') or ''}：{m.get('text')}", ref=f"moment:{m.get('id')}")
+        n += remember(root, "moment", moment_text(m), ref=f"moment:{m.get('id')}")
     for o in memory.outcomes(root):
         if o.get("reason") or o["verdict"] == "通过":
             n += remember(root, "verdict", f"{o['at']} 本人对「{o.get('template') or '交付'}」的评审：{o['verdict']}" + (f"，原因：{o['reason']}" if o.get("reason") else ""),

@@ -436,8 +436,15 @@ def publish(config, client, state, review):
     task_ids=[]
     changes = {}
     gateway,rows=_open_rows(client,state)
-    for action in kept_actions(review):
+    from .intake_suggestions import offer, decision
+    for action in review.actions:
         fields=task_fields(action,config,row["metadata"])
+        if decision(state, prefix + ":" + fields["去重键"]):
+            continue
+        if action.confidence < MIN_CONFIDENCE or not action.owner_name:
+            if not action.same_as and action.direction != "others" and (not action.owner_name or action.owner_name == config.owner_name):
+                offer(state, prefix + ":" + fields["去重键"], fields, "会议 · " + str(row["metadata"].get("topic") or "会议记录"))
+            continue
         create_key = prefix + ":" + fields["去重键"]
         merge_key = prefix + ":merge:" + fields["去重键"]
         created = state.operation(create_key)

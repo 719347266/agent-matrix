@@ -28,6 +28,7 @@ class Commands:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.execute = execute or run_action
         self.guard = threading.Lock()
+        self.settled = threading.Condition()
         self.working = False
         with self.db() as db:
             db.execute("UPDATE commands SET status='failed', message=?, updated=? WHERE status='running'",
@@ -55,6 +56,15 @@ class Commands:
             rows = db.execute("""SELECT * FROM commands WHERE dismissed=0
                 ORDER BY created DESC LIMIT 100""").fetchall()
         return [self.public(r) for r in rows]
+
+    def page_receipts(self):
+        # Let a fast local write finish before the relatively expensive state read. The POST acknowledgement
+        # remains immediate, and a remote write never delays this read by more than the grace period.
+        with self.settled:
+            rows = self.recent()
+            if any(r["status"] in ACTIVE for r in rows) and self.settled.wait(timeout=.12):
+                return self.recent()
+            return rows
 
     def submit(self, body):
         from .reply import parse
@@ -91,6 +101,8 @@ class Commands:
             else:
                 active = db.execute("SELECT * FROM commands WHERE status IN ('queued','running')").fetchall()
                 same = next((r for r in active if set(numbers) & set(json.loads(r["numbers"]))), None)
+                if same and same["payload"] != payload:
+                    raise ValueError("这件事的上一条操作仍在处理，请稍后重试本次修改。")
                 if same:
                     result = self.public(same)
                 else:
@@ -125,6 +137,10 @@ class Commands:
         with self.db() as db:
             db.execute("UPDATE commands SET status=?,message=?,updated=? WHERE id=?",
                        (status, str(message)[:2000], time.time(), request_id))
+
+        if status not in ACTIVE:
+            with self.settled:
+                self.settled.notify_all()
 
     def start(self):
         with self.guard:
@@ -218,11 +234,17 @@ def run_action(root, payload, request_id, progress):
             lines = [line for op in ops for line in applier.apply(op)]
             for line in lines:
                 activity.log(root, "reply", f"你回复「{text[:20]}」→ {line[:60]}", status="ok" if "✓" in line else "info")
+            wake_note = []
             if any(op.verb in WAKE_WORKER for op in ops) and any("✓" in line for line in lines):
                 from .workenv import kick
-                kick(root, config, force=True)
+                try:
+                    kick(root, config, force=True)
+                except OSError as exc:
+                    # The writes above have verified receipts. A failed wake must not invite a second write.
+                    activity.swallowed(root, "commands.wake", exc)
+                    wake_note.append("后台暂时没能启动，会在下次检查时继续处理。")
             return {"ok": bool(lines) and all("✓" in line for line in lines) and not problems,
-                    "reply": "\n".join([*lines, *problems]), "deferred": applier.deferred}
+                    "reply": "\n".join([*lines, *problems, *wake_note]), "deferred": applier.deferred}
         finally:
             state.close()
 

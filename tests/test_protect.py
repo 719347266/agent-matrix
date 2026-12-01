@@ -60,6 +60,14 @@ class Protect(unittest.TestCase):
             self.assertEqual(len(got), 2)
             self.assertEqual(protect.check(Path(d)), 1)
 
+    def test_missing_imported_ui_module_fails_the_bundle_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pkg = Path(directory) / "agent_matrix"
+            shutil.copytree(self.pkg / "app", pkg / "app")
+            (pkg / "__init__.pyc").touch()
+            (pkg / "app/ui/chat.js").unlink()
+            self.assertIn("缺少页面资源：chat.js", protect.problems(pkg.parent))
+
     def test_encryption_round_trip_and_tamper(self):
         from agent_matrix import promptcrypt
         k = b"k" * 32

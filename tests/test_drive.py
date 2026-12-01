@@ -36,6 +36,18 @@ class DriveTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_the_kind_of_an_item_is_judged_then_kept(self):
+        # one rule for planned and unplanned rounds: an earlier round's kind, then the one judged with the new item
+        from types import SimpleNamespace
+        from agent_matrix import drive, specs
+        item = SimpleNamespace(rid="r1", workdir=self.root / "state/work/r1")
+        item.workdir.mkdir(parents=True)
+        row = {"record_id": "r1", "标题": "LPB-272 标签没同步"}
+        with patch("agent_matrix.thread.judgments", return_value={"r1": {"deliverable": "Bug 排查结论"}}):
+            self.assertEqual(drive._kind(self.root, item, [row], row), "Bug 排查结论")
+            specs.keep_plan(item.workdir, {"planned": True, "kind": "回复草稿"})
+            self.assertEqual(drive._kind(self.root, item, [row], row), "回复草稿")
+
     def open_job(self, kind, **extra):
         from agent_matrix import drive
         folder = self.root / "work" / kind
@@ -47,11 +59,11 @@ class DriveTests(unittest.TestCase):
     def test_what_an_outside_ai_gets(self):
         from agent_matrix import drive
         job, _ = self.open_job("item", n=44, ref={"record_id": "rec44", "version": "a" * 64})
-        out = drive.public(job)
+        out = drive.public(self.root, job)
         self.assertEqual(out["job"], "item-1")
         self.assertIn("submit --job item-1", out["instructions"])
         self.assertIn("ask --job item-1", out["instructions"])
-        self.assertIn(str(drive.shim_path()), out["instructions"])
+        self.assertIn(str(drive.shim_path(self.root)), out["instructions"])
         self.assertEqual([j["id"] for j in drive.open_jobs(self.root)], ["item-1"])
         self.assertEqual(drive.drivers(self.root)[0]["driver"], "Claude Code")
 
@@ -74,11 +86,12 @@ class DriveTests(unittest.TestCase):
 
     def test_only_item_jobs_request_the_memory_report(self):
         from agent_matrix import library
-        library.save(self.root, "核对来源", "name：核对来源\ndescription：需要核对原话时打开。\n\n## 依据\n核对上下文。", None)
+        library.save(self.root, "提取待办经验", "name：提取待办经验\ndescription：从聊天、会议里提取待办时打开。\n\n## 依据\n核对上下文。", None)
         for kind in ("chat", "meeting", "item"):
             with self.subTest(kind=kind):
                 job, _ = self.open_job(kind)
-                self.assertIn("核对来源", job["instructions"])
+                if kind != "item":   # extracting gets the lessons about extracting, in full
+                    self.assertIn("核对上下文", job["instructions"])
                 self.assertEqual("memory_drafts" in job["instructions"], kind == "item")
 
     def test_an_item_that_keeps_failing_the_check_is_put_to_the_owner(self):

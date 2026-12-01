@@ -26,6 +26,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
+import time
 
 from .timeutil import TZ
 
@@ -34,6 +36,12 @@ TIERS = ("直接做", "计划后直接做", "先给你看")
 KINDS = ("项目", "客户", "例行")
 SURE = ("高", "中", "低")
 MAX_DONE_WHEN, MAX_STEPS, MAX_SKILLS, MAX_GAPS = 6, 8, 3, 5
+# 交给 AI 的事，有的 AI 能做完；有的要本人拿主意，AI 只先做几步（取齐背景、找同类、列 2–3 个方向），到交接点停下交给本人接着聊
+HANDOFF = ("后台做完", "先做几步再交给你")   # 后台做完: the fixed kinds (a reply draft, minutes, a data check, a weekly report,
+#                                            a kind with a spec that has passed before); everything else goes the other way
+OLD_MODES = {"AI 做完": HANDOFF[0]}
+DEFAULT_STOP = "取齐背景、找到同类做法、列出 2–3 个方向后交给你"
+MAX_CHOICES = 3
 STATES = ("waiting", "ok", "skipped")
 
 
@@ -65,9 +73,22 @@ def home(root):
 
 def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + "-", suffix=".tmp")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        # Windows can deny replacement while another process briefly holds the destination.
+        for attempt in range(7):
+            try:
+                tmp.replace(path)
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in {5, 32, 33} or attempt == 6:
+                    raise
+                time.sleep(0.01 * 2 ** attempt)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ---- plans ---------------------------------------------------------------------------------------------------
@@ -91,8 +112,24 @@ def status(root, rid, version):
     if not p or p.get("state") not in STATES:
         return "none"
     if p.get("version") != version:
+        if p.get("carry") and p["state"] == "ok":   # handed to the owner and back: the agreed plan goes on, not rewritten
+            with _plan_lock(root, rid):
+                p = plan_of(root, rid) or p
+                p.update(version=version, carry=False)
+                _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
+            return "ok"
         return "stale"
     return p["state"]
+
+
+def carry_over(root, rid):
+    """The owner talked it through and handed it back: the words they add do not send the plan back to be rewritten
+    and confirmed again — the next round goes on from the same plan with what they settled."""
+    with _plan_lock(root, rid):
+        p = plan_of(root, rid)
+        if p and p.get("state") == "ok":
+            p["carry"] = True
+            _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
 
 
 def execution_mode(root):
@@ -128,16 +165,66 @@ def _plan_lock(root, rid):
     return exclusive_lock(_plan_file(root, rid).parent / ".locks" / rid, wait=5)
 
 
-def approve(root, rid, revision=None):
+def change_reference(root, rid, revision, url):
+    """Edit the reference of the plan that the owner actually opened."""
+    from urllib.parse import urlsplit
+    if not isinstance(url, str):
+        raise ValueError("缺少文档链接。")
+    url = url.strip()
+    parsed = urlsplit(url)
+    if url and (parsed.scheme not in ("http", "https") or not parsed.hostname or any(c.isspace() for c in url)):
+        raise ValueError("请输入有效的文档链接。")
+    with _plan_lock(root, rid):
+        record = plan_of(root, rid) or {}
+        if revision != plan_revision(record):
+            raise ValueError("计划已更新，请重新打开文档再修改。")
+        brief = (record.get("plan") or {}).get("brief") or {}
+        if not (brief.get("material") or {}).get("url"):
+            raise ValueError("这份计划没有关联的参考文档。")
+        if url == brief["material"]["url"]:
+            return
+        brief["material"] = {"url": url, "title": parsed.hostname, "who": ""} if url else None
+        brief["related"] = [r for r in brief.get("related", []) if r.get("url") != url]
+        brief.pop("place", None)  # The earlier placement advice referred to the previous document.
+        _write(_plan_file(root, rid), json.dumps(record, ensure_ascii=False, indent=1))
+
+
+def approve(root, rid, revision=None, choice=None):
+    """choice: one of the directions the plan put to the owner, picked when saying go; the AI goes that way."""
     with _plan_lock(root, rid):
         p = plan_of(root, rid)
         if not p or p.get("state") != "waiting":
             return None
         if revision is not None and revision != plan_revision(p):
             raise ValueError("方案已有更新，请看过新版后再开始执行。")
+        if choice is not None:
+            h = (p.get("plan") or {}).get("handoff") or {}
+            if choice not in (h.get("choices") or []):
+                raise ValueError("这个方向不在计划里，请刷新后再选。")
+            h["picked"] = choice
         p.update(state="ok", approved_at=_now())
         _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
         return p
+
+
+def set_route(root, rid, mode):
+    """The owner says which way this item goes: done in the background, or a few steps and then handed to them."""
+    mode = OLD_MODES.get(mode, mode)
+    if mode not in HANDOFF:
+        raise ValueError("只能选：" + "、".join(HANDOFF) + "。")
+    with _plan_lock(root, rid):
+        p = plan_of(root, rid)
+        if not p or not isinstance(p.get("plan"), dict) or p["plan"].get("owner"):
+            raise ValueError("这件事还没有小清的计划。")
+        h = dict(p["plan"].get("handoff") or {})
+        if route_of(p["plan"]) == mode:
+            return False
+        h["mode"] = mode
+        h["stop_at"] = (h.get("stop_at") or DEFAULT_STOP) if mode == HANDOFF[1] else ""
+        h["why"] = h.get("why") or "本人选的" if mode == HANDOFF[1] else ""
+        p["plan"]["handoff"] = h
+        _write(_plan_file(root, rid), json.dumps(p, ensure_ascii=False, indent=1))
+        return True
 
 
 def skip(root, rid, version, why):
@@ -193,9 +280,69 @@ def _brief(data, problems):
     return brief
 
 
-def validate(data, *, skills=(), folders_ok=None, owner=False):
+def rejections(root, rid):
+    """How many times the owner sent this item's deliverable back (退回 / 要改)."""
+    try:
+        from .memory import outcomes
+        return sum(1 for o in outcomes(root) if o["record_id"] == rid and o["verdict"] in ("退回", "要改"))
+    except Exception:
+        return 0
+
+
+def handoff_reasons(root, row):
+    """Why this item must stop part way and go back to the owner, decided here (小清 may find more): the owner has to
+    make up their mind — an idea, a way to play, a style or copy, an explanation for someone in particular — or it
+    has already come back twice. These are the ones a plan may not overrule."""
+    from .pastwork import _words, is_open
+    words, out = _words(row), []
+    if re.search(r"脑洞|构思|创意|点子|想法|灵感", words):
+        out.append("开脑洞：方向要你拿主意")
+    if re.search(r"玩法|好玩", words):
+        out.append("想玩法：好不好玩要你判断")
+    if re.search(r"风格|文案|标语|口号|起名|命名|slogan", words, re.I):
+        out.append("定风格或文案：要你拍板")
+    if re.search(r"讲明白|讲清楚|讲给|讲解|科普", words):
+        out.append("要给特定的人讲明白：讲法要你定")
+    if not out and is_open(row):
+        out.append("开放性的事：方向要你拿主意")
+    sent_back = rejections(root, row.get("record_id")) if root is not None else 0
+    if sent_back >= 2:
+        out.append(f"已经退回 {sent_back} 次：先对齐方向再往下做")
+    return out
+
+
+def route_of(plan):
+    """Which way an item goes: 后台做完 or 先做几步再交给你 (an older plan said 「AI 做完」; one without any went all the way)."""
+    h = (plan or {}).get("handoff") or {}
+    mode = OLD_MODES.get(h.get("mode"), h.get("mode"))
+    return mode if mode in HANDOFF else HANDOFF[0]
+
+
+def _handoff(data, must, problems):
+    h = data.get("handoff") if isinstance(data.get("handoff"), dict) else {}
+    mode = OLD_MODES.get(h.get("mode"), h.get("mode"))
+    mode = mode if mode in HANDOFF else None
+    if mode is None:
+        problems.append("handoff.mode 只能是：" + "、".join(HANDOFF) + "。回复草稿、会议纪要整理、核对数据、周报、有交付规格且通过过的同类写「后台做完」；"
+                        "其余（尤其开脑洞、想玩法、定风格或文案、给特定的人讲明白、完成标准没写、被退回过两次以上）写「先做几步再交给你」。")
+    mode = mode or HANDOFF[1]
+    if must and mode == HANDOFF[0]:
+        problems.append("这件事要本人拿主意（" + "；".join(must) + "）：handoff.mode 写「先做几步再交给你」，steps 只写到交接那一步。")
+    stop_at = _text(h.get("stop_at"), 80)
+    if mode == HANDOFF[1] and not stop_at:
+        problems.append("handoff.stop_at 没写：做到哪一步交给本人，比如「取齐背景、找到同类、列出 2–3 个方向各写一段后交给你」。")
+    choices = [_text(x, 60) for x in h.get("choices") or [] if _text(x, 60)] if isinstance(h.get("choices"), list) else []
+    if len(choices) == 1 or len(choices) > MAX_CHOICES:
+        problems.append(f"handoff.choices 是要本人拍的方向，写 2–{MAX_CHOICES} 个，每个一句；现在就拿不出方向就写 []。")
+    why = _text(h.get("why"), 80) or "；".join(must)
+    return {"mode": mode, "why": why if mode == HANDOFF[1] else "", "stop_at": stop_at if mode == HANDOFF[1] else "",
+            "choices": choices[:MAX_CHOICES]}
+
+
+def validate(data, *, skills=(), folders_ok=None, owner=False, must_hand_off=()):
     """(plan, problems). problems are said so the AI can fix them; the plan is only used when there are none.
-    owner: the owner does it themselves; 小清 only writes the brief (where it stands, what is missing), no steps for an AI."""
+    owner: the owner does it themselves; 小清 only writes the brief (where it stands, what is missing), no steps for an AI.
+    must_hand_off: handoff_reasons() of the item — then the plan has to stop part way and hand it to the owner."""
     problems = []
     if not isinstance(data, dict):
         return None, ["计划.json 要是一个对象，格式见说明里的例子。"]
@@ -260,9 +407,14 @@ def validate(data, *, skills=(), folders_ok=None, owner=False):
     dossier = str(data.get("dossier") or "").strip()
     if dossier and len(dossier) > 6000:
         problems.append("dossier 太长：档案只写项目是什么、资料在哪、定过什么、读者是谁，6000 字以内。")
+    handoff = _handoff(data, list(must_hand_off or ()), problems)
+    from .pastwork import WORK_KINDS
+    kind = data.get("kind") if data.get("kind") in WORK_KINDS else ""
+    if data.get("kind") and not kind:
+        problems.append("kind 只能是：" + "、".join(WORK_KINDS) + "（这件事是哪一类活：执行的 AI 只读这一类的做法）。")
     plan = {"brief": brief, "project": project, "tier": tier, "goal": goal, "reader": reader, "done_when": done_when[:MAX_DONE_WHEN],
             "basis": basis[:10], "assumptions": assumptions[:8], "steps": steps[:MAX_STEPS], "skills": chosen[:MAX_SKILLS],
-            "folders": folders[:6], "links": links[:10], "question": question}
+            "folders": folders[:6], "links": links[:10], "question": question, "handoff": handoff, **({"kind": kind} if kind else {})}
     return plan, problems
 
 
@@ -271,30 +423,69 @@ def dossier_of(data):
 
 
 def render(plan, skills=()):
-    """The plan as Markdown: what the AI doing the item reads first, and what the page shows."""
+    """The one-page brief the AI doing the item starts from, written so the owner can read it too: what to do, why,
+    what is already known (each with where it comes from), what the owner decides; then when it is done and how.
+    The guessed background stays out: the AI fetches what it needs (背景.md, the context command)."""
     where = {s["name"]: s.get("path") for s in skills}
-    p, pj = plan, plan.get("project") or {}
-    out = brief_text(p.get("brief"))
+    p, b = plan, plan.get("brief") if isinstance(plan.get("brief"), dict) else {}
     if p.get("owner"):
-        return "\n".join(out)
-    out += [f"## 小清的计划（{p.get('tier')}）", "",
-           f"- **归属**：{pj.get('kind')}「{pj.get('name')}」（把握{pj.get('sure')}{'：' + pj['why'] if pj.get('why') else ''}）",
-           f"- **要做成什么**：{p.get('goal')}", f"- **给谁看**：{p.get('reader')}", "", "### 做到这些才算完（交之前逐条对）"]
-    out += [f"- [ ] {x}" for x in p.get("done_when") or []]
-    if p.get("basis"):
-        out += ["", "### 依据（照这些做，不另起炉灶）"] + [f"- {b['text']}（出处：{b['from']}）" for b in p["basis"]]
-    if p.get("assumptions"):
-        out += ["", "### 小清的假设（拿不准的先这样定；交付里照写，本人一眼能改）"] + [f"- {x}" for x in p["assumptions"]]
-    out += ["", "### 步骤"] + [f"{k + 1}. {x}" for k, x in enumerate(p.get("steps") or [])]
+        return "\n".join(brief_text(b))
+    out = [f"# 简报：{p.get('goal') or b.get('deliver') or ''}", "", "## 要做什么", str(b.get("deliver") or p.get("goal") or "")]
+    if p.get("reader"):
+        out[-1] += f"（给 {p['reader']}）"
+    out += [f"- 还缺：{g}" for g in b.get("gaps") or []]
+    if b.get("background"):
+        out += ["", "## 为什么", b["background"]]
+    known = [f"- 现在到哪：{b['status']}"] if b.get("status") else []
+    m = b.get("material") or {}
+    if m.get("url"):
+        place = b.get("place") or {}
+        how = "；接着在这份里写，不另起一份" if place.get("how") == "接着写" else "；新开一份" if place.get("how") else ""
+        known.append(f"- 要交的那份：[{m.get('title') or m['url']}]({m['url']})" + (f"（{m['who']}）" if m.get("who") else "") + how
+                     + (f"：{place['why']}" if place.get("why") else ""))
+    known += [f"- {x['text']}（出处：{x['from']}）" for x in p.get("basis") or []]
+    known += [f"- 相关：[{r['title']}]({r['url']})" + (f"（{r['who']}）" if r.get("who") else "") + (f"：{r['note']}" if r.get("note") else "")
+              for r in b.get("related") or []]
+    known += [f"- {u}" for u in p.get("links") or []]
+    if known:
+        out += ["", "## 已经知道什么", *known]
+    h = p.get("handoff") or {}
+    decide = [f"- {p['question']}（没定之前按下面的假设先做）"] if p.get("question") else []
+    if h.get("picked"):
+        decide.append(f"- 本人选了方向：{h['picked']}")
+    elif h.get("choices"):
+        decide.append("- 选哪个方向：" + "；".join(h["choices"]))
+    decide += [f"- 先这样假设（不对本人会说）：{x}" for x in p.get("assumptions") or []]
+    if decide:
+        out += ["", "## 要本人定什么", *decide]
+    out += ["", "## 做到这些才算完", *[f"- [ ] {x}" for x in p.get("done_when") or []]]
+    route = route_of(p)
+    out += ["", "## 怎么做", f"走哪条路：{route}" + (f"（{h.get('stop_at')}）" if route == HANDOFF[1] and h.get("stop_at") else "")]
+    out += [f"{k + 1}. {x}" for k, x in enumerate(p.get("steps") or [])]
     if p.get("folders"):
-        out += ["", "### 先看这些文件夹（只读；先读里面的 AGENTS.md / CLAUDE.md / README）"] + [f"- `{f}`" for f in p["folders"]]
+        out += ["先看这些文件夹（只读，先读里面的 AGENTS.md / CLAUDE.md / README）："] + [f"- `{f}`" for f in p["folders"]]
     if p.get("skills"):
-        out += ["", "### 用这些技能"] + [f"- {s}" + (f"：`{where[s]}`" if where.get(s) else "") for s in p["skills"]]
-    if p.get("links"):
-        out += ["", "### 相关链接"] + [f"- {u}" for u in p["links"]]
-    if p.get("question"):
-        out += ["", f"### 要本人定的一件事\n{p['question']}（没定之前，按小清的假设先做）"]
+        out += ["用这些技能："] + [f"- {s}" + (f"：`{where[s]}`" if where.get(s) else "") for s in p["skills"]]
+    out += handoff_text(p)
     return "\n".join(out)
+
+
+def handoff_text(plan):
+    """For the AI doing it: where to stop and hand it to the owner, and what to write when it does."""
+    h = plan.get("handoff") or {}
+    if route_of(plan) != HANDOFF[1]:
+        return []
+    back = plan.get("returned")
+    if back:   # the owner talked it through and handed it back: this round finishes it
+        return ["", "### 本人已经接着聊过，交回来了", f"交回时说：{back.get('summary') or '按聊定的接着做'}。",
+                "这一轮照聊定的方向把事做完，照常交 `done`；还要本人再拍板的，才再交 `handoff`。"]
+    out = ["", "### 做到哪一步交给本人（不替本人做完）", f"这件事要本人拿主意：{h.get('why') or '方向要本人定'}。",
+           f"只做到：{str(h.get('stop_at') or '').rstrip('。')}。到这一步就停，`结果.json` 写 `outcome: handoff`（见「交什么」），本人会在这段对话里接着跟你聊。"]
+    if h.get("picked"):
+        out.append(f"本人在计划里选了这个方向：{h['picked']}。照它做。")
+    elif h.get("choices"):
+        out.append("计划里给本人的方向：" + "；".join(h["choices"]) + "。本人还没选，交接时把它们写进 choices 让本人点。")
+    return out
 
 
 def plan_said(plan, waiting):
@@ -306,6 +497,11 @@ def plan_said(plan, waiting):
     out += ["", "**做到这些算完**"] + [f"- {bare(x)}" for x in plan.get("done_when") or []]
     if plan.get("assumptions"):
         out += ["", "**先这样假设（不对就说）**"] + [f"- {bare(x)}" for x in plan["assumptions"]]
+    h = plan.get("handoff") or {}
+    if route_of(plan) == HANDOFF[1]:
+        out += ["", f"**做到这一步交给你**：{bare(h.get('stop_at') or '')}（{bare(h.get('why') or '方向要你拿主意')}）"]
+    if h.get("choices"):
+        out += ["", "**要你拍的方向**"] + [f"- {bare(x)}" for x in h["choices"]]
     if plan.get("question"):
         out += ["", f"**要你定**：{bare(plan['question'])}"]
     return "\n".join(out)
@@ -378,6 +574,7 @@ def view(root, rid, version=None):
     if not p:
         return None
     out = {"state": p.get("state"), "at": str(p.get("at") or "")[5:16].replace("T", " "), "rounds": p.get("rounds") or 1}
+    # an older plan has no hand-off: it is an AI-does-it-all plan
     out["revision"] = plan_revision(p)
     if version is not None and p.get("version") != version:
         out["stale"] = True

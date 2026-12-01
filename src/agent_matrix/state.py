@@ -45,9 +45,10 @@ def exclusive_lock(root: Path, wait=None):
                 _try_lock(stream)
                 break
             except BlockingIOError as exc:
-                if time.monotonic() >= deadline:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     raise MatrixBusy("已有实例正在执行；本次未运行。") from exc
-                time.sleep(1)
+                time.sleep(min(.05, remaining))
         try:
             yield
         finally:

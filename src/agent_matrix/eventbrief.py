@@ -101,29 +101,20 @@ def _settled(root, meeting_id, around, topic=""):
     return [line for _, line in sorted(out)]
 
 
-EXPERIENCE_CAP, EARLIER_MAX = 4000, 6
+EARLIER_MAX = 6
 
 
-def _experience(root, topic):
+def _experience(root, topic, row=None):
     """The owner's experience that bears on this work, in full, picked in code so it is not left to the AI to go and
-    look: every section of the general file (it is read before any work), and the sections of the other files whose
-    title or description is about the same thing. What does not fit stays in the index (记忆/目录.md)."""
-    from . import library
-    from .textmatch import similarity
-    picked = []
-    for e in library.entries(Path(root)):
-        general = e["name"] == library.GENERAL
-        for title, text in e["sections"]:
-            score = 2.0 if general else max(similarity(topic, f"{title} {e['description']}"), similarity(title, topic))
-            if general or score >= 0.3:
-                picked.append((score, e["name"], text))
-    by_file, used = {}, 0
-    for _, name, text in sorted(picked, key=lambda x: -x[0]):
-        if used + len(text) > EXPERIENCE_CAP:
-            break
-        by_file.setdefault(name, []).append(re.sub(r"^## ", "### ", text, flags=re.M))
-        used += len(text)
-    return [f"**{name}**\n\n" + "\n\n".join(texts) for name, texts in by_file.items()]
+    look (memories.ways: the general rules, then the few sections for this kind of work and this topic). What does
+    not fit stays in the index (记忆/目录.md)."""
+    from . import memories
+    if row is not None:
+        picked, _ = memories.item_ways(root, row)
+    else:
+        from . import specs
+        picked = memories.ways(root, topic=topic, kind=specs.guess(topic))
+    return memories.ways_lines(picked)
 
 
 def _earlier(root, meeting_id, topic):
@@ -245,7 +236,7 @@ def build(root, record_id, rows=None):
     who = _people(root, raw_quote, f"{topic} {raw_quote}")
     if who:
         lines += ["", "## 相关的人（小清对TA们的理解；「本人写的」为准。写给TA的东西照TA在意的写）", *who]
-    experience = _experience(root, topic)
+    experience = _experience(root, topic, row)
     if experience:
         lines += ["", "## 你的经验里和这件事相关的（本人审过的做法，照着做；交付时在结果的 memory 里写用了哪几条）", *experience]
     state, nxt = _state(row, history)
@@ -258,13 +249,9 @@ def build(root, record_id, rows=None):
 
 def _people(root, quote, text):
     """What 小清 understands about the people this item is about: who said it first, then who is named."""
-    from . import contacts
-    try:
-        speaker = re.match(r"^\[[^\]]*?\d{2}:\d{2}(?::\d{2})?\S*\s+([^\]]+)\]", str(quote or ""))
-        first = [speaker.group(1).strip()] if speaker else []
-        return contacts.about(root, contacts.mentioned(root, text, first))
-    except Exception:
-        return []
+    from . import memories
+    speaker = re.match(r"^\[[^\]]*?\d{2}:\d{2}(?::\d{2})?\S*\s+([^\]]+)\]", str(quote or ""))
+    return memories.people_lines(root, text, [speaker.group(1).strip()] if speaker else [])
 
 
 def _url(text):

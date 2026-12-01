@@ -131,7 +131,9 @@ class Applier:
         from .workflow import Gateway
         self.config, self.client, self.state = config, client, state
         from .snapshot import save_snapshot
-        self.gateway = Gateway(client, state, on_rows=(lambda rows: save_snapshot(client.root, rows)) if immediate else None, progress=progress)
+        from .itemstore import enabled
+        on_rows = (lambda rows: save_snapshot(client.root, rows)) if immediate and not enabled(config) else None
+        self.gateway = Gateway(client, state, on_rows=on_rows, progress=progress)
         self.immediate = immediate
         self.deferred = []
         self.source, self.ref = source, message_ref
@@ -186,14 +188,15 @@ class Applier:
         except Exception as exc:
             activity.swallowed(self.client.root, "reply.verdict", exc)
 
-    def write(self, row, patch, op, n):
+    def write(self, row, patch, op, n, note=None):
         receipt = self.gateway.update(row, patch, self.key(op, n), f"reply:{self.source}:{self.ref}")
-        # What the owner says about an item goes into its notebook, so whoever works on it next sees it.
+        # What the owner says about an item goes into its notebook, so whoever works on it next sees it: once, in the
+        # owner's words (the conversation shows the notebook line; nothing else says it again). note: the whole line.
         said = {"reject": "本人退回：", "revise": "本人要改：", "material": "本人补充：", "reschedule": "本人改期到 ", "delegate": "本人交给 ", "link": "本人把交付链接换成：", "block": "本人挂起："}.get(op.verb)
-        if said and self.client is not None:
+        if (note or said) and self.client is not None:
             try:
                 from .prework import add_note
-                add_note(self.client.root, row["record_id"], said + op.arg)
+                add_note(self.client.root, row["record_id"], note or said + op.arg)
             except Exception as exc:
                 activity.swallowed(self.client.root, "reply.write", exc)
         return receipt
@@ -348,10 +351,12 @@ class Applier:
             patch = {"交付物链接": url}
             if st == "完成" or single(row.get("交付情况")) == "待补交付":
                 patch["交付情况"] = ["有交付"]
-            self.write(row, patch, op, n)
+            v = None
             if self.client is not None:  # kept as a new version, so the earlier link can still be found
                 from .thread import add_deliverable
-                add_deliverable(self.client.root, row["record_id"], summary="你换了交付链接", url=url)
+                v = add_deliverable(self.client.root, row["record_id"], summary="你换了交付链接", url=url)
+            # one line in the item's conversation, the owner's, with the version it became
+            self.write(row, patch, op, n, note=f"本人把交付链接换成（v{v}）：{url}" if v else None)
             return f"#{n} {name} → 交付链接换好了 ✓"
         if op.verb == "material" and (st == "完成" or single(row.get("交付情况")) == "待补交付"):
             link = re.search(r"https?://\S+", op.arg)

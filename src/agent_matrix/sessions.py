@@ -27,6 +27,8 @@ SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{3,120}")
 
 NATIVE_URI = re.compile(r"(?:cindy://session/[\w-]+|codex://threads/[\w-]+|claude://(?:code/continue|resume)\?session=[\w-]+)\Z", re.ASCII)
 DRIVER_APP = {"cindy": "cindy", "codex": "codex", "claude": "claude", "claude code": "claude"}
+APPS = Path("/Applications")   # where the AIs' desktop apps are (ChatGPT.app, Claude.app, Cindy.app)
+DESKTOP_CLAUDE = re.compile(r"local_[A-Za-z0-9-]{1,64}")   # a conversation started in Claude.app itself
 
 
 def conversation_link(value):
@@ -55,6 +57,37 @@ def reported_link(driver, session):
         return "claude://resume?session=" + session
     prefix = {"cindy": "cindy://session/", "codex": "codex://threads/"}.get(app)
     return prefix + session if prefix else None
+
+
+def open_with(engine, session, link):
+    """Where 「接着聊」 opens this conversation on this computer, so the button can say so:
+    chatgpt / claude / cindy (the AI's own desktop app, at that conversation), terminal (resumed on the command line),
+    link (a web page), or "" (nothing here can open it: the page shows its text instead).
+    A Claude command-line conversation goes to the terminal: Claude.app (6.28899) lists it under claude://resume but
+    does not load it (tested 2026-11-30), and only its own desktop conversations open with claude://code/continue."""
+    have = lambda name: (APPS / f"{name}.app").is_dir()
+    link = conversation_link(link) if link else None
+    if link:
+        if link.startswith("cindy://"):
+            return "cindy" if have("Cindy") else ""
+        if link.startswith("codex://"):
+            return "chatgpt" if have("ChatGPT") else ("terminal" if engine == "gpt" and session else "")
+        if link.startswith("claude://code/continue"):
+            return "claude" if have("Claude") else ""
+        if link.startswith("claude://resume"):
+            return "terminal"
+        return "link"
+    if not session or not SAFE_ID.fullmatch(session):
+        return ""
+    if engine == "gpt":
+        return "chatgpt" if have("ChatGPT") else "terminal"
+    if engine == "claude":
+        return "claude" if DESKTOP_CLAUDE.fullmatch(session) and have("Claude") else "terminal"
+    if engine == "gemini":
+        return "terminal"
+    if engine == "cindy":
+        return "cindy" if have("Cindy") else ""
+    return ""
 
 
 def _jobs(root, where="1=1", args=()):
@@ -109,7 +142,8 @@ def _public(job):
             "record_id": ref.get("record_id"), "driver": job.get("driver") or "AI", "engine": engine,
             "session": session, "link": link, "status": ("expired" if job["status"] == "open" and (job.get("lease_until") or "") <= datetime.now(TZ).isoformat(timespec="seconds") else job["status"]), "step": job.get("step") or "",
             "started": str(job.get("created") or "")[:16].replace("T", " "), "minutes": _minutes(job.get("created")),
-            "can_open": bool(link or (session and engine in FILES and SAFE_ID.fullmatch(session or "")))}
+            "can_open": bool(link or (session and engine in FILES and SAFE_ID.fullmatch(session or ""))),
+            "open_with": open_with(engine, session, link)}
 
 
 def running(root):
@@ -145,8 +179,26 @@ def by_item(root, recover=None):
     return out
 
 
+def engine_of(driver):
+    """Which AI a driver is, as far as its name says: gpt / claude / gemini / cindy, None when it does not say."""
+    name = str(driver or "")
+    if name in ENGINES:
+        return ENGINES[name]
+    low = name.casefold()
+    return "cindy" if "cindy" in low else "claude" if low in ("claude", "claude code") else "gpt" if "codex" in low else None
+
+
+def started(root, job):
+    """Said when a job starts, not guessed afterwards: which AI it is and so how the owner will open it. The
+    conversation's own id follows as soon as it is known (the built-in AI binds it before its first word when it
+    goes on in the item's conversation, at its first event otherwise; an outside AI with --session)."""
+    engine = engine_of(job.get("driver"))
+    if engine:
+        bind(root, job["id"], engine=engine)
+
+
 def bind(root, job_id, session=None, link=None, engine=None, *, only_open=False, driver=None):
-    """An outside AI tells which conversation it is working in (an id, or a link that opens it)."""
+    """Which conversation a job works in (an id, or a link that opens it), the AI it is, and so how it opens."""
     from .jobstore import _db
     value = str(session or "").strip()
     if conversation_link(value) and not link:
@@ -159,6 +211,10 @@ def bind(root, job_id, session=None, link=None, engine=None, *, only_open=False,
             db.execute("UPDATE jobs SET session=coalesce(?, session), link=coalesce(?, link), session_engine=coalesce(?,session_engine) "
                        "WHERE id=? AND (?=0 OR status='open') AND (? IS NULL OR driver=?)",
                        (value[:200] or None, link or None, engine, job_id, only_open, driver, driver))
+            row = db.execute("SELECT session, link, session_engine, driver FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if row:
+                way = open_with(row[2] or ENGINES.get(row[3] or "", "other"), row[0], row[1] or reported_link(row[3], row[0]))
+                db.execute("UPDATE jobs SET open_with=? WHERE id=?", (way or None, job_id))
     finally:
         db.close()
 
@@ -250,9 +306,25 @@ def open_terminal(line):
                       ' tell current session of w to write text (item 1 of argv)\n end tell\nend run')
         else:
             script = 'on run argv\n tell application "Terminal"\n do script (item 1 of argv)\n activate\n end tell\nend run'
-        run(["osascript", "-e", script, line], check=True, capture_output=True, timeout=20)
+        try:
+            run(["osascript", "-e", script, line], check=True, capture_output=True, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            if where != "terminal":
+                raise
+            _command_file(run, line)   # no permission to drive Terminal: hand it a .command file to run instead
     except (OSError, subprocess.SubprocessError) as exc:
         raise MatrixError("未能在终端中打开原对话，请检查终端是否可用以及系统的自动化权限。") from exc
+
+
+def _command_file(run, line):
+    """Terminal runs a .command file it is asked to open; that needs no automation permission (AppleScript does).
+    The file removes itself, then the line runs, and the shell stays open after it."""
+    shell = os.environ.get("SHELL") or "/bin/zsh"
+    fd, path = tempfile.mkstemp(prefix="xinxiang-", suffix=".command")
+    with os.fdopen(fd, "w") as f:
+        f.write(f"#!{shell}\nrm -f {shlex.quote(path)}\n{line}\nexec {shlex.quote(shell)} -l\n")
+    os.chmod(path, 0o700)
+    run(["open", "-a", "Terminal", path], check=True, capture_output=True, timeout=20)
 
 
 # ---- reading a built-in GPT conversation inside 小清 --------------------------------------------------------

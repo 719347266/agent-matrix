@@ -73,7 +73,7 @@
 | `state/cloud/*.json`（0600/0700） | 登录令牌、会员凭证、固定公钥、本机计数（membership.json）、时钟记录、HMAC 密钥 |
 | `state/xiaobo/` | 小清的档案、计划、对话（对话.jsonl、对话/*.jsonl） |
 | `state/workspace-owner.json` | 这台电脑资料属于哪个账号（账号门禁） |
-| `~/.agent-matrix/bin/xinxiang` | 外部 AI 用的领活命令 |
+| 实例专属的 `state/bin/xinxiang`（需要纯英文路径时按数据目录散列存放） | 外部 AI 用的领活命令 |
 | 云端数据库 | 账号、设备、订阅、点数账本、用量计数、加密中转的密文 |
 
 ## 5. 依赖方向图

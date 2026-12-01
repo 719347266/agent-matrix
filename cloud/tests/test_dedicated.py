@@ -40,3 +40,17 @@ def test_bad_password_attempts_share_a_persistent_limit(app, client):
         response = client.post("/v1/auth/password/login", json={"username": dedicated.LOGIN_NAME, "password": "wrong"})
         assert response.status_code == (401 if i < 20 else 429)
         assert "wrong" not in response.text
+
+
+def test_provision_years_and_email_code_is_refused_for_the_dev_address(app, client):
+    from datetime import timedelta
+    from superlist_cloud.models import now
+    with app.state.sessions.begin() as db:
+        uid = dedicated.change(db, "provision", secrets.token_urlsafe(32), years=10)
+        sub = db.get(Subscription, uid)
+        assert sub.plan == "pro" and not sub.trial
+        assert abs((sub.expires_at - now()) - timedelta(days=3652)).total_seconds() < 60
+    assert dedicated.LOGIN_NAME == "dev@hyperlist.top"
+    response = client.post("/v1/auth/email/code", json={"channel": "email", "destination": "DEV@hyperlist.top"})
+    assert response.status_code == 400 and response.json()["error"]["code"] == "PASSWORD_ONLY"
+    assert dedicated.LOGIN_NAME not in app.state.code_sender.codes

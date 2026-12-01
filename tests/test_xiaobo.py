@@ -18,7 +18,8 @@ def good_plan(**over):
     plan = {"brief": dict(BRIEF), "project": {"name": "人生模拟器", "kind": "项目", "sure": "高", "why": ""}, "tier": "计划后直接做",
             "goal": "定下第三阶段玩法", "reader": "本人和设计同事", "done_when": ["写清第三阶段为什么做", "出 3 屏原型"],
             "basis": [{"text": "要用前两阶段的经历", "from": "#118 退回意见 11-27"}], "assumptions": ["原型做成本地 HTML"],
-            "steps": ["读项目文件夹的 README", "写玩法说明", "对照 done_when 自查"], "skills": [], "folders": [], "links": [], "question": ""}
+            "steps": ["读项目文件夹的 README", "写玩法说明", "对照 done_when 自查"], "skills": [], "folders": [], "links": [], "question": "",
+            "handoff": {"mode": "后台做完"}, "kind": "文档"}
     plan.update(over)
     return plan
 
@@ -28,6 +29,46 @@ class PlanTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+
+    def test_concurrent_project_cache_writers_publish_complete_files(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, local
+
+        path = self.root / "本机项目.json"
+        ready = Barrier(2)
+        replace = Path.replace
+        writer = local()
+
+        def publish(source, target):
+            if not getattr(writer, "started", False):
+                writer.started = True
+                ready.wait(timeout=5)
+            return replace(source, target)
+
+        values = [json.dumps({"folders": [str(n)]}) for n in range(2)]
+        with patch.object(Path, "replace", publish), ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda value: xiaobo._write(path, value), values))
+        self.assertIn(path.read_text(), values)
+        self.assertEqual(list(self.root.iterdir()), [path])
+
+    def test_windows_cache_publish_retries_a_transient_sharing_error(self):
+        path = self.root / "cache.json"
+        denied = PermissionError("file in use")
+        denied.winerror = 32
+        replace = Path.replace
+        attempts = []
+
+        def publish(source, target):
+            attempts.append(source)
+            if len(attempts) == 1:
+                raise denied
+            return replace(source, target)
+
+        with patch.object(Path, "replace", publish):
+            xiaobo._write(path, "new")
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(path.read_text(), "new")
+        self.assertEqual(list(self.root.iterdir()), [path])
 
     def test_a_good_plan_passes_and_a_vague_one_is_sent_back_with_what_to_fix(self):
         plan, problems = xiaobo.validate(good_plan())
@@ -46,12 +87,34 @@ class PlanTests(unittest.TestCase):
             self.assertIn(part, text)
         plan, problems = xiaobo.validate(good_plan(brief={**BRIEF, "material": {"url": "https://x.feishu.cn/docx/a", "title": "我的草稿", "who": "本人"}}))
         self.assertEqual(problems, [])
-        text = xiaobo.render(plan)
-        self.assertLess(text.index("小清的简报"), text.index("小清的计划"), "the brief before the plan")
-        for part in ("**背景**", "**要交什么**　本周带一个", "**现在到哪了**", "[我的草稿](https://x.feishu.cn/docx/a)（本人）", "**还缺**\n- 还没有想法"):
+        text = xiaobo.render(plan)   # one page: what to do, why, what is known (with where from), what the owner decides
+        order = [text.index(h) for h in ("## 要做什么", "## 为什么", "## 已经知道什么", "## 要本人定什么", "## 做到这些才算完", "## 怎么做")]
+        self.assertEqual(order, sorted(order))
+        for part in ("本周带一个能讲清的玩法想法", "- 还缺：还没有想法", "- 现在到哪：还没开始", "[我的草稿](https://x.feishu.cn/docx/a)（本人）",
+                     "- 要用前两阶段的经历（出处：#118 退回意见 11-27）", "先这样假设（不对本人会说）：原型做成本地 HTML", "走哪条路：后台做完"):
             self.assertIn(part, text)
+        self.assertLess(len(text), 1500)
         _, problems = xiaobo.validate(good_plan(brief={**BRIEF, "material": {"url": "~/a.md"}}))
         self.assertTrue(any("material.url" in p for p in problems))
+
+    def test_reference_edit_is_scoped_to_the_displayed_plan_revision(self):
+        original = {"url": "https://docs.example/original", "title": "初稿", "who": "本人"}
+        plan, _ = xiaobo.validate(good_plan(brief={**BRIEF, "material": original}))
+        old = xiaobo.save(self.root, "r1", "v1", plan)
+        rev = xiaobo.plan_revision(old)
+        for bad in (None, "file:///tmp/test", "https://"):
+            with self.assertRaises(ValueError):
+                xiaobo.change_reference(self.root, "r1", rev, bad)
+        self.assertEqual(xiaobo.plan_of(self.root, "r1"), old)
+        replacement = "https://docs.example/revised"
+        xiaobo.change_reference(self.root, "r1", rev, replacement)
+        current = xiaobo.plan_of(self.root, "r1")
+        self.assertEqual(current["plan"]["brief"]["material"]["url"], replacement)
+        self.assertEqual(current["state"], old["state"])
+        with self.assertRaisesRegex(ValueError, "计划已更新"):
+            xiaobo.change_reference(self.root, "r1", rev, "")
+        xiaobo.change_reference(self.root, "r1", xiaobo.plan_revision(current), "")
+        self.assertIsNone(xiaobo.plan_of(self.root, "r1")["plan"]["brief"]["material"])
 
     def test_the_owners_own_item_gets_only_a_brief(self):
         plan, problems = xiaobo.validate({"brief": BRIEF, "project": {"name": "人生模拟器", "kind": "项目"}}, owner=True)
@@ -269,32 +332,38 @@ class PlanJobTests(unittest.TestCase):
         self.assertFalse(xiaobo.needs(self.root, "r9", wanted[0][1]), "looked at: not again until the item changes")
 
     def test_accepted_plan_can_require_a_single_short_line(self):
-        from agent_matrix.itemwork import _planned_problem
-        doc = self.root / "交付.md"
-        plan = {"done_when": ["只交一句开门提示。"]}
-        result = {"summary": "开门提示", "done_when": [
+        from agent_matrix.itemwork import check_result
+        work = self.root / "r7"
+        work.mkdir()
+        plan, _ = xiaobo.validate(good_plan(done_when=["只交一句开门提示。"]))
+        xiaobo.approve(self.root, "r7", xiaobo.plan_revision(xiaobo.save(self.root, "r7", "v1", plan)))
+        result = {"outcome": "done", "summary": "开门提示", "sources": ["任务单"], "done_when": [
             {"item": "只交一句开门提示", "status": "做到", "where": "交付.md 第一行"}]}
-        doc.write_text("白桦书店每天九点开门", encoding="utf-8")
-        self.assertIsNone(_planned_problem(self.root, result, plan))
-        self.assertIsNotNone(_planned_problem(self.root, {"summary": "开门提示"}, plan))
-        doc.write_text("## ** **", encoding="utf-8")
-        self.assertIsNotNone(_planned_problem(self.root, result, plan))
+        write = lambda doc, res: ((work / "交付.md").write_text(doc, encoding="utf-8"),
+                                  (work / "结果.json").write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8"))
+        write("白桦书店每天九点开门", result)
+        self.assertIsNone(check_result(work, None, self.root)[1])
+        write("白桦书店每天九点开门", {k: v for k, v in result.items() if k != "done_when"})
+        self.assertIsNotNone(check_result(work, None, self.root)[1], "each of the plan's 「做到这些才算完」 answered")
+        write("## ** **", result)
+        self.assertIsNotNone(check_result(work, None, self.root)[1])
 
-    def test_the_planned_item_reads_the_plan_and_keeps_the_general_rules_in_a_file(self):
-        from agent_matrix.itemwork import GUIDE_FILE, planned_prompt
+    def test_the_planned_item_reads_the_brief_then_the_core_then_only_its_kind(self):
+        from agent_matrix.itemwork import MEMORY_GUIDE, planned_prompt
         work = self.root / "w"
         work.mkdir()
         plan, _ = xiaobo.validate(good_plan())
-        text = planned_prompt(self.root, {"编号": 118, "标题": "人生模拟器开脑洞"}, xiaobo.render(plan), work)
-        self.assertIn("小清的计划", text)
-        self.assertIn("出 3 屏原型", text)
+        text = planned_prompt(self.root, {"编号": 118, "标题": "人生模拟器开脑洞"}, xiaobo.render(plan), work, "想法")
+        for part in ("## 要做什么", "## 为什么", "## 已经知道什么", "## 做到这些才算完", "出 3 屏原型"):
+            self.assertIn(part, text)
+        self.assertLess(text.index("## 要做什么"), text.index("## 要交出什么"), "the brief is what it reads first")
         self.assertIn("结果.json", text, "how to hand in stays")
-        self.assertLess(text.index("小清的简报"), text.index("## 怎么做"), "the brief is what it reads first")
-        self.assertIn("接着已有的做", text)
-        self.assertLess(len(text), 4000, "short: the brief is what matters")
-        for noise in ("## 改全与核实", "用到的资料", "我做的假设", "memory", "template", "推荐 / 选项对比"):
-            self.assertNotIn(noise, text)
-        self.assertIn("## 改全与核实", (work / GUIDE_FILE).read_text(encoding="utf-8"))
+        self.assertIn("这类事：想法", text)
+        self.assertLess(len(text), 5000, "short: the brief is what matters")
+        for noise in ("改代码", "Playwright", "memory_drafts 是草稿数组", "| `append` |"):
+            self.assertNotIn(noise, text, "other kinds' rules and the memory-draft rules stay out")
+        self.assertIn("| `append` |", (work / MEMORY_GUIDE).read_text(encoding="utf-8"), "read only when it needs them")
+        self.assertEqual((work / "计划.md").read_text(encoding="utf-8"), xiaobo.render(plan))
         self.assertTrue((work / "计划.md").is_file())
 
 

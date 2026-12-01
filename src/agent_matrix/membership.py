@@ -10,9 +10,11 @@ import os
 
 from . import cloudaccount as ca
 
-KIND_ORDER = ["feishu", "mail", "jira", "dingtalk", "wecom", "slack", "telegram", "wechat"]
+from .sources import context_auth, context_readers
+
+KIND_ORDER = ["feishu", "mail", "jira", "dingtalk", "wecom", "slack", "telegram", "wechat", *context_readers.LABELS]
 KIND_NAMES = {"feishu": "飞书", "mail": "邮箱", "jira": "Jira", "dingtalk": "钉钉", "wecom": "企业微信",
-              "slack": "Slack", "telegram": "电报", "wechat": "微信"}
+              "slack": "Slack", "telegram": "电报", "wechat": "微信", **context_readers.LABELS}
 AUTO_SOURCES = {"chat-review", "feishu-task", "jira"}   # workflow.Gateway.create 的来源标记：AI 从来源自动收进
 FILE = "membership.json"
 
@@ -53,12 +55,17 @@ def limits(root):
             "wechat_allowed": bool(lim.get("wechat_allowed")), "monthly_auto_items": lim.get("monthly_auto_items")}
 
 
+def source_kind(kind):
+    return "wecom" if kind == "wecom_customers" else kind
+
+
 def connected(config):
     on = {"feishu": bool(config.meeting_watch_enabled or config.chat_watch_enabled or config.feishu_tasks_enabled),
           "mail": bool(config.mail_enabled), "dingtalk": bool(config.dingtalk_enabled), "wecom": bool(config.wecom_enabled),
           "telegram": bool(config.telegram_enabled and config.telegram_token), "wechat": bool(config.wechat_enabled)}
     on["jira"] = bool(config.jira_site and config.jira_email and config.jira_token)
     on["slack"] = bool(config.slack_token or os.environ.get("SLACK_USER_TOKEN", ""))
+    on.update(dict.fromkeys((source_kind(k) for k in context_auth.enabled(getattr(config, "_instance_root", None))), True))
     return [k for k in KIND_ORDER if on.get(k)]
 
 
@@ -117,6 +124,7 @@ def windows():
 def check_connect(root, config, kind):
     """(ok, code, why) for adding a new source kind. code: "" | "WECHAT_PRO_ONLY" | "SOURCE_LIMIT". The Windows build never
     mentions upgrading or Pro: it only says the current quota does not allow it."""
+    kind = source_kind(kind)
     lim = limits(root)
     if kind == "wechat" and not lim["wechat_allowed"]:
         return False, "WECHAT_PRO_ONLY", "当前额度不支持" if windows() else "微信仅 Pro 可用，升级 Pro 后即可接入"

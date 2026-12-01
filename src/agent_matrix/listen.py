@@ -20,11 +20,13 @@ A subscription the Feishu console has not enabled yet is retried every 10 minute
 enabling it later needs no restart. Every job is idempotent with the 5-minute fallback poll.
 """
 import argparse
+from contextlib import closing
 from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
 import queue as queuelib
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -271,6 +273,22 @@ def outside_loop(root, path, wake=None):
                 _read_outside(root, config, module, wake)
             except Exception as exc:
                 log("outside failed", module.SOURCE, type(exc).__name__, str(exc)[:200])
+
+
+def context_loop(root, path):
+    """CRM and note pagination can take minutes. Keep it off the mail and message polling thread."""
+    from . import context_sources, worktime
+    from .sources import context_auth
+    while True:
+        time.sleep(60)
+        try:
+            if not context_auth.store_path(root).is_file() or not account_allowed(root):
+                continue
+            cfg = load(path)
+            if cfg.intake_mode != "manual" and worktime.state(root)["on"]:
+                context_sources.tick(root, cfg)
+        except Exception as exc:
+            log("context sources", type(exc).__name__)
 
 
 def _read_outside(root, config, module, wake):
@@ -610,6 +628,24 @@ class Listener:
         except Exception as exc:
             log("worker kick failed", type(exc).__name__, str(exc)[:200])
 
+    def pending_worker_wake(self, *, items, chats):
+        """Check local deadlines even in manual intake mode. The picker revalidates each item."""
+        from . import db as database
+        path = self.root / "state/state.db"
+        if not path.is_file():
+            return False
+        try:
+            with closing(database.read(path)) as db:
+                now = datetime.now(TZ).isoformat(timespec="microseconds")
+                retry = items and db.execute("""SELECT 1 FROM prework_queue
+                    WHERE status='queued' AND attempts>0 AND next_attempt_at<=? LIMIT 1""", (now,)).fetchone()
+                pending = retry or (chats and db.execute("SELECT 1 FROM chat_candidates WHERE status='pending' LIMIT 1").fetchone())
+            self._job_ok("queue_wake")
+            return bool(pending)
+        except sqlite3.Error as exc:
+            self.trouble("queue_wake", str(exc))
+            return False
+
     def meeting_check(self, config, client, state, now):
         """Finds finished meetings on the meeting_watch schedule (every 5 minutes while
         Feishu does not push meeting events) and starts the AI employee as soon as a transcript is ready.
@@ -781,16 +817,9 @@ class Listener:
             jobs.append(("tasks", tasks))
         if chats_on and self.every("worker", 600):   # after hours the AI is not woken (「urgent」: only for chats)
             self.wake_worker(cfg)
-        elif chats_on and auto and self.every("chat_settle_wake", 60):
-            # When active conversations finish their quiet settle window, wake the worker promptly (within 60s)
-            try:
-                from . import db as database
-                with closing(database.read(self.root / "state/state.db")) as db:
-                    has_pending = db.execute("SELECT 1 FROM chat_candidates WHERE status='pending' LIMIT 1").fetchone()
-                if has_pending:
-                    self.wake_worker(cfg)
-            except Exception:
-                pass
+        elif chats_on and self.every("queue_wake", 60):
+            if self.pending_worker_wake(items=run["on"], chats=auto):
+                self.wake_worker(cfg)
         if self.every("schedule", 60):
             self.fixed_times()
         if self.every("memory", 600):
@@ -861,8 +890,11 @@ class Listener:
         threading.Thread(target=backup_loop, args=(self.root, self.path), daemon=True, name="xinxiang-backup").start()
         threading.Thread(target=wechat_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-wechat").start()
         threading.Thread(target=outside_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-outside").start()
+        threading.Thread(target=context_loop, args=(self.root, self.path), daemon=True, name="xinxiang-context").start()
         threading.Thread(target=hymem_loop, args=(self.root, self.path), daemon=True, name="xinxiang-hymem").start()
         threading.Thread(target=cloud_loop, args=(self.root,), daemon=True, name="xinxiang-cloud").start()
+        from . import mcp_link   # 允许 AI 访问：开着时主动连到服务器，转来外部 AI 的只读查询
+        threading.Thread(target=mcp_link.loop, args=(self.root, threading.Event()), daemon=True, name="xinxiang-mcp").start()
         from .approval_push import slack_loop
         threading.Thread(target=slack_loop, args=(self.root, self.path, log, lambda p: self.inbox.put(("slack.item", p)),
                                                      lambda e: self.inbox.put(("slack.text", e))), daemon=True, name="xinxiang-slack-approval").start()

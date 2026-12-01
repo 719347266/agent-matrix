@@ -35,3 +35,6 @@ fake-lark-calls.jsonl
 *.p8
 *.mobileprovision
 *.provisionprofile
+
+# 本机数据备份（数据库、config.yaml）：含个人数据和凭证，不进仓库
+backups/
