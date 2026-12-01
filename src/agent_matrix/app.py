@@ -537,7 +537,7 @@ def _ready_state(root, gate, recent_commands):
             return max(0, int((datetime.now(TZ) - datetime.fromisoformat(at)).total_seconds() // 60))
         except (TypeError, ValueError):
             return 0
-    doing = [{"n": j.get("n"), "kind": j["kind"], "title": j.get("title") or "", "driver": j.get("driver") or "AI",
+    doing = [{"n": j.get("n"), "kind": j["kind"], "title": j.get("title") or "", "driver": j.get("driver_label") or j.get("driver") or "AI",
               "job": j["id"], "since": j.get("created"), "steps": (j.get("ref") or {}).get("steps") or [],
               "step": j.get("step") or "", "minutes": minutes(j.get("created"))} for j in jobs]
     current = next((d for d in doing if d["kind"] == "item"), doing[0] if doing else None)
@@ -1961,12 +1961,13 @@ class Handler(BaseHTTPRequestHandler):
                                 return self._send(200, {"ok": True, "cid": None, "messages": xiaobo_chat.with_thread(root, [], rid=str(item)),
                                                         "thinking": False, "live": None, "queued": [], "paused": False,
                                                         "convs": xiaobo_chat.conversations(root), "conv": {"item": str(item), "n": body.get("n"), "engine": xiaobo_chat.meta(root).get("engine", "")},
-                                                        "using": xiaobo_chat.model_label(root, config), "choices": xiaobo_chat.available(config, root)})
+                                                        "using": xiaobo_chat.model_label(root, config, rid=str(item)), "choices": xiaobo_chat.available(config, root)})
                         else:
                             cid = xiaobo_chat._cid(root, None if op in ("new", "switch") else body.get("cid"))
                         if op == "model":
                             xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"), config=config,
-                                                  effort=body.get("effort") if isinstance(body.get("effort"), str) else None)
+                                                  effort=body.get("effort") if isinstance(body.get("effort"), str) else None,
+                                                  account=str(body.get("account") or ""))
                         elif op == "say":
                             xiaobo_chat.ask(root, config, body.get("text"), n=body.get("n"), submit=self.server.commands.submit,
                                             files=body.get("files") if isinstance(body.get("files"), list) else None, cid=cid)

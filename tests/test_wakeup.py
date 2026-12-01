@@ -51,7 +51,7 @@ class Waking(unittest.TestCase):
         stand = wakeup.standing_in(self.root)["cindy"]
         self.assertEqual((stand["engine"], stand["why"]), ("codex", "Cindy 没开着"))
         self.assertEqual(self.kicked, [1])
-        self.assertTrue(any("本机 GPT 先替 Cindy 做了「整理会议」" in t for t in self.said()))
+        self.assertTrue(any("Codex 先替 Cindy 做了「整理会议」" in t for t in self.said()))
         # the built-in driver now takes Cindy's sorting and items, with the fallback AI
         self.assertIn("meeting", drive.local_kinds(self.root))
         self.assertTrue(drive.item_filter(self.root, "本机 GPT", builtin=True)("rec1"))

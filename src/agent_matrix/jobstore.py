@@ -3,6 +3,10 @@
 The protocol on top of it (next / step / submit) is drive.py."""
 from datetime import datetime, timedelta
 import json
+from contextlib import closing
+from pathlib import Path
+
+from .modelnames import driver_label, LEGACY_DRIVERS, run_label
 
 from . import db as database
 from .models import MatrixError
@@ -46,6 +50,50 @@ def _save(root, job, *, reported_step=None):
         db.close()
 
 
+def record_run(root, job, info):
+    """Pin the invocation to this lease. Step updates and other workers cannot overwrite it."""
+    if not info["engine"]:
+        return
+    with closing(_db(root)) as db, db:
+        db.execute("""UPDATE jobs SET driver=?, ref=json_set(ref, '$.driver_kind', 'builtin', '$.ai_run', json(?))
+                      WHERE id=? AND status='open'""", (info["engine"], json.dumps(info), job["id"]))
+    job["driver_label"] = actor(job, info)
+
+
+def run_of(job):
+    ref = job.get("ref") or {}
+    if isinstance(ref, str):
+        ref = json.loads(ref)
+    if ref.get("ai_run") or ref.get("driver_kind"):
+        return ref.get("ai_run") or {}
+    # Older workers wrote the actual route in the reusable item folder. Attribute it only
+    # when its timestamp belongs to this lease, never to every earlier turn for the item.
+    if job.get("driver") not in LEGACY_DRIVERS or not job.get("folder"):
+        return {}
+    path = Path(job["folder"]) / ".task-model"
+    try:
+        stamp = path.stat().st_mtime
+        if job["status"] != "open" and stamp >= datetime.fromisoformat(job["updated"]).timestamp()+1:
+            return {}
+        key, account, model = json.loads(path.read_text())
+        if stamp < datetime.fromisoformat(job["created"]).timestamp():
+            filename = {"codex": ".thread", "claude": ".claude-session", "gemini": ".gemini-session"}.get(key)
+            if not filename or not job.get("session") or (path.parent / filename).read_text().strip() != job["session"]:
+                return {}
+        if key in ("codex", "claude", "gemini", "api"):
+            return {"engine": key, "account": account, "model": model}
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return {}
+
+
+def actor(job, info=None):
+    info = run_of(job) if info is None else info
+    if info:
+        return run_label(info["engine"], info.get("model", ""), info.get("name", ""))
+    return driver_label(job.get("driver")) or "AI"
+
+
 def get(root, job_id):
     db = _db(root)
     try:
@@ -58,26 +106,29 @@ def get(root, job_id):
     keys = ("id", "kind", "title", "n", "ref", "folder", "driver", "status", "step", "rounds", "lease_until", "created", "updated", "progress_at")
     job = dict(zip(keys, row))
     job["ref"] = json.loads(job["ref"] or "{}")
+    job["driver_label"] = actor(job)
     return job
 
 
 def finished_item_turns(root, rid):
     db = _db(root)
     try:
-        rows = db.execute("""SELECT id, driver, created, updated, status, json_extract(ref, '$.steps')
+        rows = db.execute("""SELECT id, driver, created, updated, status, ref, folder, session
                              FROM jobs WHERE kind='item' AND status!='open'
                              AND json_extract(ref, '$.record_id')=? ORDER BY created""", (rid,)).fetchall()
     finally:
         db.close()
     turns = []
-    for job, driver, start, end, status, steps in rows:
+    for job, driver, start, end, status, raw, folder, session in rows:
+        ref = json.loads(raw or "{}")
+        label = actor(dict(driver=driver, created=start, updated=end, status=status, ref=ref, folder=folder, session=session))
         try:
             seconds = max(0, int((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()))
         except (ValueError, TypeError):
             continue
         turns.append({"kind": "item_run", "id": "run-" + job, "at": start, "from": "xiaobo",
-                      "model": driver or "执行 AI", "seconds": seconds, "steps": json.loads(steps or "[]"),
-                      "status": status})
+                      "model": label, "seconds": seconds, "steps": ref.get("steps") or [],
+                      "status": status, "ended": end})
     return turns
 
 

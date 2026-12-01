@@ -27,7 +27,7 @@ const SET_IC={user:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20h4"/>',db:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',eye:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>',guide:'<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.2L12 16.8 6.4 20l1.6-6.2-5-4.3 6.5-.5z"/>',adv:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'};
 const engName = v => String(v||"").startsWith("api:")?(((D.settings||{}).provider_setup||{}).profiles||[]).find(p=>p.id===String(v).slice(4))?.name||"供应商 API":String(v||"").startsWith("driver:")?String(v).slice(7):v==="api"&&defaultProvider(D.settings)?defaultProvider(D.settings).name:v==="api"&&(((D.settings||{}).api||{}).target||[])[0]?`${D.settings.api.target[0]} API`:(ENGINE_NAME[v]||v||"");   // an AI that said hello goes by its own name
-const ENGINE_NAME={cindy:"Cindy",codex:"本机 GPT",claude:"本机 Claude",gemini:"本机 Gemini",api:"API Key"}, STORE_NAME={feishu:"飞书多维表格",notion:"Notion",device:"仅本地存储"}, THEME_NAME={auto:"跟随系统",light:"浅色",dark:"深色"};
+const ENGINE_NAME={cindy:"Cindy",codex:"Codex",claude:"Claude",gemini:"Gemini",api:"API Key"}, STORE_NAME={feishu:"飞书多维表格",notion:"Notion",device:"仅本地存储"}, THEME_NAME={auto:"跟随系统",light:"浅色",dark:"深色"};
 /* every line of the menu says what is chosen now; the page behind it only shows options that follow from the choices made */
 function setMenu(st,s){ const r=s.record||{};
   const probs=setupProblems(), left=probs.filter(x=>x.tab==="ai").length, toolLeft=probs.filter(x=>x.tab==="tool").length, upd=s.update||{}, waiting=(D.bugs||[]).filter(b=>b.status==="open").length;
@@ -974,8 +974,8 @@ function advancedSection(st,s,w){
   const builtin=st.builtin_driver!==false, useCindy=st.engine==="cindy";
   return `<div class="list">`
     +setRow("本机 AI 执行", builtin?`本机 AI 将自动处理队列中的任务${useCindy?"（执行已交由 Cindy，本机仅负责整理）":"（最多并行 10 项）"}。`:"已关闭：本机暂停执行，仅等待外部 AI 领取任务。",toggle("builtin_driver",builtin))
-    +setRow("允许本机 Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
-    +setRow("本机 Claude 沙盒模式", st.worker_sandbox!==false?"已开启：AI 只能写自己的工作文件夹，连不上本机端口（本机隧道、ArgoCD、本地服务）。":"已关闭：AI 可读写本机任何文件、连接本机端口、使用你命令行里的凭证（git、AWS、kubectl、ArgoCD）。仅拦截 MCP 与飞书的发送类操作；需要逐步审批请开启「开发模式」。",switchCtl(st.worker_sandbox!==false,"setSandbox("+(st.worker_sandbox===false)+")"))
+    +setRow("允许Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
+    +setRow("Claude 沙盒模式", st.worker_sandbox!==false?"已开启：AI 只能写自己的工作文件夹，连不上本机端口（本机隧道、ArgoCD、本地服务）。":"已关闭：AI 可读写本机任何文件、连接本机端口、使用你命令行里的凭证（git、AWS、kubectl、ArgoCD）。仅拦截 MCP 与飞书的发送类操作；需要逐步审批请开启「开发模式」。",switchCtl(st.worker_sandbox!==false,"setSandbox("+(st.worker_sandbox===false)+")"))
     +setRow("后台服务","负责消息同步、事项整理、提醒与数据备份。",`<span class="eng-state ${s.listener==="运行中"?"ok":"bad"}">${esc(s.listener||"未知")}</span>`)
     +`</div>`;
 }

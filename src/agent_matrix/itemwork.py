@@ -21,7 +21,6 @@ from .models import MatrixBusy, MatrixError
 from .state import State, exclusive_lock
 from .timeutil import TZ
 from . import jobstore
-from .engines import engine
 from .workenv import _check, now, project, read_status, scratch, write_status
 
 MAX_FIX_ROUNDS = 2
@@ -465,7 +464,7 @@ class Item:
             return
         if text:
             from . import thread as conversation
-            conversation.add(self.root, self.rid, "ai", "say", text[:3000], driver=engine(self.root).NAME)
+            conversation.add(self.root, self.rid, "ai", "say", text[:3000], driver=getattr(self, "run_label", None) or "执行 AI")
         (self.workdir / ".last.txt").unlink(missing_ok=True)
 
     def defer(self, reason, tokens, *, retry_minutes=30):

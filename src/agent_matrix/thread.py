@@ -5,7 +5,7 @@ Stored in state/xinxiang.db (outside Git, its own SQLite file so writing never w
 lock). The Feishu task table stays the source of truth for the item itself; this is its history.
 
     messages:      item record_id, time, from (me / ai / system), kind (say / step / ask / deliver /
-                   feedback), text, url, driver (本机 GPT / Cindy / …)
+                   feedback), text, url, driver (Codex / Cindy / …)
     deliverables:  item record_id, version, time, summary, url, confirm, assumptions, sources
 
 Everything that writes the item notebook (prework.add_note) also lands here, so owner replies,
@@ -120,7 +120,7 @@ def from_note(root, record_id, text, *, stamp, driver=None):
     at = _now() if stamp[:11] == now.strftime("%m-%d %H:%M") else f"{now.year}-{month}-{day}T{hm}:00+08:00"
     key = f"note:{record_id}:{stamp}:{sha1(str(text).encode()).hexdigest()[:12]}"
     import os
-    driver = driver or os.environ.get("XINXIANG_DRIVER") or "本机 GPT"  # which AI is driving this process
+    driver = driver or os.environ.get("XINXIANG_DRIVER") or "执行 AI"  # which AI is driving this process
     return add(root, record_id, sender, kind, body, url=url, at=at, driver=driver if sender == "ai" else None, dedupe=key)
 
 
@@ -188,6 +188,7 @@ def history(root, record_ids=None):
         out = {}
         for rid, at, sender, kind, text, url, driver, dedupe in db.execute(
                 "SELECT record_id, at, sender, kind, text, url, driver, dedupe FROM messages" + q + " ORDER BY at, id", args):
+            original_sender = sender
             if sender == "ai" and kind == "say" and (dedupe or "").startswith("note:"):
                 # a notebook line stored before classify knew it (the owner's own action, a run event): shown as
                 # whoever it really came from, without the AI's name on it
@@ -195,6 +196,10 @@ def history(root, record_ids=None):
                 if fixed[0] != "ai":
                     sender, kind, text, url = fixed
                     driver = None
+            from .modelnames import driver_label, legacy_text
+            driver = driver_label(driver)
+            if original_sender != "me":
+                text = legacy_text(text)
             out.setdefault(rid, {"messages": [], "deliverables": []})["messages"].append(
                 {"at": at[5:16].replace("T", " "), "iso_at": at, "from": sender, "kind": kind, "text": text, "url": url, "driver": driver,
                  **({"plan_round": int(dedupe.split(":")[1])} if sender == "ai" and kind == "say" and re.match(r"^plan:\d+:", dedupe or "") else {})})
@@ -227,7 +232,7 @@ def backfill(root):
             month, day, hm, text = m.groups()
             at = f"{datetime.now(TZ).year}-{month}-{day}T{hm}:00+08:00"
             # Before the AI employee existed (2026-11-17 15:00) the work was done by the bot in Cindy.
-            driver = "本机 GPT" if (month, day, hm) >= ("11", "17", "15:00") else "Cindy"
+            driver = "Codex" if (month, day, hm) >= ("11", "17", "15:00") else "Cindy"
             if from_note(root, rid, text, stamp=f"{month}-{day} {hm}", driver=driver):
                 count += 1
             sender, kind, body, url = classify(text)

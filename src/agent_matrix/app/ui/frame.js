@@ -41,7 +41,7 @@ const ICON={calendar:'<rect x="2" y="3.5" width="12" height="10.5" rx="2"/><path
   all:'<path d="M5.5 4.5h8M5.5 8h8M5.5 11.5h8"/><circle cx="2.8" cy="4.5" r=".6"/><circle cx="2.8" cy="8" r=".6"/><circle cx="2.8" cy="11.5" r=".6"/>',
   mem:'<path d="M8 3.2c-2.6 0-4.5 1.8-4.5 4.1 0 1.4.7 2.6 1.9 3.3V13h5.2v-2.4c1.2-.7 1.9-1.9 1.9-3.3 0-2.3-1.9-4.1-4.5-4.1z"/><path d="M6.4 13h3.2"/>',
   sys:'<circle cx="8" cy="8" r="2.1"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/>'};
-function engineTag(s){ const e=s.engine||""; const lbl=s.local?(s.driver||"AI"):e==="gpt"?"本机 GPT":e==="claude"?"本机 Claude":e==="gemini"?"本机 Gemini":String(s.driver||"AI").slice(0,8); return `<span class="eng ${e}">${brandIcon(e||lbl,14)}<span>${esc(lbl)}</span></span>`; }
+function engineTag(s){ const e=s.engine||""; const lbl=s.driver||({gpt:"Codex",claude:"Claude",gemini:"Gemini"})[e]||"AI"; return `<span class="eng ${e}">${brandIcon(e||lbl,14)}<span>${esc(lbl)}</span></span>`; }
 /* every AI conversation replying right now: which app, what it is about, which item it is for */
 const replyingNow = s => s.local?(s.working??s.status==="open"):s.status==="open";
 function sessCard(s){
@@ -122,7 +122,7 @@ function perspectiveNav(){
 function sideHTML(){
   const v=D.items.filter(live), todo=v.filter(needsYou).length, doing=v.filter(i=>(active(i)&&!blockedAI(i))||isWorking(i)).length, unread=unreadCount();
   const nav=[["all","事项",needCount(),"hot"],["calendar","日程",0,""],["inbox","消息",0,""],null,["mem","记忆",((D.memory||{}).updates||[]).length+(D.memory?.profile?.draft&&!D.memory.profile.text?1:0),"need"],["sys","设置",0,""]];
-  const w=D.worker||{}, run=LIVE?[...(Array.isArray(D.running)?D.running:[]),...(D.local_sessions||[])]:doingList().map(d=>({...d,engine:"gpt",driver:"本机 GPT",job:"demo",can_open:false,status:"open"}));
+  const w=D.worker||{}, run=LIVE?[...(Array.isArray(D.running)?D.running:[]),...(D.local_sessions||[])]:doingList().map(d=>({...d,engine:"gpt",driver:"Codex",job:"demo",can_open:false,status:"open"}));
   const now=run.filter(replyingNow), replying=now.length;  // finished conversations leave the list; they stay on their item
   const idle=w.last&&w.last.n?`<button class="l" onclick="openItem(${w.last.n})">上一件 #${w.last.n} ${esc(w.last.outcome||"")}</button>`:`<div class="l">收到新事项后将自动开始</div>`;
   const upd=(D.system||{}).update||{};
@@ -207,12 +207,12 @@ function drawTranscript(scroll){
     e.who==="task"?`<div><div class="tr-at">${esc(e.at)}　任务指令</div><div class="tr-task short" onclick="this.classList.toggle('short')" title="点击展开或收起">${esc(e.text)}</div></div>`
     :e.who==="run"?`<div><div class="tr-at">${esc(e.at)}　执行命令</div><div class="tr-run">${esc(e.text)}</div></div>`
     :e.who==="sys"?`<div class="tr-sys">✓ ${esc(e.at)}　${esc(e.text)}</div>`
-    :`<div><div class="tr-at">${esc(e.at)}　${esc(d.driver||"本机 GPT")}</div><div class="tr-ai">${linkify(e.text)}</div></div>`).join("")||`<div class="hint">暂无内容</div>`;
+    :`<div><div class="tr-at">${esc(e.at)}　${esc(d.driver||"AI")}</div><div class="tr-ai">${linkify(e.text)}</div></div>`).join("")||`<div class="hint">暂无内容</div>`;
   const foot=!d||d.error?"":d.running?`<span>当前轮次执行中，每 4 秒自动刷新。如需补充要求，关闭后在事项下方输入框发送即可。</span>`
     :`<span>本轮执行已完成。如需手动接管，可在 ${esc(pickupName())} 中继续，系统会自动同步上下文。</span>${d.n?`<button class="btn pri" onclick="closeTranscript();pickUp(${d.n})">在 ${esc(pickupName())} 中继续</button>`:""}`;
   const old=box.querySelector(".mb"), atEnd=!old||old.scrollTop+old.clientHeight>=old.scrollHeight-40;
   box.innerHTML=`<div class="modal" onclick="if(event.target===this)closeTranscript()"><div class="box" role="dialog" aria-modal="true" aria-label="AI 对话">
-    <div class="mh"><span class="eng gpt">本机 GPT</span><b>${d&&d.n?`#${d.n} `:""}${esc(d&&d.title||"这段对话")}</b>${d&&d.running?'<span class="pill blue"><span class="live"></span>回复中</span>':""}<button class="d-close" aria-label="关闭" onclick="closeTranscript()">×</button></div>
+    <div class="mh">${engineTag(d||{})}<b>${d&&d.n?`#${d.n} `:""}${esc(d&&d.title||"这段对话")}</b>${d&&d.running?'<span class="pill blue"><span class="live"></span>回复中</span>':""}<button class="d-close" aria-label="关闭" onclick="closeTranscript()">×</button></div>
     <div class="mb">${body}</div><div class="mf">${foot}</div></div></div>`;
   const mb=box.querySelector(".mb"); if(mb&&(scroll&&atEnd||!old)) mb.scrollTop=mb.scrollHeight;
 }

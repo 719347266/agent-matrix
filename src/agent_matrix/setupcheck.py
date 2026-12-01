@@ -17,7 +17,7 @@ import sys
 import urllib.error
 import urllib.request
 
-NAMES = {"cindy": "Cindy", "codex": "本机 GPT", "claude": "本机 Claude", "gemini": "本机 Gemini"}
+NAMES = {"cindy": "Cindy", "codex": "Codex", "claude": "Claude", "gemini": "Gemini"}
 INSTALL = {"codex": ("@openai/codex", "codex login", "会打开浏览器，请本人登录 ChatGPT 账号"),
            "claude": ("@anthropic-ai/claude-code", "claude", "第一次运行会让本人登录 Claude 账号；登录完输入 /exit 退出"),
            "gemini": ("@google/gemini-cli", "gemini", "第一次运行会让本人登录 Google 账号；个人账号登录不了的话，请本人到 小清 → 设置 → 谁来做事 里填一个 Gemini API Key")}

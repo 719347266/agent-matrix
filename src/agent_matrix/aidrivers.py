@@ -194,7 +194,7 @@ from .config import external_drivers_enabled as external_enabled
 
 
 HANDOFF = "handoff"   # waiting for whichever AI the message is sent to: nobody else takes it meanwhile
-LOCAL = {"codex": "本机 GPT", "claude": "本机 Claude", "gemini": "本机 Gemini", "api": "API Key"}
+from .modelnames import ENGINE_NAMES as LOCAL, LEGACY_DRIVERS
 
 
 def _for(root):
@@ -245,8 +245,10 @@ def resolve(root, text):
             return setting_of(entry)
     if low == "cindy":
         return "cindy"
-    for key, name in LOCAL.items():   # the built-in ones by their 小清 name ("本机 Claude"); a bare "Claude" is an outside AI
-        if low == name.lower().replace(" ", "") or (key == "codex" and low == "codex"):
+    if raw in LOCAL or raw == "Codex":
+        return raw.lower()
+    for old, key in LEGACY_DRIVERS.items():
+        if low == old.lower().replace(" ", ""):
             return key
     return setting_of(raw)
 

@@ -158,7 +158,7 @@ function reset(item) {
   assert.doesNotMatch(pane("tool"),/自动开工|AI 先判断|细调|开发模式/, "接入 is only about what comes in: how the AI works is in AI 做事");
   assert.match(pane("ai"),/checkModels\('codex'\)/); assert.doesNotMatch(pane("ai"),/checkModels\('claude'\)/, "only the engines in use");
   // the page is just who does what: 做事 and 整理 each with its own choice, and only the AIs in use show their own setup
-  assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/Cindy \/ 本机 GPT/);
+  assert.match(evaluate('S.setTab="ai"; sysPage()').split('class="set-pane"')[0],/Cindy \/ Codex/);
   evaluate('D.settings.engine_sort="cindy"');
   let one = pane("ai");
   assert.doesNotMatch(one,/分给了两个|setAll/, "no box urging one AI for all");
@@ -675,10 +675,10 @@ function reset(item) {
   // three local AIs and Cindy, for doing items and for sorting
   evaluate('D.settings={engine:"gemini",engine_sort:"cindy",engine_fallback:"gemini",intake_mode:"all",me:{name:"王小明"},engine_tests:{},cindy:{installed:true,ready:true,same_project:true,projects:[],schedule:{status:"active",hooked:true}}}; D.system={listener:"运行中",engines:{codex:true,claude:true,gemini:true},record:{feishu_ready:true,mode:"feishu"},store:{local:true},here:{platform:"mac"}}');
   let ai = pane("ai");
-  for (const label of ["本机 Gemini","checkModels('gemini')","API Key","setSetting('engine_sort','cindy')","Cindy 定时任务"]) assert.ok(ai.includes(label), label);
+  for (const label of ["Gemini","checkModels('gemini')","API Key","setSetting('engine_sort','cindy')","Cindy 定时任务"]) assert.ok(ai.includes(label), label);
   assert.doesNotMatch(ai,/checkModels\('codex'\)/, "only the engines in use (Gemini also stands in for Cindy)");
   assert.deepEqual(plain("setupChecks().filter(x=>['engine','sort'].includes(x.key)).map(x=>[x.key,x.state])"),[["engine","todo"],["sort","ok"]]);
-  evaluate('D.system.engines.gemini=false'); assert.match(evaluate("checkList()"),/尚未安装 本机 Gemini/);
+  evaluate('D.system.engines.gemini=false'); assert.match(evaluate("checkList()"),/尚未安装 Gemini/);
   // 经验库: a topic per memory, its index line and its text; the owner edits it, the AI only drafts
   evaluate('D.memory={library:[{name:"做事通用规矩",description:"每件事动手前都读",sections:["先给结论"],raw:"name：做事通用规矩\\ndescription：每件事动手前都读\\n\\n## 先给结论\\n第一屏给结论"}],waiting:[{id:7,text:"年卡要不要打折",wait_for:"付费数据",source:"周会",at:"11-19"}],recent:[]}; S.memTab="rules"');
   evaluate('S.memTab=null'); let mem = evaluate("memPage()"); const memLib = evaluate('S.memTab="lib"; memPage()'); evaluate('S.memTab=null');
@@ -852,17 +852,17 @@ function reset(item) {
   assert.match(evaluate("healthDot(0)"),/异常 1 项/); assert.doesNotMatch(evaluate("healthDot(0)"),/自动修复/);
   assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查/); assert.doesNotMatch(evaluate("healthPanel()"),/无需处理|自动重试|自动修复/, "no promise nobody keeps"); evaluate("S.health=false");
   // a failure from the log says which step, why, how often, when last
-  evaluate(`D.system.errors=[{what:"提取聊天待办",why:"本机 Claude 的额度用完了，21:30 恢复（没有提取出结果）",count:3,last:new Date(Date.now()-600000).toISOString()}]`);
+  evaluate(`D.system.errors=[{what:"提取聊天待办",why:"Claude 的额度用完了，21:30 恢复（没有提取出结果）",count:3,last:new Date(Date.now()-600000).toISOString()}]`);
   let hp = evaluate("S.health=true; healthPanel()");
-  assert.match(hp,/提取聊天待办：执行失败/); assert.match(hp,/原因：本机 Claude 的额度用完了，21:30 恢复/); assert.match(hp,/近 1 小时发生 3 次/); evaluate("S.health=false");
+  assert.match(hp,/提取聊天待办：执行失败/); assert.match(hp,/原因：Claude 的额度用完了，21:30 恢复/); assert.match(hp,/近 1 小时发生 3 次/); evaluate("S.health=false");
   // the AI in use cannot be used: said first, by name and reason, with what to do; not 「出错」
-  evaluate(`D.settings.engine="claude"; D.settings.engine_sort="claude"; D.system.ai_down={claude:{kind:"quota",text:"本机 Claude 的额度用完了，21:30 恢复",until:"2026-11-27T21:30+08:00"}}`);
-  assert.match(evaluate("healthDot(0)"),/class="health red"[\s\S]*本机 Claude 额度已耗尽/);
+  evaluate(`D.settings.engine="claude"; D.settings.engine_sort="claude"; D.system.ai_down={claude:{kind:"quota",text:"Claude 的额度用完了，21:30 恢复",until:"2026-11-27T21:30+08:00"}}`);
+  assert.match(evaluate("healthDot(0)"),/class="health red"[\s\S]*Claude 额度已耗尽/);
   // one card, at the top of every page: which AI, when back, what stops, what to switch to (one click)
   evaluate(`S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅"},{name:"codex",label:"Codex（ChatGPT）",installed:true,state:"第三方中转"}];
     D.items.push({n:300,title:"调研运营活动玩法",who:"AI",status:"进行中"}); D.system.ai_waiting="整理聊天"`);
   let card = evaluate("outageCard()");
-  assert.match(card,/<b>本机 Claude 额度已耗尽<\/b><span>21:30 恢复<\/span>/); assert.match(card,/已暂停/);
+  assert.match(card,/<b>Claude 额度已耗尽<\/b><span>21:30 恢复<\/span>/); assert.match(card,/已暂停/);
   assert.match(card,/#300 调研运营活动玩法/); assert.match(card,/整理聊天：有新内容待处理/);
   assert.match(card,/useMainAi\(&quot;codex&quot;\)">切换为 Codex（ChatGPT）/); assert.doesNotMatch(card,/切换为 Claude Code/, "not the one that is out");
   assert.match(card,/暂不切换（21:30 自动恢复）/);
@@ -875,17 +875,17 @@ function reset(item) {
   evaluate(`D.system.ai_down={codex:{kind:"quota",text:"x"}}`); assert.doesNotMatch(evaluate("healthDot(0)"),/额度已耗尽/, "an AI not in use is not the owner's trouble");
   // the chat's model picker: every AI's group, an AI that is out still listed with its models and saying so
   evaluate(`XB_CHAT.using={engine:"claude",name:"Claude Code",model:"sonnet",label:"Sonnet 5.5",effort:"high",efforts:["low","medium","high","xhigh","max"]}; XB_CHAT.conv={}; S.xbModel=true;
-    XB_CHAT.choices={claude:{name:"Claude Code",models:[["opus","Opus 5.5"],["sonnet","Sonnet 5.5"]],down:{kind:"quota",text:"本机 Claude 的额度用完了",until:"2026-11-27T21:30+08:00"}},codex:{name:"Codex",models:[["gpt-5.5","GPT-5.5"]]}}`);
+    XB_CHAT.choices={claude:{name:"Claude Code",models:[["opus","Opus 5.5"],["sonnet","Sonnet 5.5"]],down:{kind:"quota",text:"Claude 的额度用完了",until:"2026-11-27T21:30+08:00"}},codex:{name:"Codex",models:[["gpt-5.5","GPT-5.5"]]}}`);
   const picker = evaluate("xbModelBtn()");
   assert.match(picker,/<span>Claude Code<\/span><span class="xc-mn bad">额度已耗尽 · 21:30 恢复<\/span>/); assert.match(picker,/xbSetModel\('claude','sonnet'\)"><span>Sonnet 5.5<\/span><i>✓/);
   assert.match(picker,/<span>Codex<\/span>/); assert.equal((picker.match(/<i>✓<\/i>/g)||[]).length, 1, "one tick");
-  assert.match(picker,/<b>Sonnet 5.5<em>高<\/em><\/b>/, "the button says the model by name and how hard it thinks");
+  assert.match(picker,/<b>Claude Code · Sonnet 5.5<em>高<\/em><\/b>/, "the button says the model by name and how hard it thinks");
   assert.match(picker,/推理强度[\s\S]*更快 ⟷ 更智能[\s\S]*>低<[\s\S]*>中<[\s\S]*class="on"[^>]*>高<[\s\S]*>超高<[\s\S]*>最高</);
   assert.match(picker,/xbSetModel\('claude','sonnet','max'\)">最高/);
   assert.doesNotMatch(picker,/跟设置走|账号默认/, "what is picked is what it uses");
   evaluate("S.xbModel=false");
   // a test that ran into a used-up limit is over once the limit is: not a step left to do
-  evaluate(`D.system.ai_down={}; D.system.engines={claude:true}; D.settings.engine_tests={claude:{ok:false,error:"本机 Claude 的额度用完了，21:30 恢复"}}`);
+  evaluate(`D.system.ai_down={}; D.system.engines={claude:true}; D.settings.engine_tests={claude:{ok:false,error:"Claude 的额度用完了，21:30 恢复"}}`);
   assert.doesNotMatch(plain("setupProblems().map(x=>x.key)").join(), /engine/);
   evaluate(`delete D.settings.engine_tests`);
   evaluate(`D.system.ai_down={}; D.system.errors=[]; D.settings.engine="codex"; delete D.settings.engine_sort`);
@@ -1031,7 +1031,7 @@ function reset(item) {
     D.settings.engine="claude"; D.settings.engine_sort="claude"; obView()`);
   assert.match(sub, /正在使用[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
   assert.match(sub, /接入 微信|接入微信/); assert.match(sub, /setupAsk\('wechat'\)">接入/); assert.match(sub, />下一步</, "a tool not yet connected does not hold the owner back");
-  assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /统一使用 本机 Claude/, "split: one click puts it back on one AI");
+  assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /统一使用 Claude/, "split: one click puts it back on one AI");
   // getting to know the owner goes on in the background: it does not hold up 开始使用; WeChat switched on but unreadable is not 「接好了」
   sub = evaluate(`D.memory.profile={scanning:{step:"读 Claude 的对话"}}; S.ob.started=true; D.system.wechat={enabled:true,installed:true,status:{ok:false,fda:"/Users/me/Applications/小清.app"}}; obView()`);
   assert.match(sub, />下一步</); assert.match(sub, /后台继续完善你的画像/);
@@ -1295,7 +1295,7 @@ function reset(item) {
     choices:{claude:{name:"Claude",default:"",models:[["","账号默认"],["opus","Opus"]]},codex:{name:"GPT（Codex）",default:"gpt-x",models:[["gpt-x","gpt-x"]]}}}`);
   let xh = evaluate("xiaoboPage()");
   assert.match(xh, /class="xc-side"><button class="btn xs-new" onclick="xbNew\(\)"[\s\S]*xs-item on[\s\S]*#118 开脑洞[\s\S]*早上的[\s\S]*class="xh-t">#118 开脑洞[\s\S]*xh-proj[\s\S]*观己 App[\s\S]*参考 2 份/, "the conversations on the left, the one open on top of the chat");
-  assert.match(xh, /class="xc-mp[^"]*"[\s\S]*<b>Opus<\/b>/, "the model shows bottom right, by its name");
+  assert.match(xh, /class="xc-mp[^"]*"[\s\S]*<b>Claude · Opus<\/b>/, "the model shows bottom right, by its name");
   evaluate("S.xbModel=true"); xh = evaluate("xiaoboPage()");
   assert.match(xh, /xbSetModel\('claude','opus'\)"><span>Opus<\/span><i>✓<\/i>[\s\S]*GPT（Codex）[\s\S]*xbSetModel\('codex','gpt-x'\)/);
   evaluate("S.xbModel=false");
@@ -1356,7 +1356,7 @@ function reset(item) {
   assert.match(evaluate("xiaoboPage()"), /class="xb-live xb-av big" data-mood="[a-z]+" src="\/xiaobo\/[a-z]+\.svg"/, "the greeting is the live 小清");
   assert.match(evaluate("window.innerWidth=1200;S.tab='progress'; itemView(byN(118))"), /itemXbOpen\(118\)[^>]*>在左边的对话里聊这件事</, "over 小清's own page the item's chat is the one on the left: no second box"); evaluate("S.tab=null;delete window.innerWidth");
   // 事项里的聊天区就是小清对话页那一份：同一个输入框、模型切换、思考过程；没说过话的事项不在小清的对话列表里留空对话
-  evaluate(`S.view="all"; XB_HOME=undefined; XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[],cid:"home1",using:{engine:"codex",label:"GPT",name:"本机 GPT"},choices:{}}`);
+  evaluate(`S.view="all"; XB_HOME=undefined; XB_CHAT={loaded:true,thinking:false,queued:[],live:null,messages:[],cid:"home1",using:{engine:"codex",label:"GPT",name:"Codex"},choices:{}}`);
   { const v=evaluate("itemView(byN(118))");
     assert.match(v, /class="d-body d-chat"[\s\S]*id="xbbox"[\s\S]*class="xc-model"/, "the item's chat is 小清's chat column: box, model switch");
     assert.doesNotMatch(v, /id="saybox"/, "no second, simpler box");
@@ -1377,7 +1377,7 @@ function reset(item) {
   evaluate("byN(118).plan=null");
   // 交给你接着聊: the AI did its part; the owner talks it through in that AI's own conversation, then hands it back
   evaluate(`D.items.push({n:301,rid:"rec301",title:"人生模拟器开脑洞",status:"卡住",who:"AI",progress:"交给你接着聊",blocker:"交给你接着聊",
-    sessions:[{job:"item-rec301-a",driver:"本机 GPT",engine:"gpt",can_open:true,open_with:"chatgpt"}],
+    sessions:[{job:"item-rec301-a",driver:"Codex",engine:"gpt",can_open:true,open_with:"chatgpt"}],
     handed:{job:"item-rec301-a",next:"三个玩法里选一个往下展开",choices:["人生倒带：从结局往回过","平行人生：同一天两种选择"],returned:false}})`);
   { const h=evaluate("byN(301)");
     assert.equal(evaluate("statusOf(byN(301))[0]"),"交给你接着聊"); assert.equal(evaluate("blockedAI(byN(301))"),false,"not 待答复");
@@ -1388,7 +1388,7 @@ function reset(item) {
     assert.equal((v.match(/在 ChatGPT 中接着聊 ↗/g)||[]).length,1,"once on the first screen");
     assert.match(evaluate("stageBar(byN(301))"),/AI 执行<em>交给你接着聊<\/em>/);
     // in its conversation: the hand-off line carries the same buttons
-    evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,conv:{item:"rec301"},messages:[{id:"t1",from:"xiaobo",kind:"thread",handoff:true,model:"本机 GPT",text:"先做到这里，交给你接着聊。"}]}`);
+    evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,conv:{item:"rec301"},messages:[{id:"t1",from:"xiaobo",kind:"thread",handoff:true,model:"Codex",text:"先做到这里，交给你接着聊。"}]}`);
     const chat=evaluate("xbChatCol(byN(301))");
     assert.match(chat,/先做到这里，交给你接着聊。[\s\S]*class="xc-hand"[\s\S]*在 ChatGPT 中接着聊 ↗[\s\S]*聊完了，接着做[\s\S]*平行人生/);
     // and in 小清's own page, the item's row says so with the same buttons

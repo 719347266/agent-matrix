@@ -69,7 +69,7 @@ class OwnerSaid(unittest.TestCase):
         from agent_matrix import drive
         with patch("agent_matrix.workenv.kick"):
             drive.hand_over(self.root, None, "rec12", "gemini", by="本人", n=12, title="写周报")
-        self.assertEqual(self.said(), [("me", "note", "把这件事交给了 本机 Gemini", None)])
+        self.assertEqual(self.said(), [("me", "note", "把这件事交给了 Gemini", None)])
         add_note(self.root, "rec12", "Antigravity 把这件事交给了 Cursor：要改界面")   # an AI handing it on is that AI's doing
         self.assertEqual(self.said()[-1][:3], ("ai", "say", "Antigravity 把这件事交给了 Cursor：要改界面"))
 
@@ -86,8 +86,8 @@ class OwnerSaid(unittest.TestCase):
         add_note(self.root, "rec12", "本人确认过的条款都没动")   # the AI's own words, even when they start with 本人
         thread.add(self.root, "rec12", "jira", "say", "第 3 条改好了", driver="王律师 · Jira")
         self.assertEqual(self.said(), [
-            ("ai", "step", "读了合同", "本机 GPT"), ("ai", "ask", "违约金按哪个比例？", "本机 GPT"),
-            ("ai", "deliver", "初稿", "本机 GPT"), ("ai", "say", "本人确认过的条款都没动", "本机 GPT"),
+            ("ai", "step", "读了合同", "Codex"), ("ai", "ask", "违约金按哪个比例？", "Codex"),
+            ("ai", "deliver", "初稿", "Codex"), ("ai", "say", "本人确认过的条款都没动", "Codex"),
             ("jira", "say", "第 3 条改好了", "王律师 · Jira")])
 
     def test_lines_stored_before_this_are_shown_as_whoever_did_them(self):
@@ -98,9 +98,9 @@ class OwnerSaid(unittest.TestCase):
                        at=f"2026-12-01T10:0{k}:00+08:00")
         thread.add(self.root, "rec12", "ai", "say", "本人挂起：AI 自己说的话，不是笔记", driver="本机 GPT", at="2026-12-01T10:09:00+08:00")
         self.assertEqual(self.said(), [
-            ("me", "note", "挂起：等法务确认", None), ("me", "note", "把这件事交给了 本机 Claude", None),
-            ("system", "say", "本轮已停止，Codex停下了", None), ("ai", "say", "初稿写好了", "本机 GPT"),
-            ("ai", "say", "本人挂起：AI 自己说的话，不是笔记", "本机 GPT")])
+            ("me", "note", "挂起：等法务确认", None), ("me", "note", "把这件事交给了 Claude", None),
+            ("system", "say", "本轮已停止，Codex停下了", None), ("ai", "say", "初稿写好了", "Codex"),
+            ("ai", "say", "本人挂起：AI 自己说的话，不是笔记", "Codex")])
 
     def test_both_conversations_show_the_owner_and_parking_waits_for_no_reply(self):
         thread.add(self.root, "rec12", "me", "feedback", "先别发，等法务", at="2026-12-01T09:00:00+08:00")

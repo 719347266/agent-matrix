@@ -100,7 +100,7 @@ function sessionControl(s, css, label, original=false){
 const CHAT_IN={chatgpt:"ChatGPT",codex:"ChatGPT",claude:"Claude",cindy:"Cindy",terminal:"终端"};
 function chatOnBtn(s,css="btn",compact=false){
   if(!s||!s.can_open||!s.open_with) return "";
-  const label=s.open_with==="link"?"打开原对话 ↗":compact?"接着聊 ↗":s.open_with==="terminal"?"在终端中接着聊 ↗":`在 ${CHAT_IN[s.open_with]} 中接着聊 ↗`;
+  const label=!compact&&s.driver?.includes(" · ")?`在 ${esc(s.driver)} 中接着聊 ↗`:s.open_with==="link"?"打开原对话 ↗":compact?"接着聊 ↗":s.open_with==="terminal"?"在终端中接着聊 ↗":`在 ${CHAT_IN[s.open_with]} 中接着聊 ↗`;
   return `<button type="button" class="${css}" data-job="${esc(s.native_job||s.job||s.id)}" onclick="event.stopPropagation();continueChat(this.dataset.job)">${label}</button>`;
 }
 async function continueChat(job){

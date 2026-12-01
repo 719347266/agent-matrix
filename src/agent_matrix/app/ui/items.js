@@ -152,13 +152,13 @@ function workPage(){
   const st=wsNow(), s=D.settings||{}, dev=isDev(), paused=s.prework_enabled===false;
   const modeCard=(k,title,lead,lines)=>`<button class="ws-card ${(k==="dev")===dev?"on":""}" aria-pressed="${(k==="dev")===dev}" onclick="setDevMode(${k==="dev"?"'risky'":"'off'"})"><b>${title}</b><span class="lead">${lead}</span>${lines.map(l=>`<span class="ln">${l}</span>`).join("")}</button>`;
   const modes=`<div class="ws-cards two">${modeCard("normal","普通模式","文档撰写、材料整理与消息草拟",["AI 自动执行命令与文件读写，无需逐步确认","按下方「开工 / 撰写前 / 完成后」策略执行"])}
-    ${modeCard("dev","开发模式","代码修改、版本发布与线上操作",["对外操作前自动暂停，等待你在小清中批准","仅对本机 Claude 生效"])}</div>`;
+    ${modeCard("dev","开发模式","代码修改、版本发布与线上操作",["对外操作前自动暂停，等待你在小清中批准","仅对Claude 生效"])}</div>`;
   const card=k=>{ const p=WS_PRESETS[k]; return `<button class="ws-card ${st.preset===k?"on":""}" aria-pressed="${st.preset===k}" onclick="setGlobalMode('${k}')"><b>${modeName(k)}</b><span class="lead">${WS_LEAD[k]}</span>${WS.map(([d,l])=>`<span class="ln"><em>${l}</em>${wsOpt(d,p[d])}</span>`).join("")}</button>`; };
   const custom=st.preset==="custom"?`<div class="ws-card on custom"><b>自定义</b><span class="lead">当前自定义组合</span>${WS.map(([d,l])=>`<span class="ln"><em>${l}</em>${wsOpt(d,st[d])}</span>`).join("")}</div>`:"";
   const dim=([d,label,what,opts])=>`<div class="ws-dim"><div class="ws-dh"><b>${label}</b><span>${what}</span></div><div class="ws-opts">${opts.map(([v,l,desc])=>`<button class="ws-opt ${st[d]===v?"on":""}" aria-pressed="${st[d]===v}" onclick="setStyle('${d}','${v}')"><b>${l}</b><span>${desc}</span></button>`).join("")}</div></div>`;
   const [start,...docs]=WS;
   const devPart=`<div class="ws-dim"><div class="ws-dh"><b>操作审批</b><span>设置 AI 在哪些步骤前暂停，等待你在小清或移动端批准</span></div><div class="ws-opts">${DEV_MODES.map(([v,l,desc])=>`<button class="ws-opt ${s.dev_mode===v?"on":""}" aria-pressed="${s.dev_mode===v}" onclick="setDevMode('${v}')"><b>${l}</b><span>${desc}</span></button>`).join("")}</div>
-      ${s.engine&&s.engine!=="claude"?`<p class="hint" style="margin:8px 2px 0;color:var(--red)">当前执行引擎非本机 Claude：开发模式下交给 AI 的事项将暂缓执行。请前往「AI 引擎」将执行引擎切换为本机 Claude。</p>`:""}
+      ${s.engine&&s.engine!=="claude"?`<p class="hint" style="margin:8px 2px 0;color:var(--red)">当前执行引擎非Claude：开发模式下交给 AI 的事项将暂缓执行。请前往「AI 引擎」将执行引擎切换为Claude。</p>`:""}
       <p class="hint" style="margin:8px 2px 0">支持移动端审批：在「数据接入」中绑定 Slack 后，待批准操作将通过私信推送。</p></div>`;
   const body=dev
     ?`<div class="set-sec"><div class="sec-h">开发模式</div><div class="ws-panel">${devPart}${dim(start)}</div>
@@ -229,7 +229,7 @@ function act(n,k,ph,el){
   if(ph){ S.inline={n,k,ph,at:el?.closest?.("[data-msg]")?.dataset?.msg??null};render();$("#inline-"+n)?.focus();return; }
   apply(n,k,null);
 }
-function say(n, from, kind, text){ (D.threads[n] ||= []).push({at:TODAY.slice(5)+" "+clock(), from, kind, text, driver: from==="ai"?"本机 GPT":""}); }
+function say(n, from, kind, text){ (D.threads[n] ||= []).push({at:TODAY.slice(5)+" "+clock(), from, kind, text, driver: from==="ai"?"Codex":""}); }
 const actWords=(k,arg)=>({rename:"标题改为："+arg,describe:"说明改为："+arg,undate:"清除截止日",delegate:"交给 "+arg,usable:"直接采用",elsewhere:"已自行处理",restore:"恢复",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日调整为 "+arg,link:"交付链接更新为 "+arg,first:"优先处理",cont:"按现有资料继续",block:"挂起等待："+arg})[k]||"";
 const XB_KICK={};   // n → when the owner just acted on it: said at once, until the worker's own state shows (at most 3 min)
 const xbKick=n=>{ XB_KICK[n]={at:Date.now(),plan:(byN(n)?.plan||{}).revision}; };
@@ -659,7 +659,7 @@ function healthIssues(){
     out.push({at:e.last,text:`${stepName(e.what)}：执行失败`,why:e.why,count:e.count});
   }
   for(const m of D.inbox||[]){
-    const title=String(m.title||"");   // only trouble: not 「✓ 回来了」, not 「已并入」, not 「本机 GPT 先替…做了」
+    const title=String(m.title||"");   // only trouble: not 「✓ 回来了」, not 「已并入」, not 「Codex 先替…做了」
     if(!(title.startsWith("⚠")||NOTICE.test(title))||/已并入/.test(title)||String(m.at||"").slice(0,10)<since) continue;
     if(/没做成/.test(title)&&!youNotice(m)) continue;   // already listed above, from the log, with its reason
     const text=String(m.title).replace(/^⚠\s*/,"").replace(/^[^】]*】/,s=>s.replace("】","：")), key=text.replace(/\d+/g,"#").slice(0,18);
@@ -1517,7 +1517,7 @@ async function setSetting(key, on){
   if(LIVE){ try{ await api("/api/settings",{[key]:on}); toast("已保存"); }catch(e){ toast("保存失败，无法连接本地服务"); } load(); }
 }
 async function setSandbox(on){   // turning it off says plainly what that lets the AI do, and asks first
-  if(!on&&!(await openConfirm({title:"关闭沙盒模式",body:"关闭后，本机 Claude 执行事项时不再询问，可读写这台电脑上的任何文件、连接本机端口，并使用你命令行里的凭证（git、AWS、kubectl、ArgoCD 等）操作对应环境。仅 MCP 与飞书的发送类操作仍被拦截。建议同时开启「开发模式」，让高风险命令先等你批准。",confirmText:"关闭沙盒",danger:true}))) return render();
+  if(!on&&!(await openConfirm({title:"关闭沙盒模式",body:"关闭后，Claude 执行事项时不再询问，可读写这台电脑上的任何文件、连接本机端口，并使用你命令行里的凭证（git、AWS、kubectl、ArgoCD 等）操作对应环境。仅 MCP 与飞书的发送类操作仍被拦截。建议同时开启「开发模式」，让高风险命令先等你批准。",confirmText:"关闭沙盒",danger:true}))) return render();
   setSetting("worker_sandbox",on);
 }
 
