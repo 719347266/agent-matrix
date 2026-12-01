@@ -51,7 +51,10 @@ class Documents(unittest.TestCase):
 
     def test_the_prompt_asks_for_the_teams_own_format_full_sentences_and_nothing_made_up(self):
         worker = promptfile.read(".", "worker_doc.md")   # what a document needs is in the part for documents
-        for line in ("先找同类，再动笔", "读者没参加那场会", "逐条落进正文", "不编造", "用完整的句子写", "需求文档的第一节就是「要解决什么问题」"):
+        for line in ("照本人的写法写", "习惯.md", "先找同类，再动笔", "读者没参加那场会", "逐条落进正文", "不编造", "用完整的句子写"):
+            self.assertIn(line, worker)
+        self.assertNotIn("需求文档的第一节就是", worker, "the owner's own way decides, not a default first section")
+        for line in ("不是任务名", "引用编号", "不进正文", "原型图"):   # the floor every document keeps
             self.assertIn(line, worker)
         self.assertNotIn("能用表格就不用段落", worker)
         self.assertIn("需求文档", itemwork.first_prompt(Path("."), {"编号": 1, "标题": "x"}))

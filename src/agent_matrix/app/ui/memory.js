@@ -24,7 +24,7 @@ import {
    关于人（关于你、身边的人）/ 关于做法（经验、我的交付物）/ 关于事情（项目与版本；在等的、会上没定的跟着事项走）。
    大部分由 AI 自己记、自己更新（最近记下的，可以撤销）；不用你确认，你改过的 AI 不会覆盖。 ---------- */
 const MEM_GROUPS=[["关于人",[["about","关于你"],["people","身边的人"]]],
-                  ["关于做法",[["lib","经验"],["spec","我的交付物"]]],
+                  ["关于做法",[["lib","经验"],["spec","记忆模板"]]],
                   ["关于事情",[["proj","项目与版本"]]]];
 const MEM_TABS=MEM_GROUPS.flatMap(([,tabs])=>tabs);
 function contextMemory(tab){
@@ -142,17 +142,21 @@ function specsView(){
         <div class="acts" style="margin-top:6px"><button class="btn pri" onclick="specProposal('${s.kind}','accept')">采纳</button><button class="btn ghost" onclick="specProposal('${s.kind}','drop')">忽略</button></div></div>`:"";
     const body=ed===s.kind?`<textarea id="spectext" data-draft="spec:${esc(s.kind)}:${(s.text||"").length}" rows="14" style="width:100%">${esc(s.text||"## 结构\n\n## 写法\n\n## 要求\n\n## 检查清单\n\n## 范例\n")}</textarea><div class="acts" style="margin-top:6px;justify-content:flex-end"><button class="btn" onclick="S.specEdit=null;render()">取消</button><button class="btn pri" onclick="specSave('${s.kind}')">保存</button></div>`
       :s.text?`<details><summary>查看规范</summary><div class="md" style="margin-top:6px">${mdLite(s.text)}</div></details>`:"";
-    const from={history:"整理自历史文档",AI:"执行过程沉淀","本人":"手动编写"}[s.by]||"";
+    const from={history:"整理自历史文档",habits:"从你自己写的东西里提炼",AI:"执行过程沉淀","本人":"你改过"}[s.by]||"";
+    const t=s.template;   // a memory template: where each sentence came from, and every change with its 撤销
+    const tpl=t?`<details class="spec-src"><summary>出处（${t.sources.length}）</summary><div class="prof-text">${t.sources.map(x=>`<div>${esc(x.id)} · ${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)} ↗</a>`:esc(x.label)}${x.text?`<span class="hint" style="margin:0 0 0 6px">「${esc(x.text)}」</span>`:""}</div>`).join("")}</div></details>
+      <details class="spec-hist"><summary>改动记录（第 ${t.version} 版）</summary><div class="prof-text">${t.history.map(h=>`<div class="spec-v"><b>第 ${h.v} 版</b> ${esc(h.at)} · ${esc(h.by||"")}：${esc(h.why||"")}${h.undone?'<span class="pill" style="margin-left:6px">已撤销</span>':h.undoes?"":`<button class="lnk" onclick="specUndo(${esc(JSON.stringify(s.kind))},${h.v})">撤销</button>`}
+        ${h.changes.map(c=>`<div class="hint" style="margin:2px 0 0 12px">「${esc(c.section)}」${c.before?`原来「${esc(String(c.before).slice(0,80))}」→ `:"加了 "}${c.after?`「${esc(String(c.after).slice(0,80))}」`:"删去"}</div>`).join("")}</div>`).join("")}</div></details>`:"";
     const ex=(s.examples||[]).length?`<div class="spec-ex">${s.examples.map(x=>x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)} ↗</a>`:`<span>${esc(x.title)}</span>`).join("")}</div>`:"";
     const where=[s.where&&`存放于 ${esc(s.where)}`,s.audience&&`受众：${esc(s.audience)}`].filter(Boolean).join(" · ");
     const lab=s.label==="还没有"?"未建立":s.label;
     return `<div class="spec-card"><div class="spec-h"><b>${esc(s.kind)}</b><span class="pill ${SPEC_TONE[s.label]||""}">${esc(lab)}</span>${from?`<span class="hint" style="margin:0">${from}</span>`:""}<button class="btn ghost" style="margin-left:auto;height:24px;padding:0 8px" onclick="S.specEdit='${s.kind}';render()">${s.text?"编辑":"手动编写"}</button></div>
-      <div class="hint" style="margin:4px 0 0">${stat}</div>${where?`<div class="hint" style="margin:2px 0 0">${where}</div>`:""}${ex}${prop}${body}</div>`;
+      <div class="hint" style="margin:4px 0 0">${stat}</div>${where?`<div class="hint" style="margin:2px 0 0">${where}</div>`:""}${ex}${prop}${body}${tpl}</div>`;
   };
   const done=L.filter(x=>x.state!=="none"||ed===x.kind), none=L.filter(x=>x.state==="none"&&ed!==x.kind);
   const C=(D.settings||{}).catalog||{}, running=C.tried&&(!C.at||C.tried>C.at)&&!(C.asked>C.tried), waiting=(S.catalogAsked||C.asked&&(!C.at||C.asked>C.at))&&!running;
-  const cat=`<div class="spec-cat"><span class="hint" style="margin:0">${running?"正在分析近 3 个月的历史文档…":waiting?"已加入队列，AI 空闲时将自动分析历史文档":C.at?`上次整理于 ${esc(String(C.at).slice(5,10))}，系统每月自动更新一次`:"AI 将分析你近 3 个月的历史文档，提炼常用交付类型、撰写规范与参考范例"}</span>${running||waiting?"":`<button class="btn" onclick="askCatalog()">${C.at?"重新整理":"立即整理"}</button>`}</div>`;
-  return `<p class="hint" style="margin:0 2px 10px">沉淀你高频产出的交付物规范。AI 处理同类任务时将遵循此处规范并参考范例，随验收反馈持续迭代。</p>`+cat
+  const cat=`<div class="spec-cat"><span class="hint" style="margin:0">${running?"正在从你自己写的东西里提炼…":waiting?"已加入队列，AI 空闲时将自动分析历史文档":C.at?`上次整理于 ${esc(String(C.at).slice(5,10))}，每周自动更新一次`:"AI 将从你自己写的文档、你的纠正和你与其他 AI 的对话里，提炼每类交付的记忆模板（每句写明出处）"}</span>${running||waiting?"":`<button class="btn" onclick="askCatalog()">${C.at?"重新整理":"立即整理"}</button>`}</div>`;
+  return `<p class="hint" style="margin:0 2px 10px">每一类交付一份记忆模板：结构、必有内容、语气篇幅、依据怎么标、标题、读者、工具，每一句都写明从你哪份文档、哪次纠正、和别的 AI 说的哪句话来的。AI 照它写、小清照它审；你的每次反馈只改对应的那一句，这里能看到每一版、能撤销。</p>`+cat
     +(done.length?`<div class="spec-grid">${done.map(card).join("")}</div>`:"")
     +(none.length?`<div class="spec-none"><span class="hint" style="margin:0">尚未沉淀规范：</span>${none.map(x=>`<button class="chip" onclick="S.specEdit='${x.kind}';render()" title="手动编写规范">${esc(x.kind)}</button>`).join("")}</div>`:"");
 }
@@ -166,6 +170,10 @@ async function specSave(kind){
   const text=$("#spectext")?.value||"";
   if(!LIVE){ S.specEdit=null; return toast("演示模式下暂不支持修改"); }
   try{ await api("/api/spec",{kind,text}); S.specEdit=null; toast(`「${kind}」规范已保存，后续同类任务将遵循此规范`); load(); }catch(e){ toast(e.message||"保存失败"); }
+}
+async function specUndo(kind,v){
+  if(!LIVE) return toast("演示模式下暂不支持修改");
+  try{ const r=await api("/api/spec",{kind,undo:v}); toast(r.reply||"已撤销"); load(); }catch(e){ toast(e.message||"撤销失败"); }
 }
 async function specProposal(kind,what){
   if(!LIVE) return toast("演示模式下暂不支持修改");
@@ -404,6 +412,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const memoryActions = {
+  specUndo,
   loadContextMemory, editProjectMemory, addMemoryVersion, saveProjectMemory,
   askCatalog, askScan, boostPreset, boostSave, boostTest, editDraft, libDelete, libSave, memUndo,
   memUpdate, openScanPick, organize, ruleOp, savePosition, saveProfile, scanToggle, specProposal,

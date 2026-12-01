@@ -575,8 +575,7 @@ def _ready_state(root, gate, recent_commands):
     settings["positioning"] = part("你主要做什么", lambda: positioning.get(root), {})
     settings["xiaobo"] = part("小清", lambda: _xiaobo_view(root), {})
     settings["catalog"] = part("我的交付物整理到哪了", lambda: {k: thread.setting(root, f"catalog:{k}", "") for k in ("asked", "at", "tried")}, {})
-    settings["specs"] = part("交付规格", lambda: [{**s, "text": _specs_module().text(root, s["kind"]), "proposal": _specs_module().proposed(root, s["kind"])}
-                                              for s in _specs_module().overview(root)], [])
+    settings["specs"] = part("交付规格", lambda: _spec_cards(root), [])
     waiting = [{**a, "n": n_of.get(a.get("record_id"))} for a in approvals.pending(root)]
     try:
         from . import local_sessions
@@ -700,6 +699,14 @@ def _xiaobo_view(root):
 def _specs_module():
     from . import specs
     return specs
+
+
+def _spec_cards(root):
+    """The 记忆模板 page: each kind with its text and pending revision, and for a template its sources and versions."""
+    from . import habits
+    specs = _specs_module()
+    return [{**s, "text": specs.text(root, s["kind"]), "proposal": specs.proposed(root, s["kind"]),
+             "template": habits.overview(root, s["kind"]) if s.get("template") else None} for s in specs.overview(root)]
 
 
 def _contacts_view(root, items):
@@ -2029,12 +2036,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True})
                 if not specs.valid(kind):
                     return self._send(400, {"ok": False, "reply": "类型名 1–20 个字，不能有符号。"})
+                if body.get("undo") is not None:   # take back one change of a memory template (from the page or a conversation)
+                    from . import habits
+                    v = habits.undo(root, kind, int(body["undo"]))
+                    if v is None:
+                        return self._send(400, {"ok": False, "reply": "这次修改已经撤销过了，或者找不到。"})
+                    return self._send(200, {"ok": True, "version": v, "reply": f"撤销了，「{kind}」的模板改回去了"})
                 if body.get("proposal") == "accept":
                     specs.accept(root, kind)
                 elif body.get("proposal") == "drop":
                     specs.drop(root, kind)
                 else:
-                    specs.save(root, kind, str(body.get("text") or ""))
+                    from . import habits
+                    text = str(body.get("text") or "")
+                    if text.strip() and habits.load(root, kind).get("sections") and not habits.parse(text):
+                        return self._send(400, {"ok": False, "reply": "记忆模板要按小节写（## 结构、## 必有内容……），每句一行。"})
+                    if not habits.owner_edit(root, kind, text):   # a memory template takes the edit sentence by sentence
+                        specs.save(root, kind, text)
                 return self._send(200, {"ok": True})
             if path == "/api/person":  # the owner says who this is (客户 / 同事, "" = back to the guess), writes about them, or asks 小清 to (re)write its understanding
                 from . import contacts, people

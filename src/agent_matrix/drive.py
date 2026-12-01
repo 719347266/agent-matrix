@@ -411,17 +411,6 @@ SCAN_STEPS = {
 }
 
 
-CATALOG_STEPS = {
-    "feishu": """### 飞书文档（全部用 `--as user`，只读）
-- 用 `profile.md` 里的产品名、项目名，加上常见的交付词（需求、方案、周报、复盘、总结、报告、清单、计划）搜：`lark-cli docs +search --query "<词>" --page-size 30 --as user --format json`。
-- 只留他是作者或主要编辑、近 3 个月的；按标题归堆。每一类挑 1–2 份用 `lark-cli docs +fetch --doc <链接> --as user` 读结构（小标题、顺序、篇幅），不用读完。表格类的看表头和列。
-- 不清楚某个命令怎么用就加 `--help`。""",
-    "folders": """### 本机文件夹（只看结构，不抄内容）
-- 在 桌面、文稿、下载 和 ~/Projects、~/code、~/work 这类目录下，找近 3 个月改过的 .docx / .xlsx / .pptx / .md / .pdf，按文件名归堆。
-- 每一类打开 1–2 份看小标题和表头。个人照片、证件、财务文件不打开。""",
-}
-
-
 def _scan_steps(root, sources):
     """Where to look, item by item: the fixed places, then each AI tool and project the owner picked."""
     from . import memory
@@ -448,56 +437,58 @@ def _scan_steps(root, sources):
 
 
 def _prepare_catalog(root, config, driver):
-    """我的交付物: look through what the owner wrote in the last 3 months for the kinds of things they produce,
-    each with how it is written and real examples (specs.from_history)."""
-    from . import memory, specs
+    """记忆模板: the owner's own documents, corrections, words to other AIs and in meetings, gathered by the program
+    (habits.collect: only what is theirs), for the AI to distill how each kind of thing is written, every sentence sourced."""
+    from . import habits, memory, specs
     from .workenv import scratch
     if _busy(root, "catalog") or not specs.catalog_due(root, now()):
         return None
     from .thread import setting
-    picked = [s for s in (setting(root, "profile_checked_sources", {}) or {}) if s in CATALOG_STEPS] or ["feishu", "folders"]
+    consent = list((setting(root, "profile_checked_sources", {}) or {}).keys()) or ["feishu"]
     stamp = now().strftime("%Y%m%d%H%M%S")
     folder = scratch(root, "catalog", stamp)
-    (folder / "profile.md").write_text(memory.profile(root)["text"] or "（还没有）", encoding="utf-8")
-    (folder / "kinds.json").write_text(json.dumps([{"name": s["kind"], "by": s["by"] or "", "builtin": s["kind"] in specs.TYPES and not s["by"]}
-                                                   for s in specs.overview(root)], ensure_ascii=False, indent=1), encoding="utf-8")
-    db = _db(root)
-    try:
-        past = db.execute("SELECT d.record_id, d.summary, d.url, (SELECT verdict||'：'||coalesce(reason,'') FROM outcomes o WHERE o.record_id=d.record_id "
-                          "ORDER BY o.id DESC LIMIT 1) FROM deliverables d ORDER BY d.id DESC LIMIT 40").fetchall()
-    finally:
-        db.close()
-    work = Path(root) / "state" / "work"   # the local copy is what an example can point at (the url is this computer's app)
-    (folder / "past.json").write_text(json.dumps([{"summary": s, "url": u, "verdict": v or ""} | ({"path": str(work / rid / "交付.md")} if (work / rid / "交付.md").is_file() else {})
-                                                  for rid, s, u, v in past], ensure_ascii=False, indent=1), encoding="utf-8")
     specs.catalog_mark(root, "tried", now())
-    text = promptfile.read(root, "catalog.md").replace("{sources}", "、".join({"feishu": "飞书文档", "folders": "本机文件夹"}[s] for s in picked)).replace(
-        "{steps}", "\n\n".join(CATALOG_STEPS[s] for s in picked))
+    client = None
+    try:
+        from .feishu import Feishu
+        from .itemstore import reads_feishu
+        client = Feishu(config, root) if reads_feishu(config) else None
+    except Exception as exc:
+        from . import activity
+        activity.swallowed(root, "drive.catalog_client", exc)
+    index = habits.collect(root, config, folder, client=client, consent=consent)
+    if not any(v["type"] in ("doc", "file") for v in index.values()):
+        specs.catalog_mark(root, "at", now())   # nothing of the owner's own to learn from yet: looked again next time
+        return None
+    (folder / "profile.md").write_text(memory.profile(root)["text"] or "（还没有）", encoding="utf-8")
     return {"id": f"catalog-{stamp}", "kind": "catalog", "title": "整理你平时写的几类东西", "folder": str(folder),
-            "ref": {"sources": picked}, "output": ["catalog.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "instructions": text}
+            "ref": {"sources": consent}, "output": ["habits.json"], "lease_until": _lease(ITEM_LEASE_MINUTES),
+            "instructions": promptfile.read(root, "habits.md")}
 
 
 def _submit_catalog(root, job):
-    from . import activity, specs
+    from . import activity, habits, specs
+    folder = Path(job["folder"])
     try:
-        data = json.loads((Path(job["folder"]) / "catalog.json").read_text(encoding="utf-8"))
-        entries = data["kinds"] if isinstance(data, dict) else None
-        assert isinstance(entries, list)
-    except (OSError, ValueError, KeyError, AssertionError):
+        data = json.loads((folder / "habits.json").read_text(encoding="utf-8"))
+        index = json.loads((folder / "素材.json").read_text(encoding="utf-8"))
+        assert isinstance(data, dict) and isinstance(data.get("kinds"), list)
+    except (OSError, ValueError, AssertionError):
         job["rounds"] += 1
         _save(root, job)
-        return {"ok": False, "status": "fix", "problem": '没有找到有效的 catalog.json，格式是 {"kinds": [...]}，见说明里的例子。'}
-    kept, problems = specs.from_history(root, entries, write=False)   # nothing is written while something is sent back
+        return {"ok": False, "status": "fix", "problem": '没有找到有效的 habits.json，格式是 {"kinds": [...]}，见说明里的例子。'}
+    clean, problems = habits.check(data, index, habits.explicit(index, folder), habits.old_specs(root))
     if problems and job["rounds"] < MAX_FIX_ROUNDS:
         job["rounds"] += 1
         _save(root, job)
         return {"ok": False, "status": "fix", "problem": "这几类要改：" + "；".join(problems) + "。改好再交；拿不准的那类直接删掉。"}
-    kept, _ = specs.from_history(root, entries)
-    if isinstance(data, dict) and data.get("role"):
+    done = habits.apply(root, clean, index, folder)
+    if data.get("role"):
         from . import positioning
         positioning.set(root, str(data["role"]), by="AI")   # a guess: what the owner wrote stays
     specs.catalog_mark(root, "at", now())
-    activity.log(root, "learn", f"整理出你平时写的 {len(kept)} 类东西：{'、'.join(kept)}" if kept else "看了你过去写的东西，还没找出反复写的类型")
+    kept = [k for k, _ in done]
+    activity.log(root, "learn", f"从你自己写的东西里整理出 {len(clean)} 类记忆模板：{'、'.join(e['name'] for e in clean)}" if clean else "看了你写过的东西，还没整理出能照着写的类型")
     _close(root, job, "done")
     return {"ok": True, "status": "done", "kinds": kept}
 
@@ -760,7 +751,11 @@ def _prepare_learn(root, config, driver):
         row = snap.get(o["record_id"]) or {}
         verdicts.append({**{k: v for k, v in o.items() if k != "record_id"}, "n": row.get("编号"), "item": str(row.get("标题") or "")})
     # At most once a calendar day, so the day's lessons come as one batch (the first tick of the day, i.e. morning).
-    if since and datetime.fromisoformat(since).date() >= now().date():
+    # A correction to how a kind of document is written is not kept waiting: its template changes within the half hour.
+    from . import habits
+    about_writing = any(habits.DOC_WORDS.search(t or "") for _, _, t in messages) or any(o.get("reason") and habits.DOC_WORDS.search(o["reason"]) for o in outcomes)
+    if since and datetime.fromisoformat(since).date() >= now().date() and not (
+            about_writing and habits.kinds(root) and now() - datetime.fromisoformat(since) >= timedelta(minutes=30)):
         return None
     stamp = now().strftime("%Y%m%d%H%M%S")
     folder = scratch(root, "learn", stamp)
@@ -768,6 +763,9 @@ def _prepare_learn(root, config, driver):
     (folder / "outcomes.json").write_text(json.dumps(verdicts[-80:], ensure_ascii=False, indent=1), encoding="utf-8")
     from . import library
     library.snapshot(root, folder)
+    (folder / "模板").mkdir(exist_ok=True)
+    for k in habits.kinds(root):   # the memory templates: a correction about how a kind is written changes one sentence of one
+        (folder / "模板" / f"{k}.md").write_text(habits.render(habits.load(root, k)) + "\n", encoding="utf-8")
     what = "、".join(x for x in (f"{len(verdicts)} 次评审" if verdicts else "", f"{len(feedback)} 条反馈" if feedback else "") if x)
     return {"id": f"learn-{stamp}", "kind": "learn", "title": f"从你最近 {what}里学规矩", "folder": str(folder),
             "ref": {"count": len(feedback), "checked_at": checked_at}, "output": ["learned.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
@@ -801,7 +799,13 @@ def _submit_learn(root, job):
     bad = []
     for i, d in enumerate(learned["drafts"][:3], 1):
         try:
-            library.check_draft(root, d)
+            if isinstance(d, dict) and d.get("mode") == "template":   # one sentence of a memory template
+                from . import habits
+                problem = habits.draft_problem(d)
+                if problem:
+                    raise ValueError(problem)
+            else:
+                library.check_draft(root, d)
         except ValueError as exc:
             bad.append(f"第 {i} 份：{exc}")
     if bad and job["rounds"] < MAX_FIX_ROUNDS:
@@ -1121,6 +1125,14 @@ def _prepare_plan(root, config, driver):
             (folder / "本人新的要求.md").write_text("\n".join(f"- {c}" for c in changes), encoding="utf-8")
     from .background import _one
     from .pastwork import is_open
+    if not owner and not is_open(row):   # the owner's way of writing this kind, for the plan to follow (习惯.md)
+        from . import specs
+        from .thread import judgments
+        words = (_one(row.get("标题")), _one(row.get("下一步动作")))
+        judged = (judgments(root).get(rid) or {}).get("deliverable") or ""
+        deliverable = (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words)
+        if deliverable:
+            habits_text(root, deliverable, folder)
     n = row.get("编号")
     what = "看进度" if owner else "写简报和计划"
     must = [] if owner else xiaobo.handoff_reasons(root, row)   # the owner has to make up their mind: the plan stops part way
@@ -1239,6 +1251,16 @@ def _prepare_check(root, config, driver):
     for name in ("交付.md", "自审.md", "事件.md"):
         if (keep / name).is_file():
             shutil.copyfile(keep / name, folder / name)
+    from . import memory as work_memory
+    from .specs import read_plan
+    deliverable = (read_plan(keep) or {}).get("kind") or work_memory.item_kind(root, rid) or ""
+    if deliverable:   # the owner's way of writing this kind and the floor: 小清 reads the delivery against them too
+        habits_text(root, deliverable, folder)
+    elif (keep / "习惯.md").is_file():
+        shutil.copyfile(keep / "习惯.md", folder / "习惯.md")
+    for image in (keep / "原型").glob("*.png") if (keep / "原型").is_dir() else []:   # the prototypes it drew, to look at
+        (folder / "原型").mkdir(exist_ok=True)
+        shutil.copyfile(image, folder / "原型" / image.name)
     (folder / "结果.json").write_text(json.dumps((plan.get("check") or {}).get("result") or {}, ensure_ascii=False, indent=1), encoding="utf-8")
     from .snapshot import _snapshot
     row = next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == rid), {})
@@ -1360,11 +1382,14 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     if planned:   # 小清 thought it through: its brief and plan are what the AI reads; no fixed kind of document, no template
         from . import specs
         # the kind is still kept: the owner's verdicts are filed under it, and later items of that kind find them
-        specs.keep_plan(item.workdir, {"planned": True, "kind": _kind(root, item, rows, row), "workdir": str(item.workdir)})
+        deliverable = _kind(root, item, rows, row)
+        specs.keep_plan(item.workdir, {"planned": True, "kind": deliverable, "workdir": str(item.workdir)})
         stage = ""
         shown = {**plan["plan"], "returned": returned} if returned else plan["plan"]
         kind = "想法" if plan["plan"].get("open") else plan["plan"].get("kind") if plan["plan"].get("kind") in WORK_KINDS else work_kind(row)
         base = planned_prompt(root, row, xiaobo.render(shown, xiaobo.installed_skills()), item.workdir, kind)
+        if kind not in ("想法", "回复", "代码"):   # a document of the owner's kind: their way of writing it, and the floor
+            base += "\n\n" + habits_text(root, deliverable, item.workdir)
     else:
         stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
         write_guides(root, item.workdir)
@@ -1403,7 +1428,22 @@ def _kind(root, item, rows, row):
     parent = parent_of(row, rows)
     words = (_one(row.get("标题")), _one(row.get("下一步动作")), _one(parent.get("标题")) if parent else "")
     judged = (judgments(root).get(item.rid) or {}).get("deliverable") or ""
-    return old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words)
+    from . import habits
+    return habits.resolve(root, old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words))
+
+
+def habits_text(root, kind, folder):
+    """How the owner writes this kind (their template with sources and their own examples, or the starter for the role),
+    the floor every delivery keeps, and how to draw a prototype when this kind carries one. Also kept as 习惯.md in the
+    folder, for the round after and for 小清's check."""
+    from . import habits
+    text = "\n\n".join(x for x in (habits.block(root, kind), habits.FLOOR,
+                                     habits.WIREFRAME_HOWTO.format(cmd=_cmd(root)) if habits.prototype_wanted(root, kind) else "") if x)
+    try:
+        (Path(folder) / "习惯.md").write_text(text + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    return text
 
 
 def _stage(root, item, rows, row):
@@ -1415,7 +1455,7 @@ def _stage(root, item, rows, row):
     p["workdir"] = str(item.workdir)
     p["checklist"] = specs.checklist(specs.text(root, kind)) if kind else []
     specs.keep_plan(item.workdir, p)
-    return specs.work_text(root, p)
+    return specs.work_text(root, p) + "\n\n" + habits_text(root, kind, item.workdir)
 
 
 SORTING = ("triage", "plan", "check", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
@@ -2307,6 +2347,9 @@ def main(argv=None):
     if argv and argv[0] == "mail":   # 查邮件（只读）：xinxiang mail search / read / thread
         from . import mailtool
         return mailtool.main(argv[1:])
+    if argv and argv[0] == "wireframe":   # 原型图：HTML / SVG 线框 → PNG（本机浏览器无头截图）
+        from . import wireframe
+        return wireframe.main(argv[1:])
     p = argparse.ArgumentParser(prog="xinxiang", description="小清驱动协议：任何 AI 都能领活、交活")
     p.add_argument("command", choices=["hello", "next", "step", "say", "submit", "ask", "release", "handoff", "guide", "status", "gate",
                                         "wake-hook", "context", "back"])

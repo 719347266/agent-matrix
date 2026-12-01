@@ -458,12 +458,13 @@ function planMessageCard(m,item,v,latest,actionable){
   return `<article class="xc-plan${old?" past":""}" ${wait?`id="plan-${item.n}"`:""}><header><strong>执行计划</strong><span class="plan-version">v${v}</span><time datetime="${esc(m.at)}">${esc(time)}</time><span class="pill ${wait?"amber":old?"":"blue"}">${state}</span></header><div class="xc-plan-body">${chatText(text,item)}</div>${wait?routeView(item)+planActions(item):""}</article>`;
 }
 function xbHim(m,newest,item=null){
-  if(m.sender==="system"||m.kind==="thread"&&m.model==="系统") return `<div class="xc-notice">${chatText(cleanStep(m.text),item)}</div>`;
+  const undoBtn=u=>u&&u.kind&&u.v?`<button class="lnk" onclick="specUndo(${esc(JSON.stringify(u.kind))},${Number(u.v)})">撤销</button>`:"";   // a memory template changed: take it back here
+  if(m.sender==="system"||m.kind==="thread"&&m.model==="系统") return `<div class="xc-notice">${chatText(cleanStep(m.text),item)}${m.undo?" "+undoBtn(m.undo):""}</div>`;
   const rows=m.steps||[];
   const work=rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds||0,false)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:"";
   const shown=(m.actions||[]).filter(a=>!a.focus);
-  const acts=shown.length?`<ul class="xc-acts">${shown.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}</li>`).join("")}</ul>`:"";
-  const body=m.failed?`<div class="xc-err"><span>!</span><div>${chatText(m.text||"")}</div></div>`:m.text?`<div class="xc-text">${chatText(cleanStep(m.text),item)}</div>`:"";
+  const acts=shown.length?`<ul class="xc-acts">${shown.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}${undoBtn(a.undo)}</li>`).join("")}</ul>`:"";
+  const body=m.failed?`<div class="xc-err"><span>!</span><div>${chatText(m.text||"")}</div></div>`:m.text?`<div class="xc-text">${chatText(cleanStep(m.text),item)}${m.undo?" "+undoBtn(m.undo):""}</div>`:"";
   const link=m.url?`<div class="xc-link"><a class="btn${m.v?" pri":""}" href="${esc(m.url)}" target="_blank" rel="noopener">${m.v?`打开文档 v${m.v}`:"查看原文"} ↗</a>${m.confirm?`<span class="hint" style="margin:0">待你确认：${esc(m.confirm)}</span>`:""}</div>`:"";
   const ok=shown.length&&shown.every(a=>a.ok);
   const own=m.kind==="thread";   // said on the item itself (the working AI, system, Jira), woven in by the server

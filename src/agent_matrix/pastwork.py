@@ -179,11 +179,20 @@ def examples(root, rows, row, limit=2, rejected_limit=3):
 
 
 def example_lines(root, rows, row):
-    """The 范例 section body for 背景.md, or [] when there is nothing to show."""
+    """The 范例 section body for 背景.md, or [] when there is nothing to show. With a template of the owner's own for
+    this kind, their own documents are the examples (习惯.md): drafts an AI wrote are not shown as the way to write."""
+    from . import habits
     basis, passed, reasons = examples(root, rows, row)
+    kind = habits.resolve(root, kind_of(root, row))
+    template = habits.load(root, kind) if kind else {}
     lines = []
+    if template.get("sections"):
+        own = [x for x in template.get("examples") or [] if x.get("title")]
+        lines.append(f"本人「{kind}」的写法和他亲手写的范例在 `习惯.md`（「本人的「{kind}」写法」）里，照那个写。"
+                     + ("范例：" + "、".join(f"《{x['title']}》" for x in own) + "。" if own else ""))
+        passed = []
     if passed:
-        lines.append(f"{basis}、本人通过过的交付。这是本人通过过的写法，照它的结构和语气，不要照抄内容。")
+        lines.append(f"{basis}、本人通过过的交付（AI 写的，本人还没有这一类的记忆模板）。只看它的结构和语气作参考，不要照抄内容。")
         for title, rid, opening in passed:
             lines += ["", f"### {title}", f"全文：`{_local(root, rid)}`", "",
                       *[f"> {x}".rstrip() for x in opening.splitlines()]]

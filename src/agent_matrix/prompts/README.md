@@ -24,7 +24,7 @@
 | `worker.md` | 做一件事：怎么做、工作方式、改全与核实、改代码时、网页与调研、怎么交 | `交付.md` + `结果.json` | `itemwork` |
 | `learn.md` | 从评审和反馈里学经验，直接生效（可撤销） | `learned.json` | `drive._submit_learn` |
 | `donecheck.md` | 看本人手上开着的事是不是已经办完（只认抄得出原话或给得出链接的） | `donecheck.json` | `donecheck` |
-| `catalog.md` | 从本人近 3 个月写过的东西里整理「我的交付物」：反复写的几类、怎么写、真实范例 | `catalog.json` | `specs.from_history` |
+| `habits.md` | 从本人自己写的文档、纠正、和其他 AI 的对话、会上的话里提炼每类交付的「记忆模板」：每句带出处，本人明确说过的写法必须写进去 | `habits.json` | `habits.check` / `habits.apply` |
 | `people.md` | 给本人身边的同事、客户各写一份理解（是谁、在意什么、怎么打交道），只写材料里有的 | `people.json` | `contacts` |
 | `organize.md` | 把事归到项目和版本 | `organize.json` | `versions` |
 | `tidy.md` | 每天整理记忆，直接生效（可撤销） | `tidy.json` | `tidy` |

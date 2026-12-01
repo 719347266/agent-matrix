@@ -686,7 +686,7 @@ function reset(item) {
   // three kinds the owner understands, each with its own few pages
   assert.match(mem,/role="tab" aria-selected="true"[^>]*>关于人<[\s\S]*>关于做法<[\s\S]*>关于事情</, "关于人 / 关于做法 / 关于事情");
   assert.match(mem,/class="seg mem-sub">[\s\S]*>关于你<[\s\S]*>身边的人</, "关于人: 关于你 and 身边的人");
-  assert.match(memLib,/aria-selected="true"[^>]*>关于做法</); assert.match(memLib,/class="seg mem-sub">[\s\S]*>经验<[\s\S]*>我的交付物</);
+  assert.match(memLib,/aria-selected="true"[^>]*>关于做法</); assert.match(memLib,/class="seg mem-sub">[\s\S]*>经验<[\s\S]*>记忆模板</);
   const memProj = evaluate('S.memTab="proj"; memPage()'); evaluate('S.memTab=null');
   assert.match(memProj,/aria-selected="true"[^>]*>关于事情</); assert.doesNotMatch(memProj,/mem-sub/, "one page: no second row");
   evaluate('D.memory.profile={text:"岗位：产品经理",at:"11-21 10:00"}'); let mem2 = evaluate("memPage()");
@@ -1465,13 +1465,26 @@ function reset(item) {
   assert.doesNotMatch(evaluate("itemView(byN(71))"), /flow-card|建议按|这类事以前没做过/);
   assert.doesNotMatch(evaluate('S.memTab=null; memPage()'), /工作流/); evaluate("S.memTab=null");
   const specCards = evaluate("specsView()");
-  for (const label of ["需求文档","试用中","近 3 次一次通过 2 次","尚未沉淀规范：","周报","近 3 个月的历史文档","立即整理"]) assert.ok(specCards.includes(label), label);
+  for (const label of ["需求文档","试用中","近 3 次一次通过 2 次","尚未沉淀规范：","周报","提炼每类交付的记忆模板","立即整理"]) assert.ok(specCards.includes(label), label);
   // 我的交付物: the owner's own kinds, found in what they wrote, with the examples and where they live
   evaluate(`D.settings.specs=[{kind:"渠道复盘表",state:"draft",label:"草稿",uses:0,passed:0,recent:0,by:"history",like:"数据汇总",where:"飞书运营盘点",audience:"老板",
     examples:[{title:"11 月第 3 周渠道复盘",url:"https://x.feishu.cn/sheets/a"}],text:"## 结构\\n1. 结论"},...D.settings.specs]; D.settings.catalog={at:"2026-11-26T18:00:00"}`);
   const own = evaluate("specsView()");
   for (const label of ["渠道复盘表","整理自历史文档","11 月第 3 周渠道复盘 ↗","存放于 飞书运营盘点","受众：老板","上次整理于 11-26","重新整理"]) assert.ok(own.includes(label), label);
   evaluate("S.catalogAsked=true"); assert.match(evaluate("specsView()"), /已加入队列，AI 空闲时将自动分析历史文档/); evaluate("S.catalogAsked=false");
+  // 记忆模板: every sentence says where it came from; every change is a version, and a feedback change can be taken back
+  evaluate(`D.settings.specs=[{kind:"需求文档",state:"trial",label:"试用中",uses:2,passed:1,recent:2,by:"habits",like:"需求文档",examples:[{title:"需求文档模板",url:"https://x.feishu.cn/docx/T"}],
+    text:"## 结构\\n- 按背景、目标、需求、验收写（来自《需求文档模板》）",template:{version:2,needs_prototype:true,aliases:["PRD"],
+    sources:[{id:"D1",label:"《需求文档模板》",url:"https://x.feishu.cn/docx/T",type:"doc"},{id:"A2",label:"本人在 Cindy 里交代的（12-01）",type:"ai_chat",text:"我要的是背景、目标、需求、验收这个框架"}],
+    history:[{v:2,at:"12-01 18:00",by:"反馈",why:"#176 你说：要画原型",undone:false,changes:[{section:"必有内容",before:null,after:"每个状态一张原型图"}]},
+             {v:1,at:"12-01 17:00",by:"提炼",why:"从你自己写的 6 份文档提炼",undone:false,changes:[{section:"结构",before:null,after:"按背景、目标、需求、验收写"}]}]}},...D.settings.specs]`);
+  const tpl = evaluate("specsView()");
+  for (const label of ["从你自己写的东西里提炼","出处（2）","《需求文档模板》 ↗","本人在 Cindy 里交代的（12-01）","我要的是背景、目标、需求、验收这个框架","改动记录（第 2 版）",
+                       "第 2 版","#176 你说：要画原型","「必有内容」加了 「每个状态一张原型图」","specUndo(&quot;需求文档&quot;,2)"]) assert.ok(tpl.includes(label), label);
+  assert.ok(tpl.includes("specUndo(&quot;需求文档&quot;,1)"), "what was distilled can be taken back too");
+  const told = evaluate(`xbHim({id:"t1",from:"xiaobo",kind:"thread",model:"系统",text:"改了「需求文档」记忆模板的「必有内容」，加了一句：「每个状态一张原型图」。不对的话点「撤销」改回去。",undo:{kind:"需求文档",v:2}},false)`);
+  assert.match(told, /改了「需求文档」记忆模板[\s\S]*onclick="specUndo\(&quot;需求文档&quot;,2\)">撤销</, "said in the conversation, with 撤销 right there");
+  assert.match(evaluate(`xbHim({id:"m9",from:"xiaobo",text:"好",actions:[{ok:true,text:"改了「需求文档」记忆模板的「标题」",undo:{kind:"需求文档",v:3}}]},false)`), /specUndo\(&quot;需求文档&quot;,3\)/);
   assert.doesNotMatch(specCards, /<b>周报<\/b>/, "a kind not done yet is a name in one line, not a card");
   // 术语：状态、分区、按钮只用 TERM 里的说法；这些口语和旧叫法在页面上一处都不许出现
   const BANNED = /卡住|要你来|看起来|都不要|都我来|我自己来|办完|AI 问你|等你定|你来做|别人在做|AI 排队|AI 正在做|等你验收|关掉|没办完|恢复（标错了）|先做这件|要你看|等你看|等你确认接不接|AI 问：|等你回答|先放着，在等|不等了，接着做|我去别处做了|小波看进度|全部不做/;

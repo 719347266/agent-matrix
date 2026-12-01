@@ -316,8 +316,21 @@ def _now():
     return datetime.now(TZ).isoformat(timespec="seconds")
 
 
+def _template_notes(root, cid):
+    """小清's own chat: a memory template changed with no item to say it in (habits.tell) is said here, once, with 撤销."""
+    if (meta(root, cid) or {}).get("item"):
+        return
+    try:
+        from . import habits
+        for w in habits.unsaid(root):
+            _append(root, {"from": "xiaobo", "text": w["text"], "model": "记忆模板", "undo": {"kind": w["kind"], "v": w["v"]}}, cid=cid)
+    except Exception:   # the conversation still opens
+        pass
+
+
 def messages(root, limit=80, cid=None):
     _reminder_notes(root, cid)
+    _template_notes(root, cid)
     try:
         lines = _log(root, cid).read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -351,6 +364,11 @@ def with_thread(root, msgs, cid=None, rid=None):
               "sender": m["from"], "driver": m.get("driver"), **({"plan_round": m["plan_round"]} if m.get("plan_round") else {}),
               "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"], "url": m.get("url") or None}
              for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
+    from . import habits
+    for message in extra:   # a change to a memory template carries its 撤销
+        undo = habits.undo_link(message.get("url"))
+        if undo:
+            message.update(undo=undo, url=None)
     from . import xiaobo
     saved = xiaobo.plan_of(root, rid) or {}
     plan = saved.get("plan") or {}
@@ -971,6 +989,15 @@ def apply(root, actions, submit=None, config=None, cid="", said=""):
                 from . import manual
                 made = manual.add(root, a.get("title"), who="AI" if a.get("who") == "AI" else "我", due=str(a.get("due") or ""), note=str(a.get("note") or ""))
                 out.append({"ok": True, "text": f"记成了 #{made['n']} {str(a.get('title'))[:30]}", "n": made["n"]})
+            elif kind == "template":   # how one kind is written: one sentence of one section of its template (memories.learn)
+                from . import memories
+                draft = {"mode": "template", **{k: a[k] for k in ("kind", "section", "replace", "with", "why", "item") if a.get(k)}}
+                got = memories.learn(root, [draft], "xiaobo-chat")
+                if not got["added"]:
+                    raise ValueError("；".join(got["said"]) or "没改进去")
+                from . import habits
+                last = habits.load(root, habits.resolve(root, draft.get("kind"))).get("history") or [{}]
+                out.append({"ok": True, "text": got["said"][0], "undo": {"kind": habits.resolve(root, draft.get("kind")), "v": last[-1].get("v")}})
             elif kind == "remember":   # the same one way in as every other lesson (memories.learn)
                 from . import memories
                 draft = {k: a[k] for k in ("mode", "name", "description", "body", "why", "old_text", "kind") if a.get(k)}
