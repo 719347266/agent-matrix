@@ -1,6 +1,6 @@
 # hyperlist.top
 
-Source pages live in `site/` (`/zh/`, `/en/`, Chinese legal pages at `/privacy` and `/terms`, English ones under `/en/`). The server is `superlist-sg`; the account service on `sg.hyperlist.top` has its own nginx site and web root and is not touched here.
+Source pages live in `site/` (`/zh/`, `/en/`, Chinese legal pages at `/privacy` and `/terms`, English ones under `/en/`). The server is `superlist-sg`; the account service on `sg.hyperlist.top` has its own nginx site and web root (`/var/www/superlist-sg`). The desktop sign-in page links to `sg.hyperlist.top/privacy` and `/terms`, which are served from that web root: whenever `site/privacy.html`, `site/terms.html` or `site/style.css` change, copy those three files there too (back the directory up first).
 
 | File | Installed at |
 | --- | --- |
