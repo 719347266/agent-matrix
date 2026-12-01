@@ -281,7 +281,8 @@ def directory(root, self_names, extra=()):
         else:
             p["work"] = True
     for m in meetings(root):
-        msrc = "wecom" if str(m["id"]).startswith("wecom-") else "dingtalk" if str(m["id"]).startswith("dingtalk-") else "feishu"
+        prefix = str(m["id"]).partition("-")[0]
+        msrc = prefix if prefix in {"wecom", "dingtalk", "tencent_meeting"} else "feishu"
         for who in m["people"]:
             p = one(who)
             if p:

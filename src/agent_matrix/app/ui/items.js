@@ -1186,10 +1186,11 @@ function entitiesOf(list){
 const TAG_CLS={"客户":"amber","会议":"blue"};
 const entTag = e => e.kind===e.name||e.kind==="自己"?"":`<span class="pill ${TAG_CLS[e.kind]||""}">${esc(e.kind)}</span>`;
 const betaTag=id=>id==="wechat"?`<span class="beta-tag" title="可能漏读消息，仅供测试，不够稳定">Beta</span>`:"";
-const SRC_LABELS={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",mail:"邮箱",jira:"Jira"};
+const SRC_LABELS={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",mail:"邮箱",jira:"Jira",tencent_meeting:"腾讯会议"};
 function itemChannel(i){
   const q=String(i.quote||""), l=String(i.source_url||i.link||""), s=String(i.source||""), o=originOf(i), g=String(o.group||"");
   if(WECOM_ID.test(q.split("]")[0].slice(0,160))||WECOM_ID.test(g)||String(o.person||"").startsWith("企业微信联系人")) return "wecom";
+  if(String(o.meeting||"").startsWith("tencent_meeting-")) return "tencent_meeting";
   if(o.channel&&SRC_LABELS[o.channel]) return o.channel;
   if(/^\[微信\s*·/.test(q)||g.startsWith("微信")) return "wechat";
   if(/^\[企业微信\s*·/.test(q)||g.startsWith("企业微信")||String(o.meeting||"").startsWith("wecom-")) return "wecom";

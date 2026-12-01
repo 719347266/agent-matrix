@@ -23,6 +23,7 @@ LABELS = {
     "wecom_customers": "企业微信 · 客户联系",
     "fxiaoke": "纷享销客",
     "xiaoshouyi": "销售易",
+    "tencent_meeting": "腾讯会议",
 }
 ZOHO_DOMAINS = {
     "us": "com",

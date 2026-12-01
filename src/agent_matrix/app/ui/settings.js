@@ -1385,6 +1385,7 @@ const BG_SOURCES={
   zoho:["Z","按账号所在数据中心读取客户和商机。"],
   yuque:["雀","读取所选知识库或文档中的人物和项目资料。"],
   siyuan:["思","从这台电脑上的思源读取所选笔记本。"],
+  tencent_meeting:["会","从选定的导出文件夹读取逐字稿或纪要，用于会后跟进。"],
   wecom_customers:["企","读取授权成员的客户资料、标签和跟进备注。"],
   fxiaoke:["纷","读取客户、联系人、商机与销售记录。"],
   xiaoshouyi:["销","读取客户、联系人、商机和最近 30 天的跟进记录。"],
@@ -1401,18 +1402,19 @@ function backgroundSourceRows(st){
     const x=states[k], [icon,desc]=BG_SOURCES[k];
     const button=(action,label)=>`<button class="btn" onclick="contextAction('${k}','${action}')">${label}</button>`;
     const toggle=switchCtl(x.enabled,`contextAction('${k}','${x.enabled?"pause":x.connected?"resume":"form"}')`);
-    const more=x.connected?`${x.enabled?button("sync","立即读取"):""}${button("forget","移除")}`:"";
+    const more=x.connected?`${x.enabled?button("sync","立即读取"):""}${button("form","重新配置")}${button("forget","移除")}`:"";
     let form="";
     if(S.ctxForm===k){
       const input=(id,label,type="text")=>`<label class="ob-field"><span>${label}</span><input id="ctx-${id}" type="${type}" autocomplete="off"></label>`;
       const token=["yuque","siyuan","hubspot","notion_pages"].includes(k)?input("token",k==="hubspot"?"Private app 访问令牌":"访问令牌","password"):"";
       const pages=["notion_pages","yuque"].includes(k)?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物资料":"项目资料"}（每行一个${k==="yuque"?"知识库或文档链接":"页面 ID"}）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):k==="siyuan"?button("notebooks","选择笔记本")+'<div id="ctx-books"></div>':"";
-      const folder=k==="obsidian"?input("folder","笔记库或文件夹")+button("folder","选择文件夹"):"";
+      const folder=["obsidian","tencent_meeting"].includes(k)?input("folder",k==="obsidian"?"笔记库或文件夹":"腾讯会议导出文件夹")+button("folder","选择文件夹"):"";
+      const enterprise=k==="tencent_meeting"&&x.enterprise?"<details><summary>使用企业自建应用</summary>"+[["app_id","企业 AppId"],["sdk_id","应用 SdkId"],["secret_id","企业 AK","password"],["secret_key","企业 SK","password"],["user","本人企业用户 ID"],["ticket_file","管理员更新的本机 STS 票据文件"]].map(args=>input(...args)).join("")+"</details>":"";
       const dc=k==="zoho"?`<label>数据中心 <select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].filter(([v])=>!x.regions?.length||x.regions.includes(v)).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
       const fields=(CRM_FIELDS[k]||[]).map(args=>input(...args)).join("");
       const deal=k==="fxiaoke"?'<label>商机对象 <select id="ctx-deal_object"><option>NewOpportunityObj</option><option>SalesOpportunityObj</option><option>OpportunityObj</option></select></label>':"";
       const auth=x.oauth?button("authorize","通过账号授权"):!folder&&!pages&&!fields?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
-      form=`<div class="mail-form">${token}${pages}${folder}${dc}${fields}${deal}${token||folder||fields?button("connect","检测并接入"):""}${auth}${button("close","收起")}</div>`;
+      form=`<div class="mail-form">${token}${pages}${folder}${enterprise}${dc}${fields}${deal}${token||folder||fields?button("connect","检测并接入"):""}${auth}${button("close","收起")}</div>`;
     }
     const status=x.error?`<span role="status">${esc(x.error)}</span>`:x.count!=null?`上次读到 ${esc(String(x.count))} 条资料`:"";
     const title=`<span aria-hidden="true" class="src-monogram">${icon}</span> ${esc(x.name)}`;
@@ -1433,6 +1435,7 @@ async function contextAction(kind,op){
   if(op==="notebooks") body.token=val("token");
   if(op==="authorize") body.dc=val("dc")||"us";
   if(op==="connect"){
+    if(kind==="tencent_meeting")for(const key of ["app_id","sdk_id","secret_id","secret_key","user","ticket_file"])body[key]=val(key);
     for(const [key] of CRM_FIELDS[kind]||[])body[key]=val(key);
     if(kind==="fxiaoke")body.deal_object=val("deal_object");
     body.token=val("token"); body.folder=val("folder");

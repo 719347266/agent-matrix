@@ -13,7 +13,7 @@ from . import account_gate, membership, memories
 from .config import load
 from .models import MatrixError
 from .sources import context_auth as auth, context_readers as readers
-from .sources import domestic_crm, notes_read
+from .sources import domestic_crm, notes_read, tencent_exports, tencent_records
 from .state import exclusive_lock
 
 
@@ -27,12 +27,21 @@ def view(root, cfg, owner):
     for kind, name in readers.LABELS.items():
         entry = entries.get(kind, {})
         cid, secret = auth.app_keys(cfg, kind)
-        regions = [dc for dc in readers.ZOHO_DOMAINS if all(auth.app_keys(cfg, kind, dc))] if kind == "zoho" else []
+        regions = (
+            [dc for dc in readers.ZOHO_DOMAINS if all(auth.app_keys(cfg, kind, dc))] if kind == "zoho" else []
+        )
         result[kind] = {
+            **(
+                {"enterprise": bool((cfg.context_oauth_apps or {}).get(kind, {}).get("app_id"))}
+                if kind == tencent_exports.KIND
+                else {}
+            ),
             "name": name,
             "connected": bool(entry),
             "enabled": bool(entry.get("enabled")),
-            "oauth": bool(regions) if kind == "zoho" else bool(cid and (kind not in {"hubspot","xiaoshouyi"} or secret)),
+            "oauth": bool(regions)
+            if kind == "zoho"
+            else bool(cid and (kind not in {"hubspot", "xiaoshouyi"} or secret)),
             "regions": regions,
             "count": entry.get("count"),
             "last": entry.get("last", 0),
@@ -52,6 +61,8 @@ def _allowed(root, owner, cfg, kind, adding=False):
         ok, _, why = membership.check_connect(root, cfg, kind)
         if not ok:
             raise MatrixError(why)
+        if membership.source_kind(kind) in membership.selection(root, cfg)["locked"]:
+            raise MatrixError("此来源已因额度暂停，可在会员页选择保留的来源。")
     elif membership.source_kind(kind) not in membership.selection(root, cfg)["allowed"]:
         raise MatrixError("此来源已暂停，可在会员页调整保留的来源。")
 
@@ -74,11 +85,20 @@ def _change(root, owner, kind, update, *, revision=None):
 
 
 def _read(kind, creds):
+    if kind == tencent_exports.KIND:
+        return tencent_exports.scan(creds["folder"]) if "folder" in creds else tencent_records.read(creds)
     if kind in domestic_crm.FIELDS:
         return domestic_crm.read(kind, creds)
     if kind in notes_read.KINDS:
         return notes_read.read(kind, creds)
     return readers.read(kind, creds)
+
+
+def _publish(root, owner, kind, records):
+    if kind == tencent_exports.KIND:
+        tencent_exports.publish(root, records)
+        records = [{k: v for k, v in rec.items() if k not in {"original", "_file_key"}} for rec in records]
+    memories.replace_source(root, owner, kind, records)
 
 
 def _connect(root, owner, cfg, kind, creds, revision):
@@ -87,7 +107,7 @@ def _connect(root, owner, cfg, kind, creds, revision):
 
     def save(old):
         _allowed(root, owner, cfg, kind, adding=True)
-        memories.replace_source(root, owner, kind, records)
+        _publish(root, owner, kind, records)
         return {
             "credentials": creds,
             "enabled": True,
@@ -118,7 +138,7 @@ def sync(root, cfg, owner, kind, *, force=False):
 
             def publish(old):
                 _allowed(root, owner, cfg, kind)
-                memories.replace_source(root, owner, kind, records)
+                _publish(root, owner, kind, records)
                 return dict(
                     old, count=len(records), last=time.time(), next=time.time() + 900, failures=0, error=""
                 )
@@ -184,6 +204,8 @@ def calendar_briefs(root, allowed, now=None):
 
 
 def _manual(kind, body):
+    if kind == tencent_exports.KIND:
+        return tencent_records.credentials(body)
     if kind in domestic_crm.FIELDS:
         return domestic_crm.credentials(kind, body)
     if kind in notes_read.KINDS:
@@ -208,7 +230,7 @@ def _manual(kind, body):
 
 def choose_folder():
     if sys.platform == "darwin":
-        command = ["osascript", "-e", 'POSIX path of (choose folder with prompt "选择 Obsidian 笔记库或文件夹")']
+        command = ["osascript", "-e", 'POSIX path of (choose folder with prompt "选择读取资料的文件夹")']
     elif sys.platform == "win32":
         command = [
             "powershell.exe",
@@ -248,7 +270,7 @@ def action(root, body, port):
         url = auth.start(root, owner, cfg, kind, body.get("dc", "us"), port, revision)
         webbrowser.open(url)
         return {"ok": True, "url": url}
-    if op == "folder" and kind == "obsidian":
+    if op == "folder" and kind in {"obsidian", tencent_exports.KIND}:
         return {"ok": True, "folder": choose_folder()}
     if op == "notebooks" and kind == "siyuan":
         return {"ok": True, "notebooks": notes_read.notebooks(str(body.get("token") or ""))}

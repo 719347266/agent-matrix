@@ -906,7 +906,7 @@ def _ready_meetings(root, config):
         queue = meeting_watch.MeetingQueue(state)
         ready = queue.ready(current)
         if not feishu:   # no Feishu meetings: only those 企业微信 / 钉钉 put here, their words already in hand
-            return [m for m in ready if m["status"] == "prepared" and str(m["meeting_id"]).startswith(("wecom-", "dingtalk-"))]
+            return [m for m in ready if m["status"] == "prepared" and str(m["meeting_id"]).startswith(("wecom-", "dingtalk-", "tencent_meeting-"))]
         beat = state.get("listen:heartbeat")
         last = state.get("meeting_watch:last_search")
         if ready or (beat and current - meeting_watch.parse_time(beat) < timedelta(minutes=3)):
