@@ -311,7 +311,7 @@ button:disabled{opacity:.44;cursor:not-allowed}
 *::-webkit-scrollbar{display:none;width:0;height:0}
 
 /* Airy Editorial Top Area — strict 34px control height & pill radius parity */
-.topbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:20px 32px 14px;width:100%;max-width:1120px;margin:0 auto;background:color-mix(in srgb,var(--sheet) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.topbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:20px 32px 14px;width:100%;max-width:1120px;margin:0 auto;background:var(--sheet)}
 .app[data-view="inbox"] .topbar,.app[data-view="mem"] .topbar{max-width:860px}
 .app.with-detail .topbar,.app[data-view="sys"] .topbar{max-width:none;padding:20px 26px 14px;gap:8px}
 .app.with-detail .topbar h1 .today-date{display:none}
@@ -1253,9 +1253,10 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .spacer{display:none}
 
 .solo{background:var(--sheet);display:flex;flex-direction:column}
-.solo .d-head{position:static;padding-left:0;padding-right:0;background:transparent}
+.solo .d-head{position:static;padding-left:0;padding-right:0;background:var(--sheet)}
 .solo .next,.solo .d-more,.solo .callout{margin-left:0;margin-right:0}
-.solo .tabs,.solo .d-body{padding-left:0;padding-right:0;background:transparent}
+.solo .tabs,.solo .d-body{padding-left:0;padding-right:0}
+.solo .tabs{background:var(--sheet)}
 .solo .composer{padding:14px 0 16px;background:var(--sheet);border-top:1px solid var(--line);box-shadow:0 -8px 20px rgba(0,0,0,.04)}
 
 /* Engine badges & chain links */
