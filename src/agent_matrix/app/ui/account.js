@@ -28,23 +28,6 @@ function loginMethods(region){
     return usable?{...m,native,busy:!!(wait&&wait.provider===m.provider)}:null;
   }).filter(Boolean);
 }
-function passwordForm(region){
-  if(S.passwordRegion!==region) return `<button type="button" class="lnk quiet" onclick="S.passwordRegion='${region}';render();$('#pw-user')?.focus()">使用专用账号登录</button>`;
-  return `<form class="em-form" onsubmit="event.preventDefault();submitPassword(this,'${region}')">
-    <label>专用账号<input id="pw-user" name="username" autocomplete="username" required maxlength="254"></label>
-    <label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
-    <button class="btn pri" type="submit">登录</button><button class="lnk quiet" type="button" onclick="S.passwordRegion=null;render()">取消</button>
-    <span role="status" aria-live="polite"></span></form>`;
-}
-async function submitPassword(form,region){
-  const send=form.querySelector('[type="submit"]'),status=form.querySelector('[role="status"]');
-  if(send.disabled||!LIVE) return;
-  send.disabled=true;status.textContent="正在登录…";
-  try{
-    await cloudCall({op:"password_login",region,username:form.elements.username.value.trim(),password:form.elements.password.value},40000);
-    form.elements.password.value="";S.passwordRegion=null;await load();
-  }catch(e){status.textContent=e.message||"登录失败，请重试";send.disabled=false;}
-}
 function cloudLoginRows(c,inGuide){
   const have=Object.keys(c.servers||{});
   if(!have.length) return `<div class="ai-list"><div class="ai-line">${cloudIcon("cloud")}<span class="ai-line-info" style="cursor:default"><span><b>账号服务尚未开通</b><small>按免费版在本机运行</small></span></span></div></div>`;
@@ -376,7 +359,7 @@ function quotaCard(){
 
 export {
   APPLE_LOGO, accountPage, cloudCall, cloudDialog, cloudIcon, cloudQrPoll, cloudRegion, cloudView, openOwnSpace,
-  devicesPage, emailOn, emailRow, isWin, loginMethods, mbOf, memberPage, passwordForm, quotaCard,
+  devicesPage, emailOn, emailRow, isWin, loginMethods, mbOf, memberPage, quotaCard,
 };
 
 // Entry points used by inline controls and the native window.
@@ -384,5 +367,5 @@ export const accountActions = {
   closeEmailForm, cloudAppleNative, cloudCancel, cloudDeleteAccount, cloudEmailCode,
   cloudEmailLogin, cloudLogin, cloudLogout, cloudQr, cloudQrCancel, cloudQrConfirm, cloudRegion,
   cloudRemove, cloudRename, cloudUndoDeletion, cloudWechat, cloudWxSave, cloudWxToggle,
-  mbPickSources, mbSaveSources, mbToggle, submitPassword,
+  mbPickSources, mbSaveSources, mbToggle,
 };

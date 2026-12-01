@@ -11,7 +11,7 @@
      和 Mac 打包同时进行；
   3. 跑桌面测试和三套前端检查（--skip-tests 可跳过；Windows 虚拟机上还会再跑一遍）；
   4. Mac：tools/mac_bundle.py 生成 .app（自带 Python、字节码、提示词加密）→ tools/mac_release.py 签名 → dmg，
-     挂载 dmg 校验签名、版本号、提交号，并确认没有指向本机开发账号服务；
+     挂载 dmg 校验签名、版本号、提交号，并确认没有指向本机开发账号服务、没有开发者账号的登录入口；
   5. 等 Windows 构建完成，下载安装包；
   6. 两个包和「校验值.txt」放进 ~/Downloads/超级清单-<版本>/；同版本不同提交另建「超级清单-<版本>-<提交>」，不覆盖。
 
@@ -190,8 +190,20 @@ def verify_dmg(dmg, version, sha, log):
         site = app / "Contents/Resources/site/agent_matrix"
         if list(site.rglob("*.py")) or list((site / "prompts").rglob("*.md")):
             raise Stop("dmg 里的程序带着源码或明文提示词（没做安装包保护）")
+        leaks = dev_problems(site)
+        if leaks:
+            raise Stop("dmg 里带着开发者账号的登录入口（只能留在开发版）：" + "；".join(leaks[:5]))
     finally:
         run("hdiutil", "detach", mount, log=log, check=False)
+
+
+def dev_problems(package):
+    """The same check the build runs (tools/protect.py): the developer-only sign-in must not be in a release."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("protect", Path(__file__).resolve().parent / "protect.py")
+    protect = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(protect)
+    return protect.dev_problems(package)
 
 
 # ---------- 汇总 ----------

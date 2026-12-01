@@ -83,8 +83,9 @@ def build(out, identity, protect=True):
     shutil.rmtree(site / "bin", ignore_errors=True)
     for d in site.rglob("__pycache__"):
         shutil.rmtree(d, ignore_errors=True)
-    from protect import ui_problems
-    missing = ui_problems(site / "agent_matrix")
+    from protect import dev_problems, strip_dev_only, ui_problems
+    strip_dev_only(site / "agent_matrix")   # 开发者账号的密码登录只在开发版里有：内部测试包也不带
+    missing = ui_problems(site / "agent_matrix") + dev_problems(site / "agent_matrix")
     if missing:
         raise SystemExit("\n".join(missing))
     if protect:   # 正式包默认保护：只带字节码、提示词加密（用包内 Python 编，字节码才和它对得上）；内部测试包可加 --allow-unprotected

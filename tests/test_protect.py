@@ -60,6 +60,25 @@ class Protect(unittest.TestCase):
             self.assertEqual(len(got), 2)
             self.assertEqual(protect.check(Path(d)), 1)
 
+    def test_the_developer_sign_in_never_reaches_a_release(self):
+        self.assertFalse((self.pkg / "devlogin.pyc").exists() or (self.pkg / "devlogin.py").exists())
+        self.assertFalse((self.pkg / "app/ui/devlogin.js").exists())
+        self.assertEqual(protect.dev_problems(self.pkg), [], "no words of it and no server call anywhere in the package")
+        self.assertTrue((ROOT / "src/agent_matrix/devlogin.py").is_file(), "the source checkout keeps it for developers")
+        with tempfile.TemporaryDirectory() as directory:
+            pkg = Path(directory) / "agent_matrix"
+            shutil.copytree(self.pkg, pkg)
+            shutil.copy(ROOT / "src/agent_matrix/app/ui/devlogin.js", pkg / "app/ui/devlogin.js")
+            (pkg / "app/ui/extra.js").write_text("api('/api/cloud',{op:'password_login'})", encoding="utf-8")
+            (pkg / "leak.pyc").write_bytes("x = '专用账号'".encode("utf-8"))
+            got = protect.problems(pkg.parent)
+            self.assertIn("开发版专用文件：app/ui/devlogin.js", got)
+            self.assertIn("开发者账号入口（password_login）：app/ui/extra.js", got)
+            self.assertIn("开发者账号入口（专用账号）：leak.pyc", got)
+            self.assertEqual(protect.check(pkg.parent), 1, "the build stops")
+            protect.strip_dev_only(pkg)
+            self.assertFalse((pkg / "app/ui/devlogin.js").exists())
+
     def test_missing_imported_ui_module_fails_the_bundle_check(self):
         with tempfile.TemporaryDirectory() as directory:
             pkg = Path(directory) / "agent_matrix"

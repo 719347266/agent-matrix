@@ -12,27 +12,60 @@ from urllib.request import Request, urlopen
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
-from superlist_cloud import dedicated
 from superlist_cloud.config import Settings
 from superlist_cloud.main import create_app
-from superlist_cloud.models import Base
+from superlist_cloud.membership_admin import apply_grant
+from superlist_cloud.models import Base, User, now
+
+ADDRESS = "installed-check@example.com"   # 虚构地址：验证码只记在这个进程里，不发信
 
 
-def check_page(page, password, root, uid, shots):
+class Codes:
+    """The loopback account service's mailbox: codes stay in memory and are never printed."""
+    ready = True
+
+    def __init__(self):
+        self.codes = {}
+
+    def send(self, destination, code):
+        self.codes[destination] = code
+
+    def take(self, destination, timeout=60):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if destination in self.codes:
+                return self.codes.pop(destination)
+            time.sleep(.2)
+        raise RuntimeError("The loopback account service never received a code request")
+
+
+def pro_account(app, server_url, codes):
+    """Create the fictional email account through the service itself, then grant it Pro."""
+    def post(path, body):
+        request = Request(server_url + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urlopen(request, timeout=30) as reply:
+            return json.loads(reply.read())
+    post("/v1/auth/email/code", {"destination": ADDRESS})
+    uid = post("/v1/auth/email/login", {"destination": ADDRESS, "code": codes.take(ADDRESS)})["user_id"]
+    with app.state.sessions.begin() as db:
+        apply_grant(db, db.get(User, uid), start=now(), expiry=None, interval="yearly", note="安装验收")
+    return uid
+
+
+def check_page(page, codes, root, uid, shots):
     page.set_default_timeout(60000)
-    page.get_by_role("button", name="使用专用账号登录").click()
-    page.locator("#pw-user").fill(dedicated.LOGIN_NAME)
-    field = page.locator('input[name="password"]')
+    page.get_by_role("button", name="使用邮箱验证码登录").click()
+    page.locator("#em-addr").fill(ADDRESS)
+    page.locator("#em-send").click()
+    code = codes.take(ADDRESS)
+    field = page.locator("#em-code")
     submit = page.get_by_role("button", name="登录", exact=True)
-    field.fill("wrong-password")
+    field.fill(f"{(int(code) + 1) % 1000000:06d}")
     submit.click()
-    expect(page.locator("form [role=status]")).to_have_text("账号或密码不正确")
+    expect(page.locator(".em-msg")).to_contain_text("验证码不对")
     assert page.evaluate("async () => (await api('/api/state')).gate.state") == "login"
-    print("PASS wrong password leaves the installed client at the login page")
-    try:
-        field.fill(password)
-    except Exception:
-        raise RuntimeError("Could not enter the disposable test password") from None
+    print("PASS a wrong code leaves the installed client at the login page")
+    field.fill(code)
     # Measure the first authenticated refresh as seen by Edge, including delivery of the body.
     # The UI and the subsequent direct read must both meet the regular 12-second request budget.
     states = []
@@ -50,7 +83,7 @@ def check_page(page, password, root, uid, shots):
     assert 0 <= first_ms < 12000, f"First authenticated state took {first_ms:.0f} ms"
 
     account = json.loads((root / "state/cloud/account.json").read_text(encoding="utf-8"))
-    assert account["provider"] == "password" and account["user_id"] == uid
+    assert account["provider"] == "email" and account["user_id"] == uid
     cloud, read_ms = page.evaluate("""async () => {
         const start = performance.now();
         const state = await api('/api/state');
@@ -61,7 +94,7 @@ def check_page(page, password, root, uid, shots):
     assert cloud["windows_edition"] and "prices" not in cloud and "upgrade" not in cloud
     limits = cloud["membership"]
     assert limits["wechat_allowed"] and limits["max_sources"] is None and limits["intake"]["limit"] is None
-    print("PASS correct password binds the expected user and applies signed Pro entitlements")
+    print("PASS the right code binds the expected user and applies signed Pro entitlements")
 
     # The guide has its own smoke test. Prepare only synthetic list data through the local API.
     page.evaluate("async () => await api('/api/settings', {onboarded:true})")
@@ -89,7 +122,7 @@ def check_page(page, password, root, uid, shots):
     print("PASS All is the default; New Tasks shows the open item and drops it when completed; no purchase menu")
 
 
-def check_switch(page, password, root, codes, port):
+def check_switch(page, root, codes, port):
     """Data follows the account: another account signs in on this computer, then the first one again."""
     def instance():
         token = (root / "state/app-token").read_text().strip()
@@ -111,7 +144,7 @@ def check_switch(page, password, root, codes, port):
 
     def sign_in_by_email(address):
         page.evaluate("async a => await api('/api/cloud', {op:'email_code', region:'cn', email:a})", address)
-        code = [c for to, c in codes if to == address][-1]
+        code = codes.take(address)
         return page.evaluate("async ([a, c]) => await api('/api/cloud', {op:'email_login', region:'cn', email:a, code:c})",
                              [address, code])
 
@@ -130,8 +163,7 @@ def check_switch(page, password, root, codes, port):
     print("PASS another account signs in: the background starts again in that account's own empty space")
     previous = instance()["instance"]
     page.evaluate("async () => await api('/api/cloud', {op:'logout'})")
-    reply = page.evaluate("async p => await api('/api/cloud', {op:'password_login', region:'cn', username:'dev@hyperlist.top', password:p})",
-                          password)
+    reply = sign_in_by_email(ADDRESS)
     assert reply.get("switch"), reply
     restarted(previous)
     page.reload()
@@ -146,25 +178,20 @@ def check_install(python, folder, shots):
                         database_url=f"sqlite:///{(folder / 'account.db').as_posix()}",
                         jwt_secret=secrets.token_urlsafe(48), enabled_login_methods=[],
                         email_login_enabled=True, otp_interval=0)
-    app = create_app(settings)
-    codes = []
-
-    class Codes:
-        ready = True
-
-        def send(self, destination, code):
-            codes.append((destination, code))
-    app.state.code_sender = Codes()
+    codes = Codes()
+    app = create_app(settings, code_sender=codes)
     Base.metadata.create_all(app.state.engine)
-    password = secrets.token_urlsafe(32)
-    with app.state.sessions.begin() as db:
-        uid = dedicated.change(db, "provision", password)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         thread.start()
         server_url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(.1)
+        uid = pro_account(app, server_url, codes)
         env = dict(os.environ, XINXIANG_HOME=str(root), XINXIANG_PORT="47993", PYTHONUTF8="1",
                    SUPERLIST_CLOUD_CN=server_url, SUPERLIST_CLOUD_GLOBAL="",
                    SUPERLIST_TRUSTED_KEYS=app.state.signing_key.public_key().public_bytes_raw().hex())
@@ -196,8 +223,8 @@ def check_install(python, folder, shots):
                 browser = playwright.chromium.launch(channel="msedge")
                 page = browser.new_page(viewport={"width": 1440, "height": 950})
                 page.goto("http://127.0.0.1:47993/")
-                check_page(page, password, root, uid, shots)
-                check_switch(page, password, root, codes, 47993)
+                check_page(page, codes, root, uid, shots)
+                check_switch(page, root, codes, 47993)
                 browser.close()
         finally:
             # This instance only uses disposable fixture accounts. Keep diagnostics even on a failed switch.
@@ -230,5 +257,5 @@ assert trusted("55193417b44ceef3bc1a04abb6947a36d4b25fb17de63d20cbcb3f8402d5f709
     env = dict(os.environ, SUPERLIST_CLOUD_CN="", SUPERLIST_CLOUD_GLOBAL="")
     subprocess.run([install / "python/python.exe", "-I", "-c", endpoint_check], env=env, check=True)
     print("PASS installed Singapore endpoint and trusted signing key")
-    with tempfile.TemporaryDirectory(prefix="hyperlist-password-") as temp:
+    with tempfile.TemporaryDirectory(prefix="hyperlist-login-") as temp:
         check_install(install / "python/python.exe", Path(temp), Path("shots").resolve())

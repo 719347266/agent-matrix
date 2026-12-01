@@ -100,7 +100,7 @@ def control(title, kind="Button"):
 
 
 def login_button():
-    return control("使用邮箱验证码登录") or control("使用专用账号登录")
+    return control("使用邮箱验证码登录")
 
 
 def screenshot(path):

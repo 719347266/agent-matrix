@@ -21,6 +21,13 @@ function reset(item) {
 (async () => {
   await loadClient(context, fixture);
   assert.doesNotMatch(html,/<select\b/i,"all picker entry points use the shared control");
+  { // 开发者账号的密码登录只在 ui/devlogin.js（开发版专用，打包时删掉）：其它页面文件里找不到它的文字和接口调用
+    const fs=require("node:fs"), path=require("node:path"), dir=path.join(__dirname,"../src/agent_matrix/app");
+    for (const name of ["xinxiang.html", ...fs.readdirSync(path.join(dir,"ui")).map(n=>"ui/"+n)]) {
+      if (name === "ui/devlogin.js") continue;
+      assert.doesNotMatch(fs.readFileSync(path.join(dir,name),"utf8"), /专用账号|password_login|\/v1\/auth\/password/, name);
+    }
+  }
   context.Event=Event;
   evaluate(`globalThis.keyFixture=()=>{
     const rows=[["confirm","确认"],["old","不可用",{disabled:true}],["direct","直接执行"]];
@@ -365,13 +372,18 @@ function reset(item) {
     evaluate('S._keepCloud=D.settings.cloud; S._keepM=S.cloudMethods; S._keepAuth=S._authUser; D.settings.cloud={...D.settings.cloud,servers:{cn:true},regions:{cn:"国内"}}; S._authUser=undefined; S.emailLogin=null; S.cloudMethods={cn:[{provider:"apple",configured:true,browser:true,native:false,name:"Apple"},{provider:"dingtalk",configured:false,name:"钉钉"},{provider:"email",configured:true,name:"邮箱"}]}');
     let gate=evaluate("loginGatePage()");
     assert.match(gate,/class="apple-btn"[^>]*onclick="cloudLogin\('cn','apple'\)"[\s\S]*通过 Apple 登录/);
-    assert.doesNotMatch(gate,/使用专用账号登录/);
-    evaluate('S.cloudMethods.cn.push({provider:"password",configured:true})');
-    assert.match(evaluate("loginGatePage()"),/使用专用账号登录/);
-    evaluate('S.passwordRegion="cn"');
-    assert.match(evaluate("loginGatePage()"),/name="password" type="password" autocomplete="current-password"/);
-    assert.doesNotMatch(evaluate("loginGatePage()"),/data-draft="password"|dev@hyperlist/);
-    evaluate('S.passwordRegion=null;S.cloudMethods.cn.pop()');
+    assert.doesNotMatch(gate,/专用账号/);
+    evaluate('S.cloudMethods.cn.push({provider:"password",configured:true})');   // an older account service still listing it
+    assert.doesNotMatch(evaluate("loginGatePage()"),/专用账号|type="password"/, "the release page never offers the developer sign-in");
+    // 开发版（源码运行并打开开关）：后台下发 dev_login，登录页按需加载 ui/devlogin.js；一行标签对一个输入框
+    evaluate(require("node:fs").readFileSync(require("node:path").join(__dirname,"../src/agent_matrix/app/ui/devlogin.js"),"utf8"));
+    evaluate('D.settings.cloud={...D.settings.cloud,dev_login:true}');
+    assert.match(evaluate("loginGatePage()"),/class="lnk quiet dev-login-open" onclick="[^"]*">使用专用账号登录<\/button>/);
+    evaluate('S.devLoginRegion="cn"');
+    const dev=evaluate("loginGatePage()");
+    assert.match(dev,/<form class="dev-login" onsubmit="[^"]*">\s*<label for="dev-login-user">专用账号<\/label><input id="dev-login-user" name="username"[^>]*>\s*<label for="dev-login-pass">密码<\/label><input id="dev-login-pass" name="password" type="password" autocomplete="current-password"/);
+    assert.doesNotMatch(dev,/<label>[^<]*<input|data-draft="dev-login-pass"|dev@hyperlist/, "each label sits beside its own field; the password is never kept as a draft");
+    evaluate('S.devLoginRegion=null; delete globalThis.devLogin; S.cloudMethods.cn.pop()');
     assert.match(gate,/使用邮箱验证码登录/); assert.match(gate,/<h1>真正的AI待办，自动收，直接办。<\/h1>/); assert.doesNotMatch(gate,/登录后开始使用|登录超级清单/,"the slogan replaces the heading and its explanation"); assert.doesNotMatch(gate,/钉钉|暂未开通|灰色/, "a method that is not switched on is not shown at all");
     assert.match(gate,/登录即表示你同意/); assert.doesNotMatch(gate,/>跳过<|游客|先试用/);
     evaluate('S.cloudMethods={cn:[{provider:"apple",configured:false,name:"Apple"},{provider:"email",configured:true,name:"邮箱"}]}');

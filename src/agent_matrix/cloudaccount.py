@@ -38,7 +38,7 @@ def canonical_plan(name):
     return LEGACY_PLANS.get(name, name)
 # 电脑上能用的登录方式；本机号码一键登录只在手机上
 DESKTOP_METHODS = {"cn": ("apple", "dingtalk", "feishu", "wecom"), "global": ("apple", "google")}
-METHOD_NAMES = {"password": "专用账号", "dingtalk": "钉钉", "feishu": "飞书", "wecom": "企业微信", "google": "Google", "apple": "Apple", "email": "邮箱"}
+METHOD_NAMES = {"dingtalk": "钉钉", "feishu": "飞书", "wecom": "企业微信", "google": "Google", "apple": "Apple", "email": "邮箱"}
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 REGIONS = {"cn": "国内", "global": "海外"}
 WECHAT_DOMAIN, MEETING_DOMAIN = b"wechat\x00", b"meeting\x00"
@@ -311,17 +311,6 @@ def email_code(root, config, region, address):
     return {"expires_in": int(data.get("expires_in") or 300)}
 
 
-def password_login(root, config, region, username, password, device_name=None):
-    server = _email_server(config, region)
-    if not isinstance(password, str) or not 1 <= len(password) <= 256:
-        raise CloudError(400, "PASSWORD_INVALID", "请输入专用账号密码")
-    data = _http(server, "POST", "/v1/auth/password/login", {"username": username, "password": password})
-    _drop(root, "pending.json")
-    switched = _finish_login(root, {"server": server, "region": region, "provider": "password"}, data, device_name,
-                             label=str(username or "").strip().lower())
-    return {"state": "done", "switch": switched}
-
-
 def email_login(root, config, region, address, code, device_name=None):
     """Sign in with the mailed code: the same way on from here as a browser sign-in (tokens, device, membership)."""
     address, code = str(address or "").strip().lower(), str(code or "").strip()
@@ -342,7 +331,7 @@ def email_login(root, config, region, address, code, device_name=None):
 
 def start_login(root, config, region, provider):
     """Begin a browser sign-in. Returns the address to open; the flow's own secret stays in a 0600 file."""
-    if region not in DESKTOP_METHODS or provider not in METHOD_NAMES or provider in {"email", "password"}:
+    if region not in DESKTOP_METHODS or provider not in METHOD_NAMES or provider == "email":
         raise CloudError(400, "METHOD_UNKNOWN", "这台电脑上不能用这个方式登录")
     server = servers(config).get(region)
     if not server:

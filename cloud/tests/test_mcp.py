@@ -417,23 +417,27 @@ def test_dedicated_account_can_authorize_with_password_and_is_revocable(mcp, cli
     from superlist_cloud.models import McpAccess
     registered = register(client)
 
-    def open_page():
+    def open_page(path="/oauth/authorize/developer"):
         verifier, challenge = pkce()
-        page = client.get("/oauth/authorize", params={"response_type": "code", "client_id": registered["client_id"],
-                                                      "redirect_uri": REDIRECT, "code_challenge": challenge,
-                                                      "code_challenge_method": "S256", "state": "d"})
+        page = client.get(path, params={"response_type": "code", "client_id": registered["client_id"],
+                                        "redirect_uri": REDIRECT, "code_challenge": challenge,
+                                        "code_challenge_method": "S256", "state": "d"})
         return page, verifier
 
     page, _ = open_page()
-    assert "使用专用账号登录" not in page.text   # 没开通专用账号时不显示
+    assert "专用账号" not in page.text   # 没开通专用账号时，开发者地址上也不显示
     password = secrets.token_urlsafe(32)
     with mcp.state.sessions.begin() as db:
         uid = dedicated.change(db, "provision", password, years=10)
+    public, _ = open_page("/oauth/authorize")
+    assert public.status_code == 200 and "发送验证码" in public.text
+    for hint in ("专用账号", "password", "developer", "密码"):   # 公开授权页上看不到、也不链接开发者入口
+        assert hint not in public.text
     page, verifier = open_page()
-    assert "使用专用账号登录" in page.text
+    assert "专用账号" in page.text and "发送验证码" in page.text
     hidden = fields(page.text)
     wrong = client.post("/oauth/authorize/password", data={**hidden, "username": dedicated.LOGIN_NAME, "password": "wrong"})
-    assert "账号或密码不正确" in wrong.text and "<details open" in wrong.text and "wrong" not in wrong.text
+    assert "账号或密码不正确" in wrong.text and "专用账号" in wrong.text and "wrong" not in wrong.text
     assert f"value='{dedicated.LOGIN_NAME}'" in wrong.text   # 密码不对：账号留着，只重填密码
     odd = client.post("/oauth/authorize/password", data={**hidden, "username": "x'><script>alert(1)</script>", "password": "wrong"})
     assert "<script>alert" not in odd.text and "value='x&#x27;&gt;&lt;script&gt;" in odd.text
@@ -457,7 +461,7 @@ def test_dedicated_account_can_authorize_with_password_and_is_revocable(mcp, cli
         dedicated.change(db, "revoke")
         assert db.get(McpAccess, uid).enabled is False
     page, _ = open_page()
-    assert "使用专用账号登录" not in page.text
+    assert "专用账号" not in page.text
 
 
 def test_dedicated_password_on_authorize_page_shares_the_limit(mcp, client):
@@ -465,9 +469,9 @@ def test_dedicated_password_on_authorize_page_shares_the_limit(mcp, client):
     with mcp.state.sessions.begin() as db:
         dedicated.change(db, "provision", secrets.token_urlsafe(32))
     registered = register(client)
-    page = client.get("/oauth/authorize", params={"response_type": "code", "client_id": registered["client_id"],
-                                                  "redirect_uri": REDIRECT, "code_challenge": pkce()[1],
-                                                  "code_challenge_method": "S256"})
+    page = client.get("/oauth/authorize/developer", params={"response_type": "code", "client_id": registered["client_id"],
+                                                            "redirect_uri": REDIRECT, "code_challenge": pkce()[1],
+                                                            "code_challenge_method": "S256"})
     hidden = fields(page.text)
     for _ in range(20):
         client.post("/v1/auth/password/login", json={"username": dedicated.LOGIN_NAME, "password": "wrong"})

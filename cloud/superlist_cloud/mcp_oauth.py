@@ -322,7 +322,7 @@ def password_ready(db):
     return provisioned(db)
 
 
-def login_page(request, req, client, *, db, error=None, email="", password_open=False, username=""):
+def login_page(request, req, client, *, db, error=None, email="", developer=False, username=""):
     apple = ""
     if apple_ready(request):
         apple = (
@@ -339,22 +339,26 @@ def login_page(request, req, client, *, db, error=None, email="", password_open=
         "<label for=email>超级清单账号邮箱</label>"
         f"<input id=email name=email type=email autocomplete=email required maxlength=254 value='{html.escape(email)}'>"
         "<button class=primary type=submit>发送验证码</button></form>"
-        + password_form(db, req, password_open, username),
+        + (password_form(db, req, username) if developer else ""),
     )
 
 
-def password_form(db, req, opened, username=""):
-    """专用开发者账号没有真实邮箱：只在服务器开通了专用账号时显示，默认收起。密码不对时保留刚填的账号，只清空密码。"""
+DEVELOPER_PATH = "/oauth/authorize/developer"   # 不公开：哪个页面都不链接它，只写在 cloud/DEV-ACCOUNT.md
+
+
+def password_form(db, req, username=""):
+    """开发者账号测外部 AI 授权用：只在不公开的开发者授权地址上、且服务器开通了专用账号时出现。
+    密码不对时保留刚填的账号，只清空密码。"""
     if not password_ready(db):
         return ""
     return (
-        f"<details {'open' if opened else ''} style='margin-top:18px'><summary><small>使用专用账号登录</small></summary>"
+        "<div style='margin-top:18px'>"
         f"<form method=post action='/oauth/authorize/password'>{hidden(req)}"
         "<label for=pw-user>专用账号</label>"
         f"<input id=pw-user name=username autocomplete=username required maxlength=254 value='{html.escape(str(username or '')[:254], quote=True)}'>"
         "<label for=pw-pass>密码</label>"
         "<input id=pw-pass name=password type=password autocomplete=current-password required maxlength=256>"
-        "<button class=primary type=submit>登录</button></form></details>"
+        "<button class=primary type=submit>登录</button></form></div>"
     )
 
 
@@ -402,6 +406,16 @@ def with_query(uri, values):
 
 @router.get("/oauth/authorize", include_in_schema=False)
 def authorize(request: Request, db=Depends(get_db)):
+    return start_authorize(request, db)
+
+
+@router.get(DEVELOPER_PATH, include_in_schema=False)
+def authorize_developer(request: Request, db=Depends(get_db)):
+    """The same request, with the developer account's sign-in on the page (not linked from anywhere)."""
+    return start_authorize(request, db, developer=True)
+
+
+def start_authorize(request, db, developer=False):
     settings = request.app.state.settings
     base(settings)
     q = request.query_params
@@ -441,7 +455,7 @@ def authorize(request: Request, db=Depends(get_db)):
     )
     db.add(req)
     db.flush()
-    return login_page(request, req, client, db=db)
+    return login_page(request, req, client, db=db, developer=developer)
 
 
 async def form(request):
@@ -558,7 +572,7 @@ def check_password(request, data):
             if not req:
                 return problem(EXPIRED)
             if not password_ready(db):
-                return login_page(request, req, client, db=db, error="专用账号登录未开通，请用邮箱验证码")
+                return login_page(request, req, client, db=db, error="请用邮箱验证码登录")
             consume(db, "mcp-login-ip:" + client_ip(request), settings.auth_ip_minute_limit, timedelta(minutes=1),
                     "此 IP 的登录请求较多，请一分钟后再试")
             req_id = req.id
@@ -568,7 +582,7 @@ def check_password(request, data):
             except HTTPException as exc:
                 db.commit()   # 失败也计入限频
                 req = db.get(McpRequest, req_id)
-                return login_page(request, req, client, db=db, error=exc.detail.get("message"), password_open=True,
+                return login_page(request, req, client, db=db, error=exc.detail.get("message"), developer=True,
                                   username=data.get("username"))
             req = db.scalar(select(McpRequest).where(McpRequest.id == req_id).with_for_update())
             req.user_id, req.destination = user.id, LOGIN_NAME

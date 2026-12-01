@@ -186,7 +186,7 @@ class Spaces(unittest.TestCase):
         landed = []
         reply = {"user_id": DEV, "access_token": "a2", "refresh_token": "r2", "expires_in": 3600}
         with patch.object(ca, "_http", return_value=reply), patch.object(ca, "_land", side_effect=lambda root, p, d, n=None: landed.append(root)), \
-                patch.object(spaces, "stop_worker") as stop:
+                patch.object(spaces, "stop_worker") as stop, patch.dict(os.environ, {"SUPERLIST_DEV_LOGIN": "1"}):   # the developer sign-in: a source checkout with its switch on
             status, body = app.cloud_action(self.base, {"op": "password_login", "username": "dev@hyperlist.top", "password": "x"})
         self.assertEqual(status, 200)
         self.assertTrue(body["switch"])

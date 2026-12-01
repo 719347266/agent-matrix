@@ -31,14 +31,16 @@ def issue_email_code(db, request, destination):
     """生成并发出一个邮箱验证码。登录页和远程 MCP 授权页共用同一套限频和有效期。"""
     settings = request.app.state.settings
     email_open(request)
-    if destination == dedicated.LOGIN_NAME:   # 开发者账号的专用地址不收信，只能用密码登录
-        fail(400, "PASSWORD_ONLY", "这个地址只能用专用账号密码登录")
     rate_limit(
         db,
         "identity:" + digest(destination),
         settings.otp_hour_limit or settings.auth_account_hour_limit,
         settings.otp_interval,
     )
+    if destination == dedicated.LOGIN_NAME:
+        # 开发者账号的地址不收信：对外和普通发送一样，只是不生成、不发出验证码，也不说明原因。
+        db.commit()
+        return
     code = f"{secrets.randbelow(1000000):06d}"
     db.execute(
         update(OTP).where(OTP.identity == destination).values(consumed=True)

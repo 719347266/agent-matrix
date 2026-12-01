@@ -296,7 +296,10 @@ def cloud_action(root, body):
             return 200, {"ok": True, **result, "restarting": spaces.restart_soon()}
         return 200, {"ok": True, **result, **(extra() if extra else {})}
     try:
-        if op not in {"methods","login","poll","cancel","email_code","email_login","password_login","apple_native_start","apple_native_complete","logout","account_deletion","cancel_deletion"}:
+        dev = _dev_login(root)
+        if dev and op in dev.OPS:
+            return landed(dev.login(root, config, body))
+        if op not in {"methods","login","poll","cancel","email_code","email_login","apple_native_start","apple_native_complete","logout","account_deletion","cancel_deletion"}:
             from .account_gate import require
             from .models import MatrixError
             try:require(root)
@@ -321,9 +324,6 @@ def cloud_action(root, body):
             return 200, {"ok": True, **out}
         if op == "poll":
             return landed(ca.poll_login(root))
-        if op == "password_login":
-            return landed(ca.password_login(root, config, str(body.get("region") or next(iter(ca.servers(config)), "global")),
-                                            body.get("username"), body.get("password")))
         if op == "email_code":
             return 200, {"ok": True, **ca.email_code(root, config, str(body.get("region") or ""), body.get("email"))}
         if op == "email_login":
@@ -383,11 +383,23 @@ def organization_action(root, body):
     return organization.edit(root,[ids[n] for n in nums],ownership=body.get("ownership"),participants=body.get("participants"),request_id=body.get("request_id"),revisions=body.get("revisions"))
 
 
+def _dev_login(root):
+    """The developer account's sign-in (devlogin.py): only in a source checkout, and only with its switch on.
+    Packaging removes the module, so an installed app never has it."""
+    try:
+        from . import devlogin
+    except ImportError:
+        return None
+    return devlogin if devlogin.enabled(root) else None
+
+
 def login_state(root,gate):
     from . import cloudaccount
     from .config import load
     config=load(Path(root)/"config.yaml")
     cloud={"servers":{k:True for k in cloudaccount.servers(config)},"regions":cloudaccount.REGIONS,"methods":{},"logged_in":gate['state'] not in {"login"},"legal":cloudaccount.legal(config)}
+    if _dev_login(root):
+        cloud["dev_login"]=True   # 登录页据此加载 ui/devlogin.js
     return {"gate":gate,"page":page_version(),"today":datetime.now(TZ).date().isoformat(),"items":[],"threads":{},"deliverables":{},"inbox":[],"worker":{},"settings":{"cloud":cloud},"commands":[]}
 
 

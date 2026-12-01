@@ -14,7 +14,7 @@ def test_password_account_is_provisioned_separately_and_revocable(app, client):
         uid = dedicated.change(db, "provision", password)
         assert db.get(DedicatedLogin, 1).verifier != password.encode()
         assert db.get(Subscription, uid).plan == "pro"
-    assert {"email", "password"} <= available()
+    assert "email" in available() and "password" not in available()   # 公开的登录方式里从不列出专用账号
     for body in ({**data, "password": "wrong"}, {**data, "username": "stranger@example.com"}):
         assert client.post(path, json=body).status_code == 401
     result = client.post(path, json=data)
@@ -42,7 +42,7 @@ def test_bad_password_attempts_share_a_persistent_limit(app, client):
         assert "wrong" not in response.text
 
 
-def test_provision_years_and_email_code_is_refused_for_the_dev_address(app, client):
+def test_provision_years_and_the_dev_address_gets_no_code_and_no_hint(app, client):
     from datetime import timedelta
     from superlist_cloud.models import now
     with app.state.sessions.begin() as db:
@@ -51,6 +51,8 @@ def test_provision_years_and_email_code_is_refused_for_the_dev_address(app, clie
         assert sub.plan == "pro" and not sub.trial
         assert abs((sub.expires_at - now()) - timedelta(days=3652)).total_seconds() < 60
     assert dedicated.LOGIN_NAME == "dev@hyperlist.top"
+    stranger = client.post("/v1/auth/email/code", json={"channel": "email", "destination": "stranger@example.com"})
     response = client.post("/v1/auth/email/code", json={"channel": "email", "destination": "DEV@hyperlist.top"})
-    assert response.status_code == 400 and response.json()["error"]["code"] == "PASSWORD_ONLY"
-    assert dedicated.LOGIN_NAME not in app.state.code_sender.codes
+    assert response.status_code == stranger.status_code == 200 and response.json() == stranger.json()   # 和普通地址一样，不透露什么
+    assert "密码" not in response.text and "专用" not in response.text
+    assert dedicated.LOGIN_NAME not in app.state.code_sender.codes   # 不收信的地址：不生成也不发验证码

@@ -128,6 +128,11 @@ class FakeCloud:
                 return self.err(503, "DELIVERY_UNAVAILABLE", "验证码发送失败，请稍后再试")
             self.mailed[body["destination"]] = "123456"
             return 200, {"message": "验证码已发送", "expires_in": 300}
+        if path == "/v1/auth/password/login":   # the developer account (a source checkout only)
+            if body.get("password") != "fictional-developer-password-0123456789":
+                return self.err(401, "BAD_CREDENTIALS", "账号或密码不正确")
+            self.identity = {"provider": "password", "tenant": "", "subject": "dev", "email": None}
+            return 200, {**self.tokens(), "user_id": "user-dev", "device_id": None}
         if path == "/v1/auth/email/login":
             if self.test_login and body["destination"] == "miles" and body["code"] == "8888":
                 self.identity = {"provider": "email", "tenant": "dev-test", "subject": "Miles", "email": None}
@@ -446,6 +451,44 @@ class CloudAccountTests(unittest.TestCase):
         self.assertEqual(sent, [{"kind": "desktop", "name": "我的电脑"}])
         self.assertNotIn("123456", json.dumps(v, ensure_ascii=False))
         self.assertEqual(ca.limits(self.root)["source"], "entitlement")
+
+    def test_the_developer_sign_in_is_only_in_a_source_checkout_with_its_switch_on(self):
+        import sys
+        import agent_matrix
+        from agent_matrix import app
+        (self.root / "config.yaml").write_text(f"cloud_cn_url: {self.cloud.url}\n")
+        gate = {"state": "login", "allowed": False}
+        body = {"op": "password_login", "region": "cn", "username": "dev@example.com",
+                "password": "fictional-developer-password-0123456789"}
+        asked = lambda: [p for _, p, _, _ in self.cloud.calls if p.startswith("/v1/auth/password")]
+        with patch.dict(os.environ, {"SUPERLIST_DEV_LOGIN": ""}):
+            self.assertNotIn("dev_login", app.login_state(self.root, gate)["settings"]["cloud"], "switch off: no entry")
+            self.assertNotEqual(app.cloud_action(self.root, body)[0], 200)
+            self.assertEqual(asked(), [], "switch off: the page cannot ask for it either")
+            (self.root / "dev-login").touch()   # the switch: an empty file in the data folder
+            self.assertTrue(app.login_state(self.root, gate)["settings"]["cloud"]["dev_login"])
+            status, out = app.cloud_action(self.root, {**body, "password": "wrong"})
+            self.assertEqual((status, out["reply"]), (400, "账号或密码不正确"))
+            self.assertFalse(ca.view(self.root, self.config)["logged_in"])
+            status, out = app.cloud_action(self.root, body)
+            self.assertEqual((status, out["state"]), (200, "done"))
+            self.assertEqual(ca.view(self.root, self.config)["provider"], "password")
+            self.assertNotIn("fictional-developer-password", json.dumps(out) + "".join(p.read_text() for p in self.secrets_on_disk()))
+            ca.logout(self.root)
+            calls = len(asked())
+            # What packaging leaves: no devlogin module at all. The switch then does nothing.
+            saved = agent_matrix.__dict__.pop("devlogin", None)
+            try:
+                with patch.dict(sys.modules, {"agent_matrix.devlogin": None}):
+                    self.assertNotIn("dev_login", app.login_state(self.root, gate)["settings"]["cloud"])
+                    self.assertNotEqual(app.cloud_action(self.root, body)[0], 200)
+            finally:
+                if saved:
+                    agent_matrix.devlogin = saved
+            self.assertEqual(len(asked()), calls)
+        with patch.dict(os.environ, {"SUPERLIST_DEV_LOGIN": "1"}):
+            (self.root / "dev-login").unlink()
+            self.assertTrue(app.login_state(self.root, gate)["settings"]["cloud"]["dev_login"], "or the environment switch")
 
     def test_the_local_test_account_only_where_the_server_says_it_is_a_test_environment(self):
         self.cloud.email = True

@@ -1,6 +1,6 @@
 import {
   APPLE_LOGO, cloudCall, cloudIcon, cloudRegion, cloudView, emailOn, emailRow, loginMethods, mbOf,
-  openOwnSpace, passwordForm,
+  openOwnSpace,
 } from "./account.js";
 import {
   $, D, LIVE, S, api, esc, failing, load, openConfirm, toast, windowsFrame,
@@ -309,10 +309,16 @@ function loginCard(c){
     :`<button type="button" class="login-alt" ${wait?"disabled":""} onclick="${act(m)}">${cloudIcon(m.provider,20)}<span>通过${esc(m.name)}登录</span></button>`).join("");
   const e=S.emailLogin&&S.emailLogin.region===region?S.emailLogin:null;
   const emailBlock=!email?"":e?emailRow(region,true):`<button type="button" class="login-alt" ${wait?"disabled":""} onclick="S.emailLogin={region:'${region}'};render();setTimeout(()=>$('#em-addr')?.focus?.(),20)">${cloudIcon("mail",20)}<span>使用邮箱验证码登录</span></button>`;
-  const password=(M[region]||[]).some(m=>m.provider==="password"&&m.configured)?passwordForm(region):"";
-  const none=!ms.length&&!email&&!password?`<p class="login-none">暂时没有可用的登录方式，请稍后重试。</p><button class="btn pri" onclick="delete S.cloudMethods['${region}'];render()">重试</button>`:"";
+  const dev=devLoginForm(c,region);
+  const none=!ms.length&&!email&&!dev?`<p class="login-none">暂时没有可用的登录方式，请稍后重试。</p><button class="btn pri" onclick="delete S.cloudMethods['${region}'];render()">重试</button>`:"";
   const divider=(appleBtn||otherBtns)&&emailBlock?`<div class="login-or" aria-hidden="true"><span>或</span></div>`:"";
-  return `<section class="login-page">${head}<h1>真正的AI待办，自动收，直接办。</h1>${seg}<div class="login-methods">${appleBtn}${otherBtns}${divider}${emailBlock}${password}${none}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}</section>`;
+  return `<section class="login-page">${head}<h1>真正的AI待办，自动收，直接办。</h1>${seg}<div class="login-methods">${appleBtn}${otherBtns}${divider}${emailBlock}${dev}${none}</div>${legal}${S.cloudLoginUrl?`<p class="hint" style="margin:8px 3px 0">浏览器没有打开？<a href="${esc(S.cloudLoginUrl)}" target="_blank" rel="noopener">点此打开授权页</a></p>`:""}</section>`;
+}
+/* 开发版打开了开发者账号开关时（后台下发 dev_login），按需加载 ui/devlogin.js；正式安装包里没有这个文件，也不会下发开关 */
+function devLoginForm(c,region){
+  if(!c.dev_login) return "";
+  if(!globalThis.devLogin&&!devLoginForm.loading){ devLoginForm.loading=true; import("./devlogin.js").then(()=>render()).catch(()=>{}); }
+  return globalThis.devLogin?.form?.(region)||"";
 }
 function loginGatePage(){
   const g=D?.gate;
