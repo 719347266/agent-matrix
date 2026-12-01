@@ -11,6 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         machine: [1, 2]
+        version: [public, candidate]
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -31,17 +32,14 @@ jobs:
           $p=Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/MERGETASKS="!desktopicon,!autostart"' -PassThru -Wait
           if ($p.ExitCode) { throw "Baseline install: $($p.ExitCode)" }
           python -m pip install pywinauto psutil pillow
-      - name: Record the public release startup
+      - name: Record the published release on its own fresh VM
+        if: matrix.version == 'public'
         run: python windows/startup_check.py public
-      - uses: actions/checkout@v4
-        with:
-          ref: 8c2b9b47f623c5dde8c96f2b3de319c0da7437ec
-          path: original
-      - name: Supply the validated Python runtime and measure the previous source revision
+      - name: Supply the validated Python runtime
+        if: matrix.version == 'candidate'
         shell: pwsh
         run: |
           $app="$env:LOCALAPPDATA/Programs/Xinxiang"
-          $site="$app/python/Lib/site-packages"
           $version = & "$app/python/python.exe" -c "import sys;print('.'.join(map(str,sys.version_info[:3])))"
           $zip="$env:RUNNER_TEMP/python-original.zip"
           Invoke-WebRequest "https://www.python.org/ftp/python/$version/python-$version-embed-amd64.zip" -OutFile $zip
@@ -49,14 +47,8 @@ jobs:
           foreach($file in @('_ssl.pyd','_ctypes.pyd','libcrypto-3.dll','libssl-3.dll','libffi-8.dll')) {
             Copy-Item "$env:RUNNER_TEMP/python-clean/$file" "$app/python/$file" -Force
           }
-          Remove-Item "$site/agent_matrix" -Recurse -Force
-          Copy-Item original/src/agent_matrix "$site/agent_matrix" -Recurse
-          & "$app/python/python.exe" original/tools/protect.py build "$site/agent_matrix"
-          if ($LASTEXITCODE) {exit $LASTEXITCODE}
-          dotnet build original/windows/window/XinxiangWindow.csproj -c Release -o "$app/python/window"
-          if ($LASTEXITCODE) {exit $LASTEXITCODE}
-          python windows/startup_check.py baseline
       - name: Apply the candidate to the private test installation
+        if: matrix.version == 'candidate'
         shell: pwsh
         run: |
           $app="$env:LOCALAPPDATA/Programs/Xinxiang"
@@ -73,9 +65,10 @@ jobs:
           $version = python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
           @{version=$version;commit=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content "$app/BUILD.json" -Encoding utf8
       - name: Measure cold and warm starts and exercise real failures
+        if: matrix.version == 'candidate'
         run: python windows/startup_check.py candidate
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: startup-vm-${{ matrix.machine }}
+          name: startup-${{ matrix.version }}-vm-${{ matrix.machine }}
           path: startup-evidence/

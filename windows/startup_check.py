@@ -207,9 +207,6 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         (OUT / (sys.argv[1] + ".json")).write_text(json.dumps(metrics, indent=2), encoding="utf8")
         if not BASE:
             faults(root)
-    except TimeoutError as e:
-        if sys.argv[1]!="public":raise
-        (OUT/"public.json").write_text(json.dumps({"not_measurable":str(e)}),encoding="utf8")
     finally:
         for name in ("startup-last.json", "startup-failure.txt"):
             file = root / "logs" / name
