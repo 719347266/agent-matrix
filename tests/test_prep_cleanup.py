@@ -14,7 +14,15 @@ from agent_matrix.models import Config, MatrixError
 from agent_matrix.prework import notes_path
 
 
-class PrepCleanup(unittest.TestCase):
+class _Connections:
+    def connect(self, path):
+        """A connection closed before the temporary folder goes (Windows will not delete an open database)."""
+        conn = sqlite3.connect(path)
+        self.addCleanup(conn.close)
+        return conn
+
+
+class PrepCleanup(_Connections, unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -130,20 +138,20 @@ class PrepCleanup(unittest.TestCase):
                      self.root / "state/prompts" / f"{rid}.md", self.root / "state/xiaobo/计划" / f"{rid}.json", self.ai_folder):
             self.assertFalse(path.exists(), path)
         self.assertTrue(self.elsewhere.exists(), "another data folder's AI folder is never touched")
-        x = sqlite3.connect(self.root / "state/xinxiang.db")
+        x = self.connect(self.root / "state/xinxiang.db")
         self.assertEqual([j for (j,) in x.execute("SELECT id FROM jobs ORDER BY id")], ["triage-1"], "its own jobs go; a batch stays as history")
         self.assertEqual(x.execute("SELECT count(*) FROM item_links WHERE earlier=? OR later=?", (rid, rid)).fetchone()[0], 0)
         self.assertEqual(x.execute("SELECT count(*) FROM item_projects WHERE record_id=?", (rid,)).fetchone()[0], 0)
         self.assertEqual(json.loads(x.execute("SELECT value FROM settings WHERE key='projects:ai'").fetchone()[0]), {self.p_open: 1})
-        s = sqlite3.connect(self.root / "state/state.db")
+        s = self.connect(self.root / "state/state.db")
         self.assertEqual(s.execute("SELECT count(*) FROM kv WHERE key LIKE ?", (f"%{rid}%",)).fetchone()[0], 0)
         self.assertEqual(s.execute("SELECT count(*) FROM prework_queue WHERE record_id=?", (rid,)).fetchone()[0], 0)
-        i = sqlite3.connect(self.root / "state/inbox.db")
+        i = self.connect(self.root / "state/inbox.db")
         self.assertEqual(dict(i.execute("SELECT key, superseded FROM messages")),
                          {f"prework-now-{rid}": 1, "prework-now-other": 1, "feishu:brief:morning": 0}, "notices about it go; a brief naming it stays")
         self.assertNotIn(self.cid, [c["id"] for c in xiaobo_chat._index(self.root)["list"]])
         # the backup copy is told to delete it too
-        o = sqlite3.connect(self.root / "state/items.db")
+        o = self.connect(self.root / "state/items.db")
         self.assertEqual(o.execute("SELECT count(*) FROM outbox WHERE op='delete' AND state='pending'").fetchone()[0], 4)
         # backed up first, under backups/ with the time
         dest = Path(out["backup"])
@@ -154,7 +162,7 @@ class PrepCleanup(unittest.TestCase):
         self.assertTrue((dest / "items.db").is_file() and (dest / "xinxiang.db").is_file())
         self.assertTrue((dest / "files/state/work" / rid / "交付.md").is_file())
         self.assertIn("已删除", (dest / "log.txt").read_text(encoding="utf-8"))
-        backed = sqlite3.connect(dest / "items.db")
+        backed = self.connect(dest / "items.db")
         self.assertEqual(backed.execute("SELECT count(*) FROM items WHERE record_id=?", (rid,)).fetchone()[0], 1, "the backup holds what was deleted")
         # once done, again is nothing (and no new backup)
         self.assertEqual(prep_cleanup.run(self.root), {"done": 0})
@@ -191,7 +199,7 @@ class PrepCleanup(unittest.TestCase):
             app.make_server(self.root, 0)   # no exception: the page still opens
 
 
-class DeletedItemsLeaveTheBackupToo(unittest.TestCase):
+class DeletedItemsLeaveTheBackupToo(_Connections, unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -210,7 +218,7 @@ class DeletedItemsLeaveTheBackupToo(unittest.TestCase):
         for rid in (self.local, self.never, "recFromFeishu1"):
             self.assertTrue(itemstore.delete(self.root, rid))
         self.assertFalse(itemstore.delete(self.root, self.local), "already gone")
-        db = sqlite3.connect(self.root / "state/items.db")
+        db = self.connect(self.root / "state/items.db")
         self.assertEqual(db.execute("SELECT state, error FROM outbox WHERE record_id=? AND op='create'", (self.never,)).fetchone(),
                          ("done", "事项已删除，不再备份这条改动"), "a create that never went out is dropped")
         deleted = []
