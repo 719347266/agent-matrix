@@ -209,6 +209,32 @@ class Spaces(unittest.TestCase):
             app.cloud_action(self.base, {"op": "logout"})
         stop.assert_called_once_with(self.base)
 
+    def test_browser_receives_logout_while_worker_cleanup_is_blocked(self):
+        from threading import Event, Thread
+        from urllib.request import Request, urlopen
+
+        entered, release, finished = Event(), Event(), Event()
+        def stop(root):
+            entered.set()
+            release.wait(5)
+            finished.set()
+
+        with app.make_server(self.base, 0) as server, patch.object(spaces, "stop_worker", stop):
+            serving = Thread(target=server.serve_forever)
+            serving.start()
+            try:
+                req = Request(f"http://127.0.0.1:{server.server_port}/api/cloud", b'{"op":"logout"}',
+                              {"Content-Type": "application/json", "X-Xinxiang-Token": server.token})
+                with urlopen(req, timeout=3) as response:
+                    self.assertTrue(json.load(response)["ok"])
+                self.assertTrue(entered.wait(2))
+                self.assertFalse(finished.is_set())
+            finally:
+                release.set()
+                server.shutdown()
+                serving.join()
+            self.assertTrue(finished.wait(2))
+
     def test_switch_stops_an_engine_that_has_its_own_process_group(self):
         import threading
         from agent_matrix import engines

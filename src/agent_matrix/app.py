@@ -282,18 +282,28 @@ def _conversations(root, items, running, external):
     return out + item_convs[:80]
 
 
-def cloud_action(root, body):
+def cloud_action(root, body, *, after_reply=None):
     """(status, reply) for one account action from the page. Tokens and keys never go into a reply."""
     from . import cloudaccount as ca
     from .config import load as load_config
     op, config = str(body.get("op") or ""), load_config(root / "config.yaml")
+    def finish(action):
+        if after_reply is None:
+            action()
+        else:
+            after_reply.append(action)
 
     def landed(result, extra=None):
         """A sign-in finished. Another account's space: stop this one's AI employee and restart into that space."""
         if result.get("switch"):
             from . import spaces
-            spaces.stop_worker(root)
-            return 200, {"ok": True, **result, "restarting": spaces.restart_soon()}
+            def handover():
+                try:
+                    spaces.stop_worker(root)
+                finally:
+                    spaces.restart_soon()
+            finish(handover)
+            return 200, {"ok": True, **result, "restarting": spaces.restartable}
         return 200, {"ok": True, **result, **(extra() if extra else {})}
     try:
         dev = _dev_login(root)
@@ -334,9 +344,13 @@ def cloud_action(root, body):
         elif op == "logout":
             ca.logout(root)
             from . import spaces
-            spaces.stop_worker(root)
-            if spaces.pause_sources:
-                spaces.pause_sources()
+            def pause():
+                try:
+                    spaces.stop_worker(root)
+                finally:
+                    if spaces.pause_sources:
+                        spaces.pause_sources()
+            finish(pause)
         elif op == "refresh":
             ca.sync(root)
         elif op == "rename":
@@ -2302,7 +2316,17 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/reminders":   # 在等的事: 「等…就提醒我」
                 return self._send(*reminder_action(root, body))
             if path == "/api/cloud":   # 超级清单账号: sign in through the browser, membership, devices, quotas
-                return self._send(*cloud_action(root, body))
+                # Finish the reply before stopping workers or the server. A following login must
+                # wait for the previous account's cleanup, even if its browser disconnected.
+                with self.server.cloud_action_lock:
+                    after_reply = []
+                    try:
+                        self._send(*cloud_action(root, body, after_reply=after_reply))
+                        self.wfile.flush()
+                    finally:
+                        for action in after_reply:
+                            action()
+                return
             if path == "/api/settings":
                 from . import thread
                 from . import aidrivers
@@ -2886,6 +2910,7 @@ def make_server(root, port):
         activity.swallowed(root, "prep_cleanup", exc)
     server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
+    server.cloud_action_lock = threading.Lock()
     server.instance = secrets.token_hex(12)
     server.daemon_threads = True
     from .commands import Commands
