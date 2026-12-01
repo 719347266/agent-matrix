@@ -1546,7 +1546,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
-        if urlparse(self.path).path != "/api/cloud":
+        if urlparse(self.path).path not in {"/api/cloud", "/api/client-error"}:   # a page error is reported even before sign-in
             from .account_gate import status as account_status
             gate=account_status(self.server.root)
             if not gate['allowed']:return self._send(401,{"ok":False,"reply":gate['message'],"code":"LOGIN_REQUIRED"})
@@ -1574,6 +1574,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
         try:
+            if path == "/api/client-error":   # 页面画的时候出错了：页面自己报上来，写进 logs/debug.log，不含事项内容
+                from . import client_errors
+                return self._send(200, {"ok": True, "written": client_errors.record(root, body)})
             if path in {"/api/commands", "/api/cmd", "/api/say"}:
                 if path == "/api/say":
                     body = {**body, "kind": "say"}

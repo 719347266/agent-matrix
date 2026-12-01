@@ -1528,5 +1528,49 @@ function reset(item) {
   evaluate('S.mcp={ok:true,unavailable:true,enabled:false,link:{}}');
   assert.doesNotMatch(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/AI 访问/, "not in the menu until the account service offers it");
   assert.match(evaluate("accessPage()"),/还没开放这个功能/);
-  console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");
+  // 整个检查过程中，没有哪个页面区是靠兜底才画出来的（兜底不能掩盖真实的报错）
+  assert.deepEqual(plain("CLIENT_ERRORS.map(e=>e.where+': '+e.message)"),[], "no part of the page failed to draw during these checks");
+
+  // 页面某个区画的时候出错：那一区换成说明卡，其他区照常；刷新计时照样排上；错误报给后台；下一轮正常了页面就恢复
+  {
+    const posts=[], timers=[], els=new Map(); let reloads=0, uiReloads=0, statePage="v1";
+    const state={gate:{allowed:true,user:"owner",state:"ready"},today:"2026-11-17",items:[{n:1,title:"测试事项",status:"进行中",who:"我"}],threads:{},deliverables:{},inbox:[],worker:{},settings:{},judgments:{},commands:[]};
+    const doc={documentElement:{dataset:{}},addEventListener(){},activeElement:null,hidden:false,querySelectorAll:()=>[],querySelector:q=>{
+      if(!els.has(q)) els.set(q,{innerHTML:"",value:"",dataset:{},classList:{add(){},remove(){},toggle(){}},textContent:""}); return els.get(q); }};
+    const live=vm.createContext({console,Date,URL,AbortController,crypto:require("node:crypto").webcrypto,document:doc,
+      fetch:async(url,opts)=>{ if(url==="/api/client-error") posts.push(JSON.parse(opts.body)); return {ok:true,status:200,json:async()=>url==="/api/state"?{...JSON.parse(JSON.stringify(state)),page:statePage}:{ok:true}}; },
+      sessionStorage:{getItem(){},setItem(){}},location:{hash:"",search:"",reload(){reloads++;}},window:{innerWidth:1440,scrollTo(){},addEventListener(){}},
+      reloadUiVersion:()=>{uiReloads++;}, setTimeout:(fn,ms)=>{timers.push([fn,ms]);return timers.length;},clearTimeout(){},setInterval:()=>1,clearInterval(){},
+      matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1});
+    await loadClient(live,state,{live:true,start:false,page:"v1"});
+    const run=x=>vm.runInContext(x,live), main=()=>els.get("#main").innerHTML;
+    run('S.ob=null; S.news=false; S.view="all"; globalThis.__allPage=allPage; allPage=()=>{ throw new Error("boom in page"); }');
+    timers.length=0; await run("load()");
+    assert.match(main(),/这一页没显示出来[\s\S]*onclick="location.reload\(\)">重新加载/, "the broken page says so, with a reload button");
+    assert.ok(els.get("#side").innerHTML.length>100, "the sidebar still works");
+    assert.equal(timers.at(-1)[0],run("load"), "the next refresh is still scheduled"); assert.equal(timers.at(-1)[1],15000);
+    assert.equal(posts.length,1, "the error is reported once");
+    assert.equal(posts[0].where,"render:page:all"); assert.equal(posts[0].message,"boom in page"); assert.equal(posts[0].view,"all"); assert.equal(posts[0].page,"v1");
+    assert.match(posts[0].stack,/boom in page/); assert.doesNotMatch(JSON.stringify(posts[0]),/测试事项/, "nothing of the items goes with it");
+    await run("load()"); assert.equal(posts.length,1, "the same error is not sent again and again");
+    assert.equal(reloads+uiReloads,0, "same version on the server: no reload loop");
+    // 另一个区坏了，主区照常画
+    run('allPage=globalThis.__allPage; globalThis.__health=healthDot; healthDot=()=>{ throw new Error("boom in health"); }');
+    await run("load()");
+    assert.doesNotMatch(main(),/这一页没显示出来/); assert.match(main(),/list-tabs/, "one region failing does not take the page down");
+    assert.equal(posts.at(-1).where,"render:health");
+    // 下一轮正常：页面恢复，计时照旧
+    run("healthDot=globalThis.__health"); timers.length=0;
+    await run("load()");
+    assert.doesNotMatch(main(),/这一页没显示出来/); assert.match(main(),/测试事项/); assert.equal(timers.at(-1)[0],run("load"));
+    // 画不出来、后台已经是新版本（正在输入时不会直接刷新）：换新版本页面
+    run('S.adding=true; allPage=()=>{ throw new Error("boom again"); }'); statePage="v2";
+    await run("load()");
+    assert.equal(reloads,0, "typing: the plain version reload waits"); assert.equal(uiReloads,1, "but a page that cannot draw is replaced by the new version");
+    assert.equal(timers.at(-1)[0],run("load"));
+    // 连取数据都出错（比如渲染以外的地方抛错）：下一次刷新仍然排上
+    run('S.adding=false; allPage=globalThis.__allPage; globalThis.__cmds=commands; commands=()=>{ throw new Error("boom in timer"); }'); statePage="v1"; timers.length=0;
+    await run("load()"); assert.equal(timers.at(-1)[1],15000, "even when working out the next delay fails"); run("commands=globalThis.__cmds");
+  }
+  console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox, a region that fails to draw.");
 })().catch(e => { console.error(e); process.exitCode=1; });

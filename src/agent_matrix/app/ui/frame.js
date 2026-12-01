@@ -7,7 +7,7 @@ import {
 import {
   $, D, LIVE, S, TODAY, active, addClose, addView, api, byN, calendarPage, commandView,
   dialogCancel, drafts, esc, failWhy, failing, live, load, openPrompt, pendingFor, putHTML,
-  refreshTimer, renderDialog, toast, windowsFrame,
+  refreshTimer, renderDialog, reportClientError, toast, windowsFrame,
 } from "./core.js";
 import {
   closeItem, itemInfoModal, itemView, linkify, openItem, sessionControl, xbAv,
@@ -260,7 +260,21 @@ function demoBar(){ if(LIVE) return failing ? failText() : brokenText(); if(!D.d
 function demoBlock(on){ const i=byN(44); if(!i) return; if(on){ S.blocked={status:i.status,blocker:i.blocker,tried:i.tried}; Object.assign(i,{status:"卡住",blocker:"缺广告归因的实付和退款，收入 ROI 算不出来。能给一份收入导出吗？",tried:"数据平台查了两次都被限流；搜了飞书文档和群聊，没有收入明细"}); } else if(S.blocked){ Object.assign(i,S.blocked); S.blocked=null; } render(); }
 function demoWork(on){ S.working=on; S.step=0; clearInterval(demoWork.h); if(on) demoWork.h=setInterval(()=>{ S.step=(S.step+1)%4; render(); },4000); render(); }
 function alignRows(){ /* flat borderless Superlist×Linear rows use natural flex alignment */ }
+/* 页面分区各自兜住：一个区出错只影响这个区（主区换成一张说明卡，其他区留空或保持原样），错误报给后台；
+   render() 返回这一轮是否全部画好，加载流程据此决定要不要换新版本页面 */
+let renderOk=true;
+function region(name,build,fallback=""){
+  try{ return build(); }
+  catch(e){ renderOk=false; reportClientError(e,"render:"+name); return typeof fallback==="function"?fallback(e):fallback; }
+}
+const pageErrorCard=()=>`<div class="sum bad" role="alert"><div><b>这一页没显示出来</b><br><span>页面出了点问题，已自动记录。点「重新加载」再试一次；左侧其他页面照常可以打开。</span></div><button class="btn pri" onclick="location.reload()">重新加载</button></div>`;
 function render(){
+  renderOk=true;
+  try{ draw(); }
+  catch(e){ renderOk=false; reportClientError(e,"render"); }
+  return renderOk;
+}
+function draw(){
   const authUser=D?.gate?.user||null, locked=LIVE&&(!D||D.gate?.allowed!==true);
   if(LIVE&&S._authUser!==authUser){if(S._authUser!==undefined)clearAccountView();S._authUser=authUser;S.cloudMethods=null;S.usage=null;S.ctxData=null;S.ctxForm=null;}
   if(locked){
@@ -268,7 +282,7 @@ function render(){
     const app=$("#app");if(app?.dataset)app.dataset.auth="locked";
     const focused=document.activeElement, draft=focused?.dataset?.draft;
     for(const f of document.querySelectorAll("#main [data-draft]"))drafts.set(f.dataset.draft,f.value);
-    putHTML("#main",loginGatePage());
+    putHTML("#main",region("login",loginGatePage,pageErrorCard));
     for(const f of document.querySelectorAll("#main [data-draft]")){if(drafts.has(f.dataset.draft))f.value=drafts.get(f.dataset.draft);if(draft===f.dataset.draft)f.focus?.();}
     renderDialog();return;
   }
@@ -285,10 +299,10 @@ function render(){
   const vendorInput=S.providerEdit&&focused?.closest?.("#ai-dialog")&&focused.tagName==="INPUT"&&focused.type!=="password"?{id:focused.id,start:focused.selectionStart,end:focused.selectionEnd}:null;
   const selection=focusKey?[focused.selectionStart,focused.selectionEnd]:null;
   for(const field of document.querySelectorAll("#context-tools [data-draft], #main [data-draft], #detail [data-draft], #onboard [data-draft], #adder [data-draft]")) drafts.set(field.dataset.draft,field.value);
-  putHTML("#actions",commandView());
+  putHTML("#actions",region("actions",commandView));
   for(const b of document.querySelectorAll("[data-n]")) b.disabled=!!pendingFor(Number(b.dataset.n));
-  if(!D){ $("#demo").className="demo"; $("#demo").innerHTML=failing?demoBar():"读取中…"; return; }
-  $("#demo").className=(D.demo||failing||brokenText())?"demo":""; $("#demo").innerHTML=demoBar();
+  if(!D){ $("#demo").className="demo"; $("#demo").innerHTML=failing?region("demo",demoBar):"读取中…"; return; }
+  $("#demo").className=(D.demo||failing||region("demo",brokenText))?"demo":""; $("#demo").innerHTML=region("demo",demoBar);
   if(!S.view) S.view="all";
   if(S.ob===undefined&&D.settings&&(!LIVE||D.gate?.allowed===true)){ const g=guideFor(D.settings,(D.memory||{}).profile); S.ob=LIVE&&g.ob?{step:0,again:!!D.settings.onboarded}:null; S.news=LIVE&&g.news; }   // decided once the settings are read
   if(S.item&&!byN(S.item)) S.item=null;
@@ -299,23 +313,24 @@ function render(){
   const appEl=$("#app");
   appEl.classList.toggle("with-detail",split);
   if(appEl.dataset) { appEl.dataset.view=solo?"detail":S.q&&S.view!=="all"?"search":S.view; if(S.view==="all"&&S.listDirectory&&!S.q&&!solo) appEl.dataset.dir="1"; else delete appEl.dataset.dir; }
-  putHTML("#side",sideHTML());
+  const side=region("side",sideHTML,null); if(side!==null) putHTML("#side",side);   // 侧栏出错时保留上一次的样子
   const contactNav=document.querySelector(".contact-nav");if(contactNav)contactNav.scrollTop=contactScroll;
   if(contactSelection){const input=document.querySelector("#contact-search");input?.focus?.({preventScroll:true});input?.setSelectionRange?.(...contactSelection);}
   const sideScroll=document.querySelector(".side-scroll"); if(sideScroll) sideScroll.scrollTop=sideTop;
-  const context=!solo&&!S.q&&S.view==="all"?contextTitle():"";
+  const context=!solo&&!S.q&&S.view==="all"?region("title",contextTitle):"";
   const title=solo?`#${item.n}`:S.q?`搜索：${S.q}`:context||TITLES[S.view];
   const dateTag=!S.q&&!solo&&S.view==="all"&&!context&&/^\d{4}-\d{2}-\d{2}$/.test(TODAY)?`<span class="today-date">${Number(TODAY.slice(5,7))}月${Number(TODAY.slice(8,10))}日</span>`:"";
   putHTML("#ttl",(context?`<button class="title-back" aria-label="返回列表" onclick="backToList()">←</button><span class="context-title" title="${esc(title)}">${esc(title)}</span>`:esc(title))+dateTag);
-  const projectChanged=putHTML("#context-tools",solo?"":projectTopMenu());
+  const projectChanged=putHTML("#context-tools",solo?"":region("context-tools",projectTopMenu));
   const fb=$("#feedback-link"); if(fb) fb.href=feedbackMailto();
   if(projectFocus&&projectChanged)document.querySelector("#"+projectFocus)?.focus?.({preventScroll:true});
   if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
   const page=S.q&&S.view!=="all"?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];
-  putHTML("#health",healthDot()+aiAccessPill());   // 顶部状态区：要本人处理的事，和「AI 访问已开启」的小标记
-  putHTML("#duty",offHoursBar());
+  putHTML("#health",region("health",()=>healthDot()+aiAccessPill()));   // 顶部状态区：要本人处理的事，和「AI 访问已开启」的小标记
+  putHTML("#duty",region("duty",offHoursBar));
   const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
-  let changed=putHTML("#main",healthPanel()+outageCard()+quotaCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));
+  const notes=[["health-panel",healthPanel],["outage",outageCard],["quota",quotaCard],["approvals",approvalView]].map(([k,f])=>region(k,f)).join("");
+  let changed=putHTML("#main",notes+(solo?region("item",()=>`<div class="solo">${itemView(item)}</div>`,pageErrorCard):region("page:"+(S.q&&S.view!=="all"?"search":S.view),page,pageErrorCard)));
   if(navigationKey) [...document.querySelectorAll("[data-nav-key]")].find(e=>e.dataset.navKey===navigationKey)?.focus?.({preventScroll:true});
   const waitingScroll=document.querySelector(".waiting-scroll");if(waitingScroll)waitingScroll.scrollTop=waitingScrollTop;
   const hp=document.querySelector(".health-panel"), hb=$("#health");
@@ -325,12 +340,12 @@ function render(){
     const left=Math.max(16,Math.min(Math.round(hr.left-mr.left),Math.max(16,Math.round(mr.width-416))));
     hp.style.top=top+"px"; hp.style.left=left+"px";
   }
-  changed=putHTML("#detail",split?itemView(item):"")||changed;
+  changed=putHTML("#detail",split?region("detail",()=>itemView(item),pageErrorCard):"")||changed;
   if(listFocus) (document.querySelector("#"+listFocus)||document.querySelector(`[data-list-split="${listFocus}"]`))?.focus?.({preventScroll:true});
   const head=$("#detail .d-head"), pane=$("#detail"); if(head&&head.getBoundingClientRect&&pane&&pane.style) pane.style.setProperty("--headh",Math.floor(head.getBoundingClientRect().height)-1+"px");   // tabs stay under the sticky head
-  changed=putHTML("#onboard",S.ob?obView():S.news?newsView():"")||changed;
-  const aiModal=S.providerEdit?providerDialog():S.aiDetail?subDialog(S.aiDetail):S.sourceDialog?sourceDialog():S.cloudDlg?cloudDialog():"";
-  changed=putHTML("#adder",aiModal|| (S.logView||S.relView?itemInfoModal():S.folderPanel?projectFolderPanel():S.adding?addView():S.moving?moveView():S.bugging?bugView():""))||changed;
+  changed=putHTML("#onboard",region("onboard",()=>S.ob?obView():S.news?newsView():""))||changed;
+  changed=putHTML("#adder",region("dialog",()=>(S.providerEdit?providerDialog():S.aiDetail?subDialog(S.aiDetail):S.sourceDialog?sourceDialog():S.cloudDlg?cloudDialog():"")
+    || (S.logView||S.relView?itemInfoModal():S.folderPanel?projectFolderPanel():S.adding?addView():S.moving?moveView():S.bugging?bugView():"")))||changed;
   if(changed&&scroller&&S._where===where&&scroller.scrollTop!==keepTop) scroller.scrollTop=keepTop;   // a refresh does not move the page
   S._where=where;
   if(changed) alignRows();

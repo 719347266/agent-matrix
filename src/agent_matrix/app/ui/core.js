@@ -80,6 +80,28 @@ async function api(path, body, ms=12000){
   } finally { clearTimeout(timer); }
 }
 let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=null;
+/* 页面出错就报给后台（后台写进 logs/debug.log）：出错位置、报错、堆栈、页面版本、当前视图，不带事项内容。
+   同一条十分钟内只报一次，每分钟最多 5 条 */
+const CLIENT_ERRORS=[];   // 这一页报过的，最近 20 条
+const reportedAt=new Map(); let reportTimes=[];
+function reportClientError(err,where=""){
+  try{
+    const message=String(err?.message??err??"").slice(0,300), stack=String(err?.stack||"").slice(0,3000);
+    if(!message&&!stack) return;
+    const now=Date.now(), key=where+"|"+message+"|"+stack.split("\n").slice(0,3).join("|");
+    if(reportedAt.has(key)&&now-reportedAt.get(key)<600000) return;
+    reportTimes=reportTimes.filter(t=>now-t<60000); if(reportTimes.length>=5) return;
+    reportTimes.push(now); reportedAt.set(key,now);
+    const body={where:String(where).slice(0,80),message,stack,page:PAGE||"",view:String(S?.view||""),tab:S?.view==="sys"?String(S.setTab||""):"",
+      detail:!!S?.item,agent:typeof navigator!=="undefined"?String(navigator.userAgent||"").slice(0,160):""};
+    CLIENT_ERRORS.push(body); if(CLIENT_ERRORS.length>20) CLIENT_ERRORS.shift();
+    if(LIVE) fetch("/api/client-error",{method:"POST",headers:{"Content-Type":"application/json","X-Xinxiang-Token":TOKEN},body:JSON.stringify(body)}).catch(()=>{});
+  }catch{}
+}
+if(typeof window!=="undefined"&&window.addEventListener){
+  window.addEventListener("error",e=>{ if(e?.error||e?.message) reportClientError(e.error||e.message,"window.onerror"); });
+  window.addEventListener("unhandledrejection",e=>reportClientError(e?.reason,"unhandledrejection"));
+}
 /* never reload under the owner's hands: something typed and not yet sent, or the first-run guide is open */
 function midEdit(){ return !!S.emailLogin||!!S.cloudDlg||!!S.providerEdit||!!S.aiDetail||!!S.sourceDialog||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
 let nativeStartup = !!window.webkit?.messageHandlers?.startupResult || (windowsFrame && new URLSearchParams(location.search).has("startup"));
@@ -89,7 +111,8 @@ function startupResult(message){
 }
 async function load(){
   const seq=++loadSequence;
-  let data;
+  let data, drawn=true;
+  try{
   if(nativeStartup) startupResult("startup-request");
   try{ data=await api("/api/state",undefined,30000); if(nativeStartup) startupResult("startup-response"); }
   catch(e){
@@ -109,14 +132,27 @@ async function load(){
     try{ if(!LIVE||D.gate?.allowed){syncCommands();announce();dropPromptDriver();trialNotice();} }
     catch{ failing=true; failWhy="response"; }
   }
-  if(failing || LIVE&&!D?.gate?.allowed || !openFromHash()) render();  // a notification or the menu may ask for one item or the inbox
+  try{ if(failing || LIVE&&!D?.gate?.allowed || !openFromHash()) drawn=render()!==false; }  // a notification or the menu may ask for one item or the inbox
+  catch(e){ drawn=false; reportClientError(e,"load.render"); }
+  // 页面没画出来、后台已经换了新版本：重新载入新页面（每个版本最多一次，和模块加载失败共用防循环记号）
+  if(!drawn&&PAGE&&data?.page&&data.page!==PAGE&&typeof reloadUiVersion==="function") reloadUiVersion();
   if(nativeStartup){
     nativeStartup=false;
     startupResult(failing?"startup-error":"startup-data");
     if(!failing) requestAnimationFrame(()=>requestAnimationFrame(()=>startupResult("startup-ready")));
   }
-  clearTimeout(refreshTimer);
-  if(!document.hidden) refreshTimer=setTimeout(load,commands().some(waiting)?1500:S.ob&&OB[S.ob.step]?.key==="ai"||(D&&setupBusy())?2500:15000);   // waiting for the AI to say hello: look often
+  } finally {
+    // 无论这一轮成没成，都排下一次刷新：一次出错不能让页面从此不再取数据
+    if(seq===loadSequence){
+      clearTimeout(refreshTimer);
+      if(!document.hidden){
+        let ms=15000;
+        try{ ms=commands().some(waiting)?1500:S.ob&&OB[S.ob.step]?.key==="ai"||(D&&setupBusy())?2500:15000; }   // waiting for the AI to say hello: look often
+        catch(e){ reportClientError(e,"load.next"); }
+        refreshTimer=setTimeout(load,ms);
+      }
+    }
+  }
 }
 /* while the window is open, new things say so instead of waiting to be found */
 function announce(){
@@ -474,10 +510,10 @@ async function addSubmit(){
 }
 
 export {
-  $, D, DEMO_N, DEMO_STEPS, LIVE, S, TODAY, TOKEN, active, addClose, addOpen, addView, ago,
+  $, CLIENT_ERRORS, D, DEMO_N, DEMO_STEPS, LIVE, PAGE, S, TODAY, TOKEN, active, addClose, addOpen, addView, ago,
   announce, api, byN, calendarPage, clock, commandView, commands, dialogCancel, drafts, due, esc,
   failWhy, failing, htmlCache, inlineForm, itemDates, late, live, load, localCommands, openConfirm,
-  openPrompt, pendingFor, putHTML, refreshTimer, renderDialog, rowDate, savedTheme, submitCommand,
+  openPrompt, pendingFor, putHTML, refreshTimer, renderDialog, reportClientError, rowDate, savedTheme, submitCommand,
   toast, windowsFrame,
 };
 

@@ -13,8 +13,8 @@ const ui = path.join(root, "ui");
 const files = new Map(fs.readdirSync(ui).map(name => [name, fs.readFileSync(path.join(ui, name), "utf8")]));
 const html = [shell, ...files.values()].join("\n");
 
-async function loadClient(context, data, {live=false, start=true}={}) {
-  context.XINXIANG_BOOT = {data:JSON.parse(JSON.stringify(data)), token:"", page:""};
+async function loadClient(context, data, {live=false, start=true, page=""}={}) {
+  context.XINXIANG_BOOT = {data:JSON.parse(JSON.stringify(data)), token:"", page};
   const modules = new Map();
   function load(name) {
     if (modules.has(name)) return modules.get(name);
