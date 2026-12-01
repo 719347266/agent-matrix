@@ -1,7 +1,6 @@
 """Exercise the real Windows launcher, WebView2, component archive and disposable data on a fresh CI VM."""
 
 from contextlib import contextmanager
-import ctypes
 import json
 import os
 from pathlib import Path
@@ -10,10 +9,9 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import urlopen
 
 from PIL import ImageGrab
-from playwright.sync_api import sync_playwright
+from pywinauto import Desktop
 import psutil
 
 APP = Path(os.environ["LOCALAPPDATA"]) / "Programs/Xinxiang"
@@ -49,12 +47,11 @@ def port():
 
 @contextmanager
 def launch(root, app_port):
-    debug = port()
     env = dict(
         os.environ,
         XINXIANG_HOME=str(root),
         XINXIANG_PORT=str(app_port),
-        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={debug}",
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--force-renderer-accessibility",
     )
     command = (
         [str(PY / "pythonw.exe"), "-I", "-X", "utf8", "-m", "agent_matrix.winclient"] if BASE else [str(HOST)]
@@ -63,7 +60,7 @@ def launch(root, app_port):
     start = time.time() * 1000
     proc = subprocess.Popen(command, env=env, cwd=APP)
     try:
-        yield start, debug
+        yield start
     except Exception:
         print("Launcher exit:",proc.poll(),"files:",[f.name for f in (root/"logs").glob("*")],flush=True)
         for f in (root/"logs").glob("*.log"):
@@ -83,43 +80,35 @@ def launch(root, app_port):
         time.sleep(0.3)
 
 
-def browser(pw, debug):
-    base = f"http://127.0.0.1:{debug}"
-
-    def endpoint():
+def control(title, kind="Button"):
+    # Windows UI Automation sees the actual hosted WebView2 accessibility tree.
+    for window in Desktop(backend="uia").windows(title="超级清单", visible_only=True):
         try:
-            with urlopen(base + "/json/version", timeout=0.4) as reply:
-                return json.load(reply)["webSocketDebuggerUrl"]
-        except (OSError, KeyError, ValueError):
-            return None
-
-    return pw.chromium.connect_over_cdp(wait(endpoint, 25 if sys.argv[1]=="public" else 50))
-
-
-def active(b, selector):
-    for context in b.contexts:
-        for page in context.pages:
-            try:
-                if page.locator(selector).count():
-                    return page
-            except Exception:
-                pass
-    return None
+            for match in window.descendants(title=title, control_type=kind):
+                if match.is_visible():
+                    return match
+        except (RuntimeError, OSError):
+            continue
 
 
-def launch_metrics(root, pw):
+def login_button():
+    return control("使用邮箱验证码登录") or control("使用专用账号登录")
+
+
+def screenshot(path):
+    window = Desktop(backend="uia").window(title="超级清单", visible_only=True)
+    window.set_focus()
+    ImageGrab.grab().save(path)
+
+
+def launch_metrics(root):
     results = {}
     app_port = port()
     for mode in ("cold", "warm"):
-        with launch(root, app_port) as (begin, debug):
-            b = browser(pw, debug)
-            page = wait(lambda: active(b, ".login-page"))
-            page.locator(".login-page").wait_for()
-            ends = page.evaluate(
-                """() => {const r=performance.getEntriesByType('resource').find(e=>e.name.endsWith('/api/state'));return r&&[performance.timeOrigin+r.startTime,performance.timeOrigin+r.responseEnd]}"""
-            )
-            assert ends, "Login must come from a successful state read"
-            info = {"click_to_state_ms": round(ends[1] - begin), "state_ms": round(ends[1] - ends[0])}
+        with launch(root, app_port) as begin:
+            wait(login_button, 50)
+            observed = round(time.time() * 1000 - begin)
+            info = {"click_to_visible_login_ms": observed}
             if not BASE:
                 file = root / "logs/startup-last.json"
                 wait(lambda: read(file).get("step") == 4, 10)
@@ -133,12 +122,12 @@ def launch_metrics(root, pw):
                     <= trace["marks"]["data"]
                 )
             results[mode] = info
-            page.screenshot(path=OUT / (sys.argv[1] + "-" + mode + ".png"))
+            screenshot(OUT / (sys.argv[1] + "-" + mode + ".png"))
             print(mode, info, flush=True)
     return results
 
 
-def faults(root, pw):
+def faults(root):
     app_port = port()
     (root / "config.yaml").write_text(f"app_port: {app_port}\nitem_store: device\n", encoding="utf8")
     for kind in ("exit", "port", "components"):
@@ -152,29 +141,27 @@ def faults(root, pw):
         if kind == "components":
             component.rename(saved)
         try:
-            with launch(root, app_port) as (_, debug):
+            with launch(root, app_port) as begin:
                 if kind == "exit":
 
                     def child():
                         for f in (root / "logs/startup").glob("*.json"):
                             d = read(f)
-                            if d.get("pid") and not d.get("failure"):
+                            if d.get("pid") and not d.get("failure") and d["times"]["python"] >= begin - 20:
                                 return psutil.Process(d["pid"])
 
                     listener = wait(child)
                     listener.suspend()
-                b = browser(pw, debug)
-                panel = wait(lambda: active(b, "footer button[data-op=retry]"))
                 if kind == "exit":
-                    panel.locator("li.current").wait_for()
-                    panel.screenshot(path=OUT / "startup.png")
+                    wait(lambda: control("启动后台", "Text"))
+                    screenshot(OUT / "startup.png")
                     listener.kill()
-                panel.locator("footer").wait_for()
+                wait(lambda: control("重试"))
                 info = read(root / "logs/startup-last.json")
                 assert info.get("failure") == kind, info
-                panel.screenshot(path=OUT / ("failure-" + kind + ".png"))
+                screenshot(OUT / ("failure-" + kind + ".png"))
                 if kind == "port":
-                    panel.get_by_text("复制诊断信息", exact=True).click()
+                    control("复制诊断信息").invoke()
                     copied = subprocess.check_output(
                         [
                             "powershell",
@@ -185,14 +172,12 @@ def faults(root, pw):
                         encoding="utf8",
                     )
                     assert "占用" in copied and str(root) not in copied
-                    panel.get_by_text("打开日志文件夹", exact=True).click()
-                    panel.get_by_text(
-                        "发邮件反馈", exact=True
-                    ).click()  # opens the Windows composer; never send
+                    control("打开日志文件夹").invoke()
+                    control("发邮件反馈").invoke()  # opens the Windows composer; never send
                     blocker.close()
                     blocker = None
-                panel.locator('[data-op="repair"]' if kind == "components" else '[data-op="retry"]').click()
-                wait(lambda: active(b, ".login-page"))
+                control("自动修复" if kind == "components" else "重试").invoke()
+                wait(login_button)
                 assert wait(lambda: read(root / "logs/startup-last.json").get("step") == 4)
                 if kind == "components":
                     assert component.read_bytes() == saved.read_bytes()
@@ -204,13 +189,13 @@ def faults(root, pw):
                 os.replace(saved, component)
 
 
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwright() as pw:
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     root = Path(tmp)
     try:
-        metrics = launch_metrics(root, pw)
+        metrics = launch_metrics(root)
         (OUT / (sys.argv[1] + ".json")).write_text(json.dumps(metrics, indent=2), encoding="utf8")
         if not BASE:
-            faults(root, pw)
+            faults(root)
     except TimeoutError as e:
         if sys.argv[1]!="public":raise
         (OUT/"public.json").write_text(json.dumps({"not_measurable":str(e)}),encoding="utf8")

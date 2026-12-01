@@ -30,7 +30,7 @@ jobs:
           $setup = Get-ChildItem "$env:RUNNER_TEMP/baseline/*.exe"
           $p=Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/MERGETASKS="!desktopicon,!autostart"' -PassThru -Wait
           if ($p.ExitCode) { throw "Baseline install: $($p.ExitCode)" }
-          python -m pip install playwright psutil pillow
+          python -m pip install pywinauto psutil pillow
       - name: Record the public release startup
         run: python windows/startup_check.py public
       - uses: actions/checkout@v4
