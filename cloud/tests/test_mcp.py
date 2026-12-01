@@ -401,3 +401,72 @@ def test_apple_hidden_when_not_configured(mcp, client):
                                                   "redirect_uri": REDIRECT, "code_challenge": pkce()[1],
                                                   "code_challenge_method": "S256"})
     assert "Apple" not in page.text
+
+
+def dev_login(client, password):
+    from superlist_cloud import dedicated
+    tokens = client.post("/v1/auth/password/login", json={"username": dedicated.LOGIN_NAME, "password": password}).json()
+    headers = {"Authorization": "Bearer " + tokens["access_token"]}
+    device = client.post("/v1/devices", json={"kind": "desktop", "name": "虚构开发者电脑"}, headers=headers)
+    assert device.status_code == 200, device.text
+    return headers
+
+
+def test_dedicated_account_can_authorize_with_password_and_is_revocable(mcp, client):
+    from superlist_cloud import dedicated
+    from superlist_cloud.models import McpAccess
+    registered = register(client)
+
+    def open_page():
+        verifier, challenge = pkce()
+        page = client.get("/oauth/authorize", params={"response_type": "code", "client_id": registered["client_id"],
+                                                      "redirect_uri": REDIRECT, "code_challenge": challenge,
+                                                      "code_challenge_method": "S256", "state": "d"})
+        return page, verifier
+
+    page, _ = open_page()
+    assert "使用专用账号登录" not in page.text   # 没开通专用账号时不显示
+    password = secrets.token_urlsafe(32)
+    with mcp.state.sessions.begin() as db:
+        uid = dedicated.change(db, "provision", password, years=10)
+    page, verifier = open_page()
+    assert "使用专用账号登录" in page.text
+    hidden = fields(page.text)
+    wrong = client.post("/oauth/authorize/password", data={**hidden, "username": dedicated.LOGIN_NAME, "password": "wrong"})
+    assert "账号或密码不正确" in wrong.text and "<details open" in wrong.text and "wrong" not in wrong.text
+    other = client.post("/oauth/authorize/password", data={**hidden, "username": "someone@example.com", "password": password})
+    assert "账号或密码不正确" in other.text
+    consent = client.post("/oauth/authorize/password", data={**hidden, "username": " DEV@hyperlist.top ", "password": password})
+    assert "只读查看" in consent.text and "dev@hyperlist.top" in consent.text
+    blocked = client.post("/oauth/authorize/decision", data={**hidden, "decision": "allow"}, follow_redirects=False)
+    assert blocked.status_code == 200 and "允许 AI 访问" in blocked.text
+    headers = dev_login(client, password)
+    assert client.put("/v1/mcp/access", json={"enabled": True}, headers=headers).status_code == 200
+    done = client.post("/oauth/authorize/decision", data={**hidden, "decision": "allow"}, follow_redirects=False)
+    issued = tokens(client, registered, parse_qs(urlsplit(done.headers["location"]).query), verifier)
+    assert rpc(client, issued["access_token"], "ping").status_code == 200
+    pat = client.post("/v1/mcp/tokens", json={"label": "开发者令牌"}, headers=headers).json()["token"]
+    with mcp.state.sessions.begin() as db:   # 换密码：外部 AI 的授权一并作废
+        dedicated.change(db, "rotate", secrets.token_urlsafe(32))
+    assert rpc(client, issued["access_token"], "ping").status_code == 401
+    assert rpc(client, pat, "ping").status_code == 401
+    with mcp.state.sessions.begin() as db:   # 一键吊销：会员、会话、AI 访问全部关掉
+        dedicated.change(db, "revoke")
+        assert db.get(McpAccess, uid).enabled is False
+    page, _ = open_page()
+    assert "使用专用账号登录" not in page.text
+
+
+def test_dedicated_password_on_authorize_page_shares_the_limit(mcp, client):
+    from superlist_cloud import dedicated
+    with mcp.state.sessions.begin() as db:
+        dedicated.change(db, "provision", secrets.token_urlsafe(32))
+    registered = register(client)
+    page = client.get("/oauth/authorize", params={"response_type": "code", "client_id": registered["client_id"],
+                                                  "redirect_uri": REDIRECT, "code_challenge": pkce()[1],
+                                                  "code_challenge_method": "S256"})
+    hidden = fields(page.text)
+    for _ in range(20):
+        client.post("/v1/auth/password/login", json={"username": dedicated.LOGIN_NAME, "password": "wrong"})
+    limited = client.post("/oauth/authorize/password", data={**hidden, "username": dedicated.LOGIN_NAME, "password": "wrong"})
+    assert "操作太频繁" in limited.text

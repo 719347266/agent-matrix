@@ -315,7 +315,12 @@ def apple_ready(request):
     return bool(service and getattr(service, "browser_flow", False) and "apple" in methods(request.app.state.settings))
 
 
-def login_page(request, req, client, *, error=None, email=""):
+def password_ready(db):
+    from .dedicated import provisioned
+    return provisioned(db)
+
+
+def login_page(request, req, client, *, db, error=None, email="", password_open=False):
     apple = ""
     if apple_ready(request):
         apple = (
@@ -331,7 +336,23 @@ def login_page(request, req, client, *, error=None, email=""):
         + f"<form method=post action='/oauth/authorize/email'>{hidden(req)}"
         "<label for=email>超级清单账号邮箱</label>"
         f"<input id=email name=email type=email autocomplete=email required maxlength=254 value='{html.escape(email)}'>"
-        "<button class=primary type=submit>发送验证码</button></form>",
+        "<button class=primary type=submit>发送验证码</button></form>"
+        + password_form(db, req, password_open),
+    )
+
+
+def password_form(db, req, opened):
+    """专用开发者账号没有真实邮箱：只在服务器开通了专用账号时显示，默认收起。"""
+    if not password_ready(db):
+        return ""
+    return (
+        f"<details {'open' if opened else ''} style='margin-top:18px'><summary><small>使用专用账号登录</small></summary>"
+        f"<form method=post action='/oauth/authorize/password'>{hidden(req)}"
+        "<label for=pw-user>专用账号</label>"
+        "<input id=pw-user name=username autocomplete=username required maxlength=254>"
+        "<label for=pw-pass>密码</label>"
+        "<input id=pw-pass name=password type=password autocomplete=current-password required maxlength=256>"
+        "<button class=primary type=submit>登录</button></form></details>"
     )
 
 
@@ -418,7 +439,7 @@ def authorize(request: Request, db=Depends(get_db)):
     )
     db.add(req)
     db.flush()
-    return login_page(request, req, client)
+    return login_page(request, req, client, db=db)
 
 
 async def form(request):
@@ -459,7 +480,7 @@ def send_email_code(request, data):
             try:
                 email = CodeRequest(destination=str(data.get("email") or "")).destination
             except ValidationError:
-                return login_page(request, req, client, error="邮箱格式不正确", email=str(data.get("email") or "")[:254])
+                return login_page(request, req, client, db=db, error="邮箱格式不正确", email=str(data.get("email") or "")[:254])
             consume(db, "mcp-login-ip:" + client_ip(request), settings.auth_ip_minute_limit, timedelta(minutes=1),
                     "此 IP 的登录请求较多，请一分钟后再试")
             req.destination = email
@@ -468,7 +489,7 @@ def send_email_code(request, data):
                 issue_email_code(db, request, email)
             except HTTPException as exc:
                 db.rollback()
-                return login_page(request, req, client, error=exc.detail.get("message"), email=email)
+                return login_page(request, req, client, db=db, error=exc.detail.get("message"), email=email)
             db.commit()
             return code_page(req, client)
         except HTTPException as exc:
@@ -509,11 +530,47 @@ def verify_email_code(request, data):
             req = db.scalar(select(McpRequest).where(McpRequest.id == req_id).with_for_update())
             if not user_id:
                 db.commit()
-                return login_page(request, req, client, error="这个邮箱还没有超级清单账号。请先在电脑端用它登录超级清单，再回来授权。",
+                return login_page(request, req, client, db=db, error="这个邮箱还没有超级清单账号。请先在电脑端用它登录超级清单，再回来授权。",
                                   email=req.destination)
             req.user_id = user_id
             db.commit()
             return consent_page(req, client, masked(req.destination))
+        except HTTPException as exc:
+            db.rollback()
+            return problem(exc.detail.get("message") if isinstance(exc.detail, dict) else "请稍后再试", exc.status_code)
+
+
+@router.post("/oauth/authorize/password", include_in_schema=False)
+async def authorize_password(request: Request):
+    data = await form(request)
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(check_password, request, data)
+
+
+def check_password(request, data):
+    from .dedicated import LOGIN_NAME, verify
+    settings = request.app.state.settings
+    with request.app.state.sessions() as db:
+        try:
+            req, client = pending(db, data)
+            if not req:
+                return problem(EXPIRED)
+            if not password_ready(db):
+                return login_page(request, req, client, db=db, error="专用账号登录未开通，请用邮箱验证码")
+            consume(db, "mcp-login-ip:" + client_ip(request), settings.auth_ip_minute_limit, timedelta(minutes=1),
+                    "此 IP 的登录请求较多，请一分钟后再试")
+            req_id = req.id
+            db.commit()
+            try:
+                user = verify(db, request, data.get("username"), data.get("password"))
+            except HTTPException as exc:
+                db.commit()   # 失败也计入限频
+                req = db.get(McpRequest, req_id)
+                return login_page(request, req, client, db=db, error=exc.detail.get("message"), password_open=True)
+            req = db.scalar(select(McpRequest).where(McpRequest.id == req_id).with_for_update())
+            req.user_id, req.destination = user.id, LOGIN_NAME
+            db.commit()
+            return consent_page(req, client, LOGIN_NAME)
         except HTTPException as exc:
             db.rollback()
             return problem(exc.detail.get("message") if isinstance(exc.detail, dict) else "请稍后再试", exc.status_code)
@@ -534,7 +591,7 @@ def start_apple(request, data):
             if not req:
                 return problem(EXPIRED)
             if not apple_ready(request):
-                return login_page(request, req, client, error="Apple 登录暂未开通，请用邮箱验证码")
+                return login_page(request, req, client, db=db, error="Apple 登录暂未开通，请用邮箱验证码")
             flow = start_flow("apple", request, db, options=FlowStart(mode="browser"))
             req.flow_state, req.flow_proof = flow["state"], flow["flow_token"]
             db.commit()
@@ -568,12 +625,12 @@ def apple_continue(request: Request, db=Depends(get_db)):
     except HTTPException:
         return problem(EXPIRED)
     if not hmac.compare_digest(flow.proof_hash, digest(req.flow_proof or "")) or flow.error or not flow.identity:
-        return login_page(request, req, client, error="Apple 授权没有完成，请重试或改用邮箱验证码")
+        return login_page(request, req, client, db=db, error="Apple 授权没有完成，请重试或改用邮箱验证码")
     identity = flow.identity
     user_id = identity_account(db, "apple", identity["tenant"], identity["subject"])
     if not user_id:
         flow.consumed, flow.identity = True, None
-        return login_page(request, req, client, error="这个 Apple ID 还没有超级清单账号。请先在电脑端用它登录超级清单，再回来授权。")
+        return login_page(request, req, client, db=db, error="这个 Apple ID 还没有超级清单账号。请先在电脑端用它登录超级清单，再回来授权。")
     save_grant(db, user_id, flow)
     flow.consumed, flow.identity = True, None
     req.user_id = user_id
