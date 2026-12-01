@@ -90,14 +90,23 @@ class CommandQueueTests(unittest.TestCase):
         self.submit()
         self.assertTrue(self.started.wait(1))
         start = time.monotonic()
-        self.assertEqual(self.commands.page_receipts()[0]["status"], "running")
+        self.assertEqual(self.commands.page_receipts()[0]["status"], "running", "a slow write is not waited for")
         self.assertLess(time.monotonic() - start, .6)
-        timer = threading.Timer(.015, self.release.set)
-        timer.start()
-        try:
+        # A write that finishes while the read waits is seen by that read. Release it exactly when the read starts
+        # waiting, and make the grace long, so the commit's wake-up decides the result and not the machine's speed.
+        waiting = threading.Event()
+        real_wait = self.commands.settled.wait
+
+        def wait(timeout=None):
+            waiting.set()
+            return real_wait(timeout)
+        helper = threading.Thread(target=lambda: waiting.wait(5) and self.release.set())
+        with patch.object(self.commands.settled, "wait", side_effect=wait), patch.object(Commands, "GRACE", 10):
+            helper.start()
+            start = time.monotonic()
             self.assertEqual(self.commands.page_receipts()[0]["status"], "done")
-        finally:
-            timer.join()
+            self.assertLess(time.monotonic() - start, 5, "woken by the commit, not by the grace running out")
+        helper.join()
 
     def test_different_items_queue_without_dropping_either(self):
         self.submit()

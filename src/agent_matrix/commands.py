@@ -22,6 +22,8 @@ ACTIVE = {"queued", "running"}
 
 
 class Commands:
+    GRACE = .12   # seconds a state read waits for a write that is already finishing (a local save)
+
     def __init__(self, root, execute=None):
         self.root = Path(root)
         self.path = self.root / "state/app-commands.db"
@@ -62,7 +64,7 @@ class Commands:
         # remains immediate, and a remote write never delays this read by more than the grace period.
         with self.settled:
             rows = self.recent()
-            if any(r["status"] in ACTIVE for r in rows) and self.settled.wait(timeout=.12):
+            if any(r["status"] in ACTIVE for r in rows) and self.settled.wait(timeout=self.GRACE):
                 return self.recent()
             return rows
 
