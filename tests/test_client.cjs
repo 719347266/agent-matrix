@@ -1261,7 +1261,7 @@ function reset(item) {
   assert.deepEqual(plain('stageOf({...byN(130)}).steps'), ["收进","进行中","完成"], "my own item: a short way");
   assert.match(pv,/查看计划/); assert.match(pv,/id="plan-118"[\s\S]*>开始执行</);
   pv=evaluate("viewPlan(118); itemView(byN(118))");
-  for (const label of ["plan-card wait","小清","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","开始执行","修改计划…","frontend-design"])
+  for (const label of ["xc-plan plan-pending","待你确认","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","开始执行","修改计划…","frontend-design"])
     assert.ok(pv.includes(label), label);
   assert.ok(pv.indexOf("查看计划") < pv.indexOf('id="plan-118"'), "the top says a plan waits and offers 查看计划; the full plan opens when requested");
   assert.equal(pv.split(">开始执行<").length - 1, 1, "开始执行 only under the plan: it is read before it is approved");
@@ -1436,6 +1436,30 @@ function reset(item) {
     assert.match(c,/执行计划[\s\S]*v1[\s\S]*旧版，已被 v2 替代[\s\S]*先读旧资料/);
     assert.match(c,/执行计划[\s\S]*v2[\s\S]*12-01 15:53[\s\S]*待你确认[\s\S]*读会议记录[\s\S]*approvePlan\(118,this.dataset.c\)">平行人生/);
     assert.equal(c.split(">开始执行<").length-1,1);
+  }
+  {
+    const saved=plain("XB_CHAT.messages");
+    const at="2026-12-01T15:51:01+08:00",model="Codex · GPT-6.1 Sol";
+    const run={id:"run-a",at,ended:at,kind:"item_run",from:"xiaobo",status:"done",model,seconds:0,steps:[]};
+    const chat={id:"answer-a",at,from:"xiaobo",text:"两处节点已核对",model};
+    const reply={...chat,id:"t3",kind:"thread",sender:"ai",driver:model};
+    for(const pair of [[chat,reply],[reply,chat]]){
+      evaluate("XB_CHAT.messages="+JSON.stringify([run,...pair]));
+      for(const view of ["xbChatCol(byN(118))","xbChatCol()"]){
+        const page=evaluate(view);
+        assert.equal(page.split(chat.text).length-1,1);
+        assert.match(page,/brand-ic[^>]*>[\s\S]*?Codex · GPT-6.1 Sol[\s\S]*?处理了 0 秒[\s\S]*?两处节点已核对/);
+        assert.equal(page.split("处理了 0 秒").length-1,1);
+        const pending=page.match(/<article class="xc-plan plan-pending"[\s\S]*?<\/article>/)[0];
+        assert.doesNotMatch(pending,/class="plan-card|src="\/xiaobo\/|class="pill amber"><\/span>/);
+        assert.equal((pending.match(/>开始执行</g)||[]).length,1);
+      }
+    }
+    for(const other of [{...chat,model:"Claude · Opus 5.5"},{...chat,at:"2026-12-01T15:54:00+08:00"},{...chat,actions:[{ok:true,text:"已更新"}]}]){
+      evaluate("XB_CHAT.messages="+JSON.stringify([run,reply,other]));
+      assert.equal(evaluate("xbChatCol(byN(118))").split(chat.text).length-1,2);
+    }
+    evaluate("XB_CHAT.messages="+JSON.stringify(saved));
   }
   evaluate('byN(118).plan.state="ok"');assert.match(evaluate("xbChatCol(byN(118))"),/已确认[\s\S]*读会议记录/);
   assert.doesNotMatch(evaluate("xbChatCol(byN(118))"),/>开始执行</);

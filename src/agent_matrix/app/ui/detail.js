@@ -237,31 +237,34 @@ function viewPlan(n){
 /* 等本人确认的计划：作为对话里最新的一条，完整写出来，按钮紧跟在计划下面 */
 function planPending(i){
   if(!planWaits(i)) return "";
-  const keep=S.planOpen; S.planOpen=i.n; const plan=planCard(i); S.planOpen=keep;
-  return `<div class="plan-pending" id="plan-${i.n}" data-msg="plan"><header class="plan-caption"><strong>执行计划</strong><span>v${i.plan.rounds||1}</span><time>${esc(i.plan.at||"")}</time><span class="pill amber">待你确认</span></header>${plan}${planActions(i)}</div>`;
+  const p=i.plan;
+  return `<article class="xc-plan plan-pending" id="plan-${i.n}" data-msg="plan"><header><strong>执行计划</strong><span class="plan-version">v${p.rounds||1}</span>${p.at?`<time>${esc(p.at)}</time>`:""}<span class="pill amber">待你确认</span></header>${planCard(i,true)}${planActions(i)}</article>`;
 }
 function planActions(i){
   const A=TERM.act, h=i.plan.handoff||{};
   return `${h.choices?.length?`<div class="pp-pick"><b>选一个方向开始</b>${choiceChips(i,h.choices,false)}</div>`:""}<div class="pp-acts">${btn(i,[A.planOk,"plan_ok","pri"])}${btn(i,[A.planEdit,"add","","说明调整意见，小清将重新生成计划"])}</div>${inlineForm(i,"plan")}`;
 }
-function planCard(i){
+function planCard(i,inline=false){
   const p=i.plan; if(!p||["完成","取消"].includes(i.status)) return "";
   if(p.state==="skipped") return `<div class="plan-card quiet">${XB()}<span class="hint" style="margin:0">${p.owner?"当前信息不足，小清稍后将重新评估。":`计划尚未生成。<button class="lnk" onclick="retryTaskPlan(${i.n})">重新规划</button>`}</span></div>`;
   const pj=p.project||{}, wait=p.state==="waiting", open=wait||S.planOpen===i.n, brief=briefView(p.brief,i);
   const list=(xs,f)=>(xs||[]).map(f).join("");
   const proj=pj.name?`<span class="pc-proj">${esc(pj.kind||"")}「${esc(pj.name)}」${pj.sure&&pj.sure!=="高"?`<i>把握${esc(pj.sure)}</i>`:""}</span>`:"";
+  if(inline&&p.owner) return brief;
   if(p.owner) return `<div class="plan-card">${`<div class="pc-h">${XB()}<span class="pc-t">已跟进进度</span>${proj}<span style="flex:1"></span><span class="src">${esc(p.at||"")}</span></div>`}${brief}</div>`;
   const head=`<div class="pc-h">${XB()}<span class="pill ${wait?"amber":""}">${esc(p.tier||"")}</span>${proj}<span style="flex:1"></span>${wait?"":`<button class="lnk" onclick="S.planOpen=S.planOpen===${i.n}?null:${i.n};render()">${open?"收起计划":"查看计划"}</button>`}</div>`;
-  const goal=brief?"":`<div class="pc-goal">${esc(p.goal||"")}</div><div class="pc-reader">给 ${esc(p.reader||"")}</div>`;
+  const target=`${p.goal?`<div class="pc-goal">${esc(p.goal)}</div>`:""}${p.reader?`<div class="pc-reader">给 ${esc(p.reader)}</div>`:""}`;
+  const goal=brief?"":target;
   if(!open) return `<div class="plan-card">${head}${brief||goal}</div>`;
-  const body=`${brief?`<div class="pc-sec"><div class="pc-k">目标交付</div><div class="pc-goal">${esc(p.goal||"")}</div><div class="pc-reader">给 ${esc(p.reader||"")}</div></div>`:""}
+  const body=`${brief?`<div class="pc-sec"><div class="pc-k">目标交付</div>${target}</div>`:""}
     ${routeView(i)}
-    <div class="pc-sec"><div class="pc-k">验收标准</div><ul class="pc-done">${list(p.done_when,x=>`<li>${esc(x)}</li>`)}</ul></div>
+    ${p.done_when?.length?`<div class="pc-sec"><div class="pc-k">验收标准</div><ul class="pc-done">${list(p.done_when,x=>`<li>${esc(x)}</li>`)}</ul></div>`:""}
     ${(p.basis||[]).length?`<div class="pc-sec"><div class="pc-k">依据</div><ul>${list(p.basis,b=>`<li>${esc(b.text)}<span class="src">　${esc(b.from)}</span></li>`)}</ul></div>`:""}
     ${(p.assumptions||[]).length?`<div class="pc-sec"><div class="pc-k">前提假设<span class="aside">如有偏差请点击「${TERM.act.planEdit}」</span></div><ul>${list(p.assumptions,x=>`<li>${esc(x)}</li>`)}</ul></div>`:""}
-    <section class="pc-sec"><div class="pc-k">步骤（${(p.steps||[]).length}）${(p.skills||[]).length?`· 用技能 ${esc(p.skills.join("、"))}`:""}</div><ol>${list(p.steps,x=>`<li>${esc(x)}</li>`)}</ol>
-      ${(p.folders||[]).length?`<div class="hint" style="margin:4px 0 0">先看：${list(p.folders,f=>`<code>${esc(f)}</code> `)}</div>`:""}</section>
+    ${p.steps?.length||p.skills?.length||p.folders?.length?`<section class="pc-sec"><div class="pc-k">步骤（${(p.steps||[]).length}）${(p.skills||[]).length?`· 用技能 ${esc(p.skills.join("、"))}`:""}</div><ol>${list(p.steps,x=>`<li>${esc(x)}</li>`)}</ol>
+      ${(p.folders||[]).length?`<div class="hint" style="margin:4px 0 0">先看：${list(p.folders,f=>`<code>${esc(f)}</code> `)}</div>`:""}</section>`:""}
     ${p.question?`<div class="nc-confirm"><b>待决策</b>${esc(p.question)}</div>`:""}`;
+  if(inline) return `<div class="xc-plan-body">${p.tier||proj?`<div class="pc-h">${p.tier?`<span class="src">${esc(p.tier)}</span>`:""}${proj}</div>`:""}${brief}${goal}${body}</div>`;
   return `<div class="plan-card ${wait?"wait":""}">${head}${brief}${goal}${body}</div>`;   // 照计划做 / 改计划 are in the panel above
 }
 /* 走哪条路：固定套路的事后台做完；其余做到交接点交给本人接着聊。小清写计划时定，本人在这里改 */

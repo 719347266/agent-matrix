@@ -456,11 +456,44 @@ function itemLiveTurn(item){
   const turn={since:j.since,blocks:steps.map(t=>({k:"step",t}))};
   return `<div class="xc-row xb xc-stage">${brandIcon(j.driver,26)}<div class="xc-turn"><div class="xc-who">${esc(j.driver||"执行 AI")}</div>${xbLiveInner(turn,steps.length?"正在做…":"正在思考…")}</div></div>`;
 }
-function finishedTurn(m){
+// Both entrances show the same timeline. Combine a completed run with its last plain
+// execution reply; retain questions, deliveries, actions and all original message IDs.
+function itemTurnMessages(messages){
+  const hidden=new Set(), replies=new Map();
+  let run=null, reply=null, previous=null;
+  const finish=()=>{
+    if(!reply) return;
+    hidden.add(run);
+    replies.set(reply,{...reply,run});
+  };
+  for(const m of messages){
+    if(run&&(m.kind==="item_run"||m.from==="me"||m.at>run.ended)){
+      finish(); run=reply=previous=null;
+    }
+    if(m.kind==="item_run"){run=m.ended?m:null; continue;}
+    if(!run||m.at<run.at||!m.at) continue;
+    if(m.sender==="system") continue;
+    if(m.model!==run.model||!m.text||m.ask||m.note||m.handoff||m.url||m.v||m.plan_round||m.undo){
+      previous=null; continue;
+    }
+    if(m.kind==="thread"&&m.sender==="ai"){
+      reply=m;
+      if(previous&&!previous.kind&&previous.text===m.text) hidden.add(previous);
+      previous=m;
+    }else if(!m.kind&&m.from==="xiaobo"&&!m.failed&&!m.stopped&&!m.fallback&&!m.steps?.length&&!m.actions?.length&&!m.files?.length){
+      // The chat log and item history can both echo the same words in one run.
+      // Repeated words on a later turn or from a different AI remain independent.
+      if(previous?.kind==="thread"&&previous.text===m.text) hidden.add(m);
+      previous=m;
+    }else previous=null;
+  }
+  finish();
+  return messages.filter(m=>!hidden.has(m)).map(m=>replies.get(m)||m);
+}
+function finishedWork(m){
   const rows=(m.steps||[]).map(cleanStep);
   const label=({blocked:"遇到阻碍 · 处理了",failed:"未完成 · 处理了",released:"已退回队列 · 处理了",cancelled:"已停止 · 处理了"})[m.status]||"处理了";
-  const body=rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds,false,label)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:`<div class="xc-wh">${label} ${m.seconds} 秒</div>`;
-  return `<div class="xc-row xb">${brandIcon(m.model,26)}<div class="xc-turn"><div class="xc-who">${esc(m.model)}</div>${body}</div></div>`;
+  return rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds,false,label)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:`<div class="xc-wh">${label} ${m.seconds} 秒</div>`;
 }
 const planMessage=m=>m.kind==="thread"&&m.from!=="me"&&(m.plan_round||m.model==="小清"&&/^(?:计划写好了，等你看一眼：|计划：)/.test(m.text));
 function planMessageCard(m,item,v,latest,actionable){
@@ -474,14 +507,14 @@ function xbHim(m,newest,item=null){
   const undoBtn=u=>u&&u.kind&&u.v?`<button class="lnk" onclick="specUndo(${esc(JSON.stringify(u.kind))},${Number(u.v)})">撤销</button>`:"";   // a memory template changed: take it back here
   if(m.sender==="system"||m.kind==="thread"&&m.model==="系统") return `<div class="xc-notice">${chatText(cleanStep(m.text),item)}${m.undo?" "+undoBtn(m.undo):""}</div>`;
   const rows=m.steps||[];
-  const work=rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds||0,false)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:"";
+  const work=m.run?finishedWork(m.run):rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds||0,false)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:"";
   const shown=(m.actions||[]).filter(a=>!a.focus);
   const acts=shown.length?`<ul class="xc-acts">${shown.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}${undoBtn(a.undo)}</li>`).join("")}</ul>`:"";
   const body=m.failed?`<div class="xc-err"><span>!</span><div>${chatText(m.text||"")}</div></div>`:m.text?`<div class="xc-text">${chatText(cleanStep(m.text),item)}${m.undo?" "+undoBtn(m.undo):""}</div>`:"";
   const link=m.url?`<div class="xc-link"><a class="btn${m.v?" pri":""}" href="${esc(m.url)}" target="_blank" rel="noopener">${m.v?`打开文档 v${m.v}`:"查看原文"} ↗</a>${m.confirm?`<span class="hint" style="margin:0">待你确认：${esc(m.confirm)}</span>`:""}</div>`:"";
   const ok=shown.length&&shown.every(a=>a.ok);
   const own=m.kind==="thread";   // said on the item itself (the working AI, system, Jira), woven in by the server
-  const face=own&&m.model!=="小清"?brandIcon(m.sender==="jira"?"jira":(m.driver||m.model),26):own?xbAv("idle"):!newest?`<span class="xb-face"></span>`:m.failed?xbAv("oops"):ok?xbOnce("happy"):xbLive("xb-av");
+  const face=(own||item)&&m.model&&m.model!=="小清"?brandIcon(m.sender==="jira"?"jira":(m.driver||m.model),26):own?xbAv("idle"):!newest?`<span class="xb-face"></span>`:m.failed?xbAv("oops"):ok?xbOnce("happy"):xbLive("xb-av");
   return `<div class="xc-row xb${own?" xc-th":""}${m.ask?" xc-ask":""}">${face}<div class="xc-turn">${own?`<div class="xc-who">${esc(m.model||"")}</div>`:""}${work}${m.fallback?`<div class="xc-notice">${esc(m.fallback)}</div>`:""}${body}${link}${acts}
     <div class="xc-bar">${m.text&&!m.failed?`<button onclick="xbCopy('${esc(m.id||"")}')" title="复制">${XI.copy}</button>`:""}<span>${m.stopped?"已停止 · ":""}${m.model?esc(m.model)+" · ":""}${esc(String(m.at||"").slice(5,16).replace("T"," "))}</span></div></div></div>`;
 }
@@ -551,12 +584,12 @@ function conversationPane(item=null){
 }
 function xbChatCol(i=null){
   S.xbFiles=S.xbFiles||[];
-  const ms=XB_CHAT.messages||[], now=new Set(((XB_CHAT.live||{}).answers)||[]), waiting=new Set((XB_CHAT.queued||[]).filter(id=>!now.has(id)&&(XB_CHAT.thinking||XB_CHAT.paused)));
+  const linked=i||(D.items||[]).find(it=>it.rid&&it.rid===XB_CHAT.conv?.item);
+  const ms=linked?itemTurnMessages(XB_CHAT.messages||[]):XB_CHAT.messages||[], now=new Set(((XB_CHAT.live||{}).answers)||[]), waiting=new Set((XB_CHAT.queued||[]).filter(id=>!now.has(id)&&(XB_CHAT.thinking||XB_CHAT.paused)));
   const hello=`<div class="xc-hello">${xbLive("xb-av big")}<b>你好，我是小清</b><p>交由 AI 的事项，我会先梳理背景并制定计划，完成后自动核对再交给你验收。你可以随时询问进度，或直接让我调整计划、新建事项、记录偏好规则。</p>
     <div class="chips">${XB_TRY.map(t=>`<button class="chip" onclick="xbTry(${esc(JSON.stringify(t))})">${esc(t)}</button>`).join("")}</div></div>`;
   const liveRow=XB_CHAT.thinking?`<div class="xc-row xb xc-stage">${xbAv("thinking","stage-av")}<div class="xc-turn">${XB_CHAT.live?.model?`<div class="xc-who">${esc(XB_CHAT.live.model)}</div>`:""}<div id="xc-live">${xbLiveInner()}</div></div></div>`:"";
   const newest=XB_CHAT.thinking?null:[...ms].reverse().find(m=>m.from==="xiaobo");
-  const linked=i||(D.items||[]).find(it=>it.rid&&it.rid===XB_CHAT.conv?.item);
   const plans=ms.filter(planMessage), latest=Math.max(plans.length,linked?.plan?.rounds||0,...plans.map(m=>m.plan_round||0));
   const current=plans.findLast(m=>m.current_plan&&(!m.plan_round||!linked?.plan?.rounds||m.plan_round===linked.plan.rounds))||plans.findLast(m=>m.plan_round&&m.plan_round===linked?.plan?.rounds);
   const pending=!current&&linked&&planWaits(linked)?planPending(linked):"";
@@ -570,7 +603,7 @@ function xbChatCol(i=null){
       return xbHim(m,m===newest)+`<div class="xc-hand">${chatOnBtn(handedChat(linked),"btn pri")}${btn(linked,[A.chatDone,"chat_done",""])}</div>${choiceChips(linked,linked.handed?.choices,true)}`;
     }
     if(m===askAt) return xbHim(m,m===newest,linked)+replyActions;
-    if(m.kind==="item_run")return finishedTurn(m);
+    if(m.kind==="item_run")return `<div class="xc-row xb">${brandIcon(m.model,26)}<div class="xc-turn"><div class="xc-who">${esc(m.model)}</div>${finishedWork(m)}</div></div>`;
     if(planMessage(m)){
       const v=m.plan_round||latest-plans.length+plans.indexOf(m)+1;
       return planMessageCard(m,linked,v,latest,!!linked&&m===current);
