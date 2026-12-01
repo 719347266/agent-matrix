@@ -13,7 +13,7 @@ from . import account_gate, membership, memories
 from .config import load
 from .models import MatrixError
 from .sources import context_auth as auth, context_readers as readers
-from .sources import notes_read
+from .sources import domestic_crm, notes_read
 from .state import exclusive_lock
 
 
@@ -32,7 +32,7 @@ def view(root, cfg, owner):
             "name": name,
             "connected": bool(entry),
             "enabled": bool(entry.get("enabled")),
-            "oauth": bool(regions) if kind == "zoho" else bool(cid and (kind != "hubspot" or secret)),
+            "oauth": bool(regions) if kind == "zoho" else bool(cid and (kind not in {"hubspot","xiaoshouyi"} or secret)),
             "regions": regions,
             "count": entry.get("count"),
             "last": entry.get("last", 0),
@@ -52,7 +52,7 @@ def _allowed(root, owner, cfg, kind, adding=False):
         ok, _, why = membership.check_connect(root, cfg, kind)
         if not ok:
             raise MatrixError(why)
-    elif kind not in membership.selection(root, cfg)["allowed"]:
+    elif membership.source_kind(kind) not in membership.selection(root, cfg)["allowed"]:
         raise MatrixError("此来源已暂停，可在会员页调整保留的来源。")
 
 
@@ -74,6 +74,8 @@ def _change(root, owner, kind, update, *, revision=None):
 
 
 def _read(kind, creds):
+    if kind in domestic_crm.FIELDS:
+        return domestic_crm.read(kind, creds)
     if kind in notes_read.KINDS:
         return notes_read.read(kind, creds)
     return readers.read(kind, creds)
@@ -141,7 +143,7 @@ def tick(root, cfg):
     owner = account_gate.require(root)["user"]
     allowed = membership.selection(root, cfg)["allowed"]
     for kind in enabled:
-        if kind in allowed:
+        if membership.source_kind(kind) in allowed:
             try:
                 sync(root, cfg, owner, kind)
             except MatrixError:
@@ -182,6 +184,8 @@ def calendar_briefs(root, allowed, now=None):
 
 
 def _manual(kind, body):
+    if kind in domestic_crm.FIELDS:
+        return domestic_crm.credentials(kind, body)
     if kind in notes_read.KINDS:
         return notes_read.credentials(kind, body)
     if kind == "obsidian":

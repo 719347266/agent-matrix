@@ -1385,6 +1385,14 @@ const BG_SOURCES={
   zoho:["Z","按账号所在数据中心读取客户和商机。"],
   yuque:["雀","读取所选知识库或文档中的人物和项目资料。"],
   siyuan:["思","从这台电脑上的思源读取所选笔记本。"],
+  wecom_customers:["企","读取授权成员的客户资料、标签和跟进备注。"],
+  fxiaoke:["纷","读取客户、联系人、商机与销售记录。"],
+  xiaoshouyi:["销","读取客户、联系人、商机和最近 30 天的跟进记录。"],
+};
+const CRM_FIELDS={
+  wecom_customers:[["corp_id","企业 ID"],["secret","客户联系应用 Secret","password"],["members","获授权成员的 UserID，用逗号分隔"]],
+  fxiaoke:[["app_id","应用 ID"],["secret","应用 Secret","password"],["permanent_code","企业永久授权码","password"],["user","读取成员的 OpenUserID"]],
+  xiaoshouyi:[["access_token","企业集成连接器的访问令牌","password"],["company_type","活动关联的客户对象编号（选填）"],["person_type","联系人对象编号（选填）"],["deal_type","商机对象编号（选填）"]],
 };
 function backgroundSourceRows(st){
   const states=st.context_sources||{};
@@ -1401,8 +1409,10 @@ function backgroundSourceRows(st){
       const pages=["notion_pages","yuque"].includes(k)?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物资料":"项目资料"}（每行一个${k==="yuque"?"知识库或文档链接":"页面 ID"}）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):k==="siyuan"?button("notebooks","选择笔记本")+'<div id="ctx-books"></div>':"";
       const folder=k==="obsidian"?input("folder","笔记库或文件夹")+button("folder","选择文件夹"):"";
       const dc=k==="zoho"?`<label>数据中心 <select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].filter(([v])=>!x.regions?.length||x.regions.includes(v)).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
-      const auth=x.oauth?button("authorize","通过账号授权"):!folder&&!pages?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
-      form=`<div class="mail-form">${token}${pages}${folder}${dc}${token||folder?button("connect","检测并接入"):""}${auth}${button("close","收起")}</div>`;
+      const fields=(CRM_FIELDS[k]||[]).map(args=>input(...args)).join("");
+      const deal=k==="fxiaoke"?'<label>商机对象 <select id="ctx-deal_object"><option>NewOpportunityObj</option><option>SalesOpportunityObj</option><option>OpportunityObj</option></select></label>':"";
+      const auth=x.oauth?button("authorize","通过账号授权"):!folder&&!pages&&!fields?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
+      form=`<div class="mail-form">${token}${pages}${folder}${dc}${fields}${deal}${token||folder||fields?button("connect","检测并接入"):""}${auth}${button("close","收起")}</div>`;
     }
     const status=x.error?`<span role="status">${esc(x.error)}</span>`:x.count!=null?`上次读到 ${esc(String(x.count))} 条资料`:"";
     const title=`<span aria-hidden="true" class="src-monogram">${icon}</span> ${esc(x.name)}`;
@@ -1423,6 +1433,8 @@ async function contextAction(kind,op){
   if(op==="notebooks") body.token=val("token");
   if(op==="authorize") body.dc=val("dc")||"us";
   if(op==="connect"){
+    for(const [key] of CRM_FIELDS[kind]||[])body[key]=val(key);
+    if(kind==="fxiaoke")body.deal_object=val("deal_object");
     body.token=val("token"); body.folder=val("folder");
     body.pages=["person","project"].flatMap(type=>val(type).split(/\s+/).filter(Boolean).map(id=>({kind:type,id})));
     if(kind==="siyuan") body.pages=Array.from(document.querySelectorAll("#ctx-books select")).filter(el=>el.value).map(el=>({id:el.dataset.book,kind:el.value}));

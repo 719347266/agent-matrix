@@ -47,6 +47,9 @@ def app_keys(cfg, kind, dc=None):
 
 
 def protocol(kind, dc):
+    if kind == "xiaoshouyi":
+        return ("https://crm.xiaoshouyi.com/oauth/oauth2/authorize.action",
+                "https://api.xiaoshouyi.com/oauth2/token.action", "", {})
     if kind == "google_workspace":
         return (
             "https://accounts.google.com/o/oauth2/v2/auth",
@@ -83,7 +86,7 @@ def protocol(kind, dc):
 
 def start(root, owner, cfg, kind, dc, port, revision=""):
     cid, secret = app_keys(cfg, kind, dc)
-    if not cid or kind in {"hubspot", "zoho"} and not secret:
+    if not cid or kind in {"hubspot", "zoho", "xiaoshouyi"} and not secret:
         raise MatrixError("请先配置此供应商的开发者应用。")
     auth, _, scope, extra = protocol(kind, dc)
     state = secrets.token_urlsafe(32)
@@ -101,6 +104,8 @@ def start(root, owner, cfg, kind, dc, port, revision=""):
     if use_pkce:
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         params.update(code_challenge=challenge, code_challenge_method="S256")
+    if not scope:
+        params.pop("scope")
     with _LOCK:
         now = time.monotonic()
         for k, v in list(_PENDING.items()):
@@ -145,6 +150,7 @@ def finish(root, owner, cfg, state, code):
             "refresh_token": data["refresh_token"],
             "expires": time.time() + int(data.get("expires_in", 3600)) - 60,
             "instance": data.get("instance_url", ""),
+            **({"redirect_uri":p["redirect"]} if kind == "xiaoshouyi" else {}),
         },
         p["revision"],
     )
@@ -156,6 +162,8 @@ def refresh(cfg, kind, creds):
     _, url, _, _ = protocol(kind, creds.get("dc", "us"))
     cid, secret = app_keys(cfg, kind, creds.get("dc"))
     form = {"client_id": cid, "refresh_token": creds["refresh_token"], "grant_type": "refresh_token"}
+    if kind == "xiaoshouyi":
+        form["redirect_uri"] = creds["redirect_uri"]
     if secret:
         form["client_secret"] = secret
     data = exchange(url, form=form)

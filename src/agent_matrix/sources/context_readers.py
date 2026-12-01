@@ -20,6 +20,9 @@ LABELS = {
     "zoho": "Zoho CRM",
     "yuque": "语雀",
     "siyuan": "思源笔记",
+    "wecom_customers": "企业微信 · 客户联系",
+    "fxiaoke": "纷享销客",
+    "xiaoshouyi": "销售易",
 }
 ZOHO_DOMAINS = {
     "us": "com",
