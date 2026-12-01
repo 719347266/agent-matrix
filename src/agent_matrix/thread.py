@@ -56,6 +56,10 @@ URL = re.compile(r"https?://[^\s；;，,)）]+")
 OWNER_ACTS = ("本人挂起：", "本人把交付链接换成", "本人加了交付", "本人把这件事交给了", "本人 把这件事交给了")
 # What happened to a run, not something the AI said: stopped (worker), not done and retried later (itemwork.defer)
 RUN_EVENTS = ("这一轮超时", "GPT 没有启动", "本轮已停止", "没做成，已尝试")
+# What the owner did by hand that earlier versions stored as the owner's words to the AI (me/say): a reply or a group
+# notice sent from its card (replies, before it kept its own outgoing_ records) and 「接着等」 on a reminder (reminders,
+# now written as a note). The owner's record, read as such; the stored rows are left as they are.
+OWNER_RECORDS = re.compile(r"^(?:已回复对方：|已在 [^\n：]{1,40} 发群通知：|还没好：.*，接着等$)", re.S)
 
 
 def closed(root, record_id, by, how, note=None, at=None):
@@ -196,6 +200,8 @@ def history(root, record_ids=None):
                 if fixed[0] != "ai":
                     sender, kind, text, url = fixed
                     driver = None
+            if sender == "me" and kind == "say" and OWNER_RECORDS.match(text or ""):
+                kind = "note"   # done by hand, not said to the AI: no reply awaited, not a correction to learn from
             from .modelnames import driver_label, legacy_text
             driver = driver_label(driver)
             if original_sender != "me":

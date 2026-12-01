@@ -231,7 +231,7 @@ def act(root, rid, op):
         _set(root, rid, status="open", hit=None, rejected=sorted(set(r["rejected"]) | {r["hit"]["key"]}))
         if r["record_id"]:
             from . import thread
-            thread.add(root, r["record_id"], "me", "say", f"还没好：{r['wait_for']}，接着等")
+            thread.add(root, r["record_id"], "me", "note", f"还没好：{r['wait_for']}，接着等")   # the owner's record, not words to the AI
     elif op == "cancel":
         _set(root, rid, status="cancelled")
     else:

@@ -114,5 +114,27 @@ class OwnerSaid(unittest.TestCase):
                 ("me", None, "先别发，等法务", False), ("me", None, "挂起：等法务确认第 3 条", True),   # a record, not words to the AI
                 ("me", None, "退回：少了违约金那段", False)])
 
+    def test_a_reply_sent_and_waiting_on_were_done_by_hand(self):
+        # as earlier versions stored them: the owner's words to the AI (me/say), so 「给执行 AI」 in both conversations
+        for k, text in enumerate(("已回复对方：好的，周五前给你", "已在 Slack #产品群 发群通知：2.4 已上线", "还没好：法务回复，接着等",
+                                  "已经回复对方了吗？", "已回复对方的那段先别动")):
+            thread.add(self.root, "rec12", "me", "say", text, at=f"2026-12-01T10:0{k}:00+08:00")
+        self.assertEqual([k for _, k, _, _ in self.said()], ["note", "note", "note", "say", "say"],
+                         "what was done is a record; the owner's own words to the AI stay words")
+        cid = xiaobo_chat.for_item(self.root, "rec12", 12, "等法务确认合同")
+        for shown in (xiaobo_chat.with_thread(self.root, [], cid=cid), xiaobo_chat.with_thread(self.root, [], rid="rec12")):
+            self.assertEqual([m["note"] for m in shown], [True, True, True, False, False])
+        latest, _ = measure({"rec12": {"messages": [m for m in thread.history(self.root, ["rec12"])["rec12"]["messages"]
+                                                    if m["kind"] == "note"]}}, datetime.now(TZ))
+        self.assertNotIn("rec12", {k for k, v in latest.items() if v and v.get("sent_at")}, "nothing waits for the AI's answer")
+
+    def test_a_reply_sent_now_is_not_said_to_the_ai(self):
+        from agent_matrix import replies
+        replies._record(self.root, "rec12", {"status": "sent", "version": "v1", "name": "张三"}, "", "已回复 张三 · 好的，周五前给你")
+        (who, kind, text, driver), = self.said()
+        self.assertEqual((who, kind), ("system", "outgoing_reply"))
+        shown = xiaobo_chat.with_thread(self.root, [], rid="rec12")
+        self.assertEqual((shown[0]["from"], shown[0].get("outgoing_slot")), ("xiaobo", "reply"), "a line of what happened, not 「给执行 AI」")
+
 if __name__ == "__main__":
     unittest.main()

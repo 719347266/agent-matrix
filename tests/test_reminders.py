@@ -40,6 +40,9 @@ class ReminderTests(unittest.TestCase):
         # 还没好: this evidence no longer counts, the reminder waits again
         reminders.act(self.root, rid, "notyet")
         self.assertEqual(reminders.get(self.root, rid)["status"], "open")
+        kept = thread.history(self.root, ["recA"])["recA"]["messages"][-1]
+        self.assertEqual((kept["from"], kept["kind"], kept["text"]), ("me", "note", "还没好：App 审核通过，接着等"),
+                         "the owner's record of what they did, not words to the working AI")
         self.assertFalse(reminders.hit(self.root, rid, ev), "the same evidence does not trigger again")
         self.assertTrue(reminders.hit(self.root, rid, {**ev, "message_id": "mail:2", "quote": "审核已通过，可以发布"}))
         reminders.act(self.root, rid, "done")
