@@ -1415,7 +1415,7 @@ function srcCard(id,name,st,s,rows){
   const bodyRows=rows+(hasPoll?srcPollRow(s,id):"")+undo;
   const tags=betaTag(id)+(pending?srcTag("未完成","开始接入但还没完成，不影响使用，可随时继续"):"");
   return `<div class="src-card${cls==="bad"?" attn":""}${configured?"":" unconf"}" data-src="${id}">
-    <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}${tags}</span>${rightMeta}<span class="src-chev">${open?"▾":"›"}</span></button>
+    <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}${tags}</span>${rightMeta}<span class="src-chev">${open?"↓":"›"}</span></button>
     ${open?`<div class="src-body"><div class="list">${bodyRows}</div></div>`:""}</div>`;
 }
 const CONTEXT_DESC={

@@ -126,6 +126,29 @@ class ExpectedDue(unittest.TestCase):
         self.assertIsNone(versions.due_date("下周"))
         self.assertIsNone(versions.due_date("2026-02-30"))
 
+    def test_project_resources_group_records_but_keep_distinct_tables(self):
+        book = "https://example.feishu.cn/base/Abc"
+        def source(table, row, name=""):
+            return f"飞书《排期》{name} {book}?view=ve1&record={row}&table={table}"
+        for version, url in [("1", source("tblA", "r1")), ("2", source("tblA", "r2")), ("3", f"《排期》{book}")]:
+            versions.upsert(self.root, "示例 App", version, source=url)
+        c = project_memory.cards(self.root)[0]
+        self.assertEqual(c["resources"], f"[排期]({book}?table=tblA)")
+        versions.upsert(self.root, "示例 App", "4", source=source("tblA", "r3", "数据表「需求池」"))
+        versions.upsert(self.root, "示例 App", "5", source=source("tblB", "r4", "子表《发版》"))
+        c = project_memory.cards(self.root)[0]
+        self.assertEqual(c["resources"].splitlines(), [f"[排期 · 需求池]({book}?table=tblA)", f"[排期 · 发版]({book}?table=tblB)"])
+
+    def test_project_resources_preserve_specific_links_and_distinct_documents(self):
+        book = "https://demo.larksuite.com/base/FAKE"
+        reference = book + "?table=tbl1&record=r1"
+        other = "https://example.org/view?document=1#review"
+        index = project_memory._resource_index
+        self.assertEqual(index([("记录", reference, ""), ("评审", other, "")]), f"[记录]({reference})\n[评审]({other})")
+        self.assertEqual(index([("资料", book+"?table=tbl1", ""), ("资料", book+"?table=tbl2", "")]).splitlines(),
+                         [f"[资料 · 数据表 1]({book}?table=tbl1)", f"[资料 · 数据表 2]({book}?table=tbl2)"])
+        self.assertEqual(len(index([("同名", other, ""), ("同名", other.replace("=1","=2"), "")]).splitlines()), 2)
+
     def test_project_memory_edit_is_used_for_work_and_survives_ai_refresh(self):
         xiaobo.write_dossier(self.root,"示例 App","项目","# 示例 App\n排期应用。第二句。\n- 定过：发布前评审\n资料：[评审稿](https://example.com/review)")
         c=project_memory.cards(self.root)[0]

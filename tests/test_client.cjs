@@ -716,7 +716,7 @@ function reset(item) {
   evaluate("globalThis.keptLib=D.memory.library");
   evaluate(`D.memory.project_cards=[{id:1,name:"示例 App",summary:"团队的排期工具。",decisions:"先验证再发布",resources:"[评审稿](https://example.com/review)",versions:[{id:1,name:"2.3",status:"current",stage:"进行中",period:"11 月",note:"会员改版"},{id:2,name:"2.2",status:"done",stage:"已结束",period:"",note:""}]}]; D.memory.verdicts={"通过":3,"退回":1,"要改":0}`);
   const ver=evaluate('memPage()');
-  for (const label of ["示例 App","团队的排期工具","2.3","进行中","会员改版","历史版本 · 1","已定的事","评审稿","相关事项","openMemoryItems(1)","editProjectMemory(1)","重新整理"]) assert.ok(ver.includes(label),label);
+  for (const label of ["示例 App","团队的排期工具","2.3","进行中","会员改版","展开历史版本","收起历史版本","（1）","已定的事","评审稿","相关事项","openMemoryItems(1)","editProjectMemory(1)","重新整理"]) assert.ok(ver.includes(label),label);
   assert.doesNotMatch(ver,/AI 归类|预期事项|已发生|不适用|近期自动记录|ver-item/);
   assert.match(evaluate('S.memTab="lib"; memPage()'),/近 30 天评审：通过 3 · 退回 1 · 要改 0/);
   evaluate('D.memory.project_cards=[]; D.memory.verdicts={}; D.memory.library=globalThis.keptLib');
@@ -1321,7 +1321,7 @@ function reset(item) {
   assert.match(steps,/aria-label="已完成">✓<\/span><span>核对尺寸/);
   assert.match(steps,/class="xc-step-icon pending" role="img" aria-label="未开始"><\/span><span>等待发布/);
   assert.match(steps,/aria-label="正在做"><span class="xc-spin"><\/span><\/span><span>整理文档/);
-  assert.match(xc, /怎样了[\s\S]*id="xc-live"[\s\S]*正在工作…[\s\S]*1[12]s[\s\S]*xc-act note[\s\S]*我先查一下[\s\S]*✓<\/span><span>读 r118.json[\s\S]*xc-text">[\s\S]*在等你验收<span class="xc-caret">[\s\S]*52 呢[\s\S]*排队中 ▾/, "the live turn sits between the words it answers and the ones that wait");
+  assert.match(xc, /怎样了[\s\S]*id="xc-live"[\s\S]*正在工作…[\s\S]*1[12]s[\s\S]*xc-act note[\s\S]*我先查一下[\s\S]*✓<\/span><span>读 r118.json[\s\S]*xc-text">[\s\S]*在等你验收<span class="xc-caret">[\s\S]*52 呢[\s\S]*排队中 ↓/, "the live turn sits between the words it answers and the ones that wait");
   assert.match(xc, /class="xc-card busy"/, "busy: an empty box's send button stops it");
   evaluate('S.xbQ="b"'); xc = evaluate("xiaoboPage()");
   assert.match(xc, /xbEditStart\('b'\)">编辑<[\s\S]*xbWithdraw\('b'\)">取消发送</); assert.ok(!/xbWithdraw\('a'\)/.test(xc), "the words being answered cannot be taken back");

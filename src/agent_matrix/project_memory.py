@@ -5,7 +5,7 @@ from pathlib import Path
 import hashlib
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from . import db as database
 from .models import MatrixError
@@ -21,6 +21,48 @@ def dossier_path(root, name):
     if not name:
         raise ValueError("档案名不能为空。")
     return Path(root) / "state" / "xiaobo" / "档案" / f"{name}.md"
+
+
+def _resource_index(entries):
+    """Group Feishu/Lark record and view links at the table level. Other destinations keep their original URLs."""
+    docs = {}
+    destinations = {}
+    for label, url, table_name in entries:
+        try:
+            parts = urlsplit(url)
+            host = parts.hostname or ""
+            feishu = any(host == d or host.endswith("." + d) for d in ("feishu.cn", "larksuite.com", "larkoffice.com"))
+        except ValueError:
+            continue
+        if feishu and re.fullmatch(r"/(?:base|wiki|docx?|docs)/[a-zA-Z0-9]+/?", parts.path):
+            query = parse_qsl(parts.query, keep_blank_values=True)
+            table = dict(query).get("table", "")
+            keep = [(k, v) for k, v in query if k not in {"table","view","record","field","from","from_source","share_from"}]
+            doc = parts._replace(path=parts.path.rstrip("/"), query=urlencode(keep), fragment="").geturl()
+            target = urlsplit(doc)._replace(query=urlencode(keep + ([("table", table)] if table else []))).geturl()
+        else:
+            doc, target, table = url, url, ""
+        destinations.setdefault(doc, set()).add(url)
+        tables = docs.setdefault(doc, {})
+        old = tables.get(table)
+        if old is None or (table_name and not old[1]):
+            tables[table] = (label, table_name, target)
+    lines = []
+    for doc, tables in docs.items():
+        # A book-level link adds no destination when its tables are already listed.
+        if len(tables) > 1:
+            tables.pop("", None)
+        for index, (label, table_name, target) in enumerate(tables.values(), 1):
+            if len(destinations[doc]) == 1:
+                target = next(iter(destinations[doc]))  # retain a deliberately selected record/anchor
+            if not label and len(tables) > 1:
+                label = "数据表"
+            if table_name:
+                label += " · " + table_name
+            elif len(tables) > 1 and sum((other[0] or "数据表") == label and not other[1] for other in tables.values()) > 1:
+                label = f"{label} · 数据表 {index}" if label != "数据表" else f"数据表 {index}"
+            lines.append(f"[{label}]({target})" if label else target)
+    return "\n".join(lines)
 
 
 def _facts(root, db, pid, name):
@@ -42,17 +84,27 @@ def _facts(root, db, pid, name):
         if re.search(r"资料|索引|评审稿|主稿", line):
             for label, url in LINK.findall(line):
                 links.setdefault(url, label)
-    schedules = {}
+    schedules = []
     for (source,) in db.execute("SELECT DISTINCT source FROM versions WHERE project_id=? AND source LIKE '%http%'", (pid,)):
         for url in re.findall(r'https?://[^\s）)】>]+', source):
             title = re.search(r"《([^》]+)》", source)
-            schedules.setdefault(url, title[1] if title else "版本排期")
-    links = schedules | links
-    facts = {"summary": summary, "decisions": "\n".join(dict.fromkeys(decisions)),
-             "resources": "\n".join(f"[{label}]({url})" for url, label in links.items())}
+            # A row URL identifies the table, but its opaque ID gives no evidence for a human name.
+            table = re.search(r"(?:数据表|子表)\s*[：:]?\s*[《「“]([^》」”]+)[》」”]", source)
+            schedules.append((title[1] if title else "版本排期", url, table[1] if table else ""))
+    entries = schedules + [(label, url, "") for url, label in links.items()]
+    facts = {"summary": summary, "decisions": "\n".join(dict.fromkeys(decisions))}
     row = db.execute("SELECT fields FROM project_memory WHERE project_id=?", (pid,)).fetchone()
     overrides = json.loads(row[0]) if row else {}
-    return facts | overrides, overrides
+    facts.update(overrides)
+    if "resources" in overrides:
+        entries = []
+        for raw in overrides["resources"].splitlines():
+            line = raw.strip()
+            if line:
+                link = LINK.fullmatch(line)
+                entries.append((link[1], link[2], "") if link else ("", line, ""))
+    facts["resources"] = _resource_index(entries)
+    return facts, overrides
 
 
 def card(root, db, pid, name):

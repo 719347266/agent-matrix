@@ -433,7 +433,7 @@ function xbLiveInner(t=XB_CHAT.live||{},label=""){   // also the item drawer's o
 function xbMe(m,waiting){
   const files=(m.files||[]).length?`<div class="xc-files sent">${m.files.map(f=>xbFileChip(f)).join("")}</div>`:"";
   const editing=S.xbEdit===m.id;
-  const q=waiting?`<div class="xc-q">${editing?`<span>✎ 正在下方输入框编辑…</span>`:`<button class="lnk" onclick="S.xbQ=S.xbQ==='${esc(m.id)}'?null:'${esc(m.id)}';render()">排队中 ▾</button>`}
+  const q=waiting?`<div class="xc-q">${editing?`<span>✎ 正在下方输入框编辑…</span>`:`<button class="lnk" onclick="S.xbQ=S.xbQ==='${esc(m.id)}'?null:'${esc(m.id)}';render()">排队中 ↓</button>`}
     ${S.xbQ===m.id&&!editing?`<div class="xc-qm"><button onclick="xbEditStart('${esc(m.id)}')">编辑</button><button onclick="xbWithdraw('${esc(m.id)}')">取消发送</button></div>`:""}</div>`:"";
   return `<div class="xc-row me${waiting?" queued":""}"><div class="xc-mine">${m.kind==="thread"?`<div class="xc-who">${m.note?"记录":"给执行 AI"}</div>`:""}${files}${m.text?`<div class="xc-b">${chatText(m.text)}</div>`:""}${q}</div></div>`;
 }

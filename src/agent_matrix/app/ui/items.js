@@ -555,7 +555,7 @@ function freshGroups(list){
   return groups.map((g,k)=>{
     const shown=open.has(g.key)!==(auto||k===0), ns=g.items.map(i=>i.n);
     return `<div class="grp"><div class="grp-h" onclick="toggleGroup(${k})" role="button" aria-expanded="${shown}">
-      <span class="fold">${shown?"▾":"▸"}</span><div style="min-width:0"><div class="t">${channelIcons(g,1)}${g.tag?`<span class="pill ${g.tag==="客户"?"amber":g.tag==="会议"?"blue":""}">${esc(g.tag)}</span> `:""}${esc(g.label)}</div>
+      <span class="fold">${shown?"↓":"›"}</span><div style="min-width:0"><div class="t">${channelIcons(g,1)}${g.tag?`<span class="pill ${g.tag==="客户"?"amber":g.tag==="会议"?"blue":""}">${esc(g.tag)}</span> `:""}${esc(g.label)}</div>
       <div class="s">${g.items.length} 项${g.when?` · ${esc(g.when)}`:""}</div></div>
       <div class="acts" onclick="event.stopPropagation()"><button class="btn" onclick="groupDo([${ns}],'me')">${TERM.act.allMe}</button><button class="btn" onclick="groupDo([${ns}],'ai')">${TERM.act.allAi}</button><button class="btn ghost" onclick="groupDo([${ns}],'cancel')">${TERM.act.allCancel}</button></div></div>
       ${shown?`<div class="list">${g.items.map(i=>row(i)).join("")}</div>`:""}</div>`;
@@ -885,7 +885,7 @@ function filterContactNav(value){
 }
 function listDisplay(){
   const key=listSplit(), def=LIST_SPLITS.find(([k])=>k===key)[2], cur=listGroup();
-  return `<div class="list-display"><button type="button" class="btn" id="list-display" aria-expanded="${!!S.listMenu}" aria-controls="list-display-options" onclick="S.listMenu=!S.listMenu;render();document.querySelector('#list-display')?.focus()">显示 ▾</button>${S.listMenu?`<div class="list-menu" id="list-display-options"><div class="list-menu-title">分组方式</div>${LIST_GROUPS.map(([k,l])=>`<button type="button" id="list-group-${k}" aria-pressed="${cur===k}" onclick="setListGroup('${k}')"><span class="list-menu-check">${cur===k?"✓":""}</span>${l}${def===k?'<small>默认</small>':""}</button>`).join("")}<label class="list-menu-toggle"><input id="list-hide-empty" type="checkbox" ${listPrefs().hideEmpty?"checked":""} onchange="listPrefs().hideEmpty=this.checked;saveListPrefs();render()">隐藏空分栏</label><button type="button" onclick="S.picking=!S.picking;S.pick=new Set();S.listMenu=false;render()">${S.picking?"结束多选":"多选事项"}</button></div>`:""}</div>`;
+  return `<div class="list-display"><button type="button" class="btn" id="list-display" aria-expanded="${!!S.listMenu}" aria-controls="list-display-options" onclick="S.listMenu=!S.listMenu;render();document.querySelector('#list-display')?.focus()">显示 ↓</button>${S.listMenu?`<div class="list-menu" id="list-display-options"><div class="list-menu-title">分组方式</div>${LIST_GROUPS.map(([k,l])=>`<button type="button" id="list-group-${k}" aria-pressed="${cur===k}" onclick="setListGroup('${k}')"><span class="list-menu-check">${cur===k?"✓":""}</span>${l}${def===k?'<small>默认</small>':""}</button>`).join("")}<label class="list-menu-toggle"><input id="list-hide-empty" type="checkbox" ${listPrefs().hideEmpty?"checked":""} onchange="listPrefs().hideEmpty=this.checked;saveListPrefs();render()">隐藏空分栏</label><button type="button" onclick="S.picking=!S.picking;S.pick=new Set();S.listMenu=false;render()">${S.picking?"结束多选":"多选事项"}</button></div>`:""}</div>`;
 }
 function listBar(items){
   const key=listSplit();

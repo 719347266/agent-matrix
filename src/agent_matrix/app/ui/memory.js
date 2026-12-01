@@ -366,7 +366,7 @@ function pmSection(title,text,limit){
   const lines=(text||"").split("\n").filter(Boolean);
   if(!lines.length)return "";
   const content=rows=>rows.map(x=>`<div>${richText(x)}</div>`).join("");
-  return `<section class="pm-section"><h4>${title}</h4>${content(lines.slice(0,limit))}${lines.length>limit?`<details><summary>其余 ${lines.length-limit} 条</summary>${content(lines.slice(limit))}</details>`:""}</section>`;
+  return `<section class="pm-section"><h4>${title}</h4>${content(lines.slice(0,limit))}${lines.length>limit?`<details><summary><span class="fold-more">还有 ${lines.length-limit} 条</span><span class="fold-less">收起其余 ${lines.length-limit} 条</span></summary>${content(lines.slice(limit))}</details>`:""}</section>`;
 }
 function versionsView(){
   const M=D.memory||{}, cards=M.project_cards||[], O=M.organize||{};
@@ -376,7 +376,7 @@ function versionsView(){
     const edit=S.projectMemoryEdit, editing=edit?.base.id===c.id&&edit.owner===S._authUser;
     const count=projectMemoryItems(c.id).length, old=c.versions.filter(v=>v.status==="done"), active=c.versions.filter(v=>v.status!=="done");
     const version=v=>`<div class="pm-version"><strong>${esc(v.name)}</strong><span class="pm-stage">${esc(v.stage)}</span><time>${esc(v.period)}</time><span>${esc(v.note)}</span></div>`;
-    return `<article class="project-memory"><header><h3>${esc(c.name)}</h3>${editing?"":`<button class="btn ghost" onclick="editProjectMemory(${c.id})" aria-label="编辑${esc(c.name)}资料">编辑</button>`}</header>${editing?projectEditor(edit):`<p class="pm-summary">${esc(c.summary||"尚未填写项目简介")}</p>${active.length?`<section><h4>当前版本</h4>${active.map(version).join("")}</section>`:""}${old.length?`<details class="pm-history" ${S.pmHistory?.[c.id]?"open":""} ontoggle="(S.pmHistory||={})[${c.id}]=this.open"><summary>历史版本 · ${old.length}</summary>${old.map(version).join("")}</details>`:""}${pmSection("已定的事",c.decisions,2)}${pmSection("资料入口",c.resources,3)}<button class="pm-count" onclick="openMemoryItems(${c.id})">相关事项 · ${count} 件未结束 <span aria-hidden="true">→</span></button>`}</article>`;
+    return `<article class="project-memory"><header><h3>${esc(c.name)}</h3>${editing?"":`<button class="btn ghost" onclick="editProjectMemory(${c.id})" aria-label="编辑${esc(c.name)}资料">编辑</button>`}</header>${editing?projectEditor(edit):`<p class="pm-summary">${esc(c.summary||"尚未填写项目简介")}</p>${active.length?`<section><h4>当前版本</h4>${active.map(version).join("")}</section>`:""}${old.length?`<details class="pm-history" ${S.pmHistory?.[c.id]?"open":""} ontoggle="(S.pmHistory||={})[${c.id}]=this.open"><summary><span class="fold-more">展开历史版本</span><span class="fold-less">收起历史版本</span>（${old.length}）</summary>${old.map(version).join("")}</details>`:""}${pmSection("已定的事",c.decisions,2)}${pmSection("资料入口",c.resources,3)}<button class="pm-count" onclick="openMemoryItems(${c.id})">相关事项 · ${count} 件未结束 <span aria-hidden="true">→</span></button>`}</article>`;
   };
   return cards.map(card).join("")+`<div class="pm-tools">${tool}</div>`;
 }
