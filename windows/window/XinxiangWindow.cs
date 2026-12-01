@@ -70,6 +70,8 @@ internal sealed partial class XinxiangWindow : Form
                     var value = e.WebMessageAsJson;
                     if (useStartup && waitingForPage)
                     {
+                        if (value == "\"startup-request\"") { marks["stateRequest"]=Now; return; }
+                        if (value == "\"startup-response\"") { marks["stateResponse"]=Now; return; }
                         if (value == "\"startup-error\"") { Fail("read"); return; }
                         if (value == "\"startup-data\"") { DataLoaded(); return; }
                         if (value == "\"startup-ready\"") { PageReady(); return; }

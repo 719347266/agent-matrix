@@ -14,6 +14,9 @@ from PIL import ImageGrab
 from pywinauto import Desktop
 import psutil
 
+if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+    raise SystemExit("Only run on a disposable GitHub-hosted Windows runner")
+
 APP = Path(os.environ["LOCALAPPDATA"]) / "Programs/Xinxiang"
 PY = APP / "python"
 HOST = PY / "window/XinxiangWindow.exe"
@@ -115,6 +118,7 @@ def launch_metrics(root):
                 trace = read(file)
                 info.update(trace)
                 info["click_to_ready_ms"] = round(trace["marks"]["ready"] - begin)
+                assert trace["marks"]["stateRequest"] <= trace["marks"]["stateResponse"] <= trace["marks"]["data"]
                 assert (
                     trace["marks"]["python"]
                     <= trace["marks"]["checked"]
@@ -174,6 +178,8 @@ def faults(root):
                     assert "占用" in copied and str(root) not in copied
                     control("打开日志文件夹").invoke()
                     control("发邮件反馈").invoke()  # opens the Windows composer; never send
+                    actions = root/"logs/startup-actions.log"
+                    wait(lambda: actions.is_file() and {"logs","mail"} <= set(actions.read_text().splitlines()), 10)
                     blocker.close()
                     blocker = None
                 control("自动修复" if kind == "components" else "重试").invoke()

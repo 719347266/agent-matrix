@@ -90,7 +90,8 @@ function startupResult(message){
 async function load(){
   const seq=++loadSequence;
   let data;
-  try{ data=await api("/api/state",undefined,30000); }
+  if(nativeStartup) startupResult("startup-request");
+  try{ data=await api("/api/state",undefined,30000); if(nativeStartup) startupResult("startup-response"); }
   catch(e){
     if(seq!==loadSequence)return;
     failing=true;

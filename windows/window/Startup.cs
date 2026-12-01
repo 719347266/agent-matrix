@@ -215,15 +215,27 @@ internal sealed partial class XinxiangWindow
             if(failure!=null) File.WriteAllText(Path.Combine(Logs,"startup-failure.txt"),report,Encoding.UTF8);
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
+    private void OpenSystem(string action, string destination)
+    {
+        Process.Start(new ProcessStartInfo(destination) {UseShellExecute=true});
+        // Record the OS handoff alone. A mail draft can include diagnostics.
+        try {File.AppendAllText(Path.Combine(Logs,"startup-actions.log"), action+Environment.NewLine);}
+        catch(IOException){} catch(UnauthorizedAccessException){}
+    }
     private void Act(string op)
     {
         if(failure==null) return;
         try {
             if(op=="copy") Clipboard.SetText(report);
-            else if(op=="logs") Process.Start(new ProcessStartInfo(Logs){UseShellExecute=true});
-            else if(op=="mail") Process.Start(new ProcessStartInfo("mailto:ppt1748@gmail.com?subject="+Uri.EscapeDataString("超级清单 Windows 启动反馈")+"&body="+Uri.EscapeDataString(report+"\r\n\r\n")){UseShellExecute=true});
+            else if(op=="logs") OpenSystem("logs", Logs);
+            else if(op=="mail") OpenSystem("mail","mailto:ppt1748@gmail.com?subject="+Uri.EscapeDataString("超级清单 Windows 启动反馈")+"&body="+Uri.EscapeDataString(report+"\r\n\r\n"));
             else if(op=="retry" || op=="repair"){
-                if(failure=="webview"){ Process.Start(Application.ExecutablePath);Close(); }
+                if(failure=="webview"){
+                    if(op=="repair"){
+                        OpenLink("https://developer.microsoft.com/microsoft-edge/webview2/");
+                        statusLabel.Text="请在微软页面安装或修复 WebView2 Runtime，完成后点重试。";
+                    } else { Process.Start(Application.ExecutablePath); Close(); }
+                }
                 else BeginAttempt(op=="repair");
             }
         }catch(Exception) {statusLabel.Text="系统未能打开此操作，可在日志文件夹查看启动诊断。";native.BringToFront();}

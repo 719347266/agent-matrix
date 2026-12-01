@@ -40,7 +40,7 @@ class Startup(unittest.TestCase):
     def test_shareable_diagnostics_exclude_free_text(self):
         path = self.root/"logs/listen.log"
         path.parent.mkdir()
-        path.write_text("private@example.test token=sample\nFileNotFoundError: /Users/sample/private\n",encoding="utf8")
+        path.write_text("private@example.test token=sample\nFileNotFoundError: private-fixture-name\n", encoding="utf8")
         self.assertEqual(winstartup.safe_tail(self.root),["FileNotFoundError"])
         with self.assertRaises(ValueError):
             winstartup.Receipt(self.root,"../bad")
