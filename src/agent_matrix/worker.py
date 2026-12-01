@@ -464,7 +464,8 @@ def run_loop(root, config, *, max_jobs=200):
                     active.pop(job["id"], None)
 
     with exclusive_lock(root / "state/worker", wait=0):
-        write_status(root, running=True, pid=os.getpid(), started_at=now().isoformat(timespec="seconds"), stage="开始",
+        from .procs import started
+        write_status(root, running=True, pid=os.getpid(), process_stamp=started(os.getpid()), started_at=now().isoformat(timespec="seconds"), stage="开始",
                      step="", record_id=None, n=None, title="", lanes=width)
         lanes = [threading.Thread(target=lane, daemon=True, name=f"lane-{k}") for k in range(width)]
         try:

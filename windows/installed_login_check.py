@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
@@ -91,22 +91,23 @@ def check_page(page, password, root, uid, shots):
 
 def check_switch(page, password, root, codes, port):
     """Data follows the account: another account signs in on this computer, then the first one again."""
-    def answering():
+    def instance():
+        token = (root / "state/app-token").read_text().strip()
+        req = Request(f"http://127.0.0.1:{port}/api/space-ready", headers={"X-Xinxiang-Token": token})
         try:
-            with urlopen(f"http://127.0.0.1:{port}/api/startup", timeout=2) as reply:
-                return reply.status == 200
+            with urlopen(req, timeout=2) as response:
+                return json.load(response)
         except OSError:
-            return False
+            return {}
 
-    def restarted():
-        down, deadline = False, time.monotonic() + 60
+    def restarted(previous):
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
-            if not answering():
-                down = True
-            elif down:
-                return True
+            state = instance()
+            if state.get("ready") and state["instance"] != previous:
+                return
             time.sleep(0.1)
-        raise RuntimeError("The background program did not start again for the new account")
+        raise RuntimeError("The new account's listener did not become ready within 60 seconds")
 
     def sign_in_by_email(address):
         page.evaluate("async a => await api('/api/cloud', {op:'email_code', region:'cn', email:a})", address)
@@ -114,10 +115,11 @@ def check_switch(page, password, root, codes, port):
         return page.evaluate("async ([a, c]) => await api('/api/cloud', {op:'email_login', region:'cn', email:a, code:c})",
                              [address, code])
 
+    previous = instance()["instance"]
     page.evaluate("async () => await api('/api/cloud', {op:'logout'})")
     reply = sign_in_by_email("owner@example.com")
     assert reply.get("switch"), reply
-    restarted()
+    restarted(previous)
     page.reload()
     page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
     assert page.evaluate("D.items.length") == 0, "a new account starts with its own empty space"
@@ -126,11 +128,12 @@ def check_switch(page, password, root, codes, port):
     assert space.startswith("accounts/owner@example.com-") and (root / space / "config.yaml").is_file(), index
     assert "owner@example.com" in (root / "accounts/README.md").read_text(encoding="utf-8")
     print("PASS another account signs in: the background starts again in that account's own empty space")
+    previous = instance()["instance"]
     page.evaluate("async () => await api('/api/cloud', {op:'logout'})")
     reply = page.evaluate("async p => await api('/api/cloud', {op:'password_login', region:'cn', username:'dev@hyperlist.top', password:p})",
                           password)
     assert reply.get("switch"), reply
-    restarted()
+    restarted(previous)
     page.reload()
     page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
     assert page.evaluate("D.items.some(i => i.title === '验收用的新任务')"), "the first account's data is back as it was"
@@ -197,6 +200,11 @@ def check_install(python, folder, shots):
                 check_switch(page, password, root, codes, 47993)
                 browser.close()
         finally:
+            # This instance only uses disposable fixture accounts. Keep diagnostics even on a failed switch.
+            from shutil import copyfile
+            shots.mkdir(parents=True, exist_ok=True)
+            if (root / "logs/listen.log").is_file():
+                copyfile(root / "logs/listen.log", shots / "listen.log")
             if client.poll() is None:
                 subprocess.run(["taskkill", "/PID", str(client.pid), "/T", "/F"], check=True)
                 client.wait(15)

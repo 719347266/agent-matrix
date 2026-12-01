@@ -430,8 +430,8 @@ def _finish_login(root, p, data, name=None, label=""):
     """Sign-in done: everything from here goes into this account's own space (its data follows the account).
     Returns True when that is another space than the one running now (the background then restarts into it)."""
     from . import spaces
-    root, switched = spaces.for_login(root, p["server"], data["user_id"], label)
-    _land(root, p, data, name)
+    _, switched = spaces.for_login(root, p["server"], data["user_id"], label,
+                                   land=lambda target: _land(target, p, data, name))
     return switched
 
 

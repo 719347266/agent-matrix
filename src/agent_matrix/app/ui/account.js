@@ -248,16 +248,15 @@ async function cloudCall(body,ms=20000){
 let switchingSpace=false;
 async function openOwnSpace(){
   if(switchingSpace) return; switchingSpace=true; S.switchingSpace=true; render();
-  const wait=ms=>new Promise(r=>setTimeout(r,ms)), up=async()=>{ try{ return (await fetch("/api/startup",{cache:"no-store"})).ok; }catch{ return false; } };
-  const deadline=Date.now()+60000; let wentDown=false;
-  await wait(600);
-  while(Date.now()<deadline){
-    const ok=await up();
-    if(!ok) wentDown=true;
-    else if(wentDown||Date.now()>deadline-55000) break;   // back up after the restart (or it never visibly went down)
-    await wait(400);
-  }
-  globalThis.location?.reload?.();
+  const deadline=Date.now()+60000;
+  do {
+    try {
+      const state=await api("/api/space-ready",null,2000);
+      if(state.ready){ globalThis.location?.reload?.(); return; }
+    } catch { /* the previous service closes its socket during a switch */ }
+    await new Promise(resolve=>setTimeout(resolve,400));
+  } while(Date.now()<deadline);
+  switchingSpace=false; S.spaceRetry=true; render();
 }
 async function cloudDeleteAccount(){
   if(!(await openConfirm({title:"注销超级清单账号",body:"冷静期后删除云端账号、设备、权益与中转数据。Apple 授权将撤销。本机事项不会由此删除。",confirmText:"申请注销",danger:true}))) return;

@@ -202,7 +202,7 @@ def _new_space(base, folder):
     save_config(config, fresh)
 
 
-def for_login(root, server, user_id, label=""):
+def for_login(root, server, user_id, label="", *, land=None):
     """Where this account's sign-in and data go: (space, switched). Registers a new account on first sign-in."""
     base = base_of(root)
     k = key(server, user_id)
@@ -219,6 +219,9 @@ def for_login(root, server, user_id, label=""):
         target = space(base, entry)
         if entry["dir"] != ".":
             _new_space(base, target)
+        if land is not None:
+            # Device registration may fail. Publish the new space only after sign-in succeeds.
+            land(target)
         data["current"] = k
         save(base, data)
     return target, target.resolve() != Path(root).resolve()
@@ -356,24 +359,39 @@ def relocate(root, account):
 
 def stop_worker(root):
     """The AI employee working in a space (and what it started) stops: its account is no longer signed in."""
-    from .procs import alive
-    pid = (_read_json(Path(root) / "state/worker.json") or {}).get("pid")   # workenv.status_path
-    if not pid or not alive(pid):
+    from .procs import alive, started
+    status = _read_json(Path(root) / "state/worker.json") or {}
+    pid = status.get("pid")
+    if not status.get("running") or not pid or not alive(pid):
+        return False
+    if not status.get("process_stamp") or started(pid) != status["process_stamp"]:
         return False
     try:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=20)
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=20, check=True)
         else:
-            os.killpg(os.getpgid(int(pid)), signal.SIGTERM)   # started in its own session: the jobs go with it
+            os.killpg(int(pid), signal.SIGTERM)   # started in its own session: the jobs go with it
     except (OSError, subprocess.SubprocessError, ValueError):
         return False
     return True
+
+
+_restart_pending = threading.Event()
+before_restart = None
+pause_sources = None
 
 
 def restart_soon(delay=0.8):
     """Start the background program again, now for the account just signed in (after the reply has gone out)."""
     if not restartable:
         return False
+
+    with _lock:
+        if _restart_pending.is_set():
+            return True
+        _restart_pending.set()
+    if before_restart:
+        before_restart()
 
     def go():
         time.sleep(delay)

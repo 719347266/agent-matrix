@@ -377,6 +377,10 @@ class Consumer(threading.Thread):
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     text=True, env=env)  # stdin stays open: EOF would end the stream
             self.proc=proc
+            if self.stopped.is_set():
+                proc.terminate()
+                proc.wait()
+                return
             errors = []
             def read_errors():
                 for line in proc.stderr:
@@ -890,6 +894,22 @@ class Listener:
         config = load(self.path)
         from .itemstore import feishu_free
         self._consumers_started=False;self._consumers=[]
+        stop = threading.Event()
+        from . import mcp_link
+
+        def pause_sources():
+            for consumer in tuple(self._consumers):
+                consumer.stop()
+            self._consumers.clear()
+            self._consumers_started = False
+            mcp_link.disconnect()
+
+        def shutdown_space():
+            stop.set()
+            pause_sources()
+
+        spaces.pause_sources = pause_sources
+        spaces.before_restart = shutdown_space
         from .app import start_background
         served = start_background(self.root, config)
         threading.Thread(target=backup_loop, args=(self.root, self.path), daemon=True, name="xinxiang-backup").start()
@@ -897,16 +917,15 @@ class Listener:
         threading.Thread(target=outside_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-outside").start()
         threading.Thread(target=context_loop, args=(self.root, self.path), daemon=True, name="xinxiang-context").start()
         threading.Thread(target=hymem_loop, args=(self.root, self.path), daemon=True, name="xinxiang-hymem").start()
-        threading.Thread(target=cloud_loop, args=(self.root,), daemon=True, name="xinxiang-cloud").start()
-        from . import mcp_link   # 允许 AI 访问：开着时主动连到服务器，转来外部 AI 的只读查询
-        threading.Thread(target=mcp_link.loop, args=(self.root, threading.Event()), daemon=True, name="xinxiang-mcp").start()
+        threading.Thread(target=cloud_loop, args=(self.root, stop), daemon=True, name="xinxiang-cloud").start()
+        threading.Thread(target=mcp_link.loop, args=(self.root, stop), daemon=True, name="xinxiang-mcp").start()
         from .approval_push import slack_loop
         threading.Thread(target=slack_loop, args=(self.root, self.path, log, lambda p: self.inbox.put(("slack.item", p)),
                                                      lambda e: self.inbox.put(("slack.text", e))), daemon=True, name="xinxiang-slack-approval").start()
         from . import redact
         redact.set_root(self.root)   # technical detail goes to logs/debug.log
         log("listener started", self.root, "· 小清", f"http://127.0.0.1:{config.app_port}/" if served else "(port busy, served elsewhere)")
-        while True:
+        while not stop.is_set():
             if account_allowed(self.root) and not self._consumers_started:
                 for key, identity in [] if feishu_free(load(self.path)) else EVENTS:
                     consumer=Consumer(key, identity, self.inbox, self.status, config.lark_binary);consumer.start();self._consumers.append(consumer)

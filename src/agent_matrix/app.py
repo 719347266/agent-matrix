@@ -334,7 +334,9 @@ def cloud_action(root, body):
         elif op == "logout":
             ca.logout(root)
             from . import spaces
-            spaces.stop_worker(root)   # signed out: this account's AI employee stops too
+            spaces.stop_worker(root)
+            if spaces.pause_sources:
+                spaces.pause_sources()
         elif op == "refresh":
             ca.sync(root)
         elif op == "rename":
@@ -1442,6 +1444,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self._ok_host():
             return self._send(403, {"error": "forbidden"})
         path = urlparse(self.path).path
+        if path == "/api/space-ready":
+            if not self._authorized():
+                return self._send(403, {"error": "forbidden"})
+            from . import spaces
+            ready = spaces.current(spaces.base_of(self.server.root)).resolve() == self.server.root.resolve()
+            return self._send(200, {"ready": ready, "instance": self.server.instance})
         if path == "/api/startup":
             from hashlib import sha256
             return self._send(200, sha256(("startup:" + self.server.token).encode()).hexdigest().encode(), "text/plain")
@@ -2810,6 +2818,7 @@ def make_server(root, port):
         activity.swallowed(root, "prep_cleanup", exc)
     server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
+    server.instance = secrets.token_hex(12)
     server.daemon_threads = True
     from .commands import Commands
     server.commands = Commands(root)

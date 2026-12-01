@@ -42,3 +42,26 @@ def _alive_windows(pid):
         return code.value == 259                       # STILL_ACTIVE
     finally:
         kernel.CloseHandle(handle)
+
+
+def started(pid):
+    """OS creation stamp: a recycled PID must never receive a different worker's stop signal."""
+    if os.name != "nt":
+        import subprocess
+        probe = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True)
+        return probe.stdout.strip() or None
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    handle = kernel.OpenProcess(0x1000, False, pid)
+    if not handle:
+        return None
+    try:
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if kernel.GetProcessTimes(wintypes.HANDLE(handle), *(ctypes.byref(t) for t in times)):
+            return str((times[0].dwHighDateTime << 32) | times[0].dwLowDateTime)
+    finally:
+        kernel.CloseHandle(wintypes.HANDLE(handle))
+    return None

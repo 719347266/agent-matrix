@@ -196,6 +196,13 @@ class Spaces(unittest.TestCase):
         stop.assert_called_once_with(self.base)
         self.assertIsNone(ca.account(self.base))
 
+    def test_failed_device_registration_does_not_activate_another_space(self):
+        self.legacy(signed=OWNER)
+        initial = spaces.migrate(self.base)
+        with patch.object(ca, "_land", side_effect=ca.Unreachable()), self.assertRaises(ca.Unreachable):
+            ca._finish_login(self.base, {"server": SERVER}, {"user_id": DEV})
+        self.assertEqual(spaces.load(self.base), initial)
+
     def test_logout_stops_that_accounts_ai_employee(self):
         self.sign_in(self.base, OWNER)
         with patch.object(ca, "logout"), patch.object(spaces, "stop_worker") as stop:
@@ -207,9 +214,9 @@ class Spaces(unittest.TestCase):
             self.skipTest("process groups are POSIX; Windows uses taskkill /T")
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
         self.addCleanup(lambda: proc.poll() is None and proc.kill())
-        from agent_matrix import workenv
+        from agent_matrix import workenv, procs
         workenv.status_path(self.base).parent.mkdir(parents=True, exist_ok=True)
-        workenv.status_path(self.base).write_text(json.dumps({"running": True, "pid": proc.pid}), encoding="utf-8")
+        workenv.status_path(self.base).write_text(json.dumps({"running": True, "pid": proc.pid, "process_stamp": procs.started(proc.pid)}), encoding="utf-8")
         self.assertTrue(spaces.stop_worker(self.base))
         self.assertIsNotNone(proc.wait(10))
 

@@ -318,6 +318,7 @@ function loginGatePage(){
   const g=D?.gate;
   if(!D) return `<section class="login-page"><h1>超级清单</h1><p>${failing?"无法连接本机服务，请重试":"正在检查登录状态…"}</p>${failing?'<button class="btn" onclick="load()">重试</button>':""}</section>`;
   if(S.switchingSpace||g?.state==="switch"){   // signed in with another account: its own data opens (nothing to confirm)
+    if(S.spaceRetry) return `<section class="login-page"><h1>资料暂时无法打开</h1><button class="btn" onclick="location.reload()">重试</button></section>`;
     if(g?.state==="switch") setTimeout(openOwnSpace,0);
     return `<section class="login-page"><h1 role="status">正在打开你的资料</h1></section>`;
   }

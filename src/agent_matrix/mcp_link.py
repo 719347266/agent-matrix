@@ -75,12 +75,17 @@ def turn_on(root):
     return data
 
 
-def turn_off(root):
-    """先断开本机连接（立刻生效），再让服务器撤销所有授权；服务器连不上时记下来，联网后补上。"""
-    thread.set_settings(root, {SETTING: False, PENDING_OFF: True})
+def disconnect():
+    """Close this desktop connection while keeping the account's remote grants intact."""
     _drop_socket()
     _set(connected=False, since=None)
     _WAKE.set()
+
+
+def turn_off(root):
+    """先断开本机连接（立刻生效），再让服务器撤销所有授权；服务器连不上时记下来，联网后补上。"""
+    thread.set_settings(root, {SETTING: False, PENDING_OFF: True})
+    disconnect()
     data = cloudaccount.call(root, "PUT", "/v1/mcp/access", {"enabled": False})
     thread.set_setting(root, PENDING_OFF, False)
     return data
@@ -347,6 +352,8 @@ def _session(root, stop):
             except ValueError:
                 continue
             if isinstance(data, dict) and data.get("type") == "call":
+                if stop.is_set() or not account_gate.allowed(root):
+                    return 0
                 _answer(root, conn, data)   # 只读查询都很快，按顺序在这个线程里答
         return 0
     except (OSError, ConnectionError, ValueError):

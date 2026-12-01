@@ -88,7 +88,9 @@ jobs:
         if: always()
         with:
           name: screenshots
-          path: shots/*.png
+          path: |
+            shots/*.png
+            shots/listen.log
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
