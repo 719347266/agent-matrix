@@ -104,8 +104,12 @@ class Learning(Base):
         self.assertEqual(habits.section_of("Please stop using footnote numbers like [1]"), "依据怎么标")
         self.assertEqual(habits.section_of("The proposal should always start with the client's problem"), "结构")
         self.assertTrue(habits.DOC_WORDS.search("rewrite the proposal") and habits.SAYS_HOW.search("you should always use a table"))
-        data = {"lang": "en", "sections": {"结构": [{"text": "Problem first, then the solution", "from": []}]}}
-        self.assertIn("## Structure", habits.render(data))
+        data = {"lang": "en", "sections": {"结构": [{"text": "Problem first, then the solution", "from": ["A1"]}]},
+                "sources": {"A1": {"type": "ai_chat", "app": "Claude Code", "at": "2026-11-28"}}, "examples": [{"title": "Proposal — Acme"}]}
+        md = habits.render(data)
+        self.assertIn("## Structure\n- Problem first, then the solution (from what you told Claude Code (11-28))", md)
+        self.assertIn("## Examples", md)
+        self.assertEqual(habits.parse(md), {"结构": ["Problem first, then the solution"]})
         self.assertEqual(habits.parse("## Structure\n- Problem first"), {"结构": ["Problem first"]})
         self.assertIn("客户方案", habits.role_kinds("Account executive, enterprise sales"))
 

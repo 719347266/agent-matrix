@@ -74,7 +74,8 @@ DOC_WORDS = re.compile(r"需求|PRD|prd|文档|方案|调研|周报|月报|复�
                        r"报价|走查|说明|(?i:\b(?:doc|document|spec|proposal|report|deck|quote|template|format|outline|structure|"
                        r"section|heading|title|citation|wireframe|mock-?up|draft|memo|brief)s?\b)")
 SAYS_HOW = re.compile(r"要|别|不要|不用|应该|按|照|改成|写成|加上|去掉|必须|格式|框架|结构|标题|引用|原型|画|太|不对|不是|"
-                      r"(?i:\b(?:should|must|always|never|don'?t|do not|please use|use|write it|instead|too|wrong|follow)\b)")
+                      r"(?i:\b(?:should|must|always|never|don'?t|do not|please use|use|write it|instead|too|wrong|follow|"
+                      r"wants?|prefers?|likes?|start with|end with|keep)\b)")
 NOT_OWNER = re.compile(r"\[From Orca|Orca Lead|<system-reminder>|This session is being continued|结果\.json|交付\.md|超级清单|小清|"
                        r"你是本人的 AI 员工|本轮调用|<environment_context>|<user_instructions>|^\s*#|^\s*<|^\s*\[Schedule\]|"
                        r"^\s*Base directory for this skill|^\s*Caveat:|\[Request interrupted|^\s*\[客户端说明\]")
@@ -161,6 +162,16 @@ def resolve(root, kind):
     return kind
 
 
+def source_label_en(src):
+    """The same, for an owner who writes in English."""
+    t, at, title = src.get("type"), str(src.get("at") or "")[5:10], src.get("title") or ""
+    return {"doc": f"“{title}”", "file": f"local file “{title}”", "team": f"team {'example' if src.get('via') else 'guide'} “{title}”",
+            "ai_memory": f"your {src.get('app') or 'AI'} {src.get('what') or 'memory'} “{title}”",
+            "feedback": f"your correction{' on ' + src['item'] if src.get('item') else ''} ({at})",
+            "ai_chat": f"what you told {src.get('app') or 'an AI'} ({at})", "meeting": f"what you said in “{_clip(title, 24)}”",
+            "owner": f"your edit ({at})"}.get(t, "you")
+
+
 def source_label(src):
     """「《纸月｜推送召回｜需求》」「本人 12-01 对 #176 的纠正」「本人在 Claude Code 里说的（11-28）」"""
     t, at = src.get("type"), str(src.get("at") or "")[5:10]
@@ -184,7 +195,10 @@ def source_label(src):
 
 
 def _from_text(data, ids):
-    labels = list(dict.fromkeys(source_label(data.get("sources", {}).get(i) or {}) for i in ids if i in (data.get("sources") or {})))
+    label = source_label_en if data.get("lang") == "en" else source_label
+    labels = list(dict.fromkeys(label(data.get("sources", {}).get(i) or {}) for i in ids if i in (data.get("sources") or {})))
+    if data.get("lang") == "en":
+        return "; ".join(labels[:4]) + (" and more" if len(labels) > 4 else "")
     return "；".join(labels[:4]) + ("等" if len(labels) > 4 else "")
 
 
@@ -201,15 +215,15 @@ def render(data, project=None):
         for line in lines:
             where = _from_text(data, line.get("from") or [])
             scope = f"〔{line['scope']}〕" if line.get("scope") and project is None else ""
-            out.append(f"- {scope}{line['text']}" + (f"（来自{where}）" if where else ""))
+            out.append(f"- {scope}{line['text']}" + ((f" (from {where})" if en else f"（来自{where}）") if where else ""))
         out.append("")
     if data.get("examples"):
-        out.append("## 范例")
+        out.append("## Examples" if en else "## 范例")
         for x in data["examples"]:
             out.append(f"- 《{x.get('title')}》" + (f" {x['url']}" if x.get("url") else ""))
         out.append("")
     if data.get("team"):
-        out.append(f"## {TEAM_HEAD}")
+        out.append("## Team guides (a supplement: where they differ from what you said or wrote, yours wins)" if en else f"## {TEAM_HEAD}")
         for x in data["team"]:
             out.append(f"- 《{x.get('title')}》" + (f" {x['url']}" if x.get("url") else ""))
         out.append("")
@@ -219,7 +233,7 @@ def render(data, project=None):
 TEAM_HEAD = "团队规范（补充：和本人说的、本人写的冲突时，以本人为准）"
 
 
-FROM = re.compile(r"（来自[^（）]*）\s*$")
+FROM = re.compile(r"（来自[^（）]*）\s*$|\s\(from .*\)\s*$")
 
 
 def in_scope(scope, project):
@@ -949,7 +963,8 @@ def ai_material(root, kinds_, *, limit=14):
     owner's own work (names one of their projects): an installed public skill is not their habit."""
     try:
         from . import aisources, projects
-        hits = aisources.search(root, [w for k in kinds_ for w in [k, *KINDS.get(k, ())]], types=list(AI_TYPE), limit=60)
+        words = {**KINDS, **{k: w for pattern, kw in ROLE_KINDS for k, w in kw.items()}}
+        hits = aisources.search(root, [w for k in kinds_ for w in [k, *words.get(k, ())]], types=list(AI_TYPE), limit=60)
         names = {w for p in projects.all(root) for w in re.split(r"[\s｜|/·]+", str(p.get("name") or "")) if len(w) >= 2 and w.lower() != "app"}
     except Exception:
         return []
@@ -1032,7 +1047,7 @@ def collect(root, config, out_dir, *, client=None, consent=(), home=None):
         own = {d.get("token") for d in found}
         found += [d for d in team_docs(root, client, kinds_=list(queries), made=made) if d["token"] not in own]
     found += ai_chats(root, consent, home=home)
-    found += ai_material(root, list(KINDS) + [k for k in kinds(root) if k not in KINDS])
+    found += ai_material(root, list(queries) + [k for k in kinds(root) if k not in queries])   # the role's kinds too
     names = {getattr(config, "owner_name", "") or "", *(getattr(config, "owner_aliases", None) or [])} - {""}
     found += meetings(root, names)
     found += feedback(root)
