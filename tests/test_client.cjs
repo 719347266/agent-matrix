@@ -1557,6 +1557,13 @@ function reset(item) {
   const told = evaluate(`xbHim({id:"t1",from:"xiaobo",kind:"thread",model:"系统",text:"改了「需求文档」记忆模板的「必有内容」，加了一句：「每个状态一张原型图」。不对的话点「撤销」改回去。",undo:{kind:"需求文档",v:2}},false)`);
   assert.match(told, /改了「需求文档」记忆模板[\s\S]*onclick="specUndo\(&quot;需求文档&quot;,2\)">撤销</, "said in the conversation, with 撤销 right there");
   assert.match(evaluate(`xbHim({id:"m9",from:"xiaobo",text:"好",actions:[{ok:true,text:"改了「需求文档」记忆模板的「标题」",undo:{kind:"需求文档",v:3}}]},false)`), /specUndo\(&quot;需求文档&quot;,3\)/);
+  const native = evaluate(`nativeView({id:7,native:[
+    {ai:"Claude Code",how:"edit",name:"标题带版本",description:"需求标题带版本号",text:"标题带版本号",full:true,path:"/h/.claude/projects/p/memory/feedback_a.md",undo:true},
+    {ai:"Cindy",how:"tell",name:"需求写短",description:"",text:"只写这次改的",full:true,path:"/c/feedback_b.md"},
+    {ai:"项目里的规则文件",how:"read",name:"AGENTS",description:"",text:"先读背景",full:true,path:"/p/AGENTS.md"}]})`);
+  for (const label of ["各 AI 在这个项目里记的（3 条，存在各自的地方）","<b>Claude Code</b> · 标题带版本","nativeEditStart(7,0)\">改<","撤销上次修改","nativeEditStart(7,1)\">让 Cindy 改<","本人的项目文件，只看"])
+    assert.ok(native.includes(label), label);
+  assert.equal(evaluate("nativeView({id:8,native:[]})"), "", "nothing kept: no section");
   const round = evaluate(`xbHim({id:"t2",from:"xiaobo",kind:"thread",model:"系统",sender:"system",text:"这一轮在项目文件夹（/p/纸月）里改了这些文件：a.md、d.md",undo:{rid:"recR1abcdef",round:"0123456789ab"}},false)`);
   assert.match(round, /改了这些文件[\s\S]*onclick="xbFolderUndo\(&quot;recR1abcdef&quot;,&quot;0123456789ab&quot;\)">撤销这一轮的改动</, "a run's changes in a git folder: taken back right in the conversation");
   assert.doesNotMatch(evaluate(`xbHim({id:"t3",from:"xiaobo",kind:"thread",model:"系统",sender:"system",text:"这一轮在项目文件夹（/p/纸月）里改了这些文件：a.md",undo:null},false)`), /撤销/, "outside git, or taken back already: only the list");

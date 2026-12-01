@@ -238,7 +238,7 @@ def _cindy_dirs(folder, home=None):
         return []
 
 
-def project_memories(folder, home=None, limit=1200):
+def project_memories(folder, home=None, limit=4000):
     """What the owner's AIs keep for this folder, each where it lives: Claude's project memory (edited in place), Cindy's
     memory for the folder (changed by telling her), the folder's own rule files (the owner's, only shown)."""
     if not folder:

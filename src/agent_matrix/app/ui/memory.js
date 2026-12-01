@@ -395,6 +395,41 @@ function pmSection(title,text,limit){
   const content=rows=>rows.map(x=>`<div>${richText(x)}</div>`).join("");
   return `<section class="pm-section"><h4>${title}</h4>${content(lines.slice(0,limit))}${lines.length>limit?`<details><summary><span class="fold-more">还有 ${lines.length-limit} 条</span><span class="fold-less">收起其余 ${lines.length-limit} 条</span></summary>${content(lines.slice(limit))}</details>`:""}</section>`;
 }
+/* 各 AI 在这个项目里记的：存在各自的地方，在这里看、在原处改（Claude 直接改、可撤销；Cindy 排进整理时段交给她；项目里的规则文件只看） */
+function nativeView(c){
+  const L=c.native||[];
+  if(!L.length) return "";
+  const ed=S.nativeEdit;
+  const row=(m,i)=>{
+    const editing=ed&&ed.project===c.id&&ed.path===m.path;
+    const act=m.how==="read"?`<span class="hint">本人的项目文件，只看</span>`
+      :!m.full?`<span class="hint">太长，到 ${esc(m.ai)} 里改</span>`
+      :`<button class="lnk" onclick="nativeEditStart(${c.id},${i})">${m.how==="tell"?"让 Cindy 改":"改"}</button>${m.undo?` <button class="lnk" onclick="nativeUndo(${c.id},${esc(JSON.stringify(m.path))})">撤销上次修改</button>`:""}`;
+    const head=`<b>${esc(m.ai)}</b> · ${esc(m.name)}${m.description?`<span class="hint"> — ${esc(m.description)}</span>`:""}`;
+    if(editing) return `<div class="pm-native">${head}<textarea id="nativetext" rows="6" aria-label="改成" oninput="S.nativeEdit.text=this.value">${esc(ed.text)}</textarea><p class="hint">${m.how==="tell"?"会排进「待写回 Cindy」，每天整理时段等她这段对话空闲时交给她改。":"直接改在 Claude 这个项目的记忆文件里，改错了可以撤销。"}</p><div class="acts"><button class="btn" onclick="S.nativeEdit=null;render()">取消</button><button class="btn pri" onclick="nativeSave()">${m.how==="tell"?"交给 Cindy":"保存"}</button></div></div>`;
+    return `<details class="pm-native"><summary>${head}</summary><div class="prof-text">${esc(m.text)}${m.full?"":"…"}</div><div>${act}</div></details>`;
+  };
+  const shown=L.slice(0,5).map(row).join(""), rest=L.slice(5).map((m,i)=>row(m,i+5)).join("");
+  return `<section class="pm-section"><h4>各 AI 在这个项目里记的（${L.length} 条，存在各自的地方）</h4>${shown}${rest?`<details><summary><span class="fold-more">还有 ${L.length-5} 条</span><span class="fold-less">收起其余 ${L.length-5} 条</span></summary>${rest}</details>`:""}</section>`;
+}
+function nativeEditStart(id,i){
+  const m=(D.memory?.project_cards?.find(p=>p.id===id)?.native||[])[i];
+  if(!m) return;
+  S.nativeEdit={project:id,path:m.path,text:m.text};render();
+  setTimeout(()=>$("#nativetext")?.focus(),30);
+}
+async function nativeSave(){
+  const e=S.nativeEdit;
+  if(!e) return;
+  if(!LIVE) return toast("演示模式下暂不支持修改");
+  try{ const r=await api("/api/native-memory",{project:e.project,path:e.path,text:e.text}); S.nativeEdit=null; toast(r.reply||"已保存"); load(); }
+  catch(err){ toast(err.message||"保存失败"); }
+}
+async function nativeUndo(id,path){
+  if(!LIVE) return toast("演示模式下暂不支持修改");
+  try{ const r=await api("/api/native-memory",{project:id,path,undo:true}); toast(r.reply||"已撤销"); load(); }
+  catch(err){ toast(err.message||"撤销失败"); }
+}
 function versionsView(){
   const M=D.memory||{}, cards=M.project_cards||[], O=M.organize||{};
   const status=O.doing?"正在整理项目资料…":O.asked?"等待整理项目资料":"";
@@ -403,7 +438,7 @@ function versionsView(){
     const edit=S.projectMemoryEdit, editing=edit?.base.id===c.id&&edit.owner===S._authUser;
     const count=projectMemoryItems(c.id).length, old=c.versions.filter(v=>v.status==="done"), active=c.versions.filter(v=>v.status!=="done");
     const version=v=>`<div class="pm-version"><strong>${esc(v.name)}</strong><span class="pm-stage">${esc(v.stage)}</span><time>${esc(v.period)}</time><span>${esc(v.note)}</span></div>`;
-    return `<article class="project-memory"><header><h3>${esc(c.name)}</h3>${editing?"":`<button class="btn ghost" onclick="editProjectMemory(${c.id})" aria-label="编辑${esc(c.name)}资料">编辑</button>`}</header>${editing?projectEditor(edit):`<p class="pm-summary">${esc(c.summary||"尚未填写项目简介")}</p>${active.length?`<section><h4>当前版本</h4>${active.map(version).join("")}</section>`:""}${old.length?`<details class="pm-history" ${S.pmHistory?.[c.id]?"open":""} ontoggle="(S.pmHistory||={})[${c.id}]=this.open"><summary><span class="fold-more">展开历史版本</span><span class="fold-less">收起历史版本</span>（${old.length}）</summary>${old.map(version).join("")}</details>`:""}${pmSection("已定的事",c.decisions,2)}${pmSection("资料入口",c.resources,3)}<button class="pm-count" onclick="openMemoryItems(${c.id})">相关事项 · ${count} 件未结束 <span aria-hidden="true">→</span></button>`}</article>`;
+    return `<article class="project-memory"><header><h3>${esc(c.name)}</h3>${editing?"":`<button class="btn ghost" onclick="editProjectMemory(${c.id})" aria-label="编辑${esc(c.name)}资料">编辑</button>`}</header>${editing?projectEditor(edit):`<p class="pm-summary">${esc(c.summary||"尚未填写项目简介")}</p>${active.length?`<section><h4>当前版本</h4>${active.map(version).join("")}</section>`:""}${old.length?`<details class="pm-history" ${S.pmHistory?.[c.id]?"open":""} ontoggle="(S.pmHistory||={})[${c.id}]=this.open"><summary><span class="fold-more">展开历史版本</span><span class="fold-less">收起历史版本</span>（${old.length}）</summary>${old.map(version).join("")}</details>`:""}${pmSection("已定的事",c.decisions,2)}${pmSection("资料入口",c.resources,3)}${nativeView(c)}<button class="pm-count" onclick="openMemoryItems(${c.id})">相关事项 · ${count} 件未结束 <span aria-hidden="true">→</span></button>`}</article>`;
   };
   return cards.map(card).join("")+`<div class="pm-tools">${tool}</div>`;
 }
@@ -431,7 +466,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const memoryActions = {
-  aiSourceOff, specUndo,
+  aiSourceOff, nativeEditStart, nativeSave, nativeUndo, specUndo,
   loadContextMemory, editProjectMemory, addMemoryVersion, saveProjectMemory,
   askCatalog, askScan, boostPreset, boostSave, boostTest, editDraft, libDelete, libSave, memUndo,
   memUpdate, openScanPick, organize, ruleOp, savePosition, saveProfile, scanToggle, specProposal,

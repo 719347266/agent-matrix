@@ -955,6 +955,8 @@ def memory_view(root, items):
         tidy.quiet_once(root)   # before most changes became quiet: make the quiet ones still waiting
         from . import project_memory
         cards = project_memory.cards(root)
+        for card in cards:   # what each AI keeps for this project in its own place (shown there, changed there)
+            card["native"] = _native_memories(root, card["id"])
         organizing = next(({"by": j.get("driver"), "step": j.get("step") or ""} for j in jobs if j["kind"] == "organize"), None)
         since = (datetime.now(TZ) - timedelta(days=30)).isoformat(timespec="seconds")
         verdicts = memory.outcomes(root, since=since)
@@ -986,6 +988,20 @@ def _draft_detail(d):
     if d.get("body"):
         parts.append(("改成：" if d.get("mode") == "revise" else "加上：") + "\n" + d["body"].strip())
     return "\n\n".join(parts)
+
+
+def _native_memories(root, project_id):
+    """[{ai, path, how, name, description, text, full, undo}] for the memory page, [] when the project has no folder."""
+    try:
+        from . import nativemem, projects
+        from .thread import setting
+        folder = projects.folder_of(root, project_id)
+        if not folder:
+            return []
+        edited = {e.get("path") for e in setting(root, nativemem.UNDO_KEY, []) or []}
+        return [{**m, "undo": m["path"] in edited} for m in nativemem.project_memories(folder)]
+    except Exception:
+        return []
 
 
 def _effect(root):
@@ -2790,6 +2806,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "reply": ownerdir.undo_round(root, rid, round_id)})
                 except ValueError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
+            if path == "/api/native-memory":   # a memory one of the owner's AIs keeps for a project, changed where it lives
+                from . import nativemem, projects
+                folder = projects.folder_of(root, int(body.get("project") or 0))
+                if not folder:
+                    return self._send(400, {"ok": False, "reply": "这个项目还没有对应的文件夹。"})
+                try:
+                    reply = (nativemem.undo_edit(root, str(body.get("path") or "")) if body.get("undo")
+                             else nativemem.edit(root, folder, str(body.get("path") or ""), body.get("text") or ""))
+                except ValueError as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
+                return self._send(200, {"ok": True, "reply": reply})
             if path == "/api/memory/undo":   # 撤销 something the AI changed in the memory by itself
                 from . import tidy
                 problem = tidy.undo(root, body.get("id") or 0)
