@@ -158,7 +158,7 @@ class WorkMemory(unittest.TestCase):
                 "items": [{"n": 1, "project": "示例 App", "version": "2.3"}, {"n": 2, "project": "示例 App", "version": "2.3"},
                           {"n": 99, "project": "示例 App", "version": "2.3"}],
                 "links": [{"earlier": 1, "later": 2}, {"earlier": 2, "later": 2}],
-                "expected": [{"project": "示例 App", "version": "2.3", "title": "上线前验收", "why": "每个版本都要"}]}), encoding="utf-8")
+                "expected": [{"project": "示例 App", "version": "2.3", "title": "上线前验收", "why": "本人负责验收","url":"https://example.com/table","row":"rec1","for_owner":True}]}), encoding="utf-8")
             with patch("agent_matrix.inbox.add"):
                 out = drive.submit(self.root, None, job["id"])
             self.assertEqual((out["status"], out["versions"], out["items"], out["links"], out["expected"]), ("done", 2, 2, 1, 1))
@@ -167,8 +167,9 @@ class WorkMemory(unittest.TestCase):
             self.assertEqual((v23["status"], sorted(x["rid"] for x in v23["items"])), ("current", ["r1", "r2"]))
             self.assertEqual(projects.chosen(self.root).get("r1"), v23["project_id"], "putting it in a version puts it in the project")
             text = versions.context_text(self.root, "r2", {r["record_id"]: r for r in ROWS})
-            for part in ("示例 App · 2.3（当前）", "会员改版", "定会员积分规则（完成）", "上线前验收"):
+            for part in ("示例 App · 2.3（当前）", "会员改版", "定会员积分规则（完成）"):
                 self.assertIn(part, text)
+            self.assertNotIn("上线前验收", text, "未确认的预测不能成为 AI 做事依据")
             v24 = next(v for v in versions.all(self.root) if v["name"] == "2.4")
             versions.place(self.root, "r2", v24["id"], by=versions.OWNER)
             self.assertFalse(versions.place(self.root, "r2", v23["id"]), "the AI does not move what the owner placed")

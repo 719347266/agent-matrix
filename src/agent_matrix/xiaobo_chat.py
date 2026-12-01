@@ -755,7 +755,7 @@ def context(root, said, focus=None, config=None):
         out.append("## 本人和其它 AI 的会话（只读；要找以前聊过什么，就在对得上的 logs 里按关键词 grep，只看相关的几段）\n" +
                    "\n".join(f"- {t['ai']} · {t['folder']} · {t['count'] or ''} 个 · 最近 {t['latest']}　`{t['logs']}`" for t in talks))
     docs = xiaobo.dossiers(root)
-    out.append("## 档案\n" + ("\n".join(f"- {d['name']}（{d['kind']}）：{d['summary'][:60]}　`{d['path']}`" for d in docs[:20]) or "- 还没有"))
+    out.append("## 档案\n" + ("\n".join(f"- {d['name']}（{d['kind']}）：{d.get('project_memory') or d['summary'][:60]}　历史档案 `{d['path']}`" for d in docs[:20]) or "- 还没有"))
     out.append(where_to_look(root, focus))
     from . import keydates
     kept = keydates.summary(root, now.date())

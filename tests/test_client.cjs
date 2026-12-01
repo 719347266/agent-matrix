@@ -714,10 +714,12 @@ function reset(item) {
   // 项目与版本 and scoped rules
   evaluate('S.memTab="proj"'); assert.match(evaluate("memPage()"),/整理项目与版本/, "nothing sorted yet: one button");
   evaluate("globalThis.keptLib=D.memory.library");
-  evaluate(`D.memory.versions=[{id:1,project_id:1,project:"示例 App",name:"2.3",status:"current",status_label:"当前",period:"11 月",note:"会员改版",items:[{n:45,title:"定积分规则",status:"完成",by:"AI"}],expected:[{id:7,title:"上线前验收",why:"每个版本都要",status:"open",due:"2026-11-28"}]},{id:2,project_id:1,project:"示例 App",name:"2.2",status:"done",status_label:"已完成",items:[],expected:[]}]; D.memory.verdicts={"通过":3,"退回":1,"要改":0}`);
-  let ver = evaluate('S.memTab="proj"; memPage()')+evaluate('S.memTab="lib"; memPage()');
-  for (const label of ["项目与版本","示例 App","2.3","当前","会员改版","#45","AI 归类","1/1 项已完成","预期事项","上线前验收",">11-28<","organize({expected:7,status:'done'})","<details class=\"ver\">","重新整理","近 30 天评审：通过 3 · 退回 1 · 要改 0"]) assert.ok(ver.includes(label), label);
-  evaluate('D.memory.versions=[]; D.memory.verdicts={}; D.memory.library=globalThis.keptLib');
+  evaluate(`D.memory.project_cards=[{id:1,name:"示例 App",summary:"团队的排期工具。",decisions:"先验证再发布",resources:"[评审稿](https://example.com/review)",versions:[{id:1,name:"2.3",status:"current",stage:"进行中",period:"11 月",note:"会员改版"},{id:2,name:"2.2",status:"done",stage:"已结束",period:"",note:""}]}]; D.memory.verdicts={"通过":3,"退回":1,"要改":0}`);
+  const ver=evaluate('memPage()');
+  for (const label of ["示例 App","团队的排期工具","2.3","进行中","会员改版","历史版本 · 1","已定的事","评审稿","相关事项","openMemoryItems(1)","editProjectMemory(1)","重新整理"]) assert.ok(ver.includes(label),label);
+  assert.doesNotMatch(ver,/AI 归类|预期事项|已发生|不适用|近期自动记录|ver-item/);
+  assert.match(evaluate('S.memTab="lib"; memPage()'),/近 30 天评审：通过 3 · 退回 1 · 要改 0/);
+  evaluate('D.memory.project_cards=[]; D.memory.verdicts={}; D.memory.library=globalThis.keptLib');
   // 效果: below the rules; nothing reviewed yet → one plain line, no chart
   evaluate('S.memTab="lib"'); let eff0 = evaluate("memPage()");
   assert.match(eff0,/经验库[\s\S]*效果[\s\S]*完成几次交付验收后，此处将展示 AI 交付表现/); assert.doesNotMatch(eff0,/一次通过率|<svg/);

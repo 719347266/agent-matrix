@@ -912,9 +912,8 @@ def memory_view(root, items):
         scanning = next(({"by": j.get("driver"), "step": j.get("step") or ""} for j in jobs if j["kind"] == "profile"), None)
         from . import tidy, versions
         tidy.quiet_once(root)   # before most changes became quiet: make the quiet ones still waiting
-        n_of = {i["rid"]: i for i in items}
-        archive = [{**v, "items": [{"n": n_of[x["rid"]]["n"], "title": n_of[x["rid"]]["title"], "status": n_of[x["rid"]]["status"], "by": x["by"]}
-                                   for x in v["items"] if x["rid"] in n_of]} for v in versions.all(root)]
+        from . import project_memory
+        cards = project_memory.cards(root)
         organizing = next(({"by": j.get("driver"), "step": j.get("step") or ""} for j in jobs if j["kind"] == "organize"), None)
         since = (datetime.now(TZ) - timedelta(days=30)).isoformat(timespec="seconds")
         verdicts = memory.outcomes(root, since=since)
@@ -923,7 +922,7 @@ def memory_view(root, items):
                for e in library.entries(root)]
         return {"memory": {"library": lib, "library_problems": library.problems(root), "waiting": waiting, "recent": recent,
                            "profile": {**memory.profile(root), "draft": memory.draft(root), "asked": memory.scan_asked(root), "scanning": scanning},
-                           "versions": archive, "organize": {"asked": versions.organize_asked(root), "doing": organizing},
+                           "project_cards": cards, "project_suggestions": versions.suggestions(root), "version_count": sum(len(c["versions"]) for c in cards), "organize": {"asked": versions.organize_asked(root), "doing": organizing},
                            "verdicts": {k: sum(1 for o in verdicts if o["verdict"] == k) for k in ("通过", "退回", "要改")},
                            "effect": _effect(root),
                            "updates": [{k: u[k] for k in ("id", "type", "label", "content", "why", "created")} | {"old": u["data"].get("old") or ""}
@@ -1650,8 +1649,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, **setup_view(root)["driver"]})
                 if body.get("cancel"):
                     versions.organize_done(root)
-                if body.get("expected") and body.get("status"):
-                    versions.set_expected(root, body["expected"], body["status"])
+                from .models import MatrixError
+                from . import project_memory
+                try:
+                    if "project_memory" in body:
+                        value = project_memory.save(root, int(body["project_memory"]), body.get("revision"), body.get("fields", {}), body.get("versions", []))
+                        return self._send(200, {"ok": True, "card": value})
+                    if "expected" in body:
+                        from .manual import add
+                        versions.decide_expected(root, int(body["expected"]), body.get("action"), add)
+                        return self._send(200, {"ok": True})
+                except (ValueError, MatrixError) as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
                 if body.get("n") is not None and "version" in body:   # the owner moves one item (0 = out of any version)
                     rid = next((r["record_id"] for r in _snapshot(root).get("rows") or [] if str(r.get("编号")) == str(body["n"])), None)
                     if not rid:

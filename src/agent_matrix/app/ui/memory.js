@@ -1,3 +1,4 @@
+import { choiceField } from "./choice.js";
 import {
   $, D, LIVE, S, TODAY, api, drafts, esc, load, openConfirm, toast,
 } from "./core.js";
@@ -8,7 +9,7 @@ import {
   render,
 } from "./frame.js";
 import {
-  TERM, noteLine, oneLine, richText,
+  TERM, projectMemoryItems, noteLine, oneLine, richText,
 } from "./items.js";
 import {
   obRole,
@@ -50,13 +51,13 @@ function memPage(){
   const tab=MEM_TABS.some(([k])=>k===S.memTab)?S.memTab:"about";
   const [,tabs]=MEM_GROUPS.find(([,list])=>list.some(([k])=>k===tab));
   const body={about:aboutView,people:memPeopleView,lib:()=>libView()+effectView(),spec:specsView,proj:versionsView}[tab]();
-  return `<p class="hint">AI 执行任务前会自动读取以下记忆。日常由 AI 自动记录和更新，支持随时撤销或手动编辑；你手动修改的内容不会被 AI 覆盖。</p>`
-    +updatesView()
+  return (tab==="proj"?'<p class="hint">AI 做事前会参考这些项目资料，你可以随时修改。</p>':`<p class="hint">AI 执行任务前会自动读取以下记忆。日常由 AI 自动记录和更新，支持随时撤销或手动编辑；你手动修改的内容不会被 AI 覆盖。</p>`)
+    +(tab==="proj"?"":updatesView())
     +`<div class="seg mem-tabs" role="tablist">${MEM_GROUPS.map(([label,list])=>{ const on=list===tabs, k=on?tab:list[0][0];
         return `<button class="${on?"on":""}" role="tab" aria-selected="${on}" onclick="S.memTab='${k}';render()">${label}</button>`; }).join("")}</div>`
     +(tabs.length>1?`<div class="seg mem-sub">${tabs.map(([k,l])=>`<button class="${tab===k?"on":""}" aria-pressed="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`:"")
     +`<div class="mem-body">${body||`<div class="list"><div class="empty">暂无内容</div></div>`}</div>`
-    +contextMemory(tab)+changedView();
+    +contextMemory(tab)+(tab==="proj"?"":changedView());
 }
 /* 待确认更新：修改或删除已有记录 */
 function updatesView(){
@@ -327,21 +328,57 @@ function effectView(){
   return head+`<div class="list" style="padding:12px 14px;min-width:0">${big}${chart}<div class="hint" style="margin:0">近 8 周 · ${facts}</div>${table("按交付类型",E.by_type)}${table("按 AI",E.by_ai)}${why}</div>`;
 }
 /* 项目与版本 */
+const PHASES=[["planned","规划中"],["next","下一版"],["current","进行中"],["review","已提审"],["done","已结束"]];
+const PROJECT_FIELDS=[["summary","项目简介"],["decisions","已定的事"],["resources","资料入口"]];
+function projectEditor(edit){
+  const field=(label,key,text,lines)=>`<label>${label}<textarea rows="${lines}" aria-label="${label}" oninput="S.projectMemoryEdit.value.${key}=this.value">${esc(text||"")}</textarea></label>`;
+  const versions=edit.value.versions.map((v,i)=>{
+    const ref=`S.projectMemoryEdit.value.versions[${i}]`, input=(key,label)=>`<input aria-label="${label}" placeholder="${label}" value="${esc(v[key]||"")}" oninput="${ref}.${key}=this.value">`;
+    return `<div class="pm-edit-version">${input("name","版本号")}${choiceField({label:"阶段",rows:PHASES,value:v.status,change:ref+".status=this.value"})}${input("period","关键时间")}${input("note","版本范围")}</div>`;
+  }).join("");
+  return `<form class="pm-editor" onsubmit="event.preventDefault();saveProjectMemory()"><fieldset ${edit.busy?"disabled":""}>${PROJECT_FIELDS.map(([k,l])=>field(l,k,edit.value[k],k==="summary"?2:3)).join("")}<div class="pm-label">版本</div>${versions}<button type="button" class="btn ghost" onclick="addMemoryVersion()">添加版本</button><p class="pm-error" role="alert">${esc(edit.error||"")}</p><div class="acts"><button type="button" class="btn" onclick="S.projectMemoryEdit=null;render()">取消</button><button class="btn pri" type="submit">${edit.busy?"正在保存…":"保存"}</button></div></fieldset></form>`;
+}
+function editProjectMemory(id){
+  const card=D.memory?.project_cards?.find(p=>p.id===id);
+  if(!card)return;
+  S.projectMemoryEdit={owner:S._authUser,base:card,value:JSON.parse(JSON.stringify(card))};render();
+  document.querySelector(".pm-editor textarea")?.focus();
+}
+function addMemoryVersion(){
+  S.projectMemoryEdit.value.versions.push({id:null,name:"",status:"planned",period:"",note:""});render();
+  document.querySelectorAll(".pm-edit-version input[aria-label=版本号]").item(S.projectMemoryEdit.value.versions.length-1)?.focus();
+}
+async function saveProjectMemory(){
+  const e=S.projectMemoryEdit;
+  if(!e||e.busy||e.owner!==S._authUser)return;
+  const fields=Object.fromEntries(PROJECT_FIELDS.filter(([k])=>e.base[k]!==e.value[k]).map(([k])=>[k,e.value[k]]));
+  const versions=e.value.versions.filter(v=>!v.id||["name","status","period","note"].some(k=>v[k]!==e.base.versions.find(old=>old.id===v.id)?.[k]));
+  e.busy=true;e.error="";render();
+  try{
+    const result=await api("/api/organize",{project_memory:e.base.id,revision:e.base.revision,fields,versions});
+    if(S.projectMemoryEdit!==e||e.owner!==S._authUser)return;
+    if(!result.card)throw Error("未能确认保存，请重试。");
+    D.memory.project_cards=D.memory.project_cards.map(p=>p.id===result.card.id?result.card:p);
+    S.projectMemoryEdit=null;render();toast("项目资料已保存");await load();
+  }catch(err){if(S.projectMemoryEdit===e){e.busy=false;e.error=err.message||"保存失败，请重试。";render();}}
+}
+function pmSection(title,text,limit){
+  const lines=(text||"").split("\n").filter(Boolean);
+  if(!lines.length)return "";
+  const content=rows=>rows.map(x=>`<div>${richText(x)}</div>`).join("");
+  return `<section class="pm-section"><h4>${title}</h4>${content(lines.slice(0,limit))}${lines.length>limit?`<details><summary>其余 ${lines.length-limit} 条</summary>${content(lines.slice(limit))}</details>`:""}</section>`;
+}
 function versionsView(){
-  const M=D.memory||{}, V=M.versions||[], O=M.organize||{}, who=esc(((D.settings||{}).setup||{}).driver?.name||"你的 AI");
-  const head=`<div class="sec-h">项目与版本${V.length?`<span class="n">${new Set(V.map(v=>v.project_id)).size}</span>`:""}</div>`;
-  const status=O.doing?`<div class="callout" style="margin:0 0 10px"><div class="what"><b>${esc(O.doing.by||"AI")} 正在整理</b>${O.doing.step?`：${esc(O.doing.step)}`:""}</div></div>`
-    :O.asked?`<div class="callout" style="margin:0 0 10px"><div class="what">等待 ${who} 整理项目与版本</div><div class="acts"><button class="btn ghost" onclick="organize({cancel:true})">取消整理</button></div></div>`:"";
-  if(!V.length) return head+status+(O.doing||O.asked?"":`<div class="list" style="padding:12px 14px"><div class="d" style="margin:0 0 10px">让 AI 识别你的项目管理文档（需求池、排期表、版本计划），将现有事项按「项目 → 版本」归类、梳理先后依赖，并预判当前及后续版本的潜在事项。此后 AI 处理任务时将自动携带所属版本上下文。</div><div class="acts" style="justify-content:flex-end"><button class="btn pri" onclick="organize({ask:true})">整理项目与版本</button></div></div>`);
-  const byProject={}; for(const v of V) (byProject[v.project] ||= []).push(v);
-  const item=x=>`<div class="ver-item"><a href="#" onclick="openItem(${x.n});return false">#${x.n}</a><span class="t">${esc(x.title)}</span><span class="pill ${x.status==="完成"?"green":x.status==="待验收"?"amber":""}">${esc(x.status)}</span>${x.by==="AI"?'<span class="hint" style="margin:0">AI 归类</span>':""}</div>`;
-  const card=v=>{ const done=v.items.filter(x=>["完成","取消"].includes(x.status)).length, open=v.expected.filter(e=>e.status==="open");
-    const body=`${v.note?`<div class="d" style="margin:2px 0 6px">${esc(v.note)}</div>`:""}${v.items.map(item).join("")||'<div class="hint" style="margin:4px 0">暂无关联事项</div>'}
-      ${open.length?`<div class="ver-exp-h">预期事项</div>${open.map(e=>`<div class="ver-item"><span class="t">${e.due?`<span class="pill ${e.due<=TODAY?"amber":""}" style="margin-right:6px">${esc(e.due.slice(5))}</span>`:""}${esc(e.title)}${e.why?`<span class="hint" style="margin:0 0 0 6px">${esc(e.why)}</span>`:""}</span><button class="btn ghost" onclick="organize({expected:${e.id},status:'done'})">已发生</button><button class="btn ghost" onclick="organize({expected:${e.id},status:'dropped'})">不适用</button></div>`).join("")}`:""}`;
-    const title=`<b>${esc(v.name)}</b><span class="pill ${v.status==="current"?"blue":v.status==="done"?"green":""}">${esc(v.status_label)}</span>${v.period?`<span class="hint" style="margin:0">${esc(v.period)}</span>`:""}<span class="hint" style="margin:0 0 0 auto">${v.items.length?`${done}/${v.items.length} 项已完成`:""}</span>`;
-    return v.status==="done"?`<details class="ver"><summary class="ver-h">${title}</summary>${body}</details>`:`<div class="ver"><div class="ver-h">${title}</div>${body}</div>`; };
-  return head+status+Object.entries(byProject).map(([p,list])=>`<div class="list" style="padding:10px 14px;margin-bottom:10px"><div class="ver-p">${esc(p)}</div>${list.map(card).join("")}</div>`).join("")
-    +(O.doing||O.asked?"":`<div class="acts" style="justify-content:flex-end;margin-top:-2px"><button class="btn" onclick="organize({ask:true})">重新整理</button></div>`);
+  const M=D.memory||{}, cards=M.project_cards||[], O=M.organize||{};
+  const status=O.doing?"正在整理项目资料…":O.asked?"等待整理项目资料":"";
+  const tool=status?`<span class="hint" role="status">${status}</span>${O.asked&&!O.doing?'<button class="btn ghost" onclick="organize({cancel:true})">取消整理</button>':""}`:`<button class="btn ghost" onclick="organize({ask:true})">${cards.length?"重新整理":"整理项目与版本"}</button>`;
+  const card=c=>{
+    const edit=S.projectMemoryEdit, editing=edit?.base.id===c.id&&edit.owner===S._authUser;
+    const count=projectMemoryItems(c.id).length, old=c.versions.filter(v=>v.status==="done"), active=c.versions.filter(v=>v.status!=="done");
+    const version=v=>`<div class="pm-version"><strong>${esc(v.name)}</strong><span class="pm-stage">${esc(v.stage)}</span><time>${esc(v.period)}</time><span>${esc(v.note)}</span></div>`;
+    return `<article class="project-memory"><header><h3>${esc(c.name)}</h3>${editing?"":`<button class="btn ghost" onclick="editProjectMemory(${c.id})" aria-label="编辑${esc(c.name)}资料">编辑</button>`}</header>${editing?projectEditor(edit):`<p class="pm-summary">${esc(c.summary||"尚未填写项目简介")}</p>${active.length?`<section><h4>当前版本</h4>${active.map(version).join("")}</section>`:""}${old.length?`<details class="pm-history" ${S.pmHistory?.[c.id]?"open":""} ontoggle="(S.pmHistory||={})[${c.id}]=this.open"><summary>历史版本 · ${old.length}</summary>${old.map(version).join("")}</details>`:""}${pmSection("已定的事",c.decisions,2)}${pmSection("资料入口",c.resources,3)}<button class="pm-count" onclick="openMemoryItems(${c.id})">相关事项 · ${count} 件未结束 <span aria-hidden="true">→</span></button>`}</article>`;
+  };
+  return cards.map(card).join("")+`<div class="pm-tools">${tool}</div>`;
 }
 async function organize(body){
   if(!LIVE) return toast("演示模式下暂不支持整理");
@@ -367,7 +404,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const memoryActions = {
-  loadContextMemory,
+  loadContextMemory, editProjectMemory, addMemoryVersion, saveProjectMemory,
   askCatalog, askScan, boostPreset, boostSave, boostTest, editDraft, libDelete, libSave, memUndo,
   memUpdate, openScanPick, organize, ruleOp, savePosition, saveProfile, scanToggle, specProposal,
   specSave, useDraft,

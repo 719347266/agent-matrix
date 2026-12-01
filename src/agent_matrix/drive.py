@@ -350,8 +350,8 @@ def _triage_relations(root, job, item, verdict):
     for e in (proposed if isinstance(proposed, list) else [])[:5]:
         e = {"title": e} if isinstance(e, str) else e
         if version and isinstance(e, dict) and str(e.get("title") or "").strip():
-            versions.expect(root, version["id"], e["title"], e.get("why", ""), e.get("due", ""))
-            expected += 1
+            expected += versions.expect(root, version["id"], e["title"], e.get("why"), e.get("due"),
+                                        ref=e.get("url"), row=e.get("row"), owner=e.get("for_owner"))
     return links, expected
 
 
@@ -664,14 +664,14 @@ def _submit_organize(root, job):
                 activity.swallowed(root, "drive._submit_organize", exc)
     for e in plan.get("expected") or []:
         if isinstance(e, dict) and e.get("title") and version_id(e.get("project"), e.get("version")):
-            versions.expect(root, version_id(e.get("project"), e.get("version")), e["title"], e.get("why", ""), e.get("due", ""))
-            counts["expected"] += 1
+            counts["expected"] += versions.expect(root, vid[(e["project"], str(e["version"]))], e["title"], e.get("why"), e.get("due"),
+                                                  ref=e.get("url"), row=e.get("row"), owner=e.get("for_owner"))
     versions.organize_done(root)
     _close(root, job, "done")
-    said = f"{counts['versions']} 个版本、{counts['items']} 件事归好了，补了 {counts['links']} 条前后关系、{counts['expected']} 件预计会遇到的事"
+    said = f"{counts['versions']} 个版本、{counts['items']} 件事归好了，补了 {counts['links']} 条前后关系、{counts['expected']} 条有来源的待选建议"
     activity.log(root, "learn", "整理项目和版本：" + said, detail=job.get("driver") or "")
     try:
-        inbox.add(root, f"organize:{job['id']}", f"✓ {job.get('driver') or 'AI'} 整理好了项目和版本：{said}。到「记忆 → 项目与版本」里看看。", kind="system")
+        inbox.add(root, f"organize:{job['id']}", f"✓ {job.get('driver') or 'AI'} 整理好了项目和版本：{said}。到「记忆 → 关于事情」查看。", kind="system")
     except Exception as exc:
         activity.swallowed(root, "drive._submit_organize", exc)
     return {"ok": True, "status": "done", **counts}

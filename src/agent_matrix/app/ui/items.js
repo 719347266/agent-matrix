@@ -893,7 +893,7 @@ function listBar(items){
     const xs=items.filter(i=>listMatches(i,k));
     if(listPrefs().hideEmpty&&!xs.length&&k!==key&&k!=="need"&&k!=="new"&&k!=="all") return "";
     return `<button type="button" class="list-split ${key===k?"on":""} ${k==="done"?"ended":""}" aria-pressed="${key===k}" data-list-split="${k}" ${k==="new"?'title="最近三天收进的未结束事项"':""} onkeydown="listSplitKey(event,this)" onclick="pickListSplit('${k}')">${l}<span class="n">${xs.length}</span></button>`;
-  }).join("")}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>${S.listContext||S.view==="person"?"":suggestionList()}`;
+  }).join("")}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>${S.listContext||S.view==="person"?"":suggestionList()}${missedProjectWork()}`;
 }
 function listGroups(items,group=listGroup()){
   const buckets=new Map(), order=[];
@@ -1064,6 +1064,23 @@ function scopedWaits(){
   const ctx=S.listContext;if(!ctx)return all;
   const ids=new Set(contextItems(ctx,listItems()).map(i=>i.n));
   return all.filter(r=>{const item=r.n&&byN(r.n),parent=item&&childOf(item);return (r.n&&ids.has(r.n))||(parent&&ids.has(parent.n))||(["person","client"].includes(ctx.kind)&&r.person===ctx.name);});
+}
+const projectMemoryItems=id=>contextItems({kind:"project",id},listItems()).filter(isOpen);
+function openMemoryItems(id){
+  S.q="";S.listSplit="all";openListContext({kind:"project",id});
+}
+function missedProjectWork(){
+  const ctx=S.listContext;
+  if(S.view!=="all"||S.listDirectory&&S.listDirectory!=="projects"||ctx&&ctx.kind!=="project")return "";
+  const rows=(D.memory?.project_suggestions||[]).filter(x=>!ctx||x.project_id===ctx.id);
+  if(!rows.length)return "";
+  return `<details class="intake-suggestions" ${S.pmSuggestions?"open":""} ontoggle="S.pmSuggestions=this.open"><summary>可能漏掉的事 · ${rows.length}</summary>${rows.map(x=>`<div class="row"><div><b>${esc(x.title)}</b><div class="s">${esc(x.project)} · ${esc(x.version)} · ${esc(x.why)} <a href="${esc(x.url)}" target="_blank" rel="noopener">查看来源 ↗</a></div></div><div class="acts"><button class="btn" onclick="decideMissed(this,${x.id},'accept')">加为事项</button><button class="btn ghost" onclick="decideMissed(this,${x.id},'ignore')">忽略</button></div></div>`).join("")}</details>`;
+}
+async function decideMissed(button,id,action){
+  button.disabled=true;
+  try{await api("/api/organize",{expected:id,action});await load();toast(action==="accept"?"已加为事项":"已忽略");}
+  catch(err){toast(err.message||"处理失败，请重试");}
+  finally{button.disabled=false;}
 }
 function suggestionList(){
   if(!D.suggestions?.length) return "";
@@ -1515,7 +1532,7 @@ export {
   eventTitle, handedOver, healthDot, healthPanel, heardBack, homeLabel, homeOf, inboxPage, isDev, isNotice,
   isWorking, itemModeSeg, itemOf, itemSaidSync, jobOf, listNav, listPerspective, markItemRead,
   modeName, moveView, needCount, needsYou, noteLine, offHoursBar, oneLine, openMsg, originOf,
-  outageCard, participantEditor, participantsOf, pill, planWaits, projDot, projOf, projectTopMenu,
+  projectMemoryItems, outageCard, participantEditor, participantsOf, pill, planWaits, projDot, projOf, projectTopMenu,
   removeProject, richText, runChooser, runLine, runSummary, say, searchPage, setSetting, statusOf,
   stepButtons, subStateText, unreadCount, whoText, workPage, wsNow, xbKick, xbKicked,
 };
@@ -1523,7 +1540,7 @@ export {
 // Entry points used by inline controls and the native window.
 export const itemsActions = {
   act, apply, approvePlan, askDates, askPerson, backToList, btn, closeWaiting, dateOn, dateRemove,
-  decideSuggestion, dismissNotice, doMergePerson, filterCells, filterContactNav, flushSettling,
+  openMemoryItems, decideMissed, decideSuggestion, dismissNotice, doMergePerson, filterCells, filterContactNav, flushSettling,
   foldContactGroup, foldKind, foldListNav, foldProjectBlock, followToItem, groupDo, groupRestore, keepWaiting,
   listPrefs, listSplitKey, moveItems, newProject, openClient, openListAll, openListContext,
   openListDirectory, openListHome, openMeeting, openMsg, openPerson, openWorkSettings,
