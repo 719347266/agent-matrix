@@ -274,6 +274,21 @@ class Spaces(unittest.TestCase):
         self.addCleanup(first._only.close)
         self.assertFalse(Listener(dev / "config.yaml").only_copy(), "another account's space cannot start a second one")
 
+    def test_restart_survives_listener_main_returning_during_response_delay(self):
+        code = """
+import os, threading
+from agent_matrix import spaces
+stopped = threading.Event()
+spaces.restartable = True
+spaces.before_restart = stopped.set
+spaces._restart_process = lambda: os._exit(spaces.RESTART_CODE)
+# The handler, like an HTTP request handler, is a daemon. The listener returns on stop.
+threading.Thread(target=lambda: spaces.restart_soon(.1), daemon=True).start()
+assert stopped.wait(3)
+"""
+        child = subprocess.run([sys.executable, "-c", code], timeout=10)
+        self.assertEqual(child.returncode, spaces.RESTART_CODE)
+
     def test_windows_client_starts_the_background_again_at_once_for_the_new_space(self):
         keeper = winclient.Keeper(self.base, "http://127.0.0.1:47999/")
 

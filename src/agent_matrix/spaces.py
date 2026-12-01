@@ -402,19 +402,28 @@ def restart_soon(delay=0.8):
         if _restart_pending.is_set():
             return True
         _restart_pending.set()
-    if before_restart:
-        before_restart()
-
     def go():
-        time.sleep(delay)
-        sys.stdout.flush()
-        os.chdir(base_of(os.getcwd()))   # started again from the data folder, so it picks the account signed in now
-        if os.name != "nt":
-            os.execv(sys.executable, list(getattr(sys, "orig_argv", None) or [sys.executable, *sys.argv]))
-        if os.environ.get("XINXIANG_CLIENT") == "1":
-            os._exit(RESTART_CODE)   # the Windows client starts it again at once
-        subprocess.Popen(list(getattr(sys, "orig_argv", None) or [sys.executable, *sys.argv]), cwd=os.getcwd(),
-                         creationflags=0x08000000)
-        os._exit(0)
-    threading.Thread(target=go, daemon=True, name="xinxiang-switch").start()
+        try:
+            if before_restart:
+                before_restart()
+        finally:
+            time.sleep(delay)  # let the HTTP response finish
+            _restart_process()
+
+    # Cleanup wakes the main loop and it may return immediately. Start a non-daemon
+    # handover *before* waking it so interpreter shutdown cannot swallow code 75 or exec.
+    threading.Thread(target=go, daemon=False, name="xinxiang-switch").start()
     return True
+
+
+
+def _restart_process():
+    if os.name == "nt" and os.environ.get("XINXIANG_CLIENT") == "1":
+        print("account space switch: requesting client restart (75)", flush=True)
+        os._exit(RESTART_CODE)
+    os.chdir(base_of(os.getcwd()))
+    argv = list(getattr(sys, "orig_argv", None) or [sys.executable, *sys.argv])
+    if os.name != "nt":
+        os.execv(sys.executable, argv)
+    subprocess.Popen(argv, cwd=os.getcwd(), creationflags=0x08000000)
+    os._exit(0)
