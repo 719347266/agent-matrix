@@ -36,6 +36,35 @@ def stop_active_runs():
                 run._kill_tree(proc)
 
 
+SENT_FILE = ".sent.json"   # fingerprints of what this program sent the AI in this folder (not the owner's words)
+
+
+def _print(text):
+    return sha256(" ".join(str(text or "").split())[:400].encode("utf-8")).hexdigest()[:16]
+
+
+def note_sent(workdir, prompt):
+    """Remember a prompt the program sent, so reading the conversation back does not count it as the owner's."""
+    path = Path(workdir) / SENT_FILE
+    try:
+        seen = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    except (OSError, ValueError):
+        seen = []
+    mark = _print(prompt)
+    if mark not in seen:
+        try:
+            path.write_text(json.dumps([*seen, mark][-300:]), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def was_sent(workdir, text):
+    try:
+        return _print(text) in json.loads((Path(workdir) / SENT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 class CodexRun:
     """One `codex exec` turn in a folder, streamed so the panel can follow it."""
     THREAD_FILE = ".thread"
@@ -127,6 +156,7 @@ class CodexRun:
     def run(self, prompt, on_event=None, on_tick=None, should_stop=None):
         from .usage import RunMeter
         from . import accounts
+        note_sent(self.workdir, prompt)
         name=engine_name(type(self))
         self.usage_account = (getattr(self.config, "task_account", accounts.chosen(name)) if name in accounts.NAMES else None)
         try:self._meter=RunMeter(self)

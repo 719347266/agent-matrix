@@ -33,9 +33,14 @@ class Briefing(unittest.TestCase):
             {"tool": "ai:cindy", "tool_name": "Cindy", "type": "memory", "title": "小组件按苹果规范", "path": "/c/feedback_widget.md",
              "text": "尺寸、点击区域、刷新频率按苹果小组件规范写。" * 10},
             *[{"tool": "ai:cindy", "tool_name": "Cindy", "type": "memory", "title": f"别的记忆{i}", "path": f"/c/m{i}.md",
-               "text": (t + " ") * 40} for i, t in enumerate(["埋点只记曝光和点击", "版本号跟着发版表走", "弹窗文案要过法务",
+               "text": (f"需求文档里{t} ") * 40} for i, t in enumerate(["埋点只记曝光和点击", "版本号跟着发版表走", "弹窗文案要过法务",
                                                            "会员价写清有效期", "首页改动先做灰度", "隐私条款每季复核"])],
+            {"tool": "ai:cindy", "tool_name": "Cindy", "type": "memory", "title": "校园大使招募", "path": "/c/campus.md",
+             "text": "纸月 App 招校园大使，线上兼职。" * 5},
+            {"tool": "ai:cindy", "tool_name": "Cindy", "type": "chat", "title": "写个需求文档", "path": "/c/chat2",
+             "text": "纸月 App 的会员页需求文档帮我看看"},
             {"tool": "ai:cindy", "tool_name": "Cindy", "type": "chat", "title": "本人说过的话", "path": "/c/chat", "text": "随口说的话"},
+            {"tool": "ai:cindy", "tool_name": "Cindy", "type": "chat", "title": "小组件怎么做", "path": "/c/chat3", "text": "桌面小组件先做三个"},
         ]
 
     def tearDown(self):
@@ -57,7 +62,11 @@ class Briefing(unittest.TestCase):
         self.assertEqual(by["Cindy · 小组件按苹果规范"]["tier"], "full")
         self.assertLessEqual(sum(x["chars"] for x in manifest if x["tier"] == "full"), briefing.FULL_BUDGET)
         self.assertTrue(any(x["tier"] == "index" and x["name"].startswith("Cindy · 别的记忆") for x in manifest), "over the budget: the index")
-        self.assertEqual(by["Cindy · 本人说过的话"]["tier"], "index", "what was said in a chat: only where to find it")
+        self.assertNotIn("Cindy · 本人说过的话", by, "a chat about something else: not brought at all")
+        self.assertEqual(by["Cindy · 小组件怎么做"]["tier"], "index", "what was said in a chat about it: only where to find it")
+        self.assertNotIn("Cindy · 校园大使招募", by, "shares only the project's name: not about this item")
+        self.assertNotIn("Cindy · 写个需求文档", by, "a chat sharing only the kind: not about this item")
+        self.assertIn("小组件按苹果规范", text, "「小组件」 is what 「桌面小组件」 is about")
         self.assertEqual(by["上一版交付"]["tier"], "index", "long material: a path and a line")
         self.assertEqual(by["范例/团队规范《纸月 2.2 需求》"]["tier"], "index")
         self.assertNotIn("很长的上一版。" * 20, text, "long material: only its first line")

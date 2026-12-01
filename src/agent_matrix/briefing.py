@@ -62,6 +62,26 @@ def _native(path, folder, home=None):
     return bool(folder) and any(p == r or p.startswith(r.rstrip("/") + "/") for r in roots)
 
 
+def _about(subject, text, kind=""):
+    """Mentions what the item is about: one of its subject words, or in Chinese any three characters in a row of them
+    (「小组件」 for 「桌面小组件」), in English any longer word of them; not the kind's own words (every 需求文档 says 需求文档)."""
+    for w in subject:
+        if w in text:
+            return True
+        parts = re.findall(r"[一-鿿]{3,}|[A-Za-z]{4,}", w.replace(kind, " ") if kind else w)
+        if any(p[i:i + 3] in text for p in parts if re.match(r"[一-鿿]", p) for i in range(len(p) - 2)):
+            return True
+        if any(p.lower() in text.lower() for p in parts if p.isascii()):
+            return True
+    return False
+
+
+def _short(path, home=None):
+    """A path under the home folder as ~/…: the same file, a shorter line."""
+    p, home = str(path or ""), str(Path(home or Path.home())).rstrip("/")
+    return "~" + p[len(home):] if p.startswith(home + "/") else p
+
+
 def pack(root, rid, *, title, kind, folder, workdir, profile="", home=None):
     """(text for the AI's instructions, manifest). The template part comes from habits (must); this adds the rest."""
     from . import habits, ownerdir, projects
@@ -82,10 +102,15 @@ def pack(root, rid, *, title, kind, folder, workdir, profile="", home=None):
     except Exception:
         hits = []
     full, index, used, seen = [], [], 0, []
+    subject = ownerdir.words_for(title)   # what the item is about, without the project's name or the kind
     for h in hits:
         if _native(h.get("path", ""), folder, home):
             continue
         text = " ".join(str(h.get("text") or "").split())
+        said = f"{h.get('title') or ''} {text}"
+        about_kind = bool(kind) and kind in f"{h.get('title') or ''} {text[:200]}"   # its title or summary is about this kind
+        if not _about(subject, said, kind) and (h.get("type") == "chat" or not about_kind):
+            continue   # shares only the project's name or a passing word: not about this item
         head = text[:200]
         twin = next((x for x in lines + seen if _similar(head, x) >= 0.6), None)
         key = f"ai:{h.get('path')}"
@@ -100,7 +125,8 @@ def pack(root, rid, *, title, kind, folder, workdir, profile="", home=None):
             used += min(len(text), FULL_EACH)
             full.append({**item, "tier": "full", "chars": min(len(text), FULL_EACH), "text": _clip(text, FULL_EACH)})
         else:
-            index.append({**item, "tier": "index", "chars": 0, "line": _clip(text, 60)})
+            index.append({**item, "tier": "index", "chars": 0,
+                          "line": "" if _similar(text[:60], str(h.get("title") or "")) >= 0.5 else _clip(text, 60)})
     for x in (template.get("examples") or []) + (template.get("team") or []):
         if x.get("path"):
             index.append({"key": f"doc:{x.get('path')}", "name": f"范例/团队规范《{x.get('title')}》", "path": x.get("path"),
@@ -113,10 +139,10 @@ def pack(root, rid, *, title, kind, folder, workdir, profile="", home=None):
     if full:
         out += ["## 本人在其他 AI 里留下的、和这件事最相关的记忆（全文，先看）"]
         for x in full:
-            out += [f"- 【{x['name']}】 `{x['path']}`", f"  > {x['text']}"]
+            out += [f"- 【{x['name']}】 `{_short(x['path'], home)}`", f"  > {x['text']}"]
     if index:
         out += ["", "## 还有这些，需要时按路径打开（只列目录）"]
-        out += [f"- {x['name']}：{x.get('line') or ''} `{x['path']}`" for x in index]
+        out += [f"- {_clip(x['name'], 48)}" + (f"：{x['line']}" if x.get("line") else "") + f" `{_short(x['path'], home)}`" for x in index]
     out += ["", "（当前目录里你自己会读的项目记忆、CLAUDE.md、AGENTS.md 不在上面重复。结果.json 的 `used` 写你实际用到了上面哪几条，写名字。）"]
     manifest += full + index
     return "\n".join(out), manifest

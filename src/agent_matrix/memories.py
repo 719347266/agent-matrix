@@ -538,7 +538,8 @@ def _scoped(root, kind, d, record_id):
         return f"只记在这件事上：{rule[:40]}"
     from . import nativemem, ownerdir
     folder = ownerdir.work_folder(root, record_id)
-    done = nativemem.remember(root, folder, title=f"{kind or '这个项目'}：{rule[:30]}", rule=rule, why=why)
+    done = nativemem.remember(root, folder, title=f"{kind or '这个项目'}：{rule[:30]}", rule=rule, why=why,
+                              how=f"在这个项目里写「{kind}」时照做" if kind else "在这个项目里做事时照做")
     if not done:
         text = f"这是这个项目的要求，但你在 {folder} 里还没用过 Claude 或 Cindy，没有可写的项目记忆，先只记在这件事上：{rule}"
     else:
@@ -567,7 +568,7 @@ def learn(root, drafts, job="", *, record_id=None):
             from . import habits
             change = habits.amend(root, kind, str(d.get("section") or ""), d.get("with") or d.get("body"), old=d.get("replace") or None,
                                   why=str(d.get("why") or ""), by="反馈",
-                                  source={"type": "feedback", "verdict": "要改", "item": str(d.get("item") or ""),
+                                  source={"type": "feedback", "verdict": "要改", "item": habits.item_label(root, d.get("item") or record_id or ""),
                                           "at": datetime.now(TZ).isoformat(timespec="seconds"), "text": str(d.get("why") or "")[:300]})
             if change:
                 said.append(habits.said(change))

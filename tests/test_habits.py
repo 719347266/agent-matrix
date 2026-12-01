@@ -103,6 +103,8 @@ class Learning(Base):
         self.assertEqual(habits.lang_of("产品经理，负责需求文档"), "zh")
         self.assertEqual(habits.section_of("Please stop using footnote numbers like [1]"), "依据怎么标")
         self.assertEqual(habits.section_of("The proposal should always start with the client's problem"), "结构")
+        self.assertEqual(habits.section_of("验收逐条编号，每条写清在哪个页面、做什么操作"), "结构", "about the acceptance list, not titles")
+        self.assertEqual(habits.section_of("标题按统一命名规范来"), "标题")
         self.assertTrue(habits.DOC_WORDS.search("rewrite the proposal") and habits.SAYS_HOW.search("you should always use a table"))
         data = {"lang": "en", "sections": {"结构": [{"text": "Problem first, then the solution", "from": ["A1"]}]},
                 "sources": {"A1": {"type": "ai_chat", "app": "Claude Code", "at": "2026-11-28"}}, "examples": [{"title": "Proposal — Acme"}]}

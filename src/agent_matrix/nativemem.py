@@ -31,7 +31,7 @@ def uses_claude(folder, home=None):
 
 def _name(text):
     words = re.sub(r"[^0-9A-Za-z一-鿿]+", "-", str(text or "")).strip("-").lower()
-    return (words[:40].strip("-") or "note")
+    return (words[:24].strip("-") or "note")   # a short name, as the owner's own memory files have
 
 
 def write_claude(folder, *, title, rule, why="", how="", name=None, home=None):

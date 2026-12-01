@@ -53,6 +53,11 @@ class Native(unittest.TestCase):
         self.assertEqual(again["before"], got["after"], "the same memory corrected, not a second one")
         self.assertEqual((path.parent / "MEMORY.md").read_text(encoding="utf-8").count(path.name), 1)
 
+    def test_a_long_sentence_gets_a_short_file_name(self):
+        got = nativemem.write_claude(self.project, title="需求文档：观己的小组件需求，每个尺寸的规格都附苹果官方文档链接作依据",
+                                     rule="每个尺寸的规格都附苹果官方文档链接", home=self.home)
+        self.assertLessEqual(len(Path(got["path"]).stem), len("feedback_") + 24)
+
     def test_cindy_is_told_in_her_conversation_in_that_folder(self):
         self.cindy([("s-old", str(self.project), None, "desktop", None, None, 1, 1),
                     ("s-new", str(self.project), None, "desktop", None, None, 5, 5),
@@ -89,13 +94,14 @@ class Scoped(unittest.TestCase):
         from agent_matrix import habits, memories, ownerdir
         written = []
         with mock.patch.object(ownerdir, "work_folder", lambda r, rid: Path("/p/纸月")), \
-                mock.patch.object(nativemem, "remember", lambda root, folder, **k: written.append((str(folder), k["rule"])) or
+                mock.patch.object(nativemem, "remember", lambda root, folder, **k: written.append((str(folder), k["rule"], k["how"])) or
                                   [{"ai": "Claude", "path": "/h/.claude/projects/-p--/memory/feedback_x.md"}]):
             memories.learn(self.root, [{"mode": "template", "kind": "需求文档", "section": "标题", "with": "标题带 2.4 版本号",
                                         "why": "这个项目都这样", "scope": "project"}], "learn-1", record_id="rec1")
             memories.learn(self.root, [{"mode": "template", "kind": "需求文档", "section": "必有内容", "with": "这次先不画原型",
                                         "why": "这件事赶时间", "scope": "item"}], "learn-1", record_id="rec1")
-        self.assertEqual(written, [("/p/纸月", "标题带 2.4 版本号")], "the project's own memory, not the owner's habits")
+        self.assertEqual(written, [("/p/纸月", "标题带 2.4 版本号", "在这个项目里写「需求文档」时照做")],
+                         "the project's own memory (with when it applies), not the owner's habits")
         self.assertEqual(habits.kinds(self.root), [], "neither touched the owner's memory template")
         said = [m["text"] for m in thread.history(self.root, ["rec1"])["rec1"]["messages"]]
         self.assertTrue(any("记进了这个项目自己的记忆：Claude 的项目记忆" in t for t in said), said)

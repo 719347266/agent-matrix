@@ -375,7 +375,7 @@ def read_rollout(path, limit=150):
                 text = "\n".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict)).strip()
                 if p.get("role") == "assistant" and text:
                     entries.append({"who": "ai", "text": text[:4000], "at": at})
-                elif p.get("role") == "user" and text and not text.startswith("<"):
+                elif p.get("role") == "user" and text and not text.startswith(("<", "# AGENTS.md instructions for")):
                     entries.append({"who": "task", "text": text[:6000], "at": at})
             elif kind == "response_item" and p.get("type") in ("custom_tool_call", "function_call"):
                 cmd = _command_of(p)

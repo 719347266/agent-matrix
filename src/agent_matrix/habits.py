@@ -438,9 +438,11 @@ def _like(kind):
 
 
 def section_of(text):
-    """Which section a piece of feedback is about, by its words (结构 when nothing fits)."""
+    """Which section a piece of feedback is about, by its words (结构 when nothing fits): the one named first, as a
+    sentence names its subject first (「验收逐条编号」 is about the acceptance list, not about titles)."""
     text = str(text or "")
-    return next((name for name, pattern in SECTION_WORDS if re.search(pattern, text)), "结构")
+    found = [(m.start(), i, name) for i, (name, pattern) in enumerate(SECTION_WORDS) for m in [re.search(pattern, text)] if m]
+    return min(found)[2] if found else "结构"
 
 
 # ---- where the owner's own things are -------------------------------------------------------------------------------
@@ -1478,7 +1480,9 @@ def undo_link(url):
 
 
 def item_rid(root, item):
-    """The record id of 「#158」 / 158, or None."""
+    """The record id of 「#158」 / 158 (or the record id itself), or None."""
+    if re.fullmatch(r"rec[A-Za-z0-9]{6,}", str(item or "").strip()):
+        return str(item).strip()
     m = re.search(r"\d+", str(item or ""))
     if not m:
         return None
@@ -1487,6 +1491,19 @@ def item_rid(root, item):
         return next((r["record_id"] for r in itemstore.rows(root) if str(r.get("编号")) == m.group(0)), None)
     except Exception:
         return None
+
+
+def item_label(root, item):
+    """「#176」 for an item named by its number or its record id, as the owner sees it."""
+    item = str(item or "").strip()
+    if not re.fullmatch(r"rec[A-Za-z0-9]{6,}", item):
+        return item
+    try:
+        from . import itemstore
+        n = next((r.get("编号") for r in itemstore.rows(root) if r.get("record_id") == item), None)
+    except Exception:
+        n = None
+    return f"#{n}" if n else "这件事"
 
 
 def overview(root, kind):

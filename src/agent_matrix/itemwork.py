@@ -173,9 +173,19 @@ def handed_of(root, rid):
         return None
 
 
-def since_handoff(root, config, handed, limit=6000):
+# what the program itself puts in the conversation, for conversations from before it kept fingerprints (engines.note_sent)
+SENT_BY_PROGRAM = ("程序检查没通过：", "## 两个文件夹（先看这段）", "## 共同规矩")
+
+
+def _by_program(workdir, text):
+    from .engines import was_sent
+    return (workdir is not None and was_sent(workdir, text)) or text.lstrip().startswith(SENT_BY_PROGRAM)
+
+
+def since_handoff(root, config, handed, limit=6000, workdir=None):
     """What was said in the original conversation after the hand-off, as plain lines (the next round reads it first);
-    "" when nothing was said there since, None when it could not be read."""
+    "" when nothing was said there since, None when it could not be read. What the program sent the AI there (the next
+    round's instructions, a failed check) is not the owner's and is left out."""
     from .sessions import transcript
     try:
         entries = transcript(root, config, handed["job"]).get("entries") or []
@@ -184,7 +194,8 @@ def since_handoff(root, config, handed, limit=6000):
     stamp = str(handed.get("at") or "")[:16].replace("T", " ")[5:]   # transcript times are 「MM-DD HH:MM」
     who = {"ai": "AI", "task": "本人", "me": "本人", "user": "本人"}
     lines = [f"[{e.get('at', '')}] {who.get(e.get('who'), e.get('who') or '')}：{e.get('text', '').strip()}"
-             for e in entries if str(e.get("at") or "") >= stamp and e.get("who") in who and str(e.get("text") or "").strip()]
+             for e in entries if str(e.get("at") or "") >= stamp and e.get("who") in who and str(e.get("text") or "").strip()
+             and not (e.get("who") != "ai" and _by_program(workdir, str(e.get("text"))))]
     text = "\n\n".join(lines)
     return text if len(text) <= limit else "……\n" + text[-limit:]
 

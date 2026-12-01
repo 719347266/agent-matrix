@@ -195,6 +195,27 @@ class HandBackTests(unittest.TestCase):
         self.assertNotIn("ls", text)
 
 
+    def test_what_the_program_sent_there_is_not_the_owners(self):
+        """The next round's instructions and a failed check go into the same conversation; reading it back, they are not
+        what the owner said (they would come back as the owner's words, twice the rules and the experience)."""
+        from agent_matrix import engines
+        work = self.root / "work"
+        work.mkdir()
+        sent = "## 背景\n这一轮的说明：照计划做完三项。\n" + "规矩 " * 300
+        engines.note_sent(work, sent)
+        entries = [{"who": "task", "text": "平行人生更好，展开它", "at": "11-30 20:05"},
+                   {"who": "task", "text": sent[:6000], "at": "11-30 20:10"},
+                   {"who": "task", "text": "程序检查没通过：缺验收\n改好 交付.md / 结果.json 再结束。", "at": "11-30 20:20"},
+                   {"who": "ai", "text": "已补验收", "at": "11-30 20:21"}]
+        with patch("agent_matrix.sessions.transcript", return_value={"entries": entries}):
+            text = itemwork.since_handoff(self.root, Config(), self.handed, workdir=work)
+        self.assertIn("本人：平行人生更好，展开它", text)
+        self.assertNotIn("这一轮的说明", text)
+        self.assertNotIn("程序检查没通过", text)
+        self.assertIn("AI：已补验收", text)
+        self.assertTrue(engines.was_sent(work, "  ## 背景\n这一轮的说明：照计划做完三项。\n" + "规矩 " * 300), "spacing aside, the same prompt")
+        self.assertFalse(engines.was_sent(work, "平行人生更好，展开它"))
+
 class ContinueChatTests(unittest.TestCase):
     """「在 X 中接着聊」 opens where it really lands, else the terminal; nothing is said into the conversation."""
     def setUp(self):

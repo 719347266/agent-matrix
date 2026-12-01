@@ -1378,7 +1378,7 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         from .itemwork import record_copy
         (record_copy(root, item.rid) / "交接.json").write_text(json.dumps({**handed, "consumed": item.version}, ensure_ascii=False, indent=1),
                                                              encoding="utf-8")
-    talked = since_handoff(root, config, handed) if returned else ""   # what the owner and that AI said after the hand-off
+    talked = since_handoff(root, config, handed, workdir=item.workdir) if returned else ""   # what the owner and that AI said after the hand-off
     if talked:
         (item.workdir / "原对话最新内容.md").write_text(talked, encoding="utf-8")
     if planned:   # 小清 thought it through: its brief and plan are what the AI reads; no fixed kind of document, no template
