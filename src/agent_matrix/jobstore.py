@@ -17,7 +17,7 @@ def _db(root):
     return database.open(root, "xinxiang")
 
 
-def _save(root, job):
+def _save(root, job, *, reported_step=None):
     db = _db(root)
     try:
         with db:
@@ -30,7 +30,12 @@ def _save(root, job):
                         job.get("folder"), job.get("driver"), job["status"], job.get("step"), job.get("rounds", 0),
                         job.get("lease_until"), job.get("created") or now().isoformat(timespec="seconds"),
                         now().isoformat(timespec="seconds"), job.get("progress_at")))
-        saved=cursor.rowcount > 0
+            saved = cursor.rowcount > 0
+            if saved and reported_step and job["kind"] == "item":
+                db.execute("""UPDATE jobs SET ref=json_insert(
+                           json_insert(ref, '$.steps', json('[]')), '$.steps[#]', ?)
+                           WHERE id=? AND coalesce(json_extract(ref,'$.steps[#-1]'),'') != ?""",
+                           (reported_step, job["id"], reported_step))
         if saved:
             try:
                 from .usage import write
@@ -54,6 +59,26 @@ def get(root, job_id):
     job = dict(zip(keys, row))
     job["ref"] = json.loads(job["ref"] or "{}")
     return job
+
+
+def finished_item_turns(root, rid):
+    db = _db(root)
+    try:
+        rows = db.execute("""SELECT id, driver, created, updated, status, json_extract(ref, '$.steps')
+                             FROM jobs WHERE kind='item' AND status!='open'
+                             AND json_extract(ref, '$.record_id')=? ORDER BY created""", (rid,)).fetchall()
+    finally:
+        db.close()
+    turns = []
+    for job, driver, start, end, status, steps in rows:
+        try:
+            seconds = max(0, int((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()))
+        except (ValueError, TypeError):
+            continue
+        turns.append({"kind": "item_run", "id": "run-" + job, "at": start, "from": "xiaobo",
+                      "model": driver or "执行 AI", "seconds": seconds, "steps": json.loads(steps or "[]"),
+                      "status": status})
+    return turns
 
 
 def open_jobs(root):

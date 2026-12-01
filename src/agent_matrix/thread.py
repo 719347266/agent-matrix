@@ -38,11 +38,12 @@ def add(root, record_id, sender, kind, text, *, url=None, driver=None, at=None, 
     if sender != "me" and kind in ("step", "error", "system", "notice", "failed"):
         from .redact import user_text   # what the AI is doing / what went wrong: product words, details to the debug log
         text = user_text(text, root=root)
+    plan = sender == "ai" and kind == "say" and re.match(r"^plan:\d+:", dedupe or "")
     db = _db(root)
     try:
         with db:
             cur = db.execute("INSERT OR IGNORE INTO messages (record_id, at, sender, kind, text, url, driver, dedupe) VALUES (?,?,?,?,?,?,?,?)",
-                             (record_id, at or _now(), sender, kind, text[:4000], url, driver, dedupe))
+                             (record_id, at or _now(), sender, kind, text if plan else text[:4000], url, driver, dedupe))
         return cur.lastrowid
     finally:
         db.close()
@@ -195,7 +196,8 @@ def history(root, record_ids=None):
                     sender, kind, text, url = fixed
                     driver = None
             out.setdefault(rid, {"messages": [], "deliverables": []})["messages"].append(
-                {"at": at[5:16].replace("T", " "), "iso_at": at, "from": sender, "kind": kind, "text": text, "url": url, "driver": driver})
+                {"at": at[5:16].replace("T", " "), "iso_at": at, "from": sender, "kind": kind, "text": text, "url": url, "driver": driver,
+                 **({"plan_round": int(dedupe.split(":")[1])} if sender == "ai" and kind == "say" and re.match(r"^plan:\d+:", dedupe or "") else {})})
         for rid, version, at, summary, url, confirm, assumptions, sources in db.execute(
                 "SELECT record_id, version, at, summary, url, confirm, assumptions, sources FROM deliverables" + q + " ORDER BY version", args):
             out.setdefault(rid, {"messages": [], "deliverables": []})["deliverables"].append(

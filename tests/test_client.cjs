@@ -1257,7 +1257,7 @@ function reset(item) {
   let pv = evaluate("S.tab=null; itemView(byN(118))");   // a plan waiting for the owner: the detail opens on it
   assert.match(pv, /class="stage"[^>]*>[\s\S]*class="st done">写计划[\s\S]*class="st on">确认计划<\/span>[\s\S]*class="st ">AI 执行/, "the top shows where it is now and who it waits for");
   assert.deepEqual(plain('stageOf({...byN(130)}).steps'), ["收进","进行中","完成"], "my own item: a short way");
-  assert.match(pv,/查看计划/); assert.doesNotMatch(pv,/id="plan-118"|>开始执行</);
+  assert.match(pv,/查看计划/); assert.match(pv,/id="plan-118"[\s\S]*>开始执行</);
   pv=evaluate("viewPlan(118); itemView(byN(118))");
   for (const label of ["plan-card wait","小清","先给你看","项目「人生模拟器」","把握中","定下第三阶段玩法","给 本人和设计同事","验收标准","出 3 屏原型","#118 退回意见","前提假设","开始执行","修改计划…","frontend-design"])
     assert.ok(pv.includes(label), label);
@@ -1323,7 +1323,7 @@ function reset(item) {
   evaluate('S.xbEdit=null');
   evaluate(`XB_CHAT={loaded:true,thinking:false,paused:true,queued:["b"],live:null,messages:[{id:"c",from:"xiaobo",text:"查过了。",steps:["读 a.md","搜 118","运行 rg 118"],seconds:75,stopped:true},{id:"b",from:"me",text:"52 呢"}]}`);
   xc = evaluate("xiaoboPage()");
-  assert.match(xc, /已工作 1 分 15 秒 · 读取 1 个文件 · 搜索 1 次[\s\S]*查过了。[\s\S]*xbCopy\('c'\)[\s\S]*已停止/);
+  assert.match(xc, /已处理 1 分 15 秒 · 3 步 · 读取 1 个文件 · 搜索 1 次[\s\S]*查过了。[\s\S]*xbCopy\('c'\)[\s\S]*已停止/);
   assert.match(xc, /已暂停，队列中剩余 1 条消息暂不发送[\s\S]*xbResume\(\)">继续发送/, "after a stop the waiting words are held");
   // files: a picture is a thumbnail, any other file a card with its type and size; the item it is about is a chip too
   evaluate(`S.xbFiles=[{name:"截图.png",size:2048,image:true,url:"blob:x"},{name:"方案.pdf",size:1300000,image:false,path:"/p"},{name:"大.zip",size:0,err:"文件是空的"}]; S.xbN=118`);
@@ -1353,7 +1353,7 @@ function reset(item) {
   { const v=evaluate("itemView(byN(118))");
     assert.match(v, /class="d-body d-chat"[\s\S]*id="xbbox"[\s\S]*class="xc-model"/, "the item's chat is 小清's chat column: box, model switch");
     assert.doesNotMatch(v, /id="saybox"/, "no second, simpler box");
-    assert.match(v, /itemXbOpen\(118\)[^>]*>在小清中打开</); }
+    assert.doesNotMatch(v,/在小清中打开|仅记备注/); }
   assert.deepEqual(plain("xbReq()"), {item:"rec118",n:118,title:evaluate("byN(118).title")}, "not started yet: asked for by the item, started by the first words");
   evaluate("closeItem()"); assert.equal(evaluate("XB_CHAT.cid"), "home1", "closing the item gives 小清's page its own conversation back"); assert.equal(evaluate("XB_CHAT.item"), null);
   evaluate("askXiaobo(118)"); assert.equal(evaluate("S.view"), "xiaobo"); assert.match(evaluate("xiaoboPage()"), /xc-ref">#118 /, "asked from an item: that item rides along as a chip");
@@ -1423,7 +1423,15 @@ function reset(item) {
   evaluate("byN(118).plan.handoff={mode:'AI 做完'}"); assert.match(evaluate("routeView(byN(118))"),/aria-checked="true"[^>]*>后台做完</, "an older plan went all the way");
   evaluate("byN(118).plan.handoff={mode:'先做几步再交给你',why:'开脑洞',stop_at:'列出 3 个玩法后交给你',choices:['人生倒带','平行人生']}");
   evaluate(`XB_CHAT={loaded:true,thinking:false,queued:[],live:null,conv:{item:byN(118).rid},messages:[{id:"p1",from:"xiaobo",kind:"thread",current_plan:true,model:"小清",text:"计划写好了，等你看一眼：想一个能讨论的玩法。\\n\\n**步骤**\\n1. 读会议记录"}]}`);
-  { const c=evaluate("xbChatCol(byN(118))"); assert.match(c,/计划写好了，等你看一眼[\s\S]*查看完整计划[\s\S]*approvePlan\(118,this.dataset.c\)">平行人生/); assert.doesNotMatch(c,/读会议记录/, "the whole plan stays under 查看计划"); }
+  evaluate('XB_CHAT.item="rec118"; XB_CHAT.messages[0].at="2026-12-01T15:53:00"; XB_CHAT.messages.unshift({id:"old",from:"xiaobo",kind:"thread",model:"小清",text:"计划：先读旧资料",at:"2026-12-01T14:00:00"})');
+  for(const view of ["xbChatCol(byN(118))","xbChatCol()"]){
+    const c=evaluate(view);assert.doesNotMatch(c,/<details class="chat-plan"|查看完整计划/);
+    assert.match(c,/执行计划[\s\S]*v1[\s\S]*旧版，已被 v2 替代[\s\S]*先读旧资料/);
+    assert.match(c,/执行计划[\s\S]*v2[\s\S]*12-01 15:53[\s\S]*待你确认[\s\S]*读会议记录[\s\S]*approvePlan\(118,this.dataset.c\)">平行人生/);
+    assert.equal(c.split(">开始执行<").length-1,1);
+  }
+  evaluate('byN(118).plan.state="ok"');assert.match(evaluate("xbChatCol(byN(118))"),/已确认[\s\S]*读会议记录/);
+  assert.doesNotMatch(evaluate("xbChatCol(byN(118))"),/>开始执行</);
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}; byN(118).plan=null');
   // the acceptance card: what 小清's check found, each point of the plan, and which of the owner's earlier words were followed
   evaluate(`byN(118).plan=${PLAN}; byN(118).plan.state="ok"; byN(118).status="待验收"; D.deliverables[118]=[{v:1,summary:"原型三屏",url:"https://x/d"}];

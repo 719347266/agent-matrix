@@ -122,7 +122,7 @@ function itemNews(){
     ITEM_SIG[n]=sig;
   }
 }
-const itemBusy=()=>{ const i=S.item&&byN(S.item); return !!i&&(isWorking(i)||xbKicked(i)||((D.worker&&D.worker.doing)||[]).some(d=>d.n===i.n)); };   // AI on the open item: look every 4 s
+const itemBusy=()=>{ const i=byN(S.item)||(S.view==="xiaobo"&&D.items?.find(it=>it.rid===XB_CHAT.conv?.item)); return !!i&&(isWorking(i)||xbKicked(i)||((D.worker&&D.worker.doing)||[]).some(d=>d.n===i.n)); };   // AI on the open item: look every 4 s
 async function load(){
   const seq=++loadSequence;
   let data, drawn=true;

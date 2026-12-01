@@ -348,16 +348,26 @@ def with_thread(root, msgs, cid=None, rid=None):
     who = {"ai": "执行 AI", "system": "系统", "jira": "Jira"}
     extra = [{"id": f"t{k}", "at": m["iso_at"], "from": "me" if m["from"] == "me" else "xiaobo", "kind": "thread", "note": m["kind"] == "note",
               "ask": m["kind"] == "ask", "handoff": m["kind"] == "handoff", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
+              "sender": m["from"], "driver": m.get("driver"), **({"plan_round": m["plan_round"]} if m.get("plan_round") else {}),
               "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"], "url": m.get("url") or None}
              for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
     from . import xiaobo
     saved = xiaobo.plan_of(root, rid) or {}
     plan = saved.get("plan") or {}
-    if saved.get("state") == "waiting" and plan.get("goal"):
-        summary = xiaobo.plan_said(plan, True)
+    if saved.get("state") in ("waiting", "ok") and plan.get("goal"):
+        summaries = [xiaobo.plan_said(plan, waiting) for waiting in (True, False)]
         for message in reversed(extra):
-            if message["model"] == xiaobo.NAME and message["text"] in (summary[:4000], summary.splitlines()[0]):
+            if message["model"] != xiaobo.NAME or message["sender"] != "ai":
+                continue
+            stored_round = message.get("plan_round")
+            if stored_round and stored_round != saved.get("rounds"):
+                continue
+            match = next((s for s in summaries if message["text"] in (s, s[:4000], s.splitlines()[0])), None)
+            if stored_round or match:
                 message["current_plan"] = True
+                message["plan_round"] = saved.get("rounds") or 1
+                if match:
+                    message["text"] = match
                 break
     # a delivery is said in the item's record itself (the AI's 「已交付 vN」 note, the owner's new link): its line gets
     # the version and the confirmation from the deliverables kept, so it opens the right document; nothing is made up here
@@ -370,7 +380,8 @@ def with_thread(root, msgs, cid=None, rid=None):
         if m["kind"] == "deliver":
             message["text"] = f"交付 v{d['v']}：{m['text'] if m['text'] != m.get('url') else (d.get('summary') or '交付')}"
     key = lambda m: str(m.get("at") or "")[:19]   # same clock, same format (isoformat, seconds)
-    return sorted([*msgs, *extra], key=key)
+    from .jobstore import finished_item_turns
+    return sorted([*finished_item_turns(root, rid), *msgs, *extra], key=key)
 
 
 def _reminder_notes(root, cid):

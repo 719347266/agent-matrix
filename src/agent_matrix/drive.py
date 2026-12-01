@@ -1175,12 +1175,12 @@ def _submit_plan(root, config, job):
     n = job.get("n")
     if owner:
         return _submit_owner_brief(root, job, plan)
-    if saved["state"] == "waiting":
+    waiting = saved["state"] == "waiting"
+    conversation.add(root, rid, "ai", "say", xiaobo.plan_said(plan, waiting), driver=xiaobo.NAME,
+                     at=saved["at"], dedupe=f"plan:{saved['rounds']}:{xiaobo.plan_revision(saved)}")
+    if waiting:
         ask = f"\n要你定：{plan['question']}" if plan.get("question") else ""
-        conversation.add(root, rid, "ai", "say", xiaobo.plan_said(plan, True), driver=xiaobo.NAME)
         inbox.add(root, f"plan-{rid}-{str(version)[:8]}", f"小清 · #{n} 的计划写好了，等你看一眼\n{plan['goal']}{ask}", kind="plan")
-    else:
-        conversation.add(root, rid, "ai", "say", xiaobo.plan_said(plan, False), driver=xiaobo.NAME)
     hand = "，做到一步交给你" if xiaobo.route_of(plan) == xiaobo.HANDOFF[1] else "，后台做完"
     activity.log(root, "detect", f"小清给 #{n} 写了计划（{plan['tier']}{hand}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
     _close(root, job, "done")
@@ -1735,13 +1735,14 @@ def step(root, config, job_id, text, driver=None):
     job = get(root, job_id)
     if closed := _closed(job):
         return closed
-    text = re.sub(r"\s+", " ", str(text or "")).strip()[:15]
+    reported = re.sub(r"\s+", " ", str(text or "")).strip()[:300]
+    text = reported[:15]
     job.update(step=text, lease_until=_lease(ITEM_LEASE_MINUTES if job["kind"] == "item" else OTHER_LEASE_MINUTES))
     progress_at = job.get("progress_at")
     write = job["kind"] == "item" and (not progress_at or now() - datetime.fromisoformat(progress_at) > timedelta(seconds=60))
     if write:
         job["progress_at"] = now().isoformat(timespec="seconds")
-    if not _save(root, job):
+    if not _save(root, job, reported_step=reported):
         return _closed(get(root, job_id))
     if write:
         try:

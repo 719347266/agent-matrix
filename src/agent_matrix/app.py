@@ -538,6 +538,7 @@ def _ready_state(root, gate, recent_commands):
         except (TypeError, ValueError):
             return 0
     doing = [{"n": j.get("n"), "kind": j["kind"], "title": j.get("title") or "", "driver": j.get("driver") or "AI",
+              "job": j["id"], "since": j.get("created"), "steps": (j.get("ref") or {}).get("steps") or [],
               "step": j.get("step") or "", "minutes": minutes(j.get("created"))} for j in jobs]
     current = next((d for d in doing if d["kind"] == "item"), doing[0] if doing else None)
     last = ws.get("last") or None
@@ -2092,6 +2093,13 @@ class Handler(BaseHTTPRequestHandler):
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 return self._send(200, {"ok": True, "id": made, "projects": projects.all(root)})
+            if path == "/api/item/document":
+                from .localdoc import work_document
+                from .workenv import work_base
+                text = work_document((work_base(root), Path(root) / "state/work"), str(body.get("rid") or ""), str(body.get("name") or ""))
+                if text is None:
+                    return self._send(404, {"error": "这份事项文档尚未生成或已移走。"})
+                return self._send(200, {"ok": True, "text": text})
             if path == "/api/item/prompt":  # the words the AI got for this item, as they were sent
                 from .drive import prompt_path
                 rid = str(body.get("rid") or "")

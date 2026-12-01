@@ -31,6 +31,22 @@ def is_local(url, port):
     return str(url or "").startswith(f"http://127.0.0.1:{port}/doc/")
 
 
+def work_document(bases, rid, name):
+    """Read a named, owner-facing document in this item's working or archived copy."""
+    if not _RID.fullmatch(rid) or name not in {"交付.md", "上一版.md", "提纲.md", "自审.md"}:
+        return None
+    for base in bases:
+        path = base / rid / name
+        if path.resolve() != base.resolve() / rid / name or not path.is_file():
+            continue
+        with path.open("rb") as stream:
+            data = stream.read(2_000_001)
+        if len(data) > 2_000_000:
+            raise ValueError("文档过大，无法在对话中预览。")
+        return data.decode("utf-8-sig")
+    return None
+
+
 def _inline(text):
     text = html.escape(text, quote=False)
     text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
