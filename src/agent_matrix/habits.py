@@ -17,6 +17,9 @@
               本机 Claude Code、Codex、Gemini、Cindy 对话里本人自己说的话；会上本人的原话；桌面文稿里本人的文件
     apply     提炼作业（drive 的 catalog）交回的 habits.json 校验后写进模板：没出处的句子、拿 AI 稿当范例的，退回重写
     amend     本人以后的一次反馈只改对应类型的对应一节的一句；在对话里说改了哪句，可以撤销（undo），每次都进版本记录
+
+本人两条说法冲突时以哪条为准（decide，见下面「when two things the owner said disagree」）：范围更具体的优先，范围相同
+较新的优先，两条都是本人原话又判断不了的标「待本人确认」（conflicts），记忆页提示一次，本人定（choose），可撤销。
 """
 from datetime import datetime, timedelta
 import json
@@ -208,14 +211,19 @@ def render(data, project=None):
     out = []
     en = data.get("lang") == "en"
     for name in SECTIONS:
-        lines = [l for l in (data.get("sections") or {}).get(name) or [] if project is None or in_scope(l.get("scope"), project)]
+        lines = [l for l in (data.get("sections") or {}).get(name) or []
+                 if project is None or in_scope(l.get("scope"), project) and not _yields(l, project)]
         if not lines:
             continue
         out.append(f"## {SECTION_EN[name] if en else name}")
         for line in lines:
             where = _from_text(data, line.get("from") or [])
             scope = f"〔{line['scope']}〕" if line.get("scope") and project is None else ""
-            out.append(f"- {scope}{line['text']}" + ((f" (from {where})" if en else f"（来自{where}）") if where else ""))
+            pending = (" (to confirm)" if en else "（待本人确认）") if line.get("pending") else ""
+            if line.get("yields_to") and project is None:
+                pending += (" (except " + "".join(f"[{x}]" for x in line["yields_to"]) + ")") if en else \
+                    ("（" + "".join(f"〔{x}〕" for x in line["yields_to"]) + "除外）")
+            out.append(f"- {scope}{line['text']}{pending}" + ((f" (from {where})" if en else f"（来自{where}）") if where else ""))
         out.append("")
     if data.get("examples"):
         out.append("## Examples" if en else "## 范例")
@@ -233,7 +241,7 @@ def render(data, project=None):
 TEAM_HEAD = "团队规范（补充：和本人说的、本人写的冲突时，以本人为准）"
 
 
-FROM = re.compile(r"（来自[^（）]*）\s*$|\s\(from .*\)\s*$")
+FROM = re.compile(r"（来自(?:[^（）]|（[^（）]*）)*）\s*$|\s\(from .*\)\s*$")   # a source label may hold its own （12-01）
 
 
 def in_scope(scope, project):
@@ -260,7 +268,7 @@ def parse(md):
                 out.setdefault(current, [])
             continue
         if current and re.match(r"^\s*[-*\d]", line):
-            text = FROM.sub("", re.sub(r"^\s*(?:[-*]|\d+[.、])\s*(?:\[[ x]\]\s*)?", "", line)).strip()
+            text = PENDING_TAIL.sub("", FROM.sub("", re.sub(r"^\s*(?:[-*]|\d+[.、])\s*(?:\[[ x]\]\s*)?", "", line))).strip()
             if text:
                 out[current].append(text)
     return out
@@ -291,13 +299,18 @@ def _version(data, entry):
     return data["version"]
 
 
-def amend(root, kind, section, new, *, old=None, why="", source=None, by="反馈"):
+def amend(root, kind, section, new, *, old=None, why="", source=None, by="反馈", scope=""):
     """One piece of feedback changes one sentence in one section: replaces the sentence it is about (old, or the closest
     one), or adds a sentence. The rest of the template is untouched. Returns {kind, section, before, after, v} or None
-    when it was already said."""
+    when it was already said.
+
+    The newer word wins only within its own scope (decide): a sentence for one project is not replaced by a correction
+    for everything (the new one is added beside it, and that project keeps its own); a 待本人确认 the new sentence is
+    about is settled by it (newer, the owner's own words), its other sentences go."""
     kind = resolve(root, kind) or kind
     section = section if section in SECTIONS else section_of(new)
     new = " ".join(str(new or "").split()).strip("- ")
+    scope = " ".join(str(scope or "").split())[:20]
     if not new:
         return None
     data = load(root, kind) or {"like": _like(kind), "aliases": [], "sections": {}, "sources": {}, "examples": [], "history": []}
@@ -312,19 +325,36 @@ def amend(root, kind, section, new, *, old=None, why="", source=None, by="反馈
             target = None
     if target is None:
         near = max(lines, key=lambda l: _similar(l["text"], new), default=None)
-        if near is not None and _similar(near["text"], new) >= 0.85:
+        if near is not None and _similar(near["text"], new) >= 0.85 and (near.get("scope") or "") == scope:
             return None   # said already
         if near is not None and _similar(near["text"], new) >= 0.5:
             target = near
+    beside = None
+    if target is not None and (target.get("scope") or "") != scope:
+        beside, target = target, None   # another scope: a project's sentence holds for that project, the general one for the rest; side by side
     before = target["text"] if target else None
+    snapshot = _snapshot(lines)
+    settled, yielded = [], False
     if target is not None:
+        cid = target.pop("pending", None)
+        if cid:   # the owner's newer word on a 待本人确认: it decides it
+            settled = [l for l in lines if l is not target and l.get("pending") == cid]
+            data["sections"][section] = lines = [l for l in lines if l not in settled]
         target["text"] = new
         target["from"] = list(dict.fromkeys([*(target.get("from") or []), *([sid] if sid else [])]))
     else:
-        lines.append({"text": new, "from": [sid] if sid else []})
-    v = _version(data, {"by": by, "why": _clip(why, 200), "source": sid, "changes": [{"section": section, "before": before, "after": new}]})
+        lines.append({"text": new, "from": [sid] if sid else [], **({"scope": scope} if scope else {})})
+        if beside is not None and not (scope and beside.get("scope")):   # general beside a project's own: it gives way there
+            narrow, broad = (beside, lines[-1]) if beside.get("scope") else (lines[-1], beside)
+            _yield(broad, narrow.get("scope"))
+            yielded = True
+    change = {"section": section, "before": before, "after": new}
+    if settled or yielded:   # more than one sentence changed: 撤销 puts the whole section back
+        change["lines"] = {"before": snapshot, "after": _snapshot(lines)}
+        change["before"] = "\n".join([before or "", *[l["text"] for l in settled]]).strip()
+    v = _version(data, {"by": by, "why": _clip(why, 200), "source": sid, "changes": [change]})
     _write(root, kind, data, by="habits")
-    return {"kind": kind, "section": section, "before": before, "after": new, "v": v}
+    return {"kind": kind, "section": section, "before": before, "after": new, "v": v, "settled": [l["text"] for l in settled]}
 
 
 def undo(root, kind, v):
@@ -398,6 +428,8 @@ def owner_edit(root, kind, md):
         for text in edited[name]:
             m = SCOPE.match(text)
             scope, text = (m.group(1), text[m.end():].strip()) if m else ("", text)
+            if any(k["text"] == text and (k.get("scope") or "") == scope for k in kept):
+                continue   # the same sentence twice in one section: once
             line = dict(by_text.get(text) or {"text": text, "from": [sid]})
             if scope:
                 line["scope"] = scope
@@ -410,6 +442,9 @@ def owner_edit(root, kind, md):
             added = [t for t in after if t not in before]
             for i in range(max(len(gone), len(added))):
                 changes.append({"section": name, "before": gone[i] if i < len(gone) else None, "after": added[i] if i < len(added) else None})
+            if not gone and not added:   # only the order, or a sentence that was there twice: 撤销 puts the section back
+                changes.append({"section": name, "before": "\n".join(before), "after": "\n".join(after),
+                                "lines": {"before": _snapshot(old), "after": _snapshot(kept)}})
         data["sections"][name] = kept
     if changes:
         _version(data, {"by": "本人", "why": "你在记忆页上改了模板", "changes": changes})
@@ -443,6 +478,222 @@ def section_of(text):
     text = str(text or "")
     found = [(m.start(), i, name) for i, (name, pattern) in enumerate(SECTION_WORDS) for m in [re.search(pattern, text)] if m]
     return min(found)[2] if found else "结构"
+
+
+# ---- when two things the owner said disagree ------------------------------------------------------------------------
+# One rule everywhere (templates, the owner's other AIs' project memory, what they say on an item; the AI doing the work
+# and 小清 checking it are told the same words):
+#   1. the narrower scope holds: this item only > this project > the owner in general;
+#   2. the same scope: the newer holds;
+#   3. both the owner's own words and still undecided: neither is picked; both stay, marked 待本人确认, and the memory
+#      page says so once.
+
+PRECEDENCE = ("本人的两条说法冲突时以哪条为准：① 作用范围更具体的为准（只这件事的 > 这个项目的 > 个人通用的写法）；"
+              "② 范围相同，较新的为准；③ 两条都是本人原话、又判断不了的，不要自己挑：照更贴这件事的一种做，在结果里写出两句请本人定。")
+PRECEDENCE_EN = ("When two things the owner said disagree: (1) the narrower scope wins (this item only > this project > the "
+                 "owner's general way); (2) the same scope: the newer wins; (3) both in the owner's own words and still "
+                 "undecided: do not pick one silently; follow the one that fits this item and name both in the result for the owner to decide.")
+SCOPE_RANK = {"item": 3, "project": 2, "personal": 1}
+SAID_TYPES = ("feedback", "ai_chat", "meeting", "owner")   # the owner's own words (原话), not read off a document
+PENDING = "待本人确认"
+PENDING_TAIL = re.compile(r"(?:\s*(?:（待本人确认）|\(to confirm\)|（(?:〔[^〕]{1,20}〕)+除外）|\(except (?:\[[^\]]{1,20}\])+\)))+\s*$")
+
+
+def _rank(scope):
+    """item / project / personal; a project's or product line's name is project level, "" is the owner in general."""
+    s = str(scope or "").strip()
+    return SCOPE_RANK.get(s, SCOPE_RANK["project"] if s else SCOPE_RANK["personal"])
+
+
+def _moment(at):
+    """(day, exact time or None) of a source's time; None when it has none. Most sources only know their day."""
+    from datetime import date
+    s = str(at or "").strip()
+    if not s:
+        return None
+    try:
+        if len(s) <= 10:
+            return date.fromisoformat(s[:10]), None
+        t = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        t = (t if t.tzinfo else t.replace(tzinfo=TZ)).astimezone(TZ)
+        return t.date(), t
+    except ValueError:
+        return None
+
+
+def _newer(a, b):
+    """1 when a is newer, -1 when b is, 0 when it cannot be told (a time missing, or the same day without the hour)."""
+    ta, tb = _moment(a), _moment(b)
+    if not ta or not tb:
+        return 0
+    if ta[0] != tb[0]:
+        return 1 if ta[0] > tb[0] else -1
+    if ta[1] and tb[1] and ta[1] != tb[1]:
+        return 1 if ta[1] > tb[1] else -1
+    return 0
+
+
+def decide(a, b):
+    """Which of two things the owner said holds, by the rule. a, b: {scope, at, said} (scope "item" / "project" or a
+    project's name / "" for everything; at its time; said: in the owner's own words). Returns {"keep": "a" | "b" | None,
+    "why": …}; keep None is 待本人确认."""
+    ra, rb = _rank(a.get("scope")), _rank(b.get("scope"))
+    if ra != rb:
+        return {"keep": "a" if ra > rb else "b", "why": "作用范围更具体的为准"}
+    newer = _newer(a.get("at"), b.get("at"))
+    if newer:
+        return {"keep": "a" if newer > 0 else "b", "why": "范围相同，较新的为准"}
+    if bool(a.get("said")) != bool(b.get("said")):   # not both the owner's own words: the said one over the one read off a document
+        return {"keep": "a" if a.get("said") else "b", "why": "分不出先后，以本人原话为准"}
+    return {"keep": None, "why": PENDING}
+
+
+def claim(data, line):
+    """A template sentence as decide() reads it: its scope, its newest source's time, whether the owner said it."""
+    srcs = [(data.get("sources") or {}).get(i) or {} for i in line.get("from") or []]
+    times = [s.get("at") for s in srcs if _moment(s.get("at"))]
+    newest = max(times, key=lambda t: (_moment(t)[0], _moment(t)[1] or datetime.min.replace(tzinfo=TZ)), default="")
+    return {"scope": line.get("scope") or "", "at": newest, "said": any(s.get("type") in SAID_TYPES for s in srcs)}
+
+
+def conflicts(data):
+    """The open 待本人确认 of a template: [{id, section, lines: [text, …], told}]. One is open while at least two of its
+    sentences are still there (an edit or an undo that takes one away closes it; an undo that brings it back reopens it)."""
+    out = []
+    for c in data.get("conflicts") or []:
+        lines = [l["text"] for l in (data.get("sections") or {}).get(c.get("section")) or [] if l.get("pending") == c.get("id")]
+        if len(lines) >= 2:
+            out.append({"id": c["id"], "section": c["section"], "lines": lines, "told": bool(c.get("told")), "at": c.get("at") or ""})
+    return out
+
+
+def _open_conflict(data, section, lines):
+    """Mark these sentences of one section 待本人确认 as one conflict. Returns its id."""
+    known = data.setdefault("conflicts", [])
+    cid = f"C{1 + max([int(str(c.get('id'))[1:]) for c in known if str(c.get('id', ''))[1:].isdigit()] or [0])}"
+    known.append({"id": cid, "section": section, "at": _now().isoformat(timespec="seconds"), "told": False})
+    for l in lines:
+        l["pending"] = cid
+    return cid
+
+
+def settle(data, section, a, b, lines=None):
+    """Two sentences of one section that disagree (line dicts {text, from, scope?}), settled by the rule: the one that
+    loses leaves the section, or both stay marked 待本人确认. A sentence already there that says the same as one of them is
+    that one (its sources joined). lines: the section's lines to settle in (default: the template's own). Returns
+    (the section's lines, what happened in words)."""
+    if lines is None:
+        lines = data.setdefault("sections", {}).setdefault(section, [])
+    placed = []
+    for x in (a, b):
+        same = next((l for l in lines if (l.get("scope") or "") == (x.get("scope") or "") and
+                     (l["text"] == x["text"] or _similar(l["text"], x["text"]) >= 0.85)), None)
+        if same is None:
+            same = dict(x)
+            lines.append(same)
+        else:
+            same["from"] = list(dict.fromkeys([*(same.get("from") or []), *(x.get("from") or [])]))
+        placed.append(same)
+    a, b = placed
+    if a is b or (a.get("scope") and b.get("scope") and a["scope"] != b["scope"]):
+        return lines, ""   # two projects' own ways: each holds in its own project
+    if _rank(a.get("scope")) != _rank(b.get("scope")):   # the narrower holds where it is for; the general one everywhere else
+        narrow, broad = (a, b) if _rank(a.get("scope")) > _rank(b.get("scope")) else (b, a)
+        _yield(broad, narrow["scope"])
+        return lines, f"「{_clip(broad['text'], 30)}」和〔{narrow['scope']}〕的「{_clip(narrow['text'], 30)}」冲突：作用范围更具体的为准，〔{narrow['scope']}〕照它自己的，其余照通用的"
+    verdict = decide(claim(data, a), claim(data, b))
+    if verdict["keep"] is None:
+        _open_conflict(data, section, [a, b])
+        return lines, f"「{_clip(a['text'], 30)}」和「{_clip(b['text'], 30)}」冲突、分不出以哪条为准：两句都留着，标为待本人确认"
+    keep, drop = (a, b) if verdict["keep"] == "a" else (b, a)
+    lines.remove(drop)
+    keep.pop("pending", None)
+    return lines, f"「{_clip(drop['text'], 30)}」和「{_clip(keep['text'], 30)}」冲突，{verdict['why']}，留后一句"
+
+
+def _snapshot(lines):
+    return [{**l, **({"yields_to": list(l["yields_to"])} if l.get("yields_to") else {})} for l in lines]
+
+
+def _yield(line, scope):
+    """A general sentence that a project's own says otherwise about: it holds everywhere but there."""
+    if scope and scope not in (line.get("yields_to") or []):
+        line["yields_to"] = [*(line.get("yields_to") or []), scope]
+
+
+def _yields(line, project):
+    """Does this general sentence give way to the project's own in this project?"""
+    return bool(project) and any(in_scope(s, project) for s in line.get("yields_to") or [])
+
+
+def choose(root, kind, cid, keep):
+    """The owner settles one 待本人确认: keep is the index of the sentence that holds (the others go), or "both" (they do
+    not really disagree: both stay, unmarked). One version, undone like any other. Returns the version, or None."""
+    data = load(root, kind)
+    c = next((x for x in conflicts(data) if x["id"] == cid), None)
+    if not c:
+        return None
+    lines = data["sections"][c["section"]]
+    before = _snapshot(lines)
+    mine = [l for l in lines if l.get("pending") == cid]
+    if keep == "both":
+        for l in mine:
+            l.pop("pending", None)
+        why, gone = "你看过了，这几句不冲突，都留着", []
+    else:
+        try:
+            kept = mine[int(keep)]
+        except (ValueError, IndexError, TypeError):
+            return None
+        gone = [l for l in mine if l is not kept]
+        data["sections"][c["section"]] = [l for l in lines if l not in gone]
+        kept.pop("pending", None)
+        why = f"你定了：以「{_clip(kept['text'], 40)}」为准"
+    after = data["sections"][c["section"]]
+    changes = [{"section": c["section"], "before": "\n".join(l["text"] for l in gone) or None,
+                "after": None if gone else "\n".join(l["text"] for l in mine), "lines": {"before": before, "after": _snapshot(after)}}]
+    v = _version(data, {"by": "本人", "why": why, "changes": changes})
+    _write(root, kind, data, by="本人" if _owned(root, kind) else "habits")
+    return v
+
+
+def seen_conflicts(root, kind, ids):
+    """The memory page showed these 待本人确认: they are not announced again (they stay marked in the template)."""
+    data = load(root, kind)
+    hit = False
+    for c in data.get("conflicts") or []:
+        if c.get("id") in ids and not c.get("told"):
+            c["told"] = True
+            hit = True
+    if hit:
+        _json_path(root, kind).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    return hit
+
+
+def dedupe(root, kind, *, why="同一节里同一句写了两遍，留一句，出处合在一起"):
+    """The same sentence twice in one section (the same scope): one stays, with the sources of both. One version that
+    撤销 puts back. Returns {kind, v, removed: [(section, text)]} or None when there is nothing twice."""
+    data = load(root, kind)
+    changes, removed = [], []
+    for name, lines in list((data.get("sections") or {}).items()):
+        kept = []
+        for l in lines:
+            twin = next((k for k in kept if (k.get("scope") or "") == (l.get("scope") or "") and
+                         (k["text"] == l["text"] or _similar(k["text"], l["text"]) >= 0.95)), None)
+            if twin is None:
+                kept.append(dict(l))
+                continue
+            twin["from"] = list(dict.fromkeys([*(twin.get("from") or []), *(l.get("from") or [])]))
+            removed.append((name, l["text"]))
+        if len(kept) != len(lines):
+            changes.append({"section": name, "before": "\n".join(l["text"] for l in lines), "after": "\n".join(l["text"] for l in kept),
+                            "lines": {"before": _snapshot(lines), "after": _snapshot(kept)}})
+            data["sections"][name] = kept
+    if not changes:
+        return None
+    v = _version(data, {"by": "整理", "why": why, "changes": changes})
+    _write(root, kind, data, by="本人" if _owned(root, kind) else "habits")
+    return {"kind": kind, "v": v, "removed": removed}
 
 
 # ---- where the owner's own things are -------------------------------------------------------------------------------
@@ -1114,6 +1365,17 @@ def check(data, index, said=(), old=None):
                 kept.append({"text": text, "from": ids, **({"scope": scope} if scope else {}), **({"always": always} if always else {})})
             if kept:
                 sections[sec] = kept
+        disagree = []   # two sentences of the owner's that disagree: the program settles them by the rule (decide), not the AI
+        for c in e.get("conflicts") or []:
+            sides = [c.get(k) for k in ("a", "b")] if isinstance(c, dict) else []
+            sides = [{"text": SOURCE_ID.sub("", " ".join(str(s.get("text") or "").split())).strip(),
+                      "from": [i for i in s.get("from") or [] if i in index],
+                      **({"scope": " ".join(str(s.get("scope")).split())[:20]} if s.get("scope") else {})}
+                     for s in sides if isinstance(s, dict)]
+            if not isinstance(c, dict) or c.get("section") not in SECTIONS or len(sides) != 2 or not all(s["text"] and s["from"] for s in sides):
+                bad.append("conflicts 每条要写 section（七节之一）和 a、b 两句，每句有 text 和 from（素材编号）")
+                continue
+            disagree.append({"section": c["section"], "a": sides[0], "b": sides[1]})
         examples = [i for i in e.get("examples") or [] if index.get(i, {}).get("type") in ("doc", "file")]
         team = [i for i in e.get("team") or [] if index.get(i, {}).get("type") == "team"][:2]
         docs = {i for lines in sections.values() for line in lines for i in line["from"] if index[i]["type"] in ("doc", "file")}
@@ -1127,7 +1389,8 @@ def check(data, index, said=(), old=None):
         early = [i for i, v in index.items() if v.get("era") == "用 AI 之前" and v.get("kind") in names]
         if early and examples and not any(index[i].get("era") == "用 AI 之前" for i in examples):
             bad.append(f"有本人用 AI 之前亲手写的同类（{'、'.join(early[:3])}），范例至少要有一份是那时的")
-        cited = {i for lines in sections.values() for line in lines for i in line["from"]}
+        cited = {i for lines in sections.values() for line in lines for i in line["from"]} | \
+                {i for c in disagree for s in (c["a"], c["b"]) for i in s["from"]}
         skipped = {str((x or {}).get("id")) for x in (data.get("skipped") or []) if isinstance(x, dict) and str((x or {}).get("why") or "").strip()}
         names_ = [name, str(e.get("like") or ""), *[str(a) for a in e.get("aliases") or []]]
         missed = [x for x in said if x["id"] not in cited | skipped and _about(x["text"], names_)]
@@ -1135,7 +1398,7 @@ def check(data, index, said=(), old=None):
             bad.append("本人明确说过、却没写进模板：" + "；".join(f"{x['id']}「{_clip(x['text'], 60)}」" for x in missed[:4])
                        + "（放进对应那一节的第一句；确实和这一类的写法无关的，写进 skipped 并说明为什么）")
         where = {}
-        for sec, lines in sections.items():
+        for sec, lines in [*sections.items(), *[(c["section"], [c["a"], c["b"]]) for c in disagree]]:
             for line in lines:
                 for i in line["from"]:
                     where.setdefault(i, set()).add(sec)
@@ -1150,6 +1413,7 @@ def check(data, index, said=(), old=None):
         clean.append({"name": name, "like": e.get("like") if e.get("like") in specs.TYPES else _like(name),
                       "aliases": [str(a) for a in e.get("aliases") or [] if specs.valid(str(a))][:6],
                       "needs_prototype": bool(e.get("needs_prototype")), "sections": sections, "examples": examples[:2], "team": team,
+                      "conflicts": disagree,
                       "lang": "en" if str(data.get("lang") or e.get("lang") or "") == "en" else "zh",
                       "replaces": [str(k) for k in e.get("replaces") or [] if old and str(k) in old and str(k) != name][:4]})
     return clean, problems
@@ -1164,20 +1428,27 @@ def apply(root, clean, index, folder_in):
         data = load(root, kind) or {"sections": {}, "sources": {}, "history": []}
         old_sources = data.get("sources") or {}
         mapping = {}
-        for sid in {i for lines in e["sections"].values() for line in lines for i in line["from"]} | set(e["examples"]) | set(e.get("team") or []):
+        settling = e.get("conflicts") or []
+        for sid in ({i for lines in e["sections"].values() for line in lines for i in line["from"]} | set(e["examples"]) | set(e.get("team") or [])
+                    | {i for c in settling for s in (c["a"], c["b"]) for i in s["from"]}):
             src = {k: v for k, v in index[sid].items() if k not in ("file", "chars")}
             if src.get("type") in ("feedback", "ai_chat", "meeting", "ai_memory") and not src.get("text"):   # the owner's own words, to check against
                 src["text"] = _said_text(Path(folder_in), index[sid])
             mapping[sid] = _add_source(data, src)
-        changes = []
+        changes, notes = [], []
         for sec in SECTIONS:
-            before = data.get("sections", {}).get(sec) or []
-            mine = [l for l in before if any((old_sources.get(i) or {}).get("type") == "owner" for i in l.get("from") or [])]
+            before = _snapshot(data.get("sections", {}).get(sec) or [])   # as it was, for 撤销 (settle may touch these lines)
+            mine = [dict(l) for l in before if any((old_sources.get(i) or {}).get("type") == "owner" for i in l.get("from") or [])]
             after = mine + [{**l, "from": [mapping[i] for i in l["from"]]} for l in e["sections"].get(sec, [])
                              if all(_similar(l["text"], m["text"]) < 0.85 for m in mine)]
-            if [l["text"] for l in before] != [l["text"] for l in after]:
+            for c in settling:   # what disagrees: by the rule, the one that holds stays (or both, 待本人确认)
+                if c["section"] == sec:
+                    after, note = settle(data, sec, *[{**s, "from": [mapping[i] for i in s["from"]]} for s in (c["a"], c["b"])], lines=after)
+                    if note:
+                        notes.append(note)
+            if [(l["text"], l.get("pending")) for l in before] != [(l["text"], l.get("pending")) for l in after]:
                 changes.append({"section": sec, "before": "\n".join(l["text"] for l in before) or None, "after": "\n".join(l["text"] for l in after) or None,
-                                "lines": {"before": before, "after": after}})   # the whole section: 撤销 puts it back
+                                "lines": {"before": before, "after": _snapshot(after)}})   # the whole section: 撤销 puts it back
             if after:
                 data.setdefault("sections", {})[sec] = after
             else:
@@ -1201,6 +1472,8 @@ def apply(root, clean, index, folder_in):
         why = f"从你自己写的 {docs} 份文档、{said} 次纠正和交代" + (f"、{team} 份团队规范" if team else "") + "里提炼"
         if retired:
             why += "；并入了原来的「" + "」「".join(r["kind"] for r in retired) + "」规格"
+        if notes:
+            why += "；说法冲突的：" + "；".join(notes)
         _version(data, {"by": "提炼", "why": why, "changes": changes, "retired": retired})
         _write(root, kind, data, by="habits")
         for r in retired:
@@ -1296,7 +1569,14 @@ def block(root, kind, *, examples=True, project=None):
         out = [f"## 本人的「{kind}」写法（照这个写）",
                f"这是从本人自己写的{names}{'等' if len(docs) > 3 else ''} {len(docs)} 份文档，和他 {len(said)} 次纠正、交代里提炼的，"
                "不是通用模板。结构、必有内容、标题、依据的标法都照它；它和计划冲突时以本人这份写法为准，冲突处在结果里说一句。"
-               + (f"这件事属于「{project}」，下面只列共通的和这个项目的写法。" if project else ""), "", render(data, project or None)]
+               + (f"这件事属于「{project}」，下面只列共通的和这个项目的写法。" if project else ""), "", render(data, project or None),
+               "", PRECEDENCE_EN if data.get("lang") == "en" else PRECEDENCE]
+        open_ = [c for c in conflicts(data) if all(in_scope(l.get("scope"), project) if project else True
+                                                    for l in data["sections"][c["section"]] if l.get("pending") == c["id"])]
+        if open_:
+            out.append("标了「待本人确认」的几句，本人说过的两种说法还没定以哪种为准："
+                       + "；".join(f"「{c['section']}」里" + " 和 ".join(f"「{_clip(t, 50)}」" for t in c["lines"]) for c in open_)
+                       + "。这次照更贴这件事的一种做，并在结果的 summary 里写一句你选了哪种、请本人定。")
         if examples:
             for x in (data.get("examples") or [])[:2]:
                 path = Path(x.get("path") or "")
@@ -1500,6 +1780,9 @@ UNDO = "spec-undo:"   # the link a template change carries in a conversation: th
 def said(change):
     """「改了「需求文档」模板「必有内容」这一句：原来「…」，现在「…」」"""
     head = f"改了「{change['kind']}」记忆模板的「{change['section']}」"
+    if change.get("settled"):   # it decided a 待本人确认: the other sentences went
+        return (f"{head}：以你这次说的「{_clip(change['after'], 80)}」为准，原来待你确认的"
+                + "、".join(f"「{_clip(t, 40)}」" for t in [change.get("before"), *change["settled"]] if t) + "不再用")
     if change.get("before"):
         return f"{head}：原来「{_clip(change['before'], 80)}」，现在「{_clip(change['after'], 80)}」"
     return f"{head}，加了一句：「{_clip(change['after'], 80)}」"
@@ -1578,7 +1861,7 @@ def overview(root, kind):
                                                              for c in h.get("changes") or []][:6]}
                for h in reversed(data.get("history") or [])][:20]
     return {"version": data.get("version") or 0, "sources": sources, "history": history, "needs_prototype": bool(data.get("needs_prototype")),
-            "aliases": data.get("aliases") or []}
+            "aliases": data.get("aliases") or [], "conflicts": conflicts(data)}
 
 
 def draft_problem(d):

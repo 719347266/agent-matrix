@@ -1549,6 +1549,20 @@ function reset(item) {
   for (const label of ["从你自己写的东西里提炼","出处（2）","《需求文档模板》 ↗","本人在 Cindy 里交代的（12-01）","我要的是背景、目标、需求、验收这个框架","改动记录（第 2 版）",
                        "第 2 版","#176 你说：要画原型","「必有内容」加了 「每个状态一张原型图」","specUndo(&quot;需求文档&quot;,2)"]) assert.ok(tpl.includes(label), label);
   assert.ok(tpl.includes("specUndo(&quot;需求文档&quot;,1)"), "what was distilled can be taken back too");
+  // two things the owner said that disagree, undecided: 待本人确认, on the template's card, and once at the top of the memory page
+  evaluate(`D.settings.specs[0].template.conflicts=[{id:"C1",section:"依据怎么标",told:false,lines:["链接放文末","链接放在用到的那段"]}]`);
+  const cf = evaluate("specsView()");
+  for (const label of ["待你确认：「依据怎么标」里这几句说法冲突","「链接放文末」","specChoose(&quot;需求文档&quot;,&quot;C1&quot;,1)","specChoose(&quot;需求文档&quot;,&quot;C1&quot;,'both')","不冲突，都留着"])
+    assert.ok(cf.includes(label), label);
+  evaluate("S.memTab='about'");
+  const top = evaluate("memPage()");
+  assert.ok(top.includes("你有 1 处说法冲突，需要你定以哪句为准") && top.includes("「需求文档」1 处"), "told at the top of the memory page");
+  evaluate(`D.settings.specs[0].template.conflicts[0].told=true`);
+  assert.ok(evaluate("memPage()").includes("你有 1 处说法冲突"), "still there while the page is open");
+  evaluate("S.cfNotice.list=[]");
+  assert.ok(!evaluate("memPage()").includes("说法冲突，需要你定"), "once: not again after it was told");
+  assert.ok(evaluate("specsView()").includes("待你确认："), "it stays on the template's card until decided");
+  evaluate(`delete D.settings.specs[0].template.conflicts`);
   const carried = evaluate(`carriedView({carried:{summary:"这次带给 AI 的记忆：必带 2 条、全文 1 条、只给目录 3 条，记忆正文共 1,200 字；整份说明 9,000 字",used:["Cindy · 小组件按苹果规范"],
     items:[{name:"本人的「需求文档」写法",tier:"must",chars:800},{name:"Cindy · 小组件按苹果规范",tier:"full",chars:400},{name:"上一版交付",tier:"index",chars:0}]}})`);
   for (const label of ["必带 2 条、全文 1 条、只给目录 3 条","<b>必带</b>本人的「需求文档」写法","800 字","<b>全文</b>Cindy · 小组件按苹果规范","用到了","<b>目录</b>上一版交付"]) assert.ok(carried.includes(label), label);

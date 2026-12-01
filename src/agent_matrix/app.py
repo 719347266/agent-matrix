@@ -2107,6 +2107,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True})
                 if not specs.valid(kind):
                     return self._send(400, {"ok": False, "reply": "类型名 1–20 个字，不能有符号。"})
+                if body.get("seen_conflicts") is not None:   # the memory page has told the owner of these 待本人确认: once
+                    from . import habits
+                    habits.seen_conflicts(root, kind, [str(x) for x in body["seen_conflicts"] or []][:20])
+                    return self._send(200, {"ok": True})
+                if body.get("conflict"):   # the owner settles a 待本人确认: which sentence holds, or both
+                    from . import habits
+                    v = habits.choose(root, kind, str(body["conflict"]), "both" if body.get("keep") == "both" else body.get("keep"))
+                    if v is None:
+                        return self._send(400, {"ok": False, "reply": "这处已经定过了，或者找不到。"})
+                    return self._send(200, {"ok": True, "version": v, "reply": f"定了，「{kind}」的模板记下了；不对可以在改动记录里撤销"})
                 if body.get("undo") is not None:   # take back one change of a memory template (from the page or a conversation)
                     from . import habits
                     v = habits.undo(root, kind, int(body["undo"]))

@@ -544,6 +544,124 @@ class Publishing(unittest.TestCase):
         self.assertTrue(any("引用编号" in x and "文档名加链接" in x for x in habits.floor_problems(once + "规格见官方文档[1]。\n")))
 
 
+class Disagreeing(Base):
+    """本人两条说法冲突时以哪条为准：范围更具体的优先；范围相同较新的优先；两条都是本人原话又判断不了的，待本人确认。"""
+
+    def test_the_rule(self):
+        d = habits.decide
+        self.assertEqual(d({"scope": "纸月", "at": "2026-10-01"}, {"scope": "", "at": "2026-12-01"})["keep"], "a", "the project's own over the general, however old")
+        self.assertEqual(d({"scope": "item"}, {"scope": "纸月"})["keep"], "a", "this item only is narrower still")
+        self.assertEqual(d({"at": "2026-11-30", "said": True}, {"at": "2026-12-01", "said": True})["keep"], "b", "the same scope: the newer")
+        self.assertEqual(d({"at": "2026-12-01T09:00:00+08:00"}, {"at": "2026-12-01T18:00:00+08:00"})["keep"], "b", "the same day, by the hour")
+        self.assertIsNone(d({"at": "2026-12-01", "said": True}, {"at": "2026-12-01T18:00:00+08:00", "said": True})["keep"],
+                          "both the owner's words, the same day, no hour on one: 待本人确认")
+        self.assertIsNone(d({"said": True}, {"said": True})["keep"])
+        self.assertEqual(d({"said": False}, {"said": True})["keep"], "b", "no time to tell: the owner's words over a document's")
+        self.assertIn("范围更具体", habits.PRECEDENCE)
+
+    def test_the_distillation_names_what_disagrees_and_the_program_settles_it(self):
+        index = {**INDEX, "F2": {"type": "feedback", "verdict": "要改", "at": "2026-12-01", "file": "素材/F1.md"},
+                 "A2": {"type": "ai_chat", "app": "Cindy", "at": "2026-12-01", "file": "素材/A1.md"}}
+        k = kind_from_run(conflicts=[
+            {"section": "语气篇幅", "a": {"text": "并列的写成表格", "from": ["A1"]}, "b": {"text": "并列的写成段落", "from": ["F2"]}},   # 11-30 vs 12-01
+            {"section": "依据怎么标", "a": {"text": "链接放文末", "from": ["A2"]}, "b": {"text": "链接放在用到的那段", "from": ["F2"]}},   # both 12-01
+            {"section": "标题", "a": {"text": "标题用「产品｜主题」", "from": ["D1"]}, "b": {"text": "标题用「【端】主题」", "from": ["D2"], "scope": "晴川"}},
+        ])
+        clean, problems = habits.check({"kinds": [k]}, index)
+        self.assertEqual(problems, [])
+        habits.apply(self.root, clean, index, self.run_dir)
+        data = habits.load(self.root, "需求文档")
+        self.assertEqual([l["text"] for l in data["sections"]["语气篇幅"]], ["并列的写成段落"], "the same scope: the newer holds, the older goes")
+        cites = data["sections"]["依据怎么标"]
+        self.assertEqual([l["text"] for l in cites if l.get("pending")], ["链接放文末", "链接放在用到的那段"], "undecided: both stay, 待本人确认")
+        titles = data["sections"]["标题"]
+        self.assertEqual(len(titles), 2, "a project's own beside the general one")
+        self.assertEqual(next(l for l in titles if not l.get("scope"))["yields_to"], ["晴川"])
+        self.assertIn("说法冲突的", data["history"][-1]["why"])
+        md = (self.root / "state/specs/需求文档.md").read_text(encoding="utf-8")
+        self.assertIn("链接放文末（待本人确认）（来自", md)
+        self.assertIn("标题用「产品｜主题」（〔晴川〕除外）", md)
+        self.assertEqual(habits.parse(md)["标题"], ["标题用「产品｜主题」", "〔晴川〕标题用「【端】主题」"], "the marks are not part of the sentence")
+        for_qing = habits.block(self.root, "需求文档", project="晴川 App")
+        self.assertIn("「【端】主题」", for_qing)
+        self.assertNotIn("「产品｜主题」", for_qing, "in that project the general one gives way")
+        self.assertIn("「产品｜主题」", habits.block(self.root, "需求文档", project="纸月"))
+        self.assertIn(habits.PRECEDENCE, for_qing)
+        self.assertIn("标了「待本人确认」的几句", for_qing)
+        self.assertTrue(habits.owner_edit(self.root, "需求文档", md), "an edit of the page as shown changes nothing it should not")
+        again = habits.load(self.root, "需求文档")
+        self.assertEqual(again["sections"]["标题"], titles)
+        self.assertEqual(len(habits.conflicts(again)), 1)
+
+    def test_the_memory_page_tells_once_and_the_owner_decides_with_undo(self):
+        index = {**INDEX, "A2": {"type": "ai_chat", "app": "Cindy", "at": "2026-11-30", "file": "素材/A1.md"}}
+        clean, _ = habits.check({"kinds": [kind_from_run(conflicts=[
+            {"section": "依据怎么标", "a": {"text": "链接放文末", "from": ["A1"]}, "b": {"text": "链接放在用到的那段", "from": ["A2"]}}])]}, index)
+        habits.apply(self.root, clean, index, self.run_dir)
+        view = habits.overview(self.root, "需求文档")
+        self.assertEqual([(c["id"], c["told"], c["lines"]) for c in view["conflicts"]], [("C1", False, ["链接放文末", "链接放在用到的那段"])])
+        self.assertTrue(habits.seen_conflicts(self.root, "需求文档", ["C1"]))
+        self.assertTrue(habits.overview(self.root, "需求文档")["conflicts"][0]["told"], "told once: not announced again")
+        self.assertFalse(habits.seen_conflicts(self.root, "需求文档", ["C1"]))
+        v = habits.choose(self.root, "需求文档", "C1", 1)
+        data = habits.load(self.root, "需求文档")
+        self.assertEqual([l["text"] for l in data["sections"]["依据怎么标"]], ["不写【1】这类编号引用", "链接放在用到的那段"])
+        self.assertFalse(any(l.get("pending") for l in data["sections"]["依据怎么标"]))
+        self.assertEqual(habits.conflicts(data), [])
+        self.assertIsNone(habits.choose(self.root, "需求文档", "C1", 0), "decided already")
+        habits.undo(self.root, "需求文档", v)
+        self.assertEqual([c["lines"] for c in habits.conflicts(habits.load(self.root, "需求文档"))], [["链接放文末", "链接放在用到的那段"]],
+                         "撤销: 待本人确认 again")
+        v = habits.choose(self.root, "需求文档", "C1", "both")
+        self.assertEqual(habits.conflicts(habits.load(self.root, "需求文档")), [])
+        self.assertEqual(len(habits.load(self.root, "需求文档")["sections"]["依据怎么标"]), 3, "both stay, unmarked")
+
+    def test_the_owners_newer_word_decides_a_pending_one(self):
+        index = {**INDEX, "A2": {"type": "ai_chat", "app": "Cindy", "at": "2026-11-30", "file": "素材/A1.md"}}
+        clean, _ = habits.check({"kinds": [kind_from_run(conflicts=[
+            {"section": "依据怎么标", "a": {"text": "链接放文末", "from": ["A1"]}, "b": {"text": "链接放在用到的那段", "from": ["A2"]}}])]}, index)
+        habits.apply(self.root, clean, index, self.run_dir)
+        change = habits.amend(self.root, "需求文档", "依据怎么标", "链接放在用到的那段，同一网页只链一次", old="链接放在用到的那段", why="链接别堆在文末")
+        self.assertEqual(change["settled"], ["链接放文末"])
+        self.assertIn("为准", habits.said(change))
+        data = habits.load(self.root, "需求文档")
+        self.assertEqual([l["text"] for l in data["sections"]["依据怎么标"]], ["不写【1】这类编号引用", "链接放在用到的那段，同一网页只链一次"])
+        habits.undo(self.root, "需求文档", change["v"])
+        self.assertEqual(len(habits.conflicts(habits.load(self.root, "需求文档"))), 1, "撤销 brings the open question back")
+
+    def test_a_general_correction_does_not_overwrite_a_projects_own(self):
+        self.learnt()
+        habits.amend(self.root, "需求文档", "标题", "标题用「【端】【版本】主题」", scope="晴川", why="晴川的标题")
+        change = habits.amend(self.root, "需求文档", "标题", "标题用「产品｜模块｜主题」", old="标题用「【端】【版本】主题」", why="标题统一")
+        titles = habits.load(self.root, "需求文档")["sections"]["标题"]
+        self.assertEqual([(l["text"], l.get("scope"), l.get("yields_to")) for l in titles],
+                         [("标题用「【端】【版本】主题」", "晴川", None), ("标题用「产品｜模块｜主题」", None, ["晴川"])],
+                         "the narrower holds in its project; the general one for the rest")
+        habits.undo(self.root, "需求文档", change["v"])
+        self.assertEqual([l["text"] for l in habits.load(self.root, "需求文档")["sections"]["标题"]], ["标题用「【端】【版本】主题」"])
+
+    def test_the_same_sentence_twice_in_a_section_is_made_one_and_can_be_put_back(self):
+        self.learnt()
+        data = habits.load(self.root, "需求文档")
+        twice = dict(data["sections"]["依据怎么标"][0], **{"from": ["D2"]})
+        data["sections"]["依据怎么标"].append(twice)
+        habits._write(self.root, "需求文档", data, by="habits")
+        got = habits.dedupe(self.root, "需求文档")
+        self.assertEqual(got["removed"], [("依据怎么标", "不写【1】这类编号引用")])
+        lines = habits.load(self.root, "需求文档")["sections"]["依据怎么标"]
+        self.assertEqual([(l["text"], l["from"]) for l in lines], [("不写【1】这类编号引用", ["A1", "D2"])], "one, with both sources")
+        self.assertEqual((self.root / "state/specs/需求文档.md").read_text(encoding="utf-8").count("不写【1】这类编号引用"), 1)
+        self.assertIsNone(habits.dedupe(self.root, "需求文档"), "nothing twice now")
+        habits.undo(self.root, "需求文档", got["v"])
+        self.assertEqual(len(habits.load(self.root, "需求文档")["sections"]["依据怎么标"]), 2, "撤销 puts it back as it was")
+        md = (self.root / "state/specs/需求文档.md").read_text(encoding="utf-8")
+        habits.owner_edit(self.root, "需求文档", md)
+        self.assertEqual(len(habits.load(self.root, "需求文档")["sections"]["依据怎么标"]), 1, "an edit with a sentence twice keeps it once")
+
+    def test_a_source_label_with_its_own_brackets_is_not_taken_into_the_sentence(self):
+        self.assertEqual(habits.parse("## 依据怎么标\n- 不用编号引用（来自本人在 Cindy 里交代的（12-01）；《观己｜需求》）"), {"依据怎么标": ["不用编号引用"]})
+
+
 class Wireframe(unittest.TestCase):
     def test_a_page_is_drawn_at_its_width_by_the_browser(self):
         from agent_matrix import wireframe

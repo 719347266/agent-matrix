@@ -138,7 +138,7 @@ def pack(root, rid, *, title, kind, folder, workdir, profile="", home=None):
             head = _clip(f.read_text(encoding="utf-8", errors="ignore").replace("#", " "), 80)
             index.append({"key": f"file:{name}", "name": what, "path": str(f), "tier": "index", "chars": 0, "line": head})
     if full:
-        out += ["## 本人在其他 AI 里留下的、和这件事最相关的记忆（全文，先看）"]
+        out += ["## 本人在其他 AI 里留下的、和这件事最相关的记忆（全文，先看；和本人的写法冲突时，按写法后面那条先后规则定）"]
         for x in full:
             out += [f"- 【{x['name']}】 `{_short(x['path'], home)}`", f"  > {x['text']}"]
     if index:

@@ -52,7 +52,7 @@ function memPage(){
   const [,tabs]=MEM_GROUPS.find(([,list])=>list.some(([k])=>k===tab));
   const body={about:aboutView,people:memPeopleView,lib:()=>libView()+effectView(),spec:specsView,proj:versionsView}[tab]();
   return (tab==="proj"?'<p class="hint">AI 做事前会参考这些项目资料，你可以随时修改。</p>':`<p class="hint">AI 执行任务前会自动读取以下记忆。日常由 AI 自动记录和更新，支持随时撤销或手动编辑；你手动修改的内容不会被 AI 覆盖。</p>`)
-    +(tab==="proj"?"":updatesView())
+    +(tab==="proj"?"":conflictNotice()+updatesView())
     +`<div class="seg mem-tabs" role="tablist">${MEM_GROUPS.map(([label,list])=>{ const on=list===tabs, k=on?tab:list[0][0];
         return `<button class="${on?"on":""}" role="tab" aria-selected="${on}" onclick="S.memTab='${k}';render()">${label}</button>`; }).join("")}</div>`
     +(tabs.length>1?`<div class="seg mem-sub">${tabs.map(([k,l])=>`<button class="${tab===k?"on":""}" aria-pressed="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`:"")
@@ -163,6 +163,11 @@ function specsView(){
       :s.text?`<details><summary>查看规范</summary><div class="md" style="margin-top:6px">${mdLite(s.text)}</div></details>`:"";
     const from={history:"整理自历史文档",habits:"从你自己写的东西里提炼",AI:"执行过程沉淀","本人":"你改过"}[s.by]||"";
     const t=s.template;   // a memory template: where each sentence came from, and every change with its 撤销
+    const K=esc(JSON.stringify(s.kind));   // two things the owner said that disagree and could not be settled: theirs to decide, here
+    const cf=((t&&t.conflicts)||[]).map(c=>`<div class="dv-confirm spec-cf" style="margin-top:8px"><b>待你确认：「${esc(c.section)}」里这几句说法冲突</b>
+        <div class="hint" style="margin:2px 0 6px">都是你说过的，分不出以哪句为准。定之前 AI 先照更贴那件事的一种做，并在交付里请你定。</div>
+        ${c.lines.map((l,i)=>`<div style="display:flex;gap:8px;align-items:baseline;margin:3px 0"><span style="flex:1">「${esc(l)}」</span><button class="lnk" onclick="specChoose(${K},${esc(JSON.stringify(c.id))},${i})">以这句为准</button></div>`).join("")}
+        <div class="acts" style="margin-top:6px"><button class="btn ghost" onclick="specChoose(${K},${esc(JSON.stringify(c.id))},'both')">不冲突，都留着</button></div></div>`).join("");
     const tpl=t?`<details class="spec-src"><summary>出处（${t.sources.length}）</summary><div class="prof-text">${t.sources.map(x=>`<div>${esc(x.id)} · ${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)} ↗</a>`:esc(x.label)}${x.text?`<span class="hint" style="margin:0 0 0 6px">「${esc(x.text)}」</span>`:""}</div>`).join("")}</div></details>
       <details class="spec-hist"><summary>改动记录（第 ${t.version} 版）</summary><div class="prof-text">${t.history.map(h=>`<div class="spec-v"><b>第 ${h.v} 版</b> ${esc(h.at)} · ${esc(h.by||"")}：${esc(h.why||"")}${h.undone?'<span class="pill" style="margin-left:6px">已撤销</span>':h.undoes?"":`<button class="lnk" onclick="specUndo(${esc(JSON.stringify(s.kind))},${h.v})">撤销</button>`}
         ${h.changes.map(c=>`<div class="hint" style="margin:2px 0 0 12px">「${esc(c.section)}」${c.before?`原来「${esc(String(c.before).slice(0,80))}」→ `:"加了 "}${c.after?`「${esc(String(c.after).slice(0,80))}」`:"删去"}</div>`).join("")}</div>`).join("")}</div></details>`:"";
@@ -170,7 +175,7 @@ function specsView(){
     const where=[s.where&&`存放于 ${esc(s.where)}`,s.audience&&`受众：${esc(s.audience)}`].filter(Boolean).join(" · ");
     const lab=s.label==="还没有"?"未建立":s.label;
     return `<div class="spec-card"><div class="spec-h"><b>${esc(s.kind)}</b><span class="pill ${SPEC_TONE[s.label]||""}">${esc(lab)}</span>${from?`<span class="hint" style="margin:0">${from}</span>`:""}<button class="btn ghost" style="margin-left:auto;height:24px;padding:0 8px" onclick="S.specEdit='${s.kind}';render()">${s.text?"编辑":"手动编写"}</button></div>
-      <div class="hint" style="margin:4px 0 0">${stat}</div>${where?`<div class="hint" style="margin:2px 0 0">${where}</div>`:""}${ex}${prop}${body}${tpl}</div>`;
+      <div class="hint" style="margin:4px 0 0">${stat}</div>${where?`<div class="hint" style="margin:2px 0 0">${where}</div>`:""}${ex}${prop}${cf}${body}${tpl}</div>`;
   };
   const done=L.filter(x=>x.state!=="none"||ed===x.kind), none=L.filter(x=>x.state==="none"&&ed!==x.kind);
   const C=(D.settings||{}).catalog||{}, running=C.tried&&(!C.at||C.tried>C.at)&&!(C.asked>C.tried), waiting=(S.catalogAsked||C.asked&&(!C.at||C.asked>C.at))&&!running;
@@ -189,6 +194,25 @@ async function specSave(kind){
   const text=$("#spectext")?.value||"";
   if(!LIVE){ S.specEdit=null; return toast("演示模式下暂不支持修改"); }
   try{ await api("/api/spec",{kind,text}); S.specEdit=null; toast(`「${kind}」规范已保存，后续同类任务将遵循此规范`); load(); }catch(e){ toast(e.message||"保存失败"); }
+}
+async function specChoose(kind,conflict,keep){
+  if(!LIVE) return toast("演示模式下暂不支持修改");
+  try{ const r=await api("/api/spec",{kind,conflict,keep}); toast(r.reply||"已保存"); load(); }catch(e){ toast(e.message||"保存失败"); }
+}
+/* 说法冲突、待本人确认：记忆页上提示一次（服务端记下已提示；这次打开期间留着，点「知道了」或「去看」收起；之后只留在那份模板的卡片里） */
+function conflictNotice(){
+  const N=S.cfNotice||(S.cfNotice={shown:{},list:[]});
+  for(const s of ((D.settings||{}).specs)||[]){
+    const fresh=((s.template||{}).conflicts||[]).filter(c=>!c.told&&!N.shown[s.kind+":"+c.id]);
+    if(!fresh.length) continue;
+    fresh.forEach(c=>{ N.shown[s.kind+":"+c.id]=1; N.list.push({kind:s.kind,id:c.id}); });
+    if(LIVE) setTimeout(()=>api("/api/spec",{kind:s.kind,seen_conflicts:fresh.map(c=>c.id)}).catch(()=>{}),0);
+  }
+  if(!N.list.length) return "";
+  const by={}; N.list.forEach(x=>by[x.kind]=(by[x.kind]||0)+1);
+  return `<div class="dv-confirm" style="margin:0 0 12px"><b>你有 ${N.list.length} 处说法冲突，需要你定以哪句为准</b>
+    <div class="hint" style="margin:2px 0 6px">${Object.entries(by).map(([k,n])=>`「${esc(k)}」${n} 处`).join("、")}：两句都是你说的，范围一样、分不出先后。定之前 AI 照更贴那件事的一种做，并在交付里请你定。</div>
+    <div class="acts"><button class="btn pri" onclick="S.cfNotice.list=[];S.memTab='spec';render()">去看</button><button class="btn ghost" onclick="S.cfNotice.list=[];render()">知道了</button></div></div>`;
 }
 async function specUndo(kind,v){
   if(!LIVE) return toast("演示模式下暂不支持修改");
@@ -467,7 +491,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const memoryActions = {
-  aiSourceOff, nativeEditStart, nativeSave, nativeUndo, specUndo,
+  aiSourceOff, nativeEditStart, nativeSave, nativeUndo, specUndo, specChoose,
   loadContextMemory, editProjectMemory, addMemoryVersion, saveProjectMemory,
   askCatalog, askScan, boostPreset, boostSave, boostTest, editDraft, libDelete, libSave, memUndo,
   memUpdate, openScanPick, organize, ruleOp, savePosition, saveProfile, scanToggle, specProposal,

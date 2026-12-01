@@ -263,7 +263,7 @@ def related(root, title, kind="", project=""):
         return ""
     if not hits:
         return ""
-    out = ["## 本人在其他 AI 里留下的相关记忆、规则和技能（先看；和本人这次说的冲突时，以这次为准）"]
+    out = ["## 本人在其他 AI 里留下的相关记忆、规则和技能（先看。说法冲突时：只这件事的 > 这个项目的 > 个人通用的，范围相同以较新的为准；本人这次说的最具体）"]
     for h in hits:
         excerpt = " ".join(str(h.get("text") or "").split())[:RELATED_CHARS]
         out += [f"- 【{h.get('tool_name') or h.get('tool')} · {LABEL.get(h['type'], h['type'])}】《{h.get('title')}》 `{h['path']}`",
