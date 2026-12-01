@@ -330,8 +330,10 @@ class OtherWorkInTheRound(Base):
         fake = types.ModuleType("agent_matrix.cindy_writeback")
         left = [2, 0]
         fake.flush = lambda root: self.flushed.append(1) or left.pop(0)
-        sys.modules["agent_matrix.cindy_writeback"] = fake
-        self.addCleanup(sys.modules.pop, "agent_matrix.cindy_writeback", None)
+        import agent_matrix   # `from . import cindy_writeback` takes the package's attribute once the real one was imported
+        for p in (patch.dict(sys.modules, {"agent_matrix.cindy_writeback": fake}), patch.object(agent_matrix, "cindy_writeback", fake, create=True)):
+            p.start()
+            self.addCleanup(p.stop)
         started = patch("agent_matrix.aisources.start", side_effect=lambda root, **k: self.indexed.append(1))
         self.indexed = []
         started.start()
@@ -361,7 +363,11 @@ class OtherWorkInTheRound(Base):
         self.assertEqual(self.flushed, [], "write-backs still wait for the round")
 
     def test_a_missing_writeback_module_is_skipped(self):
-        sys.modules.pop("agent_matrix.cindy_writeback", None)
+        import agent_matrix
+        gone = getattr(agent_matrix, "cindy_writeback", None)
+        if gone is not None:
+            delattr(agent_matrix, "cindy_writeback")
+            self.addCleanup(setattr, agent_matrix, "cindy_writeback", gone)
         with patch.dict(sys.modules, {"agent_matrix.cindy_writeback": None}):
             self.assertEqual(tidytime._cindy_writeback(self.root), 0)
 
