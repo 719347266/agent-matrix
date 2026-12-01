@@ -60,6 +60,9 @@ def enqueue(root, route, item, folder, history):
             "target": route["session"]}
 
 
+from .nativemem import CINDY_PREFIX as MEMORY_NOTE   # 「记到 memory:」 notes nativemem queues for a project's Cindy conversation
+
+
 def latest(root):
     if not (Path(root) / "state/cindy-pickup.sqlite").is_file():
         return {}
@@ -116,11 +119,13 @@ def run(root, stdin, stdout, listen=False):
         if not (Path(root) / "state/cindy-pickup.sqlite").exists():
             return
         with closing(db_for(root)) as db:
-            rows = db.execute("SELECT request_key,message FROM pickup WHERE session=? AND receipt IS NULL AND error IS NULL "
-                              "ORDER BY seq LIMIT 10", (route["session"],)).fetchall()
-            for key, message in rows:
+            # the bound conversation's hand-overs, and 「记到 memory:」 notes for the owner's Cindy conversation in a project
+            # folder (remember): each to the session it names
+            rows = db.execute("SELECT request_key,message,session FROM pickup WHERE receipt IS NULL AND error IS NULL "
+                              "AND (session=? OR message LIKE ?) ORDER BY seq LIMIT 10", (route["session"], MEMORY_NOTE + "%")).fetchall()
+            for key, message, target in rows:
                 frame("call", id=key, method="sessions.dispatch",
-                      params={"target_session_id": route["session"], "message": message, "idempotency_key": key})
+                      params={"target_session_id": target, "message": message, "idempotency_key": key})
                 # A lost response is retried with the exact same payload and host idempotency key.
                 res = json.loads(stdin.readline())
                 if res.get("protocol") != PROTOCOL or res.get("type") != "call_result" or res.get("id") != key:
@@ -128,7 +133,7 @@ def run(root, stdin, stdout, listen=False):
                 result = res.get("result") or {}
                 delivered = result.get("delivery_id")
                 with db:
-                    if (res.get("ok") is True and result.get("target_session_id") == route["session"]
+                    if (res.get("ok") is True and result.get("target_session_id") == target
                             and isinstance(delivered, str) and delivered.strip()):
                         db.execute("UPDATE pickup SET receipt=?,error=NULL WHERE request_key=?", (delivered, key))
                     else:

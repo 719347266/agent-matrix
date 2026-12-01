@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".cache", "DerivedData", "Pods"}
-SNAPSHOT_FILES = 4000
+SNAPSHOT_FILES = 200000   # a big project (tens of thousands of files) is still seen whole: a scan takes seconds
 
 
 def for_item(root, rid):

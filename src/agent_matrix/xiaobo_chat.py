@@ -1049,7 +1049,7 @@ def apply(root, actions, submit=None, config=None, cid="", said=""):
                 out.append({"ok": True, "text": f"记成了 #{made['n']} {str(a.get('title'))[:30]}", "n": made["n"]})
             elif kind == "template":   # how one kind is written: one sentence of one section of its template (memories.learn)
                 from . import memories
-                draft = {"mode": "template", **{k: a[k] for k in ("kind", "section", "replace", "with", "why", "item") if a.get(k)}}
+                draft = {"mode": "template", **{k: a[k] for k in ("kind", "section", "replace", "with", "why", "item", "scope") if a.get(k)}}
                 got = memories.learn(root, [draft], "xiaobo-chat")
                 if not got["added"]:
                     raise ValueError("；".join(got["said"]) or "没改进去")

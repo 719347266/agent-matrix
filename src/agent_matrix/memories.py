@@ -524,6 +524,31 @@ def add_requirement(text, rule):
     return text[:m.start(1)] + (body + "\n" if body.strip() else "") + rule + ("\n\n" + tail.lstrip("\n") if tail.strip() else "")
 
 
+def _scoped(root, kind, d, record_id):
+    """A correction for one project goes into that project's own memory in the AIs the owner uses there (nativemem);
+    one for this item only stays on the item. Said on the item either way. Returns what happened, in words."""
+    from . import thread
+    rule = " ".join(str(d.get("with") or d.get("body") or "").split())
+    why = str(d.get("why") or "")
+    if not rule:
+        return "没记：没写要记的那句"
+    if d.get("scope") == "item" or not record_id:
+        if record_id:
+            thread.add(root, record_id, "system", "say", f"只记在这件事上（不进记忆）：{rule}", dedupe=f"item-note:{rule[:80]}")
+        return f"只记在这件事上：{rule[:40]}"
+    from . import nativemem, ownerdir
+    folder = ownerdir.work_folder(root, record_id)
+    done = nativemem.remember(root, folder, title=f"{kind or '这个项目'}：{rule[:30]}", rule=rule, why=why)
+    if not done:
+        text = f"这是这个项目的要求，但你在 {folder} 里还没用过 Claude 或 Cindy，没有可写的项目记忆，先只记在这件事上：{rule}"
+    else:
+        where = "；".join(f"Claude 的项目记忆 {x['path']}" if x["ai"] == "Claude" else f"已交给 Cindy 在这个文件夹的对话记下（{x['message']}）"
+                         for x in done)
+        text = f"记进了这个项目自己的记忆：{where}"
+    thread.add(root, record_id, "system", "say", text, dedupe=f"project-note:{rule[:80]}")
+    return text
+
+
 def learn(root, drafts, job="", *, record_id=None):
     """The one way an AI changes 关于做法. Returns {"added": changes made, "said": what happened, in words}."""
     from . import library, tidy
@@ -533,6 +558,11 @@ def learn(root, drafts, job="", *, record_id=None):
             continue
         d = dict(d)
         kind = " ".join(str(d.pop("kind", "") or "").split())
+        if d.get("mode") == "template" and d.get("scope") in ("project", "item"):   # not the owner's habit: where it belongs
+            from . import habits
+            said.append(_scoped(root, kind, d, record_id or habits.item_rid(root, d.get("item"))))
+            specs_written += 1
+            continue
         if d.get("mode") == "template":   # how one kind is written: that sentence of that section of its template, nothing else
             from . import habits
             change = habits.amend(root, kind, str(d.get("section") or ""), d.get("with") or d.get("body"), old=d.get("replace") or None,
