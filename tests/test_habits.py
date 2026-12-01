@@ -22,7 +22,7 @@ def kind_from_run(**over):
          "sections": {"结构": [{"text": "整份按「背景、目标、需求、验收」四块写", "from": ["A1", "D1"]}],
                       "必有内容": [{"text": "有界面就画原型，每个状态一张", "from": ["F1", "D2"]},
                                    {"text": "验收逐条可测", "from": ["D1"]}],
-                      "依据怎么标": [{"text": "不写【1】这类编号引用", "from": ["A1"]}]},
+                      "依据怎么标": [{"text": "不写【1】这类编号引用", "from": ["A1"], "always": "这种【1】【5】的引用谁会看"}]},
          "examples": ["D1", "D2"]}
     k.update(over)
     return k
@@ -70,9 +70,44 @@ class Learning(Base):
         self.assertIn("本人明确说过、却没写进模板：A1", problems[0])
         _, problems = habits.check({"kinds": [k], "skipped": [{"id": "A1", "why": "说的是另一类"}]}, INDEX, said)
         self.assertEqual(problems, [], "skipped with a reason is fine")
-        k["sections"]["依据怎么标"] = [{"text": "依据放在依据列", "from": ["A1"]}]   # cited, but not where it belongs
+        k["sections"]["依据怎么标"] = [{"text": "依据放在依据列", "from": ["A1"], "always": "我要的是这个框架来写需求的"}]   # cited, but not where it belongs
         _, problems = habits.check({"kinds": [k]}, INDEX, said)
         self.assertIn("说的是「结构」，要写进「结构」那一节", problems[0])
+
+    def test_what_was_said_once_about_one_thing_stays_with_that_thing(self):
+        k = kind_from_run()
+        k["sections"]["必有内容"].append({"text": "平台规范逐条注明依据哪一条", "from": ["F1"]})
+        _, problems = habits.check({"kinds": [k]}, INDEX)
+        self.assertIn("「平台规范逐条注明依据哪一条」只来自一次（F1）", problems[0])
+        k["sections"]["必有内容"][-1]["always"] = "以后需求都要按平台规范写"
+        clean, problems = habits.check({"kinds": [k]}, INDEX)
+        self.assertEqual(problems, [], "the owner said it holds from now on")
+
+    def test_a_project_has_its_own_way_and_the_shared_one(self):
+        k = kind_from_run()
+        k["sections"]["标题"] = [{"text": "「产品｜模块｜主题｜需求」", "from": ["D1", "D2"], "scope": "纸月"},
+                                {"text": "「【端】【版本】产品名需求文档」", "from": ["D1", "D2"], "scope": "晴川"}]
+        clean, _ = habits.check({"kinds": [k]}, INDEX)
+        habits.apply(self.root, clean, INDEX, self.run_dir)
+        md = (self.root / "state/specs/需求文档.md").read_text(encoding="utf-8")
+        self.assertIn("- 〔纸月〕「产品｜模块｜主题｜需求」", md)
+        text = habits.block(self.root, "需求文档", project="纸月 App")
+        self.assertIn("「产品｜模块｜主题｜需求」", text)
+        self.assertNotIn("【端】【版本】", text, "another project's way is left out")
+        self.assertIn("整份按「背景、目标、需求、验收」四块写", text, "the shared way stays")
+        self.assertTrue(habits.owner_edit(self.root, "需求文档", md))
+        self.assertEqual(habits.load(self.root, "需求文档")["sections"]["标题"][0].get("scope"), "纸月", "an edit keeps the project")
+
+    def test_english_owner_gets_english_headings_and_starters(self):
+        self.assertEqual(habits.lang_of("Sales manager at a SaaS company, writes proposals in Google Docs"), "en")
+        self.assertEqual(habits.lang_of("产品经理，负责需求文档"), "zh")
+        self.assertEqual(habits.section_of("Please stop using footnote numbers like [1]"), "依据怎么标")
+        self.assertEqual(habits.section_of("The proposal should always start with the client's problem"), "结构")
+        self.assertTrue(habits.DOC_WORDS.search("rewrite the proposal") and habits.SAYS_HOW.search("you should always use a table"))
+        data = {"lang": "en", "sections": {"结构": [{"text": "Problem first, then the solution", "from": []}]}}
+        self.assertIn("## Structure", habits.render(data))
+        self.assertEqual(habits.parse("## Structure\n- Problem first"), {"结构": ["Problem first"]})
+        self.assertIn("客户方案", habits.role_kinds("Account executive, enterprise sales"))
 
     def test_a_pre_ai_document_has_to_be_among_the_examples(self):
         _, problems = habits.check({"kinds": [kind_from_run(examples=["D2"])]}, INDEX)
@@ -90,7 +125,14 @@ class Learning(Base):
         card = next(s for s in specs.overview(self.root) if s["kind"] == "需求文档")
         self.assertTrue(card["template"])
         view = habits.overview(self.root, "需求文档")
-        self.assertTrue(any(s["type"] == "ai_chat" for s in view["sources"]))
+        said = next(s for s in view["sources"] if s["type"] == "ai_chat")
+        self.assertIn("背景、目标、需求、验收", said["text"], "the owner's own words are kept with the source, to check against")
+
+    def test_the_same_sentence_twice_is_one_with_both_sources(self):
+        k = kind_from_run()
+        k["sections"]["依据怎么标"].append({"text": "不写【1】这类编号引用。", "from": ["D1"]})
+        clean, _ = habits.check({"kinds": [k]}, INDEX)
+        self.assertEqual([(l["text"], l["from"]) for l in clean[0]["sections"]["依据怎么标"]], [("不写【1】这类编号引用", ["A1", "D1"])])
 
     def test_another_extraction_keeps_what_the_owner_wrote(self):
         self.learnt()
@@ -292,6 +334,49 @@ class LongConversations(Base):
         self.assertTrue(any(SAID in g["text"] for g in got), "the early words are not pushed out by later ones")
         self.assertFalse(any("我按背景写成了表格" in g["text"] for g in got), "what a worker reported is not the owner's")
         self.assertEqual(habits.ai_chats(self.root, ["ai:claude"], home=self.root), [], "Cindy only when the owner agreed to it")
+
+    def test_a_long_message_keeps_what_it_says_about_writing(self):
+        long = "这个是给我交付的需求文档 " + "我看了一下觉得不对 " * 60 + "我要的是背景、目标、需求、验收 这个框架来写需求的 " + "后面还有别的话 " * 30
+        part = habits._said_part(long)
+        self.assertIn("背景、目标、需求、验收", part)
+        self.assertLessEqual(len(part), 700)
+
+
+class FromOtherAIs(Base):
+    def test_what_the_owners_ais_keep_is_material_and_an_installed_skill_is_not_a_habit(self):
+        from unittest import mock
+        from agent_matrix import aisources, projects
+        hits = [
+            {"tool": "ai:cindy", "tool_name": "Cindy", "type": "memory", "path": "/m/feedback_prd.md", "title": "feedback_guanji-prd-follow-unified-template",
+             "text": "本人要求：观己的需求文档按统一模板写，背景、目标、需求、验收", "mtime": 1796000000},
+            {"tool": "ai:claude", "tool_name": "Claude Code", "type": "skill", "path": "/s/requirement-doc-sync-flow/SKILL.md", "title": "requirement-doc-sync-flow",
+             "text": "观己需求文档同步：先查需求池，再按章节写", "mtime": 1796000000},
+            {"tool": "ai:claude", "tool_name": "Claude Code", "type": "skill", "path": "/s/seo/SKILL.md", "title": "seo",
+             "text": "SEO checklist for any website: 要写 meta 标题", "mtime": 1796000000},
+        ]
+        with mock.patch.object(aisources, "search", lambda *a, **k: hits), \
+                mock.patch.object(projects, "all", lambda root: [{"id": 1, "name": "观己 App"}]):
+            got = habits.ai_material(self.root, ["需求文档"])
+        self.assertEqual([g["title"] for g in got], ["feedback_guanji-prd-follow-unified-template", "requirement-doc-sync-flow"])
+        self.assertEqual(habits.source_label(got[0]), "本人在 Cindy 的记忆《feedback_guanji-prd-follow-unified-template》")
+        self.assertEqual(habits.source_label(got[1]), "本人在 Claude Code 的技能《requirement-doc-sync-flow》")
+
+    def test_switching_a_source_off_takes_what_it_taught_out_of_the_templates(self):
+        index = {**INDEX, "R1": {"type": "ai_memory", "tool": "ai:cindy", "app": "Cindy", "what": "memory", "title": "feedback_prd",
+                                 "path": "/m/feedback_prd.md", "file": "素材/R1.md"}}
+        (self.run_dir / "素材/R1.md").write_text("按统一模板写", encoding="utf-8")
+        k = kind_from_run()
+        k["sections"]["结构"].append({"text": "按团队统一模板的章节写", "from": ["R1"]})
+        k["sections"]["必有内容"][0]["from"].append("R1")
+        clean, _ = habits.check({"kinds": [k]}, index, habits.explicit(index, self.run_dir))
+        habits.apply(self.root, clean, index, self.run_dir)
+        self.assertEqual(habits.forget(self.root, "ai:cindy"), ["需求文档"])
+        data = habits.load(self.root, "需求文档")
+        self.assertNotIn("按团队统一模板的章节写", [l["text"] for l in data["sections"]["结构"]], "only from it: gone")
+        self.assertEqual(data["sections"]["必有内容"][0]["text"], "有界面就画原型，每个状态一张", "also from others: stays")
+        self.assertFalse(any(s.get("tool") == "ai:cindy" or s.get("app") == "Cindy" for s in data["sources"].values()))
+        self.assertIn("你关掉了", data["history"][-1]["why"])
+        self.assertEqual(habits.forget(self.root, "ai:cindy"), [], "nothing left of it")
 
 
 class Giving(Base):

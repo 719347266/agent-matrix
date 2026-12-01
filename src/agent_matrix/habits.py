@@ -22,43 +22,69 @@ from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
-import zipfile
 
 from . import db as database
 from .timeutil import TZ
 
-SECTIONS = ("结构", "必有内容", "语气篇幅", "依据怎么标", "标题", "读者", "工具")
-SECTION_WORDS = [   # a piece of feedback with no section named: where it most likely belongs
-    ("依据怎么标", r"引用|出处|依据|参考|来源|\[\d|【\d|注明"),
-    ("标题", r"标题|题目|命名|起名|编号"),
-    ("必有内容", r"原型|线框|画|配图|设计图|示意|玩法|流程|埋点|必须有|要有|缺了|没写"),
-    ("结构", r"框架|结构|章节|分几|顺序|先写|背景|目标|验收|大纲|模块"),
-    ("读者", r"给谁|读者|老板|研发|开发|测试|设计师|评审"),
-    ("工具", r"飞书|文档里|表格|画板|白板|figma|Figma|放在|知识库|多维表"),
-    ("语气篇幅", r"篇幅|太长|太短|简洁|啰嗦|语气|口吻|术语|大白话|字数"),
+SECTIONS = ("结构", "必有内容", "语气篇幅", "依据怎么标", "标题", "读者", "动笔前先做", "工具")
+SECTION_EN = {"结构": "Structure", "必有内容": "Must include", "语气篇幅": "Tone and length", "依据怎么标": "How sources are cited",
+              "标题": "Titles", "读者": "Readers", "动笔前先做": "Before writing", "工具": "Tools"}
+SECTION_WORDS = [   # a piece of feedback with no section named: where it most likely belongs (Chinese or English)
+    ("动笔前先做", r"先搜|先查|先找|先看|动笔前|写之前|写前|(?i:before (?:you )?(?:write|start)|check .{0,20} first|look up)"),
+    ("依据怎么标", r"引用|出处|依据|参考|来源|\[\d|【\d|注明|(?i:citation|cite|footnote|reference|source)"),
+    ("标题", r"标题|题目|命名|起名|编号|(?i:title|heading|naming)"),
+    ("必有内容", r"原型|线框|画|配图|设计图|示意|玩法|流程|埋点|必须有|要有|缺了|没写|(?i:mock-?up|wireframe|prototype|diagram|must (?:have|include)|missing)"),
+    ("结构", r"框架|结构|章节|分几|顺序|先写|背景|目标|验收|大纲|模块|(?i:structure|framework|outline|sections?|order|background|goals?|start with|begin with|open with)"),
+    ("读者", r"给谁|读者|老板|研发|开发|测试|设计师|评审|(?i:audience|reader|for my (?:boss|manager)|client|customer)"),
+    ("工具", r"飞书|文档里|表格|画板|白板|figma|Figma|放在|知识库|多维表|(?i:google docs?|notion|sheet|slides?|deck|wiki)"),
+    ("语气篇幅", r"篇幅|太长|太短|简洁|啰嗦|语气|口吻|术语|大白话|字数|(?i:too long|too short|concise|wordy|tone|jargon|plain)"),
 ]
 SOURCE_ID = re.compile(r"[（(][^（）()]*(?<![A-Za-z0-9])[DTFAMO]\d{1,3}(?![0-9])[^（）()]*[)）]")
 # what the owner said outright names its section: that section has to carry it (not just any section citing the words)
-SAID_SECTION = {"结构": r"框架|结构|章节|大纲", "依据怎么标": r"引用|出处", "标题": r"标题|命名", "必有内容": r"原型|线框|玩法"}
-KINDS = {   # the built-in kinds and the words their documents are searched by
-    "需求文档": ("需求", "PRD", "需求文档"), "方案": ("方案", "规划"), "调研报告": ("调研", "竞品", "分析报告"),
-    "数据汇总": ("数据", "报表", "盘点"), "周报": ("周报", "复盘", "月报"), "会议材料": ("评审材料", "汇报"),
-    "验收清单": ("验收", "测试用例"),
+SAID_SECTION = {"结构": r"框架|结构|章节|大纲|(?i:framework|structure|outline)", "依据怎么标": r"引用|出处|(?i:citation|footnote)",
+                "标题": r"标题|命名|(?i:\btitles?\b)", "必有内容": r"原型|线框|玩法|(?i:wireframe|mock-?up|prototype)"}
+KINDS = {   # the built-in kinds and the words their documents are searched by: a fallback, the owner's own kinds come first
+    "需求文档": ("需求", "PRD", "需求文档", "requirements", "spec"), "方案": ("方案", "规划", "proposal", "plan"),
+    "调研报告": ("调研", "竞品", "分析报告", "research", "analysis"), "数据汇总": ("数据", "报表", "盘点", "report", "dashboard"),
+    "周报": ("周报", "复盘", "月报", "weekly", "retro"), "会议材料": ("评审材料", "汇报", "deck", "review"),
+    "验收清单": ("验收", "测试用例", "checklist"),
 }
-DOC_WORDS = re.compile(r"需求|PRD|prd|文档|方案|调研|周报|月报|复盘|报告|原型|线框|验收|标题|结构|框架|格式|引用|出处|写法|模板|章节|小标题|排版|篇幅")
-SAYS_HOW = re.compile(r"要|别|不要|不用|应该|按|照|改成|写成|加上|去掉|必须|格式|框架|结构|标题|引用|原型|画|太|不对|不是")
+ROLE_KINDS = [   # the role (关于你) → the kinds people in it usually hand in, searched for when it is theirs
+    (r"销售|商务|客户经理|(?i:sales|account (?:manager|executive)|\bbd\b|business development)",
+     {"报价单": ("报价", "quote", "pricing"), "客户方案": ("客户方案", "proposal", "solution"), "跟进记录": ("跟进", "follow-up", "call notes")}),
+    (r"设计|视觉|交互|(?i:design|\bux\b|\bui\b)",
+     {"设计说明": ("设计说明", "design spec", "design doc"), "设计走查": ("走查", "design review", "qa")}),
+    (r"研发|开发|工程师|技术|(?i:engineer|developer|\bdev\b|tech lead)",
+     {"技术方案": ("技术方案", "design doc", "rfc"), "评审意见": ("评审", "code review", "review notes")}),
+    (r"运营|市场|增长|(?i:operations|marketing|growth|community)",
+     {"活动方案": ("活动方案", "campaign"), "运营复盘": ("复盘", "retro", "post-mortem")}),
+    (r"行政|财务|人事|(?i:admin|finance|\bhr\b|accounting)",
+     {"预算说明": ("预算", "budget"), "通知公告": ("通知", "announcement", "policy")}),
+]
+
+
+def role_kinds(role):
+    """The kinds usual for this role ({kind: search words}); {} when the role says nothing."""
+    out = {}
+    for pattern, kinds_ in ROLE_KINDS:
+        if re.search(pattern, str(role or "")):
+            out.update(kinds_)
+    return out
+DOC_WORDS = re.compile(r"需求|PRD|prd|文档|方案|调研|周报|月报|复盘|报告|原型|线框|验收|标题|结构|框架|格式|引用|出处|写法|模板|章节|小标题|排版|篇幅|"
+                       r"报价|走查|说明|(?i:\b(?:doc|document|spec|proposal|report|deck|quote|template|format|outline|structure|"
+                       r"section|heading|title|citation|wireframe|mock-?up|draft|memo|brief)s?\b)")
+SAYS_HOW = re.compile(r"要|别|不要|不用|应该|按|照|改成|写成|加上|去掉|必须|格式|框架|结构|标题|引用|原型|画|太|不对|不是|"
+                      r"(?i:\b(?:should|must|always|never|don'?t|do not|please use|use|write it|instead|too|wrong|follow)\b)")
 NOT_OWNER = re.compile(r"\[From Orca|Orca Lead|<system-reminder>|This session is being continued|结果\.json|交付\.md|超级清单|小清|"
                        r"你是本人的 AI 员工|本轮调用|<environment_context>|<user_instructions>|^\s*#|^\s*<|^\s*\[Schedule\]|"
                        r"^\s*Base directory for this skill|^\s*Caveat:|\[Request interrupted|^\s*\[客户端说明\]")
 CLIENT_NOTE = re.compile(r"\[客户端说明\].*|<cindy-[a-z-]+>.*", re.S)   # what a chat app appends to every message: not the owner's words
 AUTO_DOC = re.compile(r"^(智能纪要|文字记录|我的笔记)[：:]")
-TASKY = re.compile(r"^(备材料|撰写|编写|起草|整理|准备|输出|写一份|帮我写|#\d+)")
+TASKY = re.compile(r"^(备材料|撰写|编写|起草|整理|准备|输出|写一份|帮我写|#\d+|(?i:write|draft|prepare|create) (?:a |an |the )?)")
 TOKEN = re.compile(r"/(?:docx|docs|wiki)/([A-Za-z0-9]{16,})")
 OWNER_GIVEN = {"你换了交付链接", "你加的交付"}   # deliverable versions the owner pointed at by hand: theirs, not the AI's
 MIN_DOCS = 2
 MAX_DOCS = 10
-FOLDER_EXT = (".docx",)   # Markdown and text files on this computer are mostly AI output; Word files are the owner's
-AI_PATHS = re.compile(r"(?i)report|review|cursor|gemini|claude|codex|agent|\bai\b|output|生成")
 
 
 def _now():
@@ -136,12 +162,14 @@ def resolve(root, kind):
 
 
 def source_label(src):
-    """「《观己｜推送召回｜需求》」「本人 12-01 对 #176 的纠正」「本人在 Claude Code 里说的（11-28）」"""
+    """「《纸月｜推送召回｜需求》」「本人 12-01 对 #176 的纠正」「本人在 Claude Code 里说的（11-28）」"""
     t, at = src.get("type"), str(src.get("at") or "")[5:10]
     if t == "doc":
         return f"《{src.get('title') or '本人的文档'}》"
     if t == "file":
         return f"本机文件《{src.get('title')}》"
+    if t == "ai_memory":
+        return f"本人在 {src.get('app') or 'AI'} 的{AI_TYPE.get(src.get('what'), '记忆')}《{src.get('title')}》"
     if t == "team":
         return f"团队{'范例' if src.get('via') else '规范'}《{src.get('title')}》"
     if t == "feedback":
@@ -160,17 +188,20 @@ def _from_text(data, ids):
     return "；".join(labels[:4]) + ("等" if len(labels) > 4 else "")
 
 
-def render(data):
-    """The readable template: what AI and 小清 read, and what the owner sees and edits."""
+def render(data, project=None):
+    """The readable template: what AI and 小清 read, and what the owner sees and edits. A sentence for one project (or
+    product line) only starts with 〔its name〕; given a project, only the shared sentences and that project's."""
     out = []
+    en = data.get("lang") == "en"
     for name in SECTIONS:
-        lines = (data.get("sections") or {}).get(name) or []
+        lines = [l for l in (data.get("sections") or {}).get(name) or [] if project is None or in_scope(l.get("scope"), project)]
         if not lines:
             continue
-        out.append(f"## {name}")
+        out.append(f"## {SECTION_EN[name] if en else name}")
         for line in lines:
             where = _from_text(data, line.get("from") or [])
-            out.append(f"- {line['text']}" + (f"（来自{where}）" if where else ""))
+            scope = f"〔{line['scope']}〕" if line.get("scope") and project is None else ""
+            out.append(f"- {scope}{line['text']}" + (f"（来自{where}）" if where else ""))
         out.append("")
     if data.get("examples"):
         out.append("## 范例")
@@ -191,13 +222,26 @@ TEAM_HEAD = "团队规范（补充：和本人说的、本人写的冲突时，�
 FROM = re.compile(r"（来自[^（）]*）\s*$")
 
 
+def in_scope(scope, project):
+    """Does a sentence for this scope (a project or product line, "" for all) hold for this project?"""
+    if not scope or not project:
+        return not scope or project == ""
+    short = re.split(r"[\s｜|/·]+", str(project))[0]
+    return scope in str(project) or (len(short) >= 2 and short in scope)
+
+
+SCOPE = re.compile(r"^〔([^〕]{1,20})〕")
+
+
 def parse(md):
-    """{节: [句]} from an edited readable template (the 「（来自…）」 tails dropped)."""
+    """{节: [句]} from an edited readable template (the 「（来自…）」 tails dropped; a 〔project〕 head kept)."""
     out, current = {}, None
+    by_en = {v.lower(): k for k, v in SECTION_EN.items()}
     for line in str(md or "").splitlines():
         m = re.match(r"^##\s+(.+?)\s*$", line)
         if m:
-            current = m.group(1) if m.group(1) in SECTIONS else None
+            name = m.group(1)
+            current = name if name in SECTIONS else by_en.get(name.lower())
             if current:
                 out.setdefault(current, [])
             continue
@@ -338,7 +382,13 @@ def owner_edit(root, kind, md):
         by_text = {l["text"]: l for l in old}
         kept = []
         for text in edited[name]:
-            line = by_text.get(text) or {"text": text, "from": [sid]}
+            m = SCOPE.match(text)
+            scope, text = (m.group(1), text[m.end():].strip()) if m else ("", text)
+            line = dict(by_text.get(text) or {"text": text, "from": [sid]})
+            if scope:
+                line["scope"] = scope
+            else:
+                line.pop("scope", None)
             kept.append(line)
         before, after = [l["text"] for l in old], [l["text"] for l in kept]
         if before != after:
@@ -361,7 +411,8 @@ def _add_source(data, src):
         if v.get("type") == src.get("type") and (v.get("url") and v.get("url") == src.get("url") or
                                                  v.get("text") and v.get("text") == src.get("text") and v.get("at") == src.get("at")):
             return k
-    prefix = {"doc": "D", "file": "D", "team": "T", "feedback": "F", "ai_chat": "A", "meeting": "M", "owner": "O"}.get(src.get("type"), "S")
+    prefix = {"doc": "D", "file": "D", "team": "T", "feedback": "F", "ai_chat": "A", "ai_memory": "R", "meeting": "M",
+              "owner": "O"}.get(src.get("type"), "S")
     n = 1 + max([int(k[1:]) for k in sources if k[1:].isdigit() and k[0] == prefix] or [0])
     sources[f"{prefix}{n}"] = {k: v for k, v in src.items() if v not in (None, "")}
     return f"{prefix}{n}"
@@ -595,42 +646,6 @@ def _fetch(client, url):
     return _clean_doc(doc.get("content") or doc.get("markdown") or "")
 
 
-def folder_files(root, days=180, limit=12):
-    """Documents the owner keeps in 桌面 / 文稿 (when they agreed to it): [{type: file, title, path, at, kind, text}]."""
-    from . import specs
-    home, cut = Path.home(), _now().timestamp() - days * 86400
-    out = []
-    for base in (home / "Desktop", home / "Documents"):
-        try:
-            paths = [p for p in base.rglob("*") if p.suffix.lower() in FOLDER_EXT and p.is_file() and p.stat().st_mtime >= cut
-                     and ".agent-matrix" not in p.parts and "node_modules" not in p.parts and not AI_PATHS.search(str(p.relative_to(base)))
-                     and not p.name.startswith("~$")]
-        except OSError:
-            continue
-        for p in sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True):
-            kind = specs.guess(p.stem)
-            if not kind:
-                continue
-            text = _docx_text(p) if p.suffix.lower() == ".docx" else p.read_text(encoding="utf-8", errors="ignore")
-            if len(text) < 300:
-                continue
-            out.append({"type": "file", "title": p.stem, "path": str(p), "kind": kind, "text": text[:15000],
-                        "at": datetime.fromtimestamp(p.stat().st_mtime, TZ).date().isoformat(), "era": "本机 Word 文件"})
-            if len(out) >= limit:
-                return out
-    return out
-
-
-def _docx_text(path):
-    try:
-        with zipfile.ZipFile(path) as z:
-            xml = z.read("word/document.xml").decode("utf-8", errors="ignore")
-    except (OSError, KeyError, zipfile.BadZipFile):
-        return ""
-    xml = re.sub(r"</w:p>", "\n", xml)
-    return re.sub(r"<[^>]+>", "", xml)
-
-
 def _owner_says(text):
     text = CLIENT_NOTE.sub("", str(text or "")).strip()
     return 6 <= len(text) <= 3000 and not NOT_OWNER.search(text) and bool(DOC_WORDS.search(text)) and bool(SAYS_HOW.search(text))
@@ -698,7 +713,7 @@ def ai_chats(root, consent, *, home=None, days=120, limit=40):
         lines = g.pop("said")
         keep = [t for t in lines if EXPLICIT.search(t)][-8:] or lines[-6:]   # how to write it, before anything else said that day
         g["title"] = _clip(g["title"] or keep[0], 30)
-        g["text"] = "\n".join(f"- {_clip(t, 400)}" for t in keep)
+        g["text"] = "\n".join(f"- {_said_part(t)}" for t in keep)
         out.append(g)
     out.sort(key=lambda x: x["at"], reverse=True)
     return out[:limit]
@@ -756,6 +771,26 @@ def ai_created(consent, *, home=None, days=120):
                 uses, results = [], []
             scan([*uses, *(f'"tool_use_id":"{use}" {content}' for use, content in results)])
     return tokens
+
+
+def _said_part(text, limit=700):
+    """A long message cut to what matters here: the clauses saying how to write (with the ones around them), not just
+    its first lines; a short one whole."""
+    text = " ".join(str(text or "").split())
+    if len(text) <= limit:
+        return text
+    clauses = [c for c in re.split(r"(?<=[。！？!?])|\s{1,}", text) if c.strip()]
+    picked = set()
+    for i, c in enumerate(clauses):
+        if EXPLICIT.search(c) and DOC_WORDS.search(" ".join(clauses[max(0, i - 1):i + 2])):
+            picked.update(range(max(0, i - 2), min(len(clauses), i + 3)))
+    if not picked:
+        return _clip(text, limit)
+    out, last = [], -2
+    for i in sorted(picked):
+        out.append(("…" if i != last + 1 else "") + clauses[i])
+        last = i
+    return _clip(" ".join(out), limit)
 
 
 def _message_text(content):
@@ -855,7 +890,9 @@ def feedback(root, *, days=180, limit=40):
     return out[:limit]
 
 
-EXPLICIT = re.compile(r"框架|结构|格式|模板|按.{0,14}写|应该.{0,10}写|要写|写成|这样写|怎么写|标题|小标题|引用|出处|原型|线框|画图|配图|篇幅|太长|不要写")
+EXPLICIT = re.compile(r"框架|结构|格式|模板|按.{0,14}写|应该.{0,10}写|要写|写成|这样写|怎么写|标题|小标题|引用|出处|原型|线框|画图|配图|篇幅|太长|不要写|"
+                      r"(?i:framework|structure|format|template|outline|should (?:be )?writ|write it|heading|citation|footnote|"
+                      r"wireframe|mock-?up|too long|don'?t write|always (?:use|start|put|include))")
 KIND_WORDS = {"需求文档": "需求|PRD|prd", "方案": "方案", "调研报告": "调研|竞品", "周报": "周报|复盘|月报", "数据汇总": "数据|报表",
               "会议材料": "会议材料|汇报", "验收清单": "验收清单|测试用例"}
 
@@ -865,7 +902,7 @@ def explicit(index, folder_in):
     words to other AIs and in meetings: what a template has to carry, whatever the documents show."""
     out = []
     for sid, src in index.items():
-        if src.get("type") not in ("feedback", "ai_chat", "meeting"):
+        if src.get("type") not in ("feedback", "ai_chat", "meeting") and not (src.get("type") == "ai_memory" and src.get("what") == "memory"):
             continue
         try:
             text = (Path(folder_in) / src["file"]).read_text(encoding="utf-8")
@@ -903,6 +940,70 @@ def old_specs(root):
     return out
 
 
+AI_TYPE = {"memory": "记忆", "rules": "规则", "skill": "技能"}
+
+
+def ai_material(root, kinds_, *, limit=14):
+    """What the owner's other AIs keep about how they work (aisources index: memories, rules, skills), about writing
+    these kinds: [{type: ai_memory, tool, app, what, title, path, at, text}]. A skill counts only when it is about the
+    owner's own work (names one of their projects): an installed public skill is not their habit."""
+    try:
+        from . import aisources, projects
+        hits = aisources.search(root, [w for k in kinds_ for w in [k, *KINDS.get(k, ())]], types=list(AI_TYPE), limit=60)
+        names = {w for p in projects.all(root) for w in re.split(r"[\s｜|/·]+", str(p.get("name") or "")) if len(w) >= 2 and w.lower() != "app"}
+    except Exception:
+        return []
+    out = []
+    for h in hits:
+        text = str(h.get("text") or "")
+        if h["type"] == "skill" and not any(n in text or n in str(h.get("title")) for n in names):
+            continue
+        if h["type"] != "skill" and not (DOC_WORDS.search(text) and SAYS_HOW.search(text)):
+            continue
+        at = datetime.fromtimestamp(float(h["mtime"]), TZ).date().isoformat() if str(h.get("mtime") or "").replace(".", "").isdigit() else ""
+        out.append({"type": "ai_memory", "tool": h["tool"], "app": h.get("tool_name") or h["tool"], "what": h["type"],
+                    "title": _clip(h.get("title") or Path(h["path"]).stem, 60), "path": h["path"], "at": at, "text": text[:4000]})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def forget(root, key):
+    """The owner switched one of their other AIs (or a project) off: what it taught the templates goes, a sentence that
+    came only from it goes with it. Each template that changes gets a version saying why."""
+    app = ""
+    try:
+        from . import aisources
+        app = next((t["name"] for t in aisources.tools_list() if t["key"] == key), "")
+    except Exception:
+        pass
+    project = key.split(":", 1)[1] if key.startswith("project:") else ""
+    changed = []
+    for kind in kinds(root):
+        data = load(root, kind)
+        gone = {sid for sid, src in (data.get("sources") or {}).items()
+                if src.get("tool") == key or (app and src.get("type") == "ai_chat" and src.get("app") == app)
+                or (project and str(src.get("path") or "").startswith(project))}
+        if not gone:
+            continue
+        changes = []
+        for sec, lines in list((data.get("sections") or {}).items()):
+            kept = []
+            for line in lines:
+                left = [i for i in line.get("from") or [] if i not in gone]
+                if left:
+                    kept.append({**line, "from": left})
+                else:
+                    changes.append({"section": sec, "before": line["text"], "after": None})
+            data["sections"][sec] = kept
+        data["sections"] = {k: v for k, v in data["sections"].items() if v}
+        data["sources"] = {k: v for k, v in data["sources"].items() if k not in gone}
+        _version(data, {"by": "本人", "why": f"你关掉了「{app or project or key}」：它的出处从模板里拿掉了", "changes": changes})
+        _write(root, kind, data, by=("本人" if _owned(root, kind) else "habits"))
+        changed.append(kind)
+    return changed
+
+
 def collect(root, config, out_dir, *, client=None, consent=(), home=None):
     """Everything the extraction may read, written into out_dir: 素材/<id>.md, 素材.json (the index) and 已有模板.json.
     Returns the index {id: source}."""
@@ -914,22 +1015,30 @@ def collect(root, config, out_dir, *, client=None, consent=(), home=None):
     made = (made[0] | ai_created(consent, home=home), made[1])
     before = ai_since(home)
     found = []
+    role = ""
+    try:
+        from . import memory
+        role = memory.profile(root).get("text", "")
+    except Exception:
+        pass
+    queries = {k: list(w) for k, w in {**KINDS, **role_kinds(role)}.items()}   # the owner's role decides what else to look for
+    for k in kinds(root) + [k for k in specs.kinds(root) if k not in specs.TYPES]:
+        queries.setdefault(k, [k])
+    from . import owndocs   # the owner's own documents wherever they keep them: Feishu, other services, this computer
+    found += owndocs.documents(root, config, consent, queries=queries, made=made, first_ai_day=first, before_ai=before,
+                               client=client, home=home, feishu=feishu_docs, kind_of=lambda t: kind_of_title(root, t),
+                               judge=lambda title, token, created: ai_made(title, token, created, made, first))
     if client is not None and getattr(config, "owner_open_id", "") and ("feishu" in consent or not consent):
-        queries = {k: list(w) for k, w in KINDS.items()}
-        for k in kinds(root) + [k for k in specs.kinds(root) if k not in specs.TYPES]:
-            queries.setdefault(k, [k])
-        found += feishu_docs(root, client, config.owner_open_id, queries=queries, made=made, first_ai_day=first, before_ai=before)
         own = {d.get("token") for d in found}
         found += [d for d in team_docs(root, client, kinds_=list(queries), made=made) if d["token"] not in own]
-    if "folders" in consent:
-        found += folder_files(root)
     found += ai_chats(root, consent, home=home)
+    found += ai_material(root, list(KINDS) + [k for k in kinds(root) if k not in KINDS])
     names = {getattr(config, "owner_name", "") or "", *(getattr(config, "owner_aliases", None) or [])} - {""}
     found += meetings(root, names)
     found += feedback(root)
     index = {}
     for src in found:
-        prefix = {"doc": "D", "file": "D", "team": "T", "ai_chat": "A", "meeting": "M", "feedback": "F"}[src["type"]]
+        prefix = {"doc": "D", "file": "D", "team": "T", "ai_chat": "A", "ai_memory": "R", "meeting": "M", "feedback": "F"}[src["type"]]
         sid = f"{prefix}{1 + sum(1 for k in index if k[0] == prefix)}"
         text = src.pop("text", "")
         (out_dir / "素材" / f"{sid}.md").write_text(f"<!-- {source_label(src)} -->\n{text}\n", encoding="utf-8")
@@ -974,7 +1083,18 @@ def check(data, index, said=(), old=None):
                 if not ids:
                     bad.append(f"「{_clip(text, 20)}」没写出处（from 要写素材编号）")
                     continue
-                kept.append({"text": text, "from": ids})
+                twin = next((k for k in kept if _similar(k["text"], text) >= 0.9), None)
+                if twin:   # the same sentence twice: one, with both sources
+                    twin["from"] = list(dict.fromkeys([*twin["from"], *ids]))
+                    continue
+                scope = " ".join(str(line.get("scope") or "").split())[:20]
+                always = _clip(line.get("always"), 120) if line.get("always") else ""
+                said_only = [i for i in ids if index[i].get("type") in ("feedback", "ai_chat", "meeting")]
+                if len(said_only) == len(ids) == 1 and not always:   # said once, about one thing: it stays with that thing
+                    bad.append(f"「{_clip(text, 24)}」只来自一次（{ids[0]}）：一次性的要求只记在那件事里，不进模板；"
+                               "同类说过 2 次以上，或本人说了「以后都这样」（写进 always，引他的原话）才写")
+                    continue
+                kept.append({"text": text, "from": ids, **({"scope": scope} if scope else {}), **({"always": always} if always else {})})
             if kept:
                 sections[sec] = kept
         examples = [i for i in e.get("examples") or [] if index.get(i, {}).get("type") in ("doc", "file")]
@@ -1013,6 +1133,7 @@ def check(data, index, said=(), old=None):
         clean.append({"name": name, "like": e.get("like") if e.get("like") in specs.TYPES else _like(name),
                       "aliases": [str(a) for a in e.get("aliases") or [] if specs.valid(str(a))][:6],
                       "needs_prototype": bool(e.get("needs_prototype")), "sections": sections, "examples": examples[:2], "team": team,
+                      "lang": "en" if str(data.get("lang") or e.get("lang") or "") == "en" else "zh",
                       "replaces": [str(k) for k in e.get("replaces") or [] if old and str(k) in old and str(k) != name][:4]})
     return clean, problems
 
@@ -1027,12 +1148,15 @@ def apply(root, clean, index, folder_in):
         old_sources = data.get("sources") or {}
         mapping = {}
         for sid in {i for lines in e["sections"].values() for line in lines for i in line["from"]} | set(e["examples"]) | set(e.get("team") or []):
-            mapping[sid] = _add_source(data, {k: v for k, v in index[sid].items() if k not in ("file", "chars")})
+            src = {k: v for k, v in index[sid].items() if k not in ("file", "chars")}
+            if src.get("type") in ("feedback", "ai_chat", "meeting", "ai_memory") and not src.get("text"):   # the owner's own words, to check against
+                src["text"] = _said_text(Path(folder_in), index[sid])
+            mapping[sid] = _add_source(data, src)
         changes = []
         for sec in SECTIONS:
             before = data.get("sections", {}).get(sec) or []
             mine = [l for l in before if any((old_sources.get(i) or {}).get("type") == "owner" for i in l.get("from") or [])]
-            after = mine + [{"text": l["text"], "from": [mapping[i] for i in l["from"]]} for l in e["sections"].get(sec, [])
+            after = mine + [{**l, "from": [mapping[i] for i in l["from"]]} for l in e["sections"].get(sec, [])
                              if all(_similar(l["text"], m["text"]) < 0.85 for m in mine)]
             if [l["text"] for l in before] != [l["text"] for l in after]:
                 changes.append({"section": sec, "before": "\n".join(l["text"] for l in before) or None, "after": "\n".join(l["text"] for l in after) or None,
@@ -1041,7 +1165,8 @@ def apply(root, clean, index, folder_in):
                 data.setdefault("sections", {})[sec] = after
             else:
                 data.get("sections", {}).pop(sec, None)
-        data.update(like=e["like"], aliases=sorted(set(data.get("aliases") or []) | set(e["aliases"])), needs_prototype=e["needs_prototype"])
+        data.update(like=e["like"], aliases=sorted(set(data.get("aliases") or []) | set(e["aliases"])), needs_prototype=e["needs_prototype"],
+                    lang=e.get("lang") or data.get("lang") or "zh")
         data["examples"] = [_example(root, index[sid], Path(folder_in), sid, mapping[sid]) for sid in e["examples"]]
         data["team"] = [_example(root, index[sid], Path(folder_in), sid, mapping[sid]) for sid in e.get("team") or []]
         from . import specs
@@ -1069,6 +1194,15 @@ def apply(root, clean, index, folder_in):
     return done
 
 
+def _said_text(folder_in, src):
+    """What the owner said in this piece of material (its file without the header line), cut short."""
+    try:
+        text = (folder_in / src["file"]).read_text(encoding="utf-8")
+    except (OSError, KeyError):
+        return ""
+    return _clip(CLIENT_NOTE.sub("", re.sub(r"<!--.*?-->", "", text, flags=re.S)), 300)
+
+
 def _example(root, src, folder_in, sid, new_id):
     """An example the AI reads in full: its text kept beside the templates."""
     keep = folder(root) / "范例"
@@ -1089,23 +1223,63 @@ STARTERS = {   # no history of the owner's own to learn from: the usual way for 
                "## 依据怎么标\n- 正文不放引用编号；依据放在表格的「依据」列，或文末「参考」列链接\n## 标题\n- 用产品和功能名起标题，不用任务名\n",
     "方案": "## 结构\n- 结论和建议放第一屏 → 为什么 → 怎么做（分步、谁、何时）→ 风险和备选\n## 依据怎么标\n- 依据放文末参考，正文不放引用编号\n",
     "调研报告": "## 结构\n- 结论先行 → 对象与方法 → 发现（每条附出处）→ 对我们的建议\n## 依据怎么标\n- 每条发现后写来源名称和链接，不用 [1] 这类编号\n",
+    # other roles: what people in them usually hand in
+    "报价单": "## 结构\n- 客户和项目 → 报价明细表（项目、数量、单价、小计）→ 合计和税费 → 付款方式和有效期 → 不含的内容\n## 必有内容\n- 有效期和付款条件写清\n",
+    "客户方案": "## 结构\n- 客户的问题 → 我们的方案 → 价值和案例 → 实施步骤和时间 → 价格 → 下一步\n## 读者\n- 客户的决策人：少用内部说法\n",
+    "跟进记录": "## 结构\n- 日期和对方 → 说了什么 → 对方关心的点 → 约定的下一步（谁、何时）\n",
+    "设计说明": "## 结构\n- 背景和目标 → 用户和场景 → 设计方案（每个页面：截图、交互、状态）→ 规范（颜色、字体、间距）→ 待确认\n## 必有内容\n- 每个关键状态一张图\n",
+    "设计走查": "## 结构\n- 走查范围和版本 → 问题表（页面、问题、截图、严重程度、建议）→ 结论\n",
+    "技术方案": "## 结构\n- 背景和目标 → 现状 → 方案（架构、接口、数据）→ 备选和取舍 → 风险 → 排期\n",
+    "评审意见": "## 结构\n- 结论（通过、改后通过、不通过）→ 必改问题 → 建议 → 依据\n",
+    "活动方案": "## 结构\n- 目标和指标 → 人群 → 玩法和流程 → 物料和渠道 → 排期和分工 → 预算 → 复盘口径\n",
+    "运营复盘": "## 结构\n- 一句话结论 → 指标对比表（目标、实际、差距）→ 做对的 → 要改的 → 下一步\n",
+    "预算说明": "## 结构\n- 用途 → 明细表（项目、金额、依据）→ 合计 → 审批人和时间\n",
+    "通知公告": "## 结构\n- 一句话说清是什么 → 适用对象和时间 → 具体要求 → 联系人\n",
+}
+STARTERS_EN = {   # the same for an owner who writes in English
+    "需求文档": "## Structure\n- Background → Goals → Requirements (for each feature: where the user is, what they tap, what they see, the rules) → "
+               "Acceptance criteria (one testable line per requirement)\n## Must include\n- A low-fi wireframe for each key screen state\n"
+               "## How sources are cited\n- No [1]-style markers in the text; sources in a column or a references list\n",
+    "方案": "## Structure\n- Recommendation first → Why → How (steps, owners, dates) → Risks and alternatives\n",
+    "调研报告": "## Structure\n- Findings first → Scope and method → Findings with sources → What it means for us\n",
+    "报价单": "## Structure\n- Client and project → Line items (item, qty, unit price, subtotal) → Total and tax → Payment terms and validity → Not included\n",
+    "客户方案": "## Structure\n- The client's problem → Our solution → Value and proof (case studies) → Rollout and timeline → Pricing → Next steps\n"
+               "## Readers\n- The client's decision maker: no internal jargon\n",
+    "跟进记录": "## Structure\n- Date and who → What was said → What they care about → Agreed next step (who, when)\n",
+    "设计说明": "## Structure\n- Background and goals → Users and scenarios → Design (each screen: image, interaction, states) → Specs → Open questions\n",
+    "技术方案": "## Structure\n- Background and goals → Current state → Design (architecture, APIs, data) → Alternatives → Risks → Timeline\n",
+    "活动方案": "## Structure\n- Goal and metrics → Audience → Mechanics → Channels → Timeline and owners → Budget → How it will be reviewed\n",
+    "周报": "## Structure\n- Done this week → In progress → Next week → Risks and asks\n",
 }
 
 
-def block(root, kind, *, examples=True):
+def _not_theirs(items, data, project):
+    """Examples / team documents for this project: the ones whose title names another of the template's projects go."""
+    others = {l.get("scope") for lines in (data.get("sections") or {}).values() for l in lines
+              if l.get("scope") and not in_scope(l.get("scope"), project)}
+    kept = [x for x in items if not any(o in str(x.get("title") or "") for o in others)]
+    return kept or items
+
+
+def block(root, kind, *, examples=True, project=None):
     """The section an AI is given for this kind: the owner's template with where it comes from and one or two of their
-    own documents, or (none yet) the usual way for the role, said to be only that. "" when the kind is unknown."""
+    own documents, or (none yet) the usual way for the role, said to be only that. "" when the kind is unknown.
+    project: the item's project; the template's sentences for other projects (and their examples) are left out."""
     kind = resolve(root, kind)
     if not kind:
         return ""
     data = load(root, kind)
+    if data.get("sections") and project:
+        data = {**data, "examples": _not_theirs(data.get("examples") or [], data, project),
+                "team": _not_theirs(data.get("team") or [], data, project)}
     if data.get("sections"):
         docs = [s for s in (data.get("sources") or {}).values() if s.get("type") in ("doc", "file")]
         said = [s for s in (data.get("sources") or {}).values() if s.get("type") in ("feedback", "ai_chat", "meeting", "owner")]
         names = "、".join(f"《{s['title']}》" for s in docs[:3])
         out = [f"## 本人的「{kind}」写法（照这个写）",
                f"这是从本人自己写的{names}{'等' if len(docs) > 3 else ''} {len(docs)} 份文档，和他 {len(said)} 次纠正、交代里提炼的，"
-               "不是通用模板。结构、必有内容、标题、依据的标法都照它；它和计划冲突时以本人这份写法为准，冲突处在结果里说一句。", "", render(data)]
+               "不是通用模板。结构、必有内容、标题、依据的标法都照它；它和计划冲突时以本人这份写法为准，冲突处在结果里说一句。"
+               + (f"这件事属于「{project}」，下面只列共通的和这个项目的写法。" if project else ""), "", render(data, project or None)]
         if examples:
             for x in (data.get("examples") or [])[:2]:
                 path = Path(x.get("path") or "")
@@ -1124,17 +1298,32 @@ def block(root, kind, *, examples=True):
         return "\n".join(out)
     from . import specs
     like = _like(kind)
-    starter = STARTERS.get(like or kind)
-    if not starter:
-        return ""
-    role = ""
+    role, profile = "", ""
     try:
         from . import memory
-        role = _clip(memory.profile(root).get("text", "").split("## 岗位和职责", 1)[-1].split("##", 1)[0], 60)
+        profile = memory.profile(root).get("text", "")
+        role = _clip(profile.split("## 岗位和职责", 1)[-1].split("##", 1)[0], 60)
     except Exception:
         pass
+    en = lang_of(profile) == "en"
+    starter = (STARTERS_EN if en else STARTERS).get(kind) or (STARTERS_EN if en else STARTERS).get(like)
+    if not starter or not specs.valid(kind):
+        return ""
+    if en:
+        return "\n".join([f"## Starting way to write「{kind}」(the owner has none of their own to learn from yet: the usual way"
+                          f"{' for their role (' + role + ')' if role else ''})", "Follow it; the owner's corrections will refine it.", "",
+                          starter.strip()])
     return "\n".join([f"## 「{kind}」的起步写法（本人还没有自己写的这类文档可学，按{'他的岗位（' + role + '）' if role else '这类文档'}常见的写法）",
-                      "照这个写；本人以后的纠正会改进这份写法。", "", starter.strip()]) if specs.valid(kind) else ""
+                      "照这个写；本人以后的纠正会改进这份写法。", "", starter.strip()])
+
+
+def lang_of(text):
+    """"en" when the owner writes in English (most letters Latin), else "zh"."""
+    text = re.sub(r"[\s\d\W_]+", "", str(text or ""))
+    if not text:
+        return "zh"
+    latin = sum(1 for c in text if c.isascii())
+    return "en" if latin / len(text) > 0.7 else "zh"
 
 
 FLOOR = """## 交付的底线（不分类型，都要做到）
@@ -1218,7 +1407,8 @@ def prototype_wanted(root, kind):
     return bool(data.get("needs_prototype")) if data.get("sections") else _like(kind) == "需求文档"
 
 
-SCREENS = re.compile(r"页面|界面|按钮|弹窗|点击|点开|卡片|入口|小组件|首页|浮层|输入框|列表页|详情页|状态栏")
+SCREENS = re.compile(r"页面|界面|按钮|弹窗|点击|点开|卡片|入口|小组件|首页|浮层|输入框|列表页|详情页|状态栏|"
+                     r"(?i:\b(?:screen|page|button|modal|pop-?up|tap|click|widget|tab bar|input field)s?\b)")
 
 
 def has_screens(text):
@@ -1290,7 +1480,7 @@ def overview(root, kind):
     if not data.get("sections"):
         return None
     sources = [{"id": k, "label": source_label(v), "url": v.get("url") or "", "type": v.get("type"), "at": str(v.get("at") or "")[:10],
-                "text": _clip(v.get("text"), 120) if v.get("type") in ("feedback", "ai_chat", "meeting") else ""}
+                "text": _clip(v.get("text"), 300) if v.get("type") in ("feedback", "ai_chat", "meeting", "ai_memory") else ""}
                for k, v in (data.get("sources") or {}).items()]
     history = [{"v": h["v"], "at": str(h.get("at") or "")[5:16].replace("T", " "), "by": h.get("by"), "why": h.get("why"),
                 "undone": bool(h.get("undone")), "undoes": h.get("undoes"), "changes": [{"section": c["section"], "before": c.get("before"), "after": c.get("after")}

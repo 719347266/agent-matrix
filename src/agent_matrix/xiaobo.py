@@ -461,6 +461,8 @@ def render(plan, skills=()):
     out += ["", "## 做到这些才算完", *[f"- [ ] {x}" for x in p.get("done_when") or []]]
     route = route_of(p)
     out += ["", "## 怎么做", f"走哪条路：{route}" + (f"（{h.get('stop_at')}）" if route == HANDOFF[1] and h.get("stop_at") else "")]
+    if p.get("steps"):
+        out.append("（这些是要做到的结果和约束；怎么查、先看哪份，由做事的 AI 自己定）")
     out += [f"{k + 1}. {x}" for k, x in enumerate(p.get("steps") or [])]
     if p.get("folders"):
         out += ["先看这些文件夹（只读，先读里面的 AGENTS.md / CLAUDE.md / README）："] + [f"- `{f}`" for f in p["folders"]]

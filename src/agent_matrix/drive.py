@@ -1132,7 +1132,7 @@ def _prepare_plan(root, config, driver):
         judged = (judgments(root).get(rid) or {}).get("deliverable") or ""
         deliverable = (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words)
         if deliverable:
-            habits_text(root, deliverable, folder)
+            habits_text(root, deliverable, folder, rid)
     n = row.get("编号")
     what = "看进度" if owner else "写简报和计划"
     must = [] if owner else xiaobo.handoff_reasons(root, row)   # the owner has to make up their mind: the plan stops part way
@@ -1141,7 +1141,8 @@ def _prepare_plan(root, config, driver):
             "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder),
             "ref": {"record_id": rid, "version": version, **({"owner": True} if owner else {"must_hand_off": must, "open": is_open(row)})},
             "output": ["计划.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
-            "instructions": promptfile.read(root, "plan.md") + ("\n\n" + promptfile.read(root, "plan_owner.md") if owner else told)}
+            "instructions": promptfile.read(root, "plan.md") + ("\n\n" + promptfile.read(root, "plan_owner.md") if owner else told)
+                            + owner_context(root, rid, _one(row.get("标题")))}
 
 
 def _submit_plan(root, config, job):
@@ -1255,7 +1256,7 @@ def _prepare_check(root, config, driver):
     from .specs import read_plan
     deliverable = (read_plan(keep) or {}).get("kind") or work_memory.item_kind(root, rid) or ""
     if deliverable:   # the owner's way of writing this kind and the floor: 小清 reads the delivery against them too
-        habits_text(root, deliverable, folder)
+        habits_text(root, deliverable, folder, rid)
     elif (keep / "习惯.md").is_file():
         shutil.copyfile(keep / "习惯.md", folder / "习惯.md")
     for image in (keep / "原型").glob("*.png") if (keep / "原型").is_dir() else []:   # the prototypes it drew, to look at
@@ -1390,11 +1391,12 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         kind = "想法" if plan["plan"].get("open") else plan["plan"].get("kind") if plan["plan"].get("kind") in WORK_KINDS else work_kind(row)
         base = planned_prompt(root, row, xiaobo.render(shown, xiaobo.installed_skills()), item.workdir, kind)
         if kind not in ("想法", "回复", "代码"):   # a document of the owner's kind: their way of writing it, and the floor
-            base += "\n\n" + habits_text(root, deliverable, item.workdir)
+            base += "\n\n" + habits_text(root, deliverable, item.workdir, item.rid)
     else:
         stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
         write_guides(root, item.workdir)
         base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
+    base += owner_context(root, item.rid, item.title)
     extra = []
     if history:
         extra += ["", "## 这件事之前的对话（小清保存；可能是别的 AI 做的，接着往下，不要从头来）", history]
@@ -1433,12 +1435,22 @@ def _kind(root, item, rows, row):
     return habits.resolve(root, old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words))
 
 
-def habits_text(root, kind, folder):
+def owner_context(root, rid, title=""):
+    """What the owner's other AIs keep that bears on this item (memories, rules, skills, what they said), found in the
+    local index, as a direct chat with their AI would have it. "" when none."""
+    from . import ownerdir, projects
+    project = projects.project_for_item(root, rid) or {}
+    text = ownerdir.related(root, title, project=project.get("name") or "")
+    return "\n\n" + text if text else ""
+
+
+def habits_text(root, kind, folder, rid=None):
     """How the owner writes this kind (their template with sources and their own examples, or the starter for the role),
     the floor every delivery keeps, and how to draw a prototype when this kind carries one. Also kept as 习惯.md in the
     folder, for the round after and for 小清's check."""
-    from . import habits
-    text = "\n\n".join(x for x in (habits.block(root, kind), habits.FLOOR,
+    from . import habits, projects
+    project = (projects.project_for_item(root, rid) or {}).get("name") if rid else None   # that project's way, and the shared one
+    text = "\n\n".join(x for x in (habits.block(root, kind, project=project), habits.FLOOR,
                                      habits.WIREFRAME_HOWTO.format(cmd=_cmd(root)) if habits.prototype_wanted(root, kind) else "") if x)
     try:
         (Path(folder) / "习惯.md").write_text(text + "\n", encoding="utf-8")
@@ -1456,7 +1468,7 @@ def _stage(root, item, rows, row):
     p["workdir"] = str(item.workdir)
     p["checklist"] = specs.checklist(specs.text(root, kind)) if kind else []
     specs.keep_plan(item.workdir, p)
-    return specs.work_text(root, p) + "\n\n" + habits_text(root, kind, item.workdir)
+    return specs.work_text(root, p) + "\n\n" + habits_text(root, kind, item.workdir, item.rid)
 
 
 SORTING = ("triage", "plan", "check", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable

@@ -149,6 +149,17 @@ def _tick(root, config, job, item, seen):
         item.show("在做", text)
 
 
+def owner_folder_untouched(root, rid, folder, before):
+    """After a run: if anything in the owner's project folder changed while it ran, say so on the item (once per
+    change), so the owner can look."""
+    from . import ownerdir, thread
+    touched = ownerdir.changed(before, folder)
+    if touched:
+        thread.add(root, rid, "system", "say", f"执行期间你的项目文件夹（{folder}）里有文件变了，请核对："
+                   + "、".join(touched[:8]) + ("等" if len(touched) > 8 else ""), dedupe="ownerdir:" + "|".join(touched)[:200])
+    return touched
+
+
 def run_item_job(root, config, job):
     """The built-in driver on one item: resume its own GPT conversation when it has one."""
     from . import drive
@@ -221,8 +232,10 @@ def run_item_job(root, config, job):
     if thread and session_engine:   # going on in the item's own conversation: known before the first word, not guessed after
         bind(root, job["id"], thread, engine=session_engine)
 
-    from . import mailtool
+    from . import mailtool, ownerdir
     relay = mailtool.relay_dir(item.workdir)
+    mounted = ownerdir.for_item(root, item.rid)   # the owner's project folder: what changed there is said after each run
+    before = ownerdir.snapshot(mounted)
 
     def relayed(r):   # the AI's 「xinxiang mail …」 goes through its own folder: it cannot reach the mailbox from its sandbox
         r.usage_context={"root":str(root),"feature":"事项执行","task":job.get("n") or job.get("id")}
@@ -231,6 +244,7 @@ def run_item_job(root, config, job):
 
     for _ in range(ITEM_FIX_ROUNDS + 1):
         run = relayed(Run(config, item.workdir, thread=thread, guard=guard)).run(prompt, on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
+        owner_folder_untouched(root, item.rid, mounted, before)
         if not run.stopped and not stop() and thread and not run.messages and not run.timed_out and run.returncode:
             # the old conversation cannot be resumed: start a new one, the history comes with the instructions
             thread_file.unlink(missing_ok=True)
@@ -324,7 +338,15 @@ def run_job(root, config, job):
     runner = Run(config, folder, effort=config.extract_effort, timeout_minutes=15)
     info = run_info(Run, getattr(runner, "config", config), config.extract_effort)
     record_run(root, job, info)
+    rid = (job.get("ref") or {}).get("record_id") if job["kind"] in ("plan", "check") else None
+    mounted = None
+    if rid:   # the owner's project folder: what a plan or check run changed there is said on the item
+        from . import ownerdir
+        mounted = ownerdir.for_item(root, rid)
+        before = ownerdir.snapshot(mounted)
     run = attach(runner, root, feature, task=task).run(job["instructions"])
+    if mounted:
+        owner_folder_untouched(root, rid, mounted, before)
     if run.thread:
         from .sessions import ENGINES as AI_OF, bind
         bind(root, job["id"], run.thread, engine=AI_OF.get(info["engine"]))

@@ -21,7 +21,7 @@
 
 ```json
 [{"n": 97, "done": true, "evidence": "[11-25 14:02 李瑞轩] 返回按钮加上了，已经发到测试包", "where": "和李瑞轩的私聊"},
- {"n": 103, "done": true, "evidence": "苹果搜索广告第一期投放计划", "where": "飞书文档", "url": "https://example.feishu.cn/docx/xxx"}]
+ {"n": 103, "done": true, "evidence": "搜索广告第一期投放计划", "where": "飞书文档", "url": "https://example.feishu.cn/docx/xxx"}]
 ```
 
 - `evidence`：原样抄那一句，带时间和说话人；在 `after` 里看到的必须一字不差，程序会核对。

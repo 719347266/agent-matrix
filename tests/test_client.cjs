@@ -1488,6 +1488,17 @@ function reset(item) {
   // no built-in workflows any more: no 「建议按…来做」 card on an item, no 工作流 tab in the memory
   assert.doesNotMatch(evaluate("itemView(byN(71))"), /flow-card|建议按|这类事以前没做过/);
   assert.doesNotMatch(evaluate('S.memTab=null; memPage()'), /工作流/); evaluate("S.memTab=null");
+  // 本机其他 AI 的资料: what was read from each, when, and a switch per source; cloud apps say they cannot be read
+  evaluate(`D.settings.aisources=[{key:"ai:claude",name:"Claude Code",found:true,readable:true,allowed:true,counts:{memory:14,rules:2,skill:160,chat:40},last_sync:"2026-12-01T10:05:00+00:00",off:false},
+    {key:"ai:codex",name:"Codex",found:true,readable:true,allowed:true,counts:{},last_sync:"",off:true},
+    {key:"ai:chatgpt",name:"ChatGPT",found:true,readable:false,allowed:false,counts:{},last_sync:"",off:false},
+    {key:"project:/Users/me/Angles",name:"Angles",found:true,readable:true,allowed:true,counts:{rules:1},last_sync:"2026-12-01T10:05:00+00:00",off:false,project:true}]`);
+  const aiSrc = evaluate("aiSourcesView()");
+  for (const label of ["本机其他 AI 的资料","Claude Code","读了：记忆 14、规则 2、技能 160、对话 40","最近同步","已关掉：不再读取，读过的内容已从本机删除",
+                       "聊天和记忆存在云端，这台电脑上读不到","项目","aiSourceOff(&quot;ai:claude&quot;,true)","aiSourceOff(&quot;ai:codex&quot;,false)"]) assert.ok(aiSrc.includes(label), label);
+  assert.ok(!aiSrc.includes("aiSourceOff(&quot;ai:chatgpt&quot;"), "nothing to switch off where nothing can be read");
+  assert.ok(evaluate("aboutView()").includes("本机其他 AI 的资料"), "on the 关于你 page, under what the AI may look at");
+  evaluate("D.settings.aisources=[]");
   const specCards = evaluate("specsView()");
   for (const label of ["需求文档","试用中","近 3 次一次通过 2 次","尚未沉淀规范：","周报","提炼每类交付的记忆模板","立即整理"]) assert.ok(specCards.includes(label), label);
   // 我的交付物: the owner's own kinds, found in what they wrote, with the examples and where they live

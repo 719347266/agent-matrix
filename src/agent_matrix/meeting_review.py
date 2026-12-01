@@ -56,7 +56,7 @@ class Waiting(Grounded):
     wait_for: str = Field(min_length=1,max_length=60)      # what it waits for, in plain words
     due_date: str | None = None                            # only when the words give a date
     due_phrase: str | None = None
-    then_do: str | None = Field(default=None,max_length=60)  # what to do once it comes ("告诉马豪铭可以上线了")
+    then_do: str | None = Field(default=None,max_length=60)  # what to do once it comes ("告诉研发同事可以上线了")
 
 
 class ReminderHit(BaseModel):

@@ -732,6 +732,9 @@ class Listener:
             log("sync", "立即同步")
         run = worktime.state(self.root)   # the click marked the owner as here: after hours too it runs
         chats_on = run["on"] or bool(run.get("urgent"))   # 下班后只盯急事: chats are still read
+        if self.every("aisources", 600):   # the owner's other AIs: keep the local index fresh, in the background, a little at a time
+            from . import aisources
+            aisources.start(self.root)
         if self.every("run_state", 60):
             activity.beat(self.root, "运行时间", run["text"])
         if run["on"] and self.every("minute", 300) and not no_source:   # after hours: meetings wait for the morning

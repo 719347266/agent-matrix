@@ -576,6 +576,7 @@ def _ready_state(root, gate, recent_commands):
     settings["xiaobo"] = part("小清", lambda: _xiaobo_view(root), {})
     settings["catalog"] = part("我的交付物整理到哪了", lambda: {k: thread.setting(root, f"catalog:{k}", "") for k in ("asked", "at", "tried")}, {})
     settings["specs"] = part("交付规格", lambda: _spec_cards(root), [])
+    settings["aisources"] = part("本机其他 AI 的资料", lambda: _aisources_module().overview(root), [])
     waiting = [{**a, "n": n_of.get(a.get("record_id"))} for a in approvals.pending(root)]
     try:
         from . import local_sessions
@@ -699,6 +700,11 @@ def _xiaobo_view(root):
 def _specs_module():
     from . import specs
     return specs
+
+
+def _aisources_module():
+    from . import aisources
+    return aisources
 
 
 def _spec_cards(root):
@@ -2028,6 +2034,15 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 return self._send(200, {"ok": True})
+            if path == "/api/aisources":  # the owner switches one of their other AIs (or a project) off for reading, or back on
+                key = str(body.get("key") or "")
+                if not re.fullmatch(r"(?:ai:[a-z_]{2,20}|project:.{1,500})", key):
+                    return self._send(400, {"ok": False, "reply": "没有这个来源。"})
+                _aisources_module().set_off(root, key, bool(body.get("off")))
+                from . import habits
+                if body.get("off") and hasattr(habits, "forget"):   # what it taught the memory templates goes too
+                    habits.forget(root, key)
+                return self._send(200, {"ok": True, "reply": "已关掉，读到的内容已从本机索引里删掉" if body.get("off") else "已打开，下次同步时读取"})
             if path == "/api/spec":  # the owner edits a spec, or takes / drops a proposed revision
                 from . import specs
                 kind = str(body.get("kind") or "").strip()

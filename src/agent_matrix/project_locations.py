@@ -27,6 +27,8 @@ def candidates(root,pid):
         try:paths+=json.loads((xiaobo.home(root)/'本机项目.json').read_text()).get('folders',[])
         except (OSError,ValueError,AttributeError):pass
     paths+=list(projects.folders_map(root).values())
+    # the owner's project root (where their CLAUDE.md lives) above the repos found in it, when they let 小清 look there
+    paths=[u for u in _rule_parents(paths) if xiaobo.allowed(root,u)]+paths
     try:dossier=xiaobo._dossier_path(root,p['name']).read_text()[:12000]
     except OSError:dossier=''
     out=[];seen=set()
@@ -38,7 +40,7 @@ def candidates(root,pid):
         from .discover import _private
         if _private(folder):continue
         seen.add(folder);sources=[]
-        for name in ('README.md','package.json','pyproject.toml'):
+        for name in ('README.md','package.json','pyproject.toml','CLAUDE.md','AGENTS.md'):
             f=folder/name
             if not f.is_file() or not xiaobo.allowed(root,str(f.resolve()),picked=[str(folder)]):continue
             try:
@@ -51,6 +53,18 @@ def candidates(root,pid):
         strong=direct or len(proof)>=2
         out.append({'id':hashlib.sha256(str(folder).encode()).hexdigest()[:20],'name':folder.name,'path':str(folder),'sources':sources,'strong':strong,'reason':'项目档案记录了这个资料位置' if direct else '项目名称同时出现在两份项目资料中' if strong else '已授权目录；需要项目内容证据，不能仅凭同名关联'})
     return out[:40]
+
+def _rule_parents(paths):
+    """Folders above the given ones (up to the home folder) where the owner keeps rules for their AIs (CLAUDE.md /
+    AGENTS.md): that is where they open their AI for the project, the subfolders are only parts of it."""
+    home=Path.home().resolve();out=[]
+    for raw in paths[:80]:
+        if not isinstance(raw,str):continue
+        folder=Path(raw).expanduser().resolve()
+        for up in folder.parents:
+            if up==home or home not in up.parents:break
+            if str(up) not in out and str(up) not in paths and any((up/n).is_file() for n in ('CLAUDE.md','AGENTS.md')):out.append(str(up))
+    return out
 
 def public_candidates(xs):return [{k:x[k] for k in ('id','name','path','reason')} for x in xs]
 

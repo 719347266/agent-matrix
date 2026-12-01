@@ -114,7 +114,26 @@ function aboutView(){
   const body=!editing&&!P.text?"":editing?`<div class="list" style="padding:12px 14px"><textarea id="prof" data-draft="prof" rows="14" style="width:100%" placeholder="${esc(PROFILE_HINT)}">${esc(P.text||"")}</textarea>
       <div class="acts" style="margin-top:8px;justify-content:flex-end">${P.text?`<button class="btn" onclick="S.profEdit=false;render()">取消</button>`:""}<button class="btn pri" onclick="saveProfile()">保存</button></div></div>`
     :`<div class="list mem-doc">${mdBlock(P.text)}</div>`;
-  return positionRow()+head+body+scanView(P)+(P.text&&P.draft?`<details style="margin-top:10px"><summary>查看历史草稿</summary><div class="prof-text">${esc(P.draft.text)}</div></details>`:"");
+  return positionRow()+head+body+scanView(P)+aiSourcesView()+(P.text&&P.draft?`<details style="margin-top:10px"><summary>查看历史草稿</summary><div class="prof-text">${esc(P.draft.text)}</div></details>`:"");
+}
+/* 本机其他 AI 的资料：读了什么、多少、最近什么时候，每个来源都能单独关掉（aisources.overview） */
+const AI_KINDS=[["memory","记忆"],["rules","规则"],["skill","技能"],["chat","对话"]];
+function aiSourcesView(){
+  const L=(D.settings||{}).aisources||[];
+  if(!L.length) return "";
+  const when=at=>{ const t=new Date(at); return isNaN(t)?"":`${t.getMonth()+1}-${t.getDate()} ${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}`; };
+  const rows=L.map(x=>{
+    const read=AI_KINDS.filter(([k])=>(x.counts||{})[k]).map(([k,l])=>`${l} ${x.counts[k]}`).join("、");
+    const desc=!x.readable?"聊天和记忆存在云端，这台电脑上读不到":!x.allowed?"还没授权读取（在上方「检查更新」里勾选后才会读）"
+      :x.off?"已关掉：不再读取，读过的内容已从本机删除":`读了：${read||"还没读到"}${x.last_sync?`　最近同步 ${when(x.last_sync)}`:"　等待第一次同步"}`;
+    return setRow(esc(x.name)+(x.project?'<span class="pill" style="margin-left:6px">项目</span>':""),esc(desc),
+      x.readable&&x.allowed?switchCtl(!x.off,`aiSourceOff(${esc(JSON.stringify(x.key))},${!x.off})`):"");
+  }).join("");
+  return setSec("aisources","本机其他 AI 的资料","小清只读这些 AI 留在本机的记忆、规则、技能和你在里面说过的话，用来照你的习惯做事。只在本机处理，不上传；关掉的来源会立刻从本机索引里删除。",rows);
+}
+async function aiSourceOff(key,off){
+  try{ const r=await api("/api/aisources",{key,off}); toast(r.reply||"已保存"); }catch(e){ toast(e.message||"保存失败"); }
+  load();
 }
 /* 核心职责：一句话描述，用于推荐技能和规划任务 */
 function positionRow(){
@@ -412,7 +431,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const memoryActions = {
-  specUndo,
+  aiSourceOff, specUndo,
   loadContextMemory, editProjectMemory, addMemoryVersion, saveProjectMemory,
   askCatalog, askScan, boostPreset, boostSave, boostTest, editDraft, libDelete, libSave, memUndo,
   memUpdate, openScanPick, organize, ruleOp, savePosition, saveProfile, scanToggle, specProposal,

@@ -23,6 +23,7 @@ FILES = {
     "commands": "state/app-commands.db",
     "pickup": "state/cindy-pickup.sqlite",
     "usage": "state/ai-usage.db",
+    "aisources": "state/ai-sources.db",
 }
 
 
@@ -211,6 +212,14 @@ SCHEMAS = {
         "CREATE INDEX IF NOT EXISTS usage_owner_time ON usage_events(owner,at)",
         "CREATE TABLE IF NOT EXISTS usage_prices (owner TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, currency TEXT NOT NULL, effective TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner,provider,model,currency,effective))",
         "CREATE TABLE IF NOT EXISTS usage_imports (owner TEXT NOT NULL, source TEXT NOT NULL, fingerprint TEXT NOT NULL, PRIMARY KEY(owner,source))",
+    ]],
+    "aisources": [[   # what the owner's other AIs keep on this computer (aisources.py): a local index, rebuilt from them at will
+        """CREATE TABLE IF NOT EXISTS files (
+            path TEXT PRIMARY KEY, source TEXT NOT NULL, type TEXT NOT NULL, project TEXT, title TEXT,
+            mtime REAL, size INTEGER, hash TEXT, indexed TEXT)""",
+        "CREATE INDEX IF NOT EXISTS files_source ON files(source)",
+        "CREATE VIRTUAL TABLE IF NOT EXISTS docs USING fts5(path UNINDEXED, source UNINDEXED, type UNINDEXED, project UNINDEXED, title, body, tokenize='trigram')",
+        "CREATE TABLE IF NOT EXISTS syncs (source TEXT PRIMARY KEY, at TEXT, files INTEGER)",
     ]],
     "pickup": [[
         """CREATE TABLE IF NOT EXISTS pickup (
