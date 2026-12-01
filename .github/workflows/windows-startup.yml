@@ -1,0 +1,58 @@
+name: Windows startup acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/windows-startup-screen]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the public baseline on a clean Windows VM
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.4.33 --repo MILESMAKMAK/hyperlist-releases --pattern '*x64.exe' --dir "$env:RUNNER_TEMP/baseline"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = Get-ChildItem "$env:RUNNER_TEMP/baseline/*.exe"
+          $p=Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/MERGETASKS="!desktopicon,!autostart"' -PassThru -Wait
+          if ($p.ExitCode) { throw "Baseline install: $($p.ExitCode)" }
+          python -m pip install playwright psutil pillow
+      - name: Measure the original launcher
+        run: python windows/startup_check.py baseline
+      - name: Apply the candidate to the private test installation
+        shell: pwsh
+        run: |
+          $app="$env:LOCALAPPDATA/Programs/Xinxiang"
+          $site="$app/python/Lib/site-packages"
+          Remove-Item "$site/agent_matrix" -Recurse -Force
+          Copy-Item src/agent_matrix "$site/agent_matrix" -Recurse
+          python -m pip install pypdf --target "$site" --no-deps
+          & "$app/python/python.exe" tools/protect.py build "$site/agent_matrix"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          dotnet build windows/window/XinxiangWindow.csproj -c Release "-p:WindowIcon=$app/xinxiang.ico" -o "$app/python/window"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          & "$app/python/python.exe" -I -X utf8 -c "from pathlib import Path;import sys;from agent_matrix.winruntime import make_repair_archive;make_repair_archive(Path(sys.executable).parent)"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          $version=(Select-String pyproject.toml '^version = "(.*)"').Matches[0].Groups[1].Value
+          @{version=$version;commit=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content "$app/BUILD.json" -Encoding utf8
+      - name: Measure cold and warm starts and exercise real failures
+        run: python windows/startup_check.py candidate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-vm-${{ matrix.machine }}
+          path: startup-evidence/

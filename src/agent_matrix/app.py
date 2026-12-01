@@ -1421,6 +1421,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._ok_host():
             return self._send(403, {"error": "forbidden"})
         path = urlparse(self.path).path
+        if path == "/api/startup":
+            from hashlib import sha256
+            return self._send(200, sha256(("startup:" + self.server.token).encode()).hexdigest().encode(), "text/plain")
         if path in {"/", "/index.html"}:
             page = uiassets.snapshot(PAGE)
             return self._send(200, page.html(self.server.token).encode(), "text/html; charset=utf-8")

@@ -52,12 +52,12 @@ Type: files; Name: "{userstartup}\心响.lnk"
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
-Name: "{autodesktop}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
+Name: "{autoprograms}\超级清单"; Filename: "{app}\python\window\XinxiangWindow.exe"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
+Name: "{autodesktop}\超级清单"; Filename: "{app}\python\window\XinxiangWindow.exe"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
 Name: "{userstartup}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: autostart
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient"; WorkingDir: "{app}"; Description: "现在打开超级清单"; Flags: nowait postinstall skipifsilent; Check: RuntimeReady
+Filename: "{app}\python\window\XinxiangWindow.exe"; WorkingDir: "{app}"; Description: "现在打开超级清单"; Flags: nowait postinstall skipifsilent; Check: RuntimeReady
 
 [Code]
 var
