@@ -23,24 +23,27 @@ const setRow=(title,desc,ctl,below="")=>`<div class="set-row"><div><div class="k
 const setSec=(id,title,hint,rows,icon="")=>`<div class="set-sec" id="set-${id}">${title?`<div class="sec-h">${icon?`<span class="sec-h-brand">${icon}<span>${title}</span></span>`:title}</div>`:""}${hint?`<p class="hint">${hint}</p>`:""}<div class="list">${rows}</div></div>`;
 const choice=(key,cur,opts)=>`<div class="chips">${opts.map(([v,l,ok])=>{ const ic=brandIcon(v,15); return ok===false?`<button class="chip" disabled title="本机未安装">${ic}<span>${l}（未安装）</span></button>`:`<button class="chip ${cur===v?"on":""}" onclick="setSetting('${key}','${v}')">${ic}<span>${l}</span></button>`; }).join("")}</div>`;
 const SET_IC={user:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',star:'<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.4l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>',device:'<rect x="3" y="5" width="13" height="9" rx="1.5"/><path d="M7 18h5M9.5 14v4"/><rect x="17" y="8" width="5" height="11" rx="1.2"/>',clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>',work:'<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>',bug:'<path d="M9 8a3 3 0 0 1 6 0M7 11h10v4a5 5 0 0 1-10 0zM4 13h3M17 13h3M5 19l2.5-2M19 19l-2.5-2M5 8l2.5 2M19 8l-2.5 2"/>',update:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',tool:'<path d="M4 7h16M4 12h16M4 17h10"/>',inbox:'<path d="M4 13l2-8h12l2 8v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/>',ai:'<rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/>',chat:'<path d="M5 5h14v10H9l-4 4z"/>',
-  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20h4"/>',db:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',eye:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>',guide:'<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.2L12 16.8 6.4 20l1.6-6.2-5-4.3 6.5-.5z"/>',adv:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>'};
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20h4"/>',db:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',eye:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>',guide:'<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.2L12 16.8 6.4 20l1.6-6.2-5-4.3 6.5-.5z"/>',adv:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'};
 const engName = v => String(v||"").startsWith("api:")?(((D.settings||{}).provider_setup||{}).profiles||[]).find(p=>p.id===String(v).slice(4))?.name||"供应商 API":String(v||"").startsWith("driver:")?String(v).slice(7):v==="api"&&defaultProvider(D.settings)?defaultProvider(D.settings).name:v==="api"&&(((D.settings||{}).api||{}).target||[])[0]?`${D.settings.api.target[0]} API`:(ENGINE_NAME[v]||v||"");   // an AI that said hello goes by its own name
 const ENGINE_NAME={cindy:"Cindy",codex:"本机 GPT",claude:"本机 Claude",gemini:"本机 Gemini",api:"API Key"}, STORE_NAME={feishu:"飞书多维表格",notion:"Notion",device:"仅本地存储"}, THEME_NAME={auto:"跟随系统",light:"浅色",dark:"深色"};
 /* every line of the menu says what is chosen now; the page behind it only shows options that follow from the choices made */
 function setMenu(st,s){ const r=s.record||{};
   const probs=setupProblems(), left=probs.filter(x=>x.tab==="ai").length, toolLeft=probs.filter(x=>x.tab==="tool").length, upd=s.update||{}, waiting=(D.bugs||[]).filter(b=>b.status==="open").length;
-  const tools=Object.keys(SRC_LABELS).filter(k=>srcStatus(k,st,s)[0]).map(k=>SRC_LABELS[k]+(srcStatus(k,st,s)[0]==="bad"?"（无法读取）":"")).join("、");
+  const tools=SRC_GROUPS.flatMap(([,ids])=>ids).filter(k=>srcStatus(k,st,s)[0]).map(k=>srcName(k,st)+(srcStatus(k,st,s)[0]==="bad"?"（无法读取）":"")).join("、");
+  mcpEnsure();
   const c=cloudView(), acct=c.logged_in?(c.offline?"暂时连不上":c.label||"已登录"):"未登录";
   return [["",[["account","user","#007aff","账号",acct],...(isWin()?[]:[["member","star",c.wechat_held||c.selection_required||mbOf().sources?.selection_required?"#ff3b30":"#ff9500","我的会员",(c.logged_in?c.plan_name||c.limits?.name:"免费版")+(c.wechat_held||c.selection_required?" · 微信超出额度":mbOf().sources?.selection_required?" · 来源超出免费版":"")]]),["devices","device","#34c759","设备",c.logged_in?`${(c.devices||[]).filter(d=>!d.revoked_at).length} 台`:""]]],
     ["",[["ai","ai",left?"#ff3b30":"#5856d6","AI 引擎",[...new Set([engName(st.engine||"codex"),engName(st.engine_sort||st.engine||"codex")])].join(" / ")+(left?` · 待配置 ${left} 项`:"")],
       ["tool","tool",toolLeft?"#ff3b30":"#007aff","数据接入",(tools||"未接入")+(toolLeft?` · 待配置 ${toolLeft} 项`:"")],
+      ...(S.mcp?.unavailable?[]:[["access","link","#32ade6","AI 访问",mcpMenuVal()]]),
       ["run","clock","#34c759","运行时间",runSummary(st.run)],
       ["work","work","#af52de","AI 执行",(isDev()?"开发模式 · ":"")+modeName(wsNow().preset)],
       ["data","db","#00c7be","数据与通知",STORE_NAME[r.mode||"feishu"]||""]]],
     ["通用",[["usage","clock","#8e8e93","AI 用量与费用",""],["runlog","clock","#8e8e93","运行日志",""],["bugs","bug","#ff9500","问题反馈",waiting?`${waiting} 条待提交`:""],["update","update",upd.newer&&upd.can?"#ff3b30":"#007aff","版本与更新",upd.newer?`有新版 ${upd.latest}`:(upd.current||"")],
       ["more","adv","#636366","更多",""]]]];
 }
-const SET_ALIAS={check:"more",mode:"work",store:"data",notify:"data",look:"more",guide:"more",adv:"more",talk:"more"};   // older links land on the page that holds them now
+const SET_ALIAS={mcp:"access",check:"more",mode:"work",store:"data",notify:"data",look:"more",guide:"more",adv:"more",talk:"more"};   // older links land on the page that holds them now
 /* 接入：一点「接入」，交给驱动小清的 AI 去配；还没有 AI 在驱动时，复制一段话发给你的 AI */
 function setupState(what){ const v=(D.settings||{}).setup||{}; return {driver:v.driver||{}, ask:(v.asks||{})[what], doing:(v.doing||{})[what], gave:(v.gave_up||{})[what]}; }
 function connectRow(what,name,desc,label="接入"){
@@ -132,31 +135,45 @@ function setupChecks(){
   out.push({key:"engine",tab:"ai",need:true,title:eng==="api"&&roleProvider(st)?.id===p?.id?"默认供应商":`执行引擎：${engName(roleValue(st,"engine"))}`,...who(roleValue(st,"engine"),"交由 AI 的事项暂无法执行","交由 AI 的事项暂无法开工")});
   const sort=roleValue(st,"engine_sort");
   if(reading&&sort!==roleValue(st,"engine")) out.push({key:"sort",tab:"ai",need:true,title:`整理引擎：${engName(sort)}`,...who(sort,"会议与聊天事项暂无法提取")});
-  out.push({key:"me",tab:"more",need:!!(reading||st.want_feishu||st.want_slack||st.want_wechat),title:"个人信息与称呼",...(me.name?{state:"ok",text:`${esc(me.name)}${(me.aliases||[]).length?`，别名：${esc(me.aliases.join("、"))}`:""}。会议与聊天中提及上述称呼时将归为你的事项。`,ctl:`<button class="btn ghost" onclick="S.ob={step:0};render()">编辑</button>`}
-    :{state:reading||st.want_feishu||st.want_slack||st.want_wechat?"bad":"todo",text:"尚未填写。填写后系统才能准确识别会议和聊天中指派给你的事项。",ctl:`<button class="btn pri" onclick="S.ob={step:0};render()">前往填写</button>`})});
+  out.push({key:"me",tab:"more",need:!!reading,title:"个人信息与称呼",...(me.name?{state:"ok",text:`${esc(me.name)}${(me.aliases||[]).length?`，别名：${esc(me.aliases.join("、"))}`:""}。会议与聊天中提及上述称呼时将归为你的事项。`,ctl:`<button class="btn ghost" onclick="S.ob={step:0};render()">编辑</button>`}
+    :{state:reading?"bad":"todo",text:reading?"还没填你的名字：会议和聊天里指派给你的事认不出来，收不进你的待办。填一下名字即可。":"尚未填写。填写后系统才能准确识别会议和聊天中指派给你的事项。",ctl:`<button class="btn pri" onclick="S.ob={step:0};render()">前往填写</button>`})});
   const wxBad=wxOn(s)&&((s.wechat.status||{}).ok===false);
   if(r.feishu_ready&&r.feishu_broken) out.push({key:"feishu",tab:"tool",ai:"feishu",need:true,title:"飞书",state:"bad",
     text:`已接入，但自 ${esc(r.feishu_broken.since||"刚才")} 起无法读取：${esc(r.feishu_broken.why||"原因未知")}。会议、聊天与飞书任务暂无法同步，重新授权登录即可恢复。`});
   const fda=wxBad&&(s.wechat.status||{}).fda;   // macOS keeps WeChat's files from 小清: only the owner can allow it
   if(!fda&&wxStale(s)&&!wxBlocked(s)) out.push({key:"wechat-keys",tab:"tool",need:true,title:"需要手动获取微信最新消息",state:"bad",text:wxKeysText(s),ctl:wxKeysBtn()});
   if(fda) out.push({key:"wechat",tab:"tool",need:true,title:"微信：缺少系统权限",state:"bad",text:"macOS 尚未授予超级清单后台读取微信聊天文件的权限，需在系统设置中手动开启，开启后点击「已开启，检测」。"+fdaNote(),ctl:fdaBtn()});
-  const extraSources=DIRECT_SOURCES.map(k=>{const [state,label]=srcStatus(k,st,s);
-    return {key:k,tab:"tool",title:SRC_LABELS[k],state:state==="ok"?"ok":state==="bad"?"bad":st["want_"+k]?"todo":"off",need:!!st["want_"+k]||state==="bad",text:label,
+  // 只有原来接好、现在断了的才算待处理；开始接入没接完的只在数据接入那一行标「未完成」，不打扰本人
+  const extraSources=DIRECT_SOURCES.map(k=>{const [state,label]=srcStatus(k,st,s), name=SRC_LABELS[k], err=srcError(k,s);
+    return {key:k,tab:"tool",src:k,title:state==="bad"?`${name}读取异常`:name,state:state==="ok"?"ok":state==="bad"?"bad":"off",need:state==="bad",
+      text:state==="bad"?`${name}已接入，但现在读不到新内容${err?`：${esc(err)}`:""}。这里的新消息暂时收不进来，重新检测或重新接入即可恢复。`:srcPending(k,st)?"开始接入但没完成，不影响使用，可随时在数据接入里继续。":label,
       ctl:`<button class="btn ghost" onclick="S.srcOpen={${k}:true};S.setTab='tool';render()">管理</button>`};});
-  const missing=[st.want_feishu&&!r.feishu_ready&&"飞书",st.want_slack&&!s.slack&&"Slack",(st.want_wechat&&!wxOn(s)||wxBad&&!fda)&&"微信"].filter(Boolean);
+  if(wxBad&&!fda){ const err=(s.wechat.status||{}).error||"";
+    out.push({key:"wechat-read",tab:"tool",src:"wechat",need:true,title:"微信读取异常",state:"bad",text:`微信已接入，但现在读不到新消息${err?`：${esc(err)}`:""}。微信里的新消息暂时收不进来；打开微信后在数据接入里点「检测读取」即可恢复。`}); }
+  const unfinished=["feishu","wechat","slack",...DIRECT_SOURCES,"jira"].filter(k=>srcPending(k,st)).map(k=>SRC_LABELS[k]);
   const have=Object.keys(SRC_LABELS).filter(k=>srcStatus(k,st,s)[0]==="ok").map(k=>SRC_LABELS[k]);
-  const manage=`<button class="btn ghost" onclick="S.setTab='tool';render()">${have.length||missing.length?"管理":"前往接入"}</button>`;
-  out.push({key:"tools",tab:"tool",need:missing.length>0,title:"办公工具",state:missing.length?"todo":have.length?"ok":"off",
-    text:[missing.length?"已勾选 "+missing.join("、")+"，尚未完成接入":"",have.length?"已接入 "+have.join("、")+(manual?"；当前已暂停自动接入":""):"尚未接入任何工具"].filter(Boolean).join("。"),ctl:manage},...extraSources);
+  const manage=`<button class="btn ghost" onclick="S.setTab='tool';render()">${have.length||unfinished.length?"管理":"前往接入"}</button>`;
+  out.push({key:"tools",tab:"tool",need:false,title:"办公工具",state:have.length?"ok":"off",
+    text:[have.length?"已接入 "+have.join("、")+(manual?"；当前已暂停自动接入":""):"尚未接入任何工具",unfinished.length?"开始接入但没完成："+unfinished.join("、")+"，不影响使用，可随时在数据接入里继续":""].filter(Boolean).join("。"),ctl:manage},...extraSources);
+  for(const [k,x] of Object.entries(st.context_sources||{})) if(CONTEXT_DESC[k]&&x.connected&&x.enabled&&x.error)
+    out.push({key:k,tab:"tool",src:k,need:true,title:`${x.name}读取异常`,state:"bad",text:`${esc(x.name)}已接入，但最近一次读取失败：${esc(x.error)}。这里的资料暂时不会更新，重新配置或重新授权即可恢复。`});
   const store=s.store||{};
   out.push({key:"store",tab:"data",need:false,title:"数据存储",...(store.failed?{state:"todo",text:`数据已安全保存在本地；另有 ${store.failed} 条待同步。`,ctl:`<button class="btn" onclick="retryBackup()">重试</button>`}
     :{state:"ok",text:`${STORE_NAME[r.mode||"feishu"]||""}${r.mode==="device"?"":"，本地同步保留副本"}。`,ctl:`<button class="btn ghost" onclick="S.setTab='store';render()">更改</button>`})});
   return out;
 }
 function copySetupPrompt(){ toast("这种接入方式已停用"); }
-const setupProblems = () => setupChecks().filter(x=>x.need&&x.state!=="ok"&&!x.out);   // an AI out for now is not a setup step
+// 待处理只放真正坏了、不处理就影响使用的事；没测过、没接完的可选设置都不算。AI 只是暂时用完额度：顶部单独说一次，不算配置步骤
+const setupProblems = () => setupChecks().filter(x=>x.need&&x.state==="bad"&&!x.out);
+/* 「待处理」浮层里每条一个按钮：直接打开处理它的地方 */
+function openFix(key){
+  const x=setupChecks().find(c=>c.key===key)||{}; S.health=false;
+  if(key==="me"){ S.ob={step:0}; return render(); }
+  if(x.src) S.srcOpen={...(S.srcOpen||{}),[x.src]:true};
+  S.setTab=x.tab||"ai"; go("sys");
+}
 function checkList(){
-  const list=setupChecks(), bad=list.filter(x=>x.need&&x.state!=="ok"), MARK={ok:"✓",bad:"!",todo:"…",off:""};
+  const list=setupChecks(), bad=setupProblems(), MARK={ok:"✓",bad:"!",todo:"…",off:""};
   const sum=bad.length?`<div class="sum ${bad.some(x=>x.state==="bad")?"bad":"todo"}"><div><b>还需完成 ${bad.length} 项配置</b><br><span>每完成一项，对应状态将自动变为绿色。</span></div>${bad.some(x=>x.ai)?fixBtn("fix","由小清配置"):""}</div>`
     :`<div class="sum"><div><b>配置完成，可正常使用</b></div></div>`;
   return sum+`<div class="list">${list.map(x=>`<div class="chk ${x.state}"><span class="mark">${MARK[x.state]}</span><div><div class="k">${esc(x.title)}${x.need||x.state==="ok"?"":`<span class="hint" style="margin:0 0 0 8px;font-weight:400">可选</span>`}</div><div class="d">${x.text}</div></div><div class="ctl">${probCtl(x)}</div></div>`).join("")}</div>`;
@@ -327,6 +344,7 @@ const SET_PAGES={
   work:(st,s,w)=>["AI 执行","配置外部事项自动接入规则与 AI 执行策略（开工、撰写前、完成后），可选择预设方案或逐项自定义。",workPage()],
   tool:(st,s,w)=>["数据接入","选择需要同步的工作来源并点击「接入」，AI 将协助完成配置；也可暂不接入，直接手动创建事项。",toolPage(st,s)+`<p class="hint" style="margin:10px 2px 0">自动接入规则可在<a href="#" onclick="openWorkSettings();return false">「AI 执行」</a>中按来源分别配置。</p>`
     +setSec("chatlog","","",setRow("聊天判断","查看每条已同步消息的判定结果与过滤原因。",`<button class="btn" onclick="S.setTab='chatlog';S.chatlog=null;render()">查看</button>`))],
+  access:(st,s,w)=>["AI 访问","让 ChatGPT、Claude、豆包等外部 AI 只读查你的事项、联系人和会议。",accessPage()],
   data:(st,s,w)=>["数据与通知","",dataSection(s)+boostSection(st)+setSec("notify","通知","",setRow("超级清单内","待验收、待答复、待分配等重要事项提醒。",`<span class="eng-state ok">始终开启</span>`)+notifyRow(s))],
   chatlog:(st,s,w)=>["聊天判断","查看每条聊天消息的处理结果：已建事项、已并入现有事项、AI 判定无需建单或被过滤规则拦截（附详细原因）。",chatlogPage()],
   bugs:(st,s,w)=>["问题反馈","遇到异常时可随时记录并统一提交。提交时仅附带版本号与系统错误日志，不包含事项与聊天内容。",bugsPage()],
@@ -1330,7 +1348,23 @@ async function jiraOff(){
   if(!(await openConfirm({title:"断开 Jira 连接",body:"断开后将停止同步新任务，已同步的事项不受影响。",confirmText:"断开连接",danger:true}))) return;
   try{ await api("/api/jira/disconnect",{}); toast("已断开"); load(); }catch(e){ toast(e.message); }
 }
-/* 数据接入：已接入的置顶、默认收起；未接入的聚在下方、按需点开；每个已接入来源自带专属同步频率 */
+/* 数据接入：一份列表、一种来源卡。按用途分组，国内海外放在一起；组内已接入的在前，没接完的其次。
+   接好且正常的默认收起，异常的默认展开；每个已接入来源自带专属同步频率 */
+const SRC_GROUPS=[
+  ["聊天与邮件",["feishu","wechat","wecom","dingtalk","slack","telegram","mail"]],
+  ["会议与日历",["tencent_meeting","google_workspace","microsoft_workspace"]],
+  ["任务",["jira"]],
+  ["客户",["wecom_customers","salesforce","hubspot","zoho","fxiaoke","xiaoshouyi"]],
+  ["笔记",["notion_pages","obsidian","yuque","siyuan"]],
+];
+// 已能接入、但还没用真实账号完整测过的来源：在同一张卡上标「待实测」。实测通过一个，就从这里删一个
+const SRC_UNTESTED=new Set(["google_workspace","microsoft_workspace","notion_pages","obsidian","salesforce","hubspot","zoho","tencent_meeting","wecom_customers","fxiaoke","xiaoshouyi","yuque","siyuan"]);
+const isCtxSrc=(id,st)=>!!(CONTEXT_DESC[id]&&((st||{}).context_sources||{})[id]);
+const srcName=(id,st)=>(isCtxSrc(id,st)&&st.context_sources[id].name)||SRC_LABELS[id]||id;
+const srcError=(k,s)=>((s[k]||{}).status||{}).error||(((s[k]||{}).accounts||[]).find(a=>a.error)||{}).error||"";
+// 开始接入（勾过、或交给 AI 接）但还没接上：不算待处理，只在这一行标「未完成」，可以继续，也可以不接了
+const srcPending=(id,st)=>!srcStatus(id,st||{},D.system||{})[0]&&!!((st||{})["want_"+id]||setupState(id).ask||setupState(id).doing);
+const srcTag=(text,title)=>`<span class="beta-tag" title="${title}">${text}</span>`;
 function srcIsOpen(id,st,s){
   const o=S.srcOpen||{};
   if(id in o) return o[id];
@@ -1347,6 +1381,8 @@ function srcStatus(id,st,s){
   if(id==="jira") return s.jira?["ok","已接入"]:["","未接入"];
   if(id==="mail"){ const b=((s.mail||{}).accounts||[]); return mailOn(s)?["ok",`已接入 ${b.length} 个`]:(b.length?["warn","已暂停"]:["","未接入"]); }
   if(id==="telegram"){ const g=s.telegram||{}; if(!g.configured) return ["","未接入"]; if(!g.enabled) return ["warn","已暂停"]; return (g.status||{}).ok===false?["bad","读取异常"]:["ok","已接入"]; }
+  const cx=((st||{}).context_sources||{})[id];
+  if(cx&&CONTEXT_DESC[id]){ if(!cx.connected) return ["","未接入"]; if(!cx.enabled) return ["warn","已暂停"]; return cx.error?["bad","读取异常"]:["ok","已接入"]; }
   return ["",""];
 }
 const SRC_POLL_OPTS={
@@ -1367,66 +1403,59 @@ function srcPollRow(s,id){
 }
 function srcCard(id,name,st,s,rows){
   const open=srcIsOpen(id,st,s), [cls,txt]=srcStatus(id,st,s);
-  const configured=cls!=="", hasPoll=configured&&!!SRC_POLL_OPTS[id];
+  const configured=cls!=="", hasPoll=configured&&!!SRC_POLL_OPTS[id], pending=!configured&&srcPending(id,st);
   const freqPill=hasPoll&&cls!=="warn"?`<span class="src-freq">每 ${fmtInterval(srcIntervalSec(s,id))}</span>`:"";
-  const rightMeta=configured?`${freqPill}${txt?srcChip(cls,txt):""}`:`<span class="src-add-hint">去接入</span>`;
-  const bodyRows=rows+(hasPoll?srcPollRow(s,id):"");
-  return `<div class="src-card ${cls==="bad"?"attn":""}" data-src="${id}">
-    <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}${betaTag(id)}</span>${rightMeta}<span class="src-chev">${open?"▾":"›"}</span></button>
+  const rightMeta=configured?`${freqPill}${txt?srcChip(cls,txt):""}`:`<span class="src-add-hint">${pending?"继续接入":"去接入"}</span>`;
+  const undo=pending&&(st||{})["want_"+id]?setRow("暂时不接","不想接了就取消，以后想接再点「接入」。",`<button class="btn ghost" onclick="setSetting('want_${id}',false)">不接了</button>`):"";
+  const bodyRows=rows+(hasPoll?srcPollRow(s,id):"")+undo;
+  const tags=betaTag(id)+(pending?srcTag("未完成","开始接入但还没完成，不影响使用，可随时继续"):"")+(SRC_UNTESTED.has(id)?srcTag("待实测","已能接入，还没用真实账号完整测过"):"");
+  return `<div class="src-card${cls==="bad"?" attn":""}${configured?"":" unconf"}" data-src="${id}">
+    <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}${tags}</span>${rightMeta}<span class="src-chev">${open?"▾":"›"}</span></button>
     ${open?`<div class="src-body"><div class="list">${bodyRows}</div></div>`:""}</div>`;
 }
-const BG_SOURCES={
-  google_workspace:["G","日历与通讯录，用于会前准备和了解参会人。"],
-  microsoft_workspace:["M","读取 Outlook 日历和联系人。"],
-  notion_pages:["N","读取你选择的联系人或项目页面。"],
-  obsidian:["O","从本机或 iCloud 笔记库读取人物和项目资料。"],
-  salesforce:["S","读取联系人、公司、商机和最近往来。"],
-  hubspot:["H","读取联系人、公司、商机和最近往来。"],
-  zoho:["Z","按账号所在数据中心读取客户和商机。"],
-  yuque:["雀","读取所选知识库或文档中的人物和项目资料。"],
-  siyuan:["思","从这台电脑上的思源读取所选笔记本。"],
-  tencent_meeting:["会","从选定的导出文件夹读取逐字稿或纪要，用于会后跟进。"],
-  wecom_customers:["企","读取授权成员的客户资料、标签和跟进备注。"],
-  fxiaoke:["纷","读取客户、联系人、商机与销售记录。"],
-  xiaoshouyi:["销","读取客户、联系人、商机和最近 30 天的跟进记录。"],
+const CONTEXT_DESC={
+  google_workspace:"读取 Google 日历和通讯录，用于会前准备和了解参会人。",
+  microsoft_workspace:"读取 Outlook 日历和联系人。",
+  notion_pages:"读取你选择的联系人或项目页面。",
+  obsidian:"从本机或 iCloud 笔记库读取人物和项目资料。",
+  salesforce:"读取联系人、公司、商机和最近往来。",
+  hubspot:"读取联系人、公司、商机和最近往来。",
+  zoho:"按账号所在数据中心读取客户和商机。",
+  yuque:"读取所选知识库或文档中的人物和项目资料。",
+  siyuan:"从这台电脑上的思源读取所选笔记本。",
+  tencent_meeting:"从选定的导出文件夹读取逐字稿或纪要，用于会后跟进。",
+  wecom_customers:"读取授权成员的客户资料、标签和跟进备注。",
+  fxiaoke:"读取客户、联系人、商机与销售记录。",
+  xiaoshouyi:"读取客户、联系人、商机和最近 30 天的跟进记录。",
 };
 const CRM_FIELDS={
   wecom_customers:[["corp_id","企业 ID"],["secret","客户联系应用 Secret","password"],["members","获授权成员的 UserID，用逗号分隔"]],
   fxiaoke:[["app_id","应用 ID"],["secret","应用 Secret","password"],["permanent_code","企业永久授权码","password"],["user","读取成员的 OpenUserID"]],
   xiaoshouyi:[["access_token","企业集成连接器的访问令牌","password"],["company_type","活动关联的客户对象编号（选填）"],["person_type","联系人对象编号（选填）"],["deal_type","商机对象编号（选填）"]],
 };
-function backgroundSourceRows(st){
-  const states=st.context_sources||{};
-  const groups=[["会议",["google_workspace","microsoft_workspace","tencent_meeting"]],["客户",["salesforce","hubspot","zoho","wecom_customers","fxiaoke","xiaoshouyi"]],["笔记",["notion_pages","obsidian","yuque","siyuan"]]];
-  const row=k=>{
-    const x=states[k], [icon,desc]=BG_SOURCES[k];
-    const button=(action,label)=>`<button class="btn" onclick="contextAction('${k}','${action}')">${label}</button>`;
-    const toggle=switchCtl(x.enabled,`contextAction('${k}','${x.enabled?"pause":x.connected?"resume":"form"}')`);
-    const more=x.connected?`${x.enabled?button("sync","立即读取"):""}${button("form","重新配置")}${button("forget","移除")}`:"";
-    let form="";
-    if(S.ctxForm===k){
-      const input=(id,label,type="text")=>`<label class="ob-field"><span>${label}</span><input id="ctx-${id}" type="${type}" autocomplete="off"></label>`;
-      const token=["yuque","siyuan","hubspot","notion_pages"].includes(k)?input("token",k==="hubspot"?"Private app 访问令牌":"访问令牌","password"):"";
-      const pages=["notion_pages","yuque"].includes(k)?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物资料":"项目资料"}（每行一个${k==="yuque"?"知识库或文档链接":"页面 ID"}）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):k==="siyuan"?button("notebooks","选择笔记本")+'<div id="ctx-books"></div>':"";
-      const folder=["obsidian","tencent_meeting"].includes(k)?input("folder",k==="obsidian"?"笔记库或文件夹":"腾讯会议导出文件夹")+button("folder","选择文件夹"):"";
-      const enterprise=k==="tencent_meeting"&&x.enterprise?"<details><summary>使用企业自建应用</summary>"+[["app_id","企业 AppId"],["sdk_id","应用 SdkId"],["secret_id","企业 AK","password"],["secret_key","企业 SK","password"],["user","本人企业用户 ID"],["ticket_file","管理员更新的本机 STS 票据文件"]].map(args=>input(...args)).join("")+"</details>":"";
-      const dc=k==="zoho"?`<label>数据中心 <select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].filter(([v])=>!x.regions?.length||x.regions.includes(v)).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
-      const fields=(CRM_FIELDS[k]||[]).map(args=>input(...args)).join("");
-      const deal=k==="fxiaoke"?'<label>商机对象 <select id="ctx-deal_object"><option>NewOpportunityObj</option><option>SalesOpportunityObj</option><option>OpportunityObj</option></select></label>':"";
-      const auth=x.oauth?button("authorize","通过账号授权"):!folder&&!pages&&!fields?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
-      form=`<div class="mail-form">${token}${pages}${folder}${enterprise}${dc}${fields}${deal}${token||folder||fields?button("connect","检测并接入"):""}${auth}${button("close","收起")}</div>`;
-    }
-    const status=x.error?`<span role="status">${esc(x.error)}</span>`:x.count!=null?`上次读到 ${esc(String(x.count))} 条资料`:"";
-    const title=`<span aria-hidden="true" class="src-monogram">${icon}</span> ${esc(x.name)}`;
-    return setRow(title,desc+(status?`<div class="d">${status}</div>`:""),more+toggle, form);
-  };
-  return groups.map(([name,keys])=>{
-    const available=keys.filter(k=>states[k]&&BG_SOURCES[k]);
-    return available.length?`<h3 class="src-group-hd">${name}</h3>`+available.map(row).join(""):"";
-  }).join("");
+/* 新来源在来源卡里的内容：没接时一行说明和「接入」；接好后读取开关、立即读取、重新配置、移除；表单在同一行下面展开 */
+function contextRows(k,st){
+  const x=((st||{}).context_sources||{})[k]||{}, desc=CONTEXT_DESC[k];
+  const button=(action,label,cls="btn")=>`<button class="${cls}" onclick="contextAction('${k}','${action}')">${label}</button>`;
+  let form="";
+  if(S.ctxForm===k){
+    const input=(id,label,type="text")=>`<label class="ob-field"><span>${label}</span><input id="ctx-${id}" type="${type}" autocomplete="off"></label>`;
+    const token=["yuque","siyuan","hubspot","notion_pages"].includes(k)?input("token",k==="hubspot"?"Private app 访问令牌":"访问令牌","password"):"";
+    const pages=["notion_pages","yuque"].includes(k)?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物资料":"项目资料"}（每行一个${k==="yuque"?"知识库或文档链接":"页面 ID"}）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):k==="siyuan"?`<div class="vendor-actions">${button("notebooks","选择笔记本")}</div><div id="ctx-books"></div>`:"";
+    const folder=["obsidian","tencent_meeting"].includes(k)?input("folder",k==="obsidian"?"笔记库或文件夹":"腾讯会议导出文件夹")+`<div class="vendor-actions">${button("folder","选择文件夹")}</div>`:"";
+    const enterprise=k==="tencent_meeting"&&x.enterprise?"<details><summary>使用企业自建应用</summary>"+[["app_id","企业 AppId"],["sdk_id","应用 SdkId"],["secret_id","企业 AK","password"],["secret_key","企业 SK","password"],["user","本人企业用户 ID"],["ticket_file","管理员更新的本机 STS 票据文件"]].map(args=>input(...args)).join("")+"</details>":"";
+    const dc=k==="zoho"?`<label class="ob-field"><span>数据中心</span><select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].filter(([v])=>!x.regions?.length||x.regions.includes(v)).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
+    const fields=(CRM_FIELDS[k]||[]).map(args=>input(...args)).join("");
+    const deal=k==="fxiaoke"?'<label class="ob-field"><span>商机对象</span><select id="ctx-deal_object"><option>NewOpportunityObj</option><option>SalesOpportunityObj</option><option>OpportunityObj</option></select></label>':"";
+    const auth=x.oauth?button("authorize","通过账号授权","btn pri"):!folder&&!pages&&!fields?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
+    form=`<div class="mail-form">${token}${pages}${folder}${enterprise}${dc}${fields}${deal}<div class="vendor-actions">${token||folder||fields?button("connect","检测并接入","btn pri"):""}${auth}${button("close","收起","btn ghost")}</div></div>`;
+  }
+  if(!x.connected) return setRow(esc(x.name||k),desc,S.ctxForm===k?"":button("form","接入","btn pri"),form);
+  const status=x.error?`<div class="d" role="status" style="color:var(--red)">${esc(x.error)}</div>`:x.count!=null?`<div class="d">上次读到 ${esc(String(x.count))} 条资料</div>`:"";
+  return setRow(x.enabled?"读取":"已暂停读取",desc+status,`${x.enabled?button("sync","立即读取"):""}${button("form","重新配置")}${button("forget","移除","btn ghost")}${switchCtl(x.enabled,`contextAction('${k}','${x.enabled?"pause":"resume"}')`)}`,form);
 }
 async function contextAction(kind,op){
-  if(!BG_SOURCES[kind]) return;
+  if(!CONTEXT_DESC[kind]) return;
   if(op==="form"||op==="close"){S.ctxForm=op==="form"?kind:null;return render();}
   if(S.ctxBusy) return;
   if(op==="forget"&&!await openConfirm({title:"移除这个来源？", body:"同时移除从这里读取的本机资料。",confirmText:"移除",danger:true})) return;
@@ -1460,14 +1489,16 @@ async function contextAction(kind,op){
   }catch(e){toast(e.message||"连接失败，请重试。");}
   finally{S.ctxBusy=false;}
 }
-/* ---------- 允许 AI 访问（远程 MCP）：ChatGPT、Claude、豆包等通过一个网址只读查本人的超级清单 ---------- */
+/* ---------- AI 访问（远程 MCP）：ChatGPT、Claude、豆包等通过一个网址只读查本人的超级清单。设置里的一级页面 ---------- */
 async function mcpLoad(){
   if(!LIVE){ S.mcp={ok:true,enabled:false,link:{connected:false}}; return render(); }
   if(S.mcpBusy) return;
-  S.mcpBusy="status";
+  S.mcpBusy="status"; S.mcpAt=Date.now();
   try{ S.mcp=await api("/api/mcp",{action:"status"},20000); }catch(e){ S.mcp={ok:false,reply:e.message||"读取失败"}; }
   S.mcpBusy=false; render();
 }
+// 没读过就读一次；读失败（比如还没登录）过一分钟再试
+function mcpEnsure(){ if(!S.mcpBusy&&(S.mcp===undefined||(S.mcp.ok===false&&Date.now()-(S.mcpAt||0)>60000))) setTimeout(mcpLoad,0); }
 async function mcpAct(action,extra){
   if(S.mcpBusy) return;
   if(action==="off"&&!S.mcpConfirmOff){ S.mcpConfirmOff=true; return render(); }
@@ -1481,31 +1512,44 @@ async function mcpAct(action,extra){
   S.mcpBusy=false; render();
 }
 function mcpCancelOff(){ S.mcpConfirmOff=false; render(); }
+const mcpGrants=m=>((m||{}).grants||[]).filter(g=>g.kind!=="pat");
+function mcpMenuVal(){
+  const m=S.mcp; if(!m) return "";
+  if(m.ok===false) return "暂时读不到";
+  const n=mcpGrants(m).length;
+  return m.enabled?`已开启${n?` · ${n} 个 AI`:""}`:"未开启";
+}
+/* 顶部状态区：开着时放一个小标记，点了直达这一页；关着不显示 */
+function aiAccessPill(){
+  if(LIVE) mcpEnsure();
+  const m=S.mcp||{};
+  return m.enabled&&!m.unavailable?`<button class="health" onclick="S.health=false;S.setTab='access';go('sys')" title="外部 AI 可以只读查你的超级清单，点开管理"><i></i>AI 访问已开启</button>`:"";
+}
 const mcpCopy=(text,label,said)=>`<div class="cmd"><code>${esc(text)}</code><button class="btn" data-text="${esc(text)}" onclick="copyText(this.dataset.text,'${said}')">${label}</button></div>`;
-function mcpSection(){
-  if(S.mcp===undefined&&!S.mcpBusy) setTimeout(mcpLoad,0);
+function accessPage(){
+  mcpEnsure();
   const m=S.mcp||{}, on=!!m.enabled, busy=S.mcpBusy, link=m.link||{};
-  if(m.unavailable) return "";   // 账号服务还没开放远程 MCP
+  if(m.unavailable) return setSec("mcp","","",setRow("允许 AI 访问","当前账号服务还没开放这个功能，开放后会在这里出现开关。",""));
   const head=setRow("允许 AI 访问","打开后，ChatGPT、Claude、豆包等 AI 可以只读查你的事项、联系人和会议。数据从这台电脑经服务器转发，服务器不保存；这台电脑要开着。",
     busy==="on"||busy==="off"?`<span class="eng-state busy">${busy==="on"?"正在打开…":"正在关闭…"}</span>`:switchCtl(on,`mcpAct('${on?"off":"on"}')`),
     S.mcpConfirmOff?`<div class="vendor-actions"><span>关闭后立刻断开，已授权的 AI 全部失效，以后要用需重新授权。</span><button class="btn pri" onclick="mcpAct('off')">确认关闭</button><button class="btn" onclick="mcpCancelOff()">取消</button></div>`
       :(m.ok===false&&m.reply?`<p class="hint">${esc(m.reply)}</p>`:m.hint&&!on?`<p class="hint">${esc(m.hint)}</p>`:""));
-  if(!on) return setSec("mcp","外部 AI","",head);
+  if(!on) return setSec("mcp","","",head);
   const state=(m.online||link.connected)?`<span class="eng-state ok">这台电脑已连上</span>`:`<span class="eng-state bad">这台电脑还没连上${link.error?`：${esc(link.error)}`:""}</span>`;
   const prompt=m.prompt?setRow("发给 AI 的连接提示词","复制后发给你的 AI，它会带你登录超级清单并确认授权。","",mcpCopy(m.prompt,"复制","已复制，发给你的 AI 即可")):"";
-  const grants=(m.grants||[]).filter(g=>g.kind!=="pat"), tokens=(m.grants||[]).filter(g=>g.kind==="pat");
+  const grants=mcpGrants(m), tokens=(m.grants||[]).filter(g=>g.kind==="pat");
   const day=v=>{ const d=new Date(v); return isNaN(d)?String(v||"").slice(0,10):`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };   // 服务器给的是带时区的时间，按本地日期显示
   const when=g=>`授权于 ${esc(day(g.created_at))} · ${g.last_used_at?`最近使用 ${esc(ago(g.last_used_at)||day(g.last_used_at))}`:"还没用过"}`;
   const revokeBtn=g=>`<button class="btn" ${busy?"disabled":""} onclick="mcpAct('revoke',{id:'${esc(g.id)}'})">撤销</button>`;
-  const list=grants.length?grants.map(g=>setRow(esc(g.label||"AI 客户端"),when(g),revokeBtn(g))).join(""):setRow("有效授权","还没有 AI 连上。把上面的提示词发给 AI，按它的指引授权后会出现在这里。","");
-  const adv=`<details class="wx-how" ${S.mcpAdv?"open":""} ontoggle="S.mcpAdv=this.open"><summary>高级</summary><div style="padding:8px 0 4px">
+  const list=grants.length?grants.map(g=>setRow(esc(g.label||"AI 客户端"),when(g),revokeBtn(g))).join(""):setRow("还没有 AI 连上","把上面的提示词发给 AI，按它的指引授权后会出现在这里。","");
+  const adv=`<details ${S.mcpAdv?"open":""} ontoggle="S.mcpAdv=this.open"><summary class="set-sum">高级</summary><div style="padding:12px 14px">
     ${m.resource?`<p class="hint">远程地址（AI 应用要求填写 MCP 服务器地址时用）</p>${mcpCopy(m.resource,"复制","已复制")}`:""}
     <p class="hint" style="margin-top:12px">个人访问令牌：给不支持网页授权的工具用，填在请求头 Authorization: Bearer 后面。令牌只显示一次，请妥善保管。</p>
     ${S.mcpToken?mcpCopy(S.mcpToken,"复制","已复制，请妥善保管"):""}
     ${tokens.map(g=>setRow(esc(g.label||"个人访问令牌"),when(g),revokeBtn(g))).join("")}
     <div class="vendor-actions"><button class="btn" ${busy?"disabled":""} onclick="mcpAct('token',{label:'个人访问令牌'})">${busy==="token"?"正在生成…":"生成个人访问令牌"}</button></div>
   </div></details>`;
-  return setSec("mcp","外部 AI","",head+setRow("连接状态","",state)+prompt+`<div class="sec-h" style="margin-top:14px">有效授权</div>`+list+adv);
+  return setSec("mcp","","",head+setRow("连接状态","",state)+prompt)+setSec("mcp-grants","有效授权","",list)+setSec("mcp-adv","","",adv);
 }
 function toolPage(st,s){
   const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s)||tgOn(s);
@@ -1515,28 +1559,26 @@ function toolPage(st,s){
      +setRow("读会议","开完会从录音文字里找出你的事。",toggle("meeting_watch_enabled",on.meetings))
      +setRow("读聊天","从私聊和群里找出别人找你的事。",toggle("chat_watch_enabled",on.chats))
      +setRow("读飞书任务","分给你的飞书任务同步进来。",toggle("feishu_tasks_enabled",on.tasks));
-  const allDefs=[
-    ["wechat","微信",wechatRows(st,s)],
-    ["feishu","飞书",feishu],
-    ...DIRECT_SOURCES.map(k=>[k,SRC_LABELS[k],S.sourceDialog===k?"":directSourceRows(k,s)]),
-    ["slack","Slack",slackRow(s)],
-    ["jira","Jira",jiraRow(s)],
-  ];
-  const connected=allDefs.filter(([id])=>srcStatus(id,st,s)[0]!=="");
-  const available=allDefs.filter(([id])=>srcStatus(id,st,s)[0]==="");
-  const connBlock=connected.length?`<div class="src-group"><div class="src-group-hd"><span>已接入</span><span class="cnt">${connected.length}</span></div><div class="src-cards">${connected.map(([id,name,rows])=>srcCard(id,name,st,s,rows)).join("")}</div></div>`:"";
-  const availBlock=available.length?`<div class="src-group"><div class="src-group-hd"><span>更多可接入</span><span class="cnt">${available.length}</span></div><div class="src-cards unconf">${available.map(([id,name,rows])=>srcCard(id,name,st,s,rows)).join("")}</div></div>`:"";
-  return problemRows("tool",["feishu","wechat","tools"])
+  const rowsOf={wechat:()=>wechatRows(st,s),feishu:()=>feishu,slack:()=>slackRow(s),jira:()=>jiraRow(s)};
+  for(const k of DIRECT_SOURCES) rowsOf[k]=()=>S.sourceDialog===k?"":directSourceRows(k,s);
+  const rank=id=>srcStatus(id,st,s)[0]?0:srcPending(id,st)?1:2;   // 组内：已接入在前，没接完的其次
+  const groups=SRC_GROUPS.map(([title,ids])=>{
+    const list=ids.filter(id=>rowsOf[id]||isCtxSrc(id,st)).map((id,i)=>[id,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(([id])=>id);
+    if(!list.length) return "";
+    const conn=list.filter(id=>srcStatus(id,st,s)[0]).length;
+    return `<div class="src-group"><div class="src-group-hd"><span>${title}</span><span class="cnt" title="已接入 ${conn} 个，共 ${list.length} 个">${conn}/${list.length}</span></div><div class="src-cards">${list.map(id=>srcCard(id,srcName(id,st),st,s,rowsOf[id]?rowsOf[id]():contextRows(id,st))).join("")}</div></div>`;
+  }).join("");
+  const anyCtx=Object.keys(CONTEXT_DESC).some(k=>srcStatus(k,st,s)[0]);
+  const cards=[...Object.keys(rowsOf),...Object.keys(CONTEXT_DESC)];   // 来源自己的问题在它那张卡上说（卡变红并展开），不在页顶重复
+  return problemRows("tool",["tools","wechat-read",...cards])
    +(manual&&any?`<p class="hint" style="margin:2px 2px 12px">当前已暂停自动接入，以下来源暂不自动同步。</p>`:"")
-   +connBlock+availBlock
-   +(Object.keys(st.context_sources||{}).length?setSec("source-context","日历、客户与笔记","",backgroundSourceRows(st)):"")
-   +mcpSection()
+   +groups
    +(any?setSec("filter","过滤与频率","",filterRow(r)
       +setRow("多久整理一次待办",every?`每 ${every} 分钟把新消息整理成待办；@你或紧急消息会优先处理（22:00 后仅处理紧急消息）。`:`每天 ${esc((r.review_times||[]).join("、"))} 定时把新消息整理成待办；@你或紧急消息会优先处理。`,
         `<div class="chips">${[[5,"5 分钟"],[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[0,"固定时间"]].map(([m,l])=>`<button class="chip ${every===m?"on":""}" onclick="setSetting('chat_review_every_minutes',${m})">${l}</button>`).join("")}</div>`)
       +(()=>{ const sm=r.settle_minutes??3; return setRow("聊完再合并待办",sm?`对方连续发消息时先等 ${sm} 分钟，聊完再合并成一条待办，不会一句拆一条；聊完已解决就不建待办。`:"已关闭：收到新消息就直接整理，不等对方说完。",
         `<div class="chips">${[[0,"关闭"],[2,"2 分钟"],[3,"3 分钟"],[5,"5 分钟"],[10,"10 分钟"]].map(([m,l])=>`<button class="chip ${sm===m?"on":""}" onclick="setSetting('chat_settle_minutes',${m})">${l}</button>`).join("")}</div>`); })())
-     :`<p class="hint" style="margin:14px 2px 0">暂未接入任何外部工具，可点击上方工具卡片接入，或点击右上角「＋ 新建事项」手动创建。</p>`);
+     :anyCtx?"":`<p class="hint" style="margin:14px 2px 0">暂未接入任何外部工具，可点击上方工具卡片接入，或点击右上角「＋ 新建事项」手动创建。</p>`);
 }
 const PUSH=[["im.message.receive_v1","你的回复"],["card.action.trigger","卡片按钮"],["task.task.update_user_access_v2","飞书任务"]];
 function pushLine(s){
@@ -1651,7 +1693,7 @@ export {
   ENGINE_NAME, LOCAL_ENGINES, LOCAL_MAIN, SUB_OK, WORK, aiDialog, apiReady, bugClose, bugView,
   closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs,
   mailRows, mainAiCards, providerDialog, roleProvider, runlogPage, sameTaskModel, setRow, setSec,
-  setupProblems, sourceDialog, srcStatus, subDialog, switchCtl, sysPage, taskModelPicker,
+  aiAccessPill, setupProblems, sourceDialog, srcStatus, subDialog, switchCtl, sysPage, taskModelPicker,
   telegramRows, trialNotice, workRows, wxBlocked, wxOn, wxStale,
 };
 
@@ -1662,7 +1704,7 @@ export const settingsActions = {
   checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo,
   feedbackMailto, fetchProviderModels, fixTab, jiraOff, jiraOn, jiraOther, jiraProjects, jiraSync,
   jiraTitle, loadUsage, mailAdd, mailApi, mailOauth, mailOauthStop, mailPick, mailProbe,
-  mailRemove, mailTest, mcpAct, mcpCancelOff, mcpLoad, notionOn, openSub, pickApiModel, pickStore, providerAction, providerEdit,
+  mailRemove, mailTest, mcpAct, mcpCancelOff, mcpLoad, notionOn, openFix, openSub, pickApiModel, pickStore, providerAction, providerEdit,
   providerInput, providerPick, providerSave, queueModelLookup, refreshSubs, retryBackup,
   retryTaskPlan, runlogScroll, saveApi, saveFilters, saveGeminiKey, saveModel, saveTaskModel,
   saveUsagePrice, saveWakeUrl, setSyncInterval, setupAsk, slackApprovalsOff, slackApprovalsOn,

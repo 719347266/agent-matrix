@@ -24,7 +24,7 @@ import {
   brandIcon, guideFor, loginGatePage, newsClose, newsView, obView,
 } from "./onboarding.js";
 import {
-  bugClose, bugView, closeAiDialog, feedbackMailto, providerDialog, sourceDialog, subDialog,
+  aiAccessPill, bugClose, bugView, closeAiDialog, feedbackMailto, providerDialog, sourceDialog, subDialog,
   sysPage,
 } from "./settings.js";
 
@@ -312,7 +312,7 @@ function render(){
   if(projectFocus&&projectChanged)document.querySelector("#"+projectFocus)?.focus?.({preventScroll:true});
   if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
   const page=S.q&&S.view!=="all"?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];
-  putHTML("#health",healthDot());
+  putHTML("#health",healthDot()+aiAccessPill());   // 顶部状态区：要本人处理的事，和「AI 访问已开启」的小标记
   putHTML("#duty",offHoursBar());
   const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
   let changed=putHTML("#main",healthPanel()+outageCard()+quotaCard()+approvalView()+(solo?`<div class="solo">${itemView(item)}</div>`:page()));

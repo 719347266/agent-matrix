@@ -65,8 +65,9 @@ function reset(item) {
   // the menu says what is chosen now, and a page only shows what follows from the choices made
   evaluate('D.settings={engine:"cindy",engine_sort:"codex",intake_mode:"manual"}; D.system={record:{feishu_ready:false,mode:"device"},store:{local:true}}');
   const menu = evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0];
-  for (const label of ["账号","我的会员","设备","未登录","免费版","AI 引擎","数据接入","运行时间","AI 执行","数据与通知","运行日志","问题反馈","版本与更新","更多","未接入","Cindy","仅本地存储","平衡"]) assert.ok(menu.includes(label), label);
-  assert.equal((menu.match(/class="cell /g)||[]).length, 13, "thirteen places in the settings (账号、会员、设备 first), no more");
+  for (const label of ["账号","我的会员","设备","未登录","免费版","AI 引擎","数据接入","AI 访问","运行时间","AI 执行","数据与通知","运行日志","问题反馈","版本与更新","更多","未接入","Cindy","仅本地存储","平衡"]) assert.ok(menu.includes(label), label);
+  assert.equal((menu.match(/class="cell /g)||[]).length, 14, "fourteen places in the settings (账号、会员、设备 first; AI 访问 right under 数据接入), no more");
+  assert.ok(menu.indexOf("数据接入") < menu.indexOf("AI 访问") && menu.indexOf("AI 访问") < menu.indexOf("运行时间"), "AI 访问 is a top-level entry near the top, right under 数据接入");
   // 运行时间: the same grouped rows as every settings page. Two ways; the days, hours and the after-hours switch only for 上班时间
   evaluate(`D.settings.run={mode:"always",chosen:false,days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中 · 没设上班时间",detail:"还没设上班时间，现在 24 小时都在运行。"}}`);
   let runPg = evaluate('S.setTab="run"; sysPage()');
@@ -222,7 +223,7 @@ function reset(item) {
   assert.doesNotMatch(check,/复制给 AI 的话|copySetupPrompt|不用自己动手/, "nothing here an AI can do: no prompt to copy");
   assert.doesNotMatch(check,/npm install|install-listen|class="cmd"/, "the owner is not handed commands: the AI gets them");
   assert.match(evaluate('S.setTab="check"; sysPage()').split('class="set-pane"')[0],/AI 引擎<\/span><span class="val">[^<]* · 待配置 1 项/, "the menu counts each page's own: 称呼 is not the AI's");
-  assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/还需完成 2 项配置/);
+  assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/有 2 件事要你处理[\s\S]*不处理会影响使用/);
   evaluate('D.system.here.client=true'); assert.match(evaluate("checkList()"),/从开始菜单重新启动/); evaluate('D.system.here.client=false');
   // what an AI can fix has one button: 小清's own AI (a subscription) does it; with no AI yet, a prompt to copy
   evaluate('D.settings.engine="claude"; S.subs=null; D.system.problems={scopes:["vc:note:read"]}');
@@ -239,7 +240,7 @@ function reset(item) {
   assert.doesNotMatch(pane("ai"),/系统权限|打开系统设置/);
   evaluate('D.system.wechat={}; D.settings.engine="codex"');
   evaluate('D.settings.me={name:"王小明",aliases:[]}; D.settings.engine_tests={codex:{ok:true,seconds:3,at:"11-20 10:00"}}; D.system.engines.codex=true; D.system.listener="运行中"');
-  assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/配置完成，可正常使用/); assert.doesNotMatch(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/还需完成/);
+  assert.deepEqual(plain("setupProblems()"),[]); assert.match(evaluate("checkList()"),/配置完成，可正常使用/); assert.doesNotMatch(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/件事要你处理/);
   evaluate('D.settings.engine_tests={}'); assert.match(evaluate("checkList()"),/testEngine\('codex'\)">测试连接/);
   evaluate('D.settings.intake_mode="manual"; D.settings.me={name:""}; D.settings.engine_tests={codex:{ok:true,seconds:3,at:"x"}}; D.system.record.feishu_ready=false');
   assert.deepEqual(plain("setupProblems()"),[], "nothing connected and manual: the name is not needed");
@@ -250,15 +251,27 @@ function reset(item) {
   let step = evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)');
   for (const label of ["setSetting('want_feishu',true)","setSetting('want_slack',true)","setSetting('want_wechat',true)",">飞书<",">Slack<",">微信<"]) assert.ok(step.includes(label), label);
   assert.doesNotMatch(step,/Token|后台程序|实时/, "nothing a newcomer cannot read");
+  // 勾了 Slack 但没接完：不算待处理，顶部不亮红点；只在数据接入那一行标「未完成」，给「继续接入」和「不接了」
   evaluate('D.settings.want_slack=true');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 Slack/);
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[], "a source started but not finished is not a problem");
+  assert.equal(evaluate("healthDot()"),"", "nothing red at the top for it");
+  assert.doesNotMatch(evaluate('S.health=true; healthPanel()'),/待处理/); evaluate('S.health=false');
+  assert.match(evaluate("checkList()"),/开始接入但没完成：Slack，不影响使用/); assert.doesNotMatch(evaluate("checkList()"),/还需完成/);
+  const slackCard=evaluate('srcCard("slack","Slack",D.settings,D.system,slackRow(D.system))');
+  assert.match(slackCard,/Slack<span class="beta-tag"[^>]*>未完成<\/span>/); assert.match(slackCard,/继续接入/);
+  assert.match(evaluate('S.srcOpen={slack:true}; srcCard("slack","Slack",D.settings,D.system,slackRow(D.system))'),/setSetting\('want_slack',false\)">不接了/); evaluate('S.srcOpen={}');
+  evaluate('D.settings.want_wecom=true'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[], "企业微信 started, not finished: not a problem");
+  evaluate('D.settings.want_wecom=false; D.system.wecom={enabled:true,status:{ok:false,error:"登录已过期"}}');
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["wecom"], "connected, then broken: a problem");
+  assert.match(evaluate("checkList()"),/企业微信已接入，但现在读不到新内容：登录已过期/);
+  evaluate('D.system.wecom=null');
   evaluate('D.settings.want_slack=false; D.system.record.feishu_ready=true; D.settings.sources={meetings:true,chats:true,tasks:false}');
   step = evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)');
   for (const label of ["飞书 · 已接入","setSetting('want_slack',true)"]) assert.ok(step.includes(label), label);
   assert.doesNotMatch(step,/后台程序|实时|want_feishu/);
   evaluate('D.system.record.feishu_ready=false; D.settings.sources={}');
   // WeChat: wanted is a step for the AI; installed and on shows whether it can be read
-  evaluate('D.settings.want_wechat=true'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 微信/);
+  evaluate('D.settings.want_wechat=true'); assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[]); assert.match(evaluate("checkList()"),/开始接入但没完成：微信/);
   assert.match(pane("tool"),/setupAsk\('wechat'\)/);
   evaluate('D.settings.want_wechat=false; D.settings.me={name:"王小明"}; D.system.wechat={installed:true,enabled:true,status:{ok:true,at:"11-20 14:00",behind:true}}');
   let wx = pane("tool");
@@ -268,10 +281,14 @@ function reset(item) {
   evaluate('D.system.wechat.stale=0');
   assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/数据接入<\/span><span class="val">微信/);
   evaluate('D.system.wechat.status={ok:false,error:"微信没有打开",at:"11-20 14:02"}');
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["tools"]); assert.match(pane("tool"),/微信没有打开/);
+  // 接好的微信现在读不到：这才是待处理，说清是什么、影响什么、点一下去哪
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["wechat-read"]); assert.match(pane("tool"),/微信没有打开/);
+  assert.match(evaluate("healthDot()"),/待处理 1 项/);
+  const wxPanel=evaluate('S.health=true; healthPanel()'); evaluate('S.health=false');
+  assert.match(wxPanel,/待处理：微信读取异常[\s\S]*微信没有打开[\s\S]*新消息暂时收不进来[\s\S]*openFix\('wechat-read'\)">去处理/);
   evaluate('D.system.wechat=null; D.settings.me={name:""}');
-  evaluate('D.settings.want_feishu=true');   // the owner means to connect Feishu: that is now a step, and the name is needed
-  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["me","tools"]); assert.match(evaluate("checkList()"),/已勾选 飞书/);
+  evaluate('D.settings.want_feishu=true');   // the owner started on Feishu and stopped: not a step, and no name is asked for yet
+  assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[]); assert.match(evaluate("checkList()"),/开始接入但没完成：飞书/);
   evaluate('D.settings.want_feishu=false');
   assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","store","ai","done"], "login comes first on its own page; then a name, one work source, where the data is kept, the AI that drives 小清, and the finish page");
   // 超级清单账号: sign-in by region in the browser; signed out it runs as the free plan on this computer
@@ -376,7 +393,7 @@ function reset(item) {
     assert.match(evaluate("quotaCard()"),/Jira 因免费版来源上限已暂停读取[\s\S]*去选择/);
     assert.ok(!evaluate("quotaCard()").includes("微信仅 Pro")&&!mem.includes("已暂停 · 微信"),"no WeChat line in the sources list or on the items page");
     // 微信仅 Pro：只在微信绑定处一个小「Pro」，点了才说明并给升级入口
-    assert.match(evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)'),/微信<small class="pro-tag">Pro<\/small>[\s\S]*onclick="wxProHint\(\)"|onclick="wxProHint\(\)"[\s\S]*微信<small class="pro-tag">Pro<\/small>/);
+    assert.match(evaluate('OB.find(o=>o.key==="tools").body(D.settings,D.system)'),/微信<small class="beta-tag pro">Pro<\/small>[\s\S]*onclick="wxProHint\(\)"|onclick="wxProHint\(\)"[\s\S]*微信<small class="beta-tag pro">Pro<\/small>/);
     evaluate("wxProHint()"); assert.equal(evaluate("S.cloudDlg.kind"),"plans"); assert.doesNotMatch(evaluate("cloudDialog()"),/<span>微信<\/span>/,"the upgrade comparison has no WeChat line");
     evaluate("mbPickSources()"); assert.deepEqual(plain("S.cloudDlg.keep"),["feishu","mail"]);
     evaluate(`S.cloudDlg=null; D.settings.cloud=${JSON.stringify(signedIn)}`); }
@@ -546,7 +563,7 @@ function reset(item) {
   evaluate('D.settings={engine:"codex",intake_mode:"all",me:{name:"王小明"},engine_tests:{codex:{ok:true,at:"x"}}}; D.system={listener:"运行中",engines:{codex:true},record:{feishu_ready:true,mode:"feishu",feishu_broken:{why:"飞书登录过期了，要重新登录一次",since:"11-20 14:36"}},store:{local:true},here:{platform:"windows",client:true}}');
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),["feishu"]);
   for (const label of ["还需完成 1 项配置","飞书登录过期了","11-20 14:36","暂无法同步"]) assert.ok(evaluate("checkList()").includes(label), label);
-  assert.match(pane("tool"),/飞书读取异常/); assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/还需完成 1 项配置/);
+  assert.match(pane("tool"),/飞书读取异常/); assert.match(evaluate('(S.view="all",S.listSplit="need",S.dim="type",allPage())'),/有 1 件事要你处理/);
   assert.match(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/飞书（无法读取）/);
   evaluate('D.system.record.feishu_broken=null'); assert.deepEqual(plain("setupProblems()"),[]); assert.doesNotMatch(pane("tool"),/飞书读取异常/);
   // 数据接入：折叠式来源卡——接好且正常的默认收起（只看状态），未接入/异常的默认展开，点一下能展开或收起
@@ -567,8 +584,11 @@ function reset(item) {
   assert.match(raw,/class="src-card/); assert.match(raw,/class="src-head"/, "每个来源一张可折叠卡");
   assert.ok(raw.includes("飞书</span>")&&raw.includes("已接入"), "接好的飞书显示状态");
   assert.match(raw,/toggleSrc\('wechat'/, "点卡头可展开/收起");
-  // 已接入的置顶且默认收起，未接入的聚在下方且默认收起（按需点开）
-  assert.ok(raw.indexOf("已接入")>=0 && raw.indexOf("更多可接入")>raw.indexOf("已接入"), "已接入在上，未接入在下");
+  // 一份列表、一种卡片：按用途分组（聊天与邮件、会议与日历、任务、客户、笔记），组内已接入的在前；不再分「已接入 / 更多可接入」两段
+  assert.doesNotMatch(raw,/更多可接入|日历、客户与笔记|src-monogram/, "no second list or second style");
+  assert.ok(raw.indexOf(">聊天与邮件<")>=0 && raw.indexOf(">任务<")>raw.indexOf(">聊天与邮件<"), "grouped by what the source is for");
+  assert.match(raw,/>聊天与邮件<\/span><span class="cnt"[^>]*>2\/7</, "the group says how many of its sources are connected");
+  assert.ok(raw.indexOf('data-src="slack"')<raw.indexOf('data-src="wechat"'), "connected ones first within a group");
   assert.ok(raw.indexOf('data-src="feishu"')>=0 && raw.indexOf('data-src="jira"')>raw.indexOf('data-src="feishu"'));
   const fOpen = evaluate('srcIsOpen("feishu",D.settings,D.system)'), jOpen = evaluate('srcIsOpen("jira",D.settings,D.system)');
   assert.equal(fOpen,false,"接好的飞书默认收起"); assert.equal(jOpen,false,"未接入的 Jira 默认收起，按需点开");
@@ -781,7 +801,10 @@ function reset(item) {
   assert.ok(t2.includes("返回按钮加上了") && t2.includes("未完成"), "done, with the words that show it");
   assert.doesNotMatch(t2,/269 分钟/, "no system notice in the list");
   // the status dot: the system's own trouble, handled in the background
+  assert.doesNotMatch(evaluate("healthDot()"),/待处理/, "an engine not yet tested is not something to do");
+  evaluate('S._eng=D.system.engines; D.system.engines={...(D.system.engines||{}),codex:false}');   // a real problem only the owner can solve: the engine is not installed
   assert.match(evaluate("healthDot()"),/待处理 \d+ 项/, "what only the owner can do comes first");
+  evaluate('D.system.engines=S._eng');
   assert.match(evaluate("healthDot(0)"),/异常 1 项/); assert.doesNotMatch(evaluate("healthDot(0)"),/自动修复/);
   assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查/); assert.doesNotMatch(evaluate("healthPanel()"),/无需处理|自动重试|自动修复/, "no promise nobody keeps"); evaluate("S.health=false");
   // a failure from the log says which step, why, how often, when last
@@ -800,7 +823,7 @@ function reset(item) {
   assert.match(card,/useMainAi\(&quot;codex&quot;\)">切换为 Codex（ChatGPT）/); assert.doesNotMatch(card,/切换为 Claude Code/, "not the one that is out");
   assert.match(card,/暂不切换（21:30 自动恢复）/);
   hp = evaluate("S.health=true; healthPanel()"); assert.doesNotMatch(hp,/class="outage"/, "on the page already: not twice"); evaluate("S.health=false");
-  assert.doesNotMatch(evaluate("todayTop()"),/还需完成/, "nothing competes with it");
+  assert.doesNotMatch(evaluate("todayTop()"),/件事要你处理/, "nothing competes with it");
   evaluate(`S.outageWait=D.system.ai_down.claude.until`); assert.equal(evaluate("outageCard()"),"", "先等着: off the page");
   assert.match(evaluate("S.health=true; healthPanel()"),/class="outage"/, "still there from the dot"); evaluate("S.health=false; S.outageWait=null; S.subs=null; D.items.pop(); D.system.ai_waiting=''");
   assert.doesNotMatch(plain("setupProblems().map(x=>x.key)").join(),/engine/, "set up fine, just out for now: not a setup step, said once");
@@ -1458,34 +1481,52 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems().map(x=>x.key)").filter(k=>k==="wechat-keys"),[],"blocked is not an actionable problem");
   evaluate('S.wxRenew=null');
   assert.ok(!evaluate('wxStale({wechat:{enabled:true,stale:0,status:{stale:0}}})'));
-  evaluate('D.settings.context_sources={obsidian:{name:"Obsidian",connected:true,enabled:true,count:0},zoho:{name:"Zoho CRM",oauth:false}}; S.ctxForm="zoho"');
-  const sourceRows=evaluate("backgroundSourceRows(D.settings)");
-  assert.match(sourceRows,/Obsidian[\s\S]*上次读到 0 条资料[\s\S]*立即读取/);
-  assert.match(sourceRows,/Zoho CRM[\s\S]*数据中心[\s\S]*先配置 Zoho CRM 的开发者应用/);
-  assert.doesNotMatch(sourceRows,/通过账号授权/);
+  evaluate('D.settings.context_sources={obsidian:{name:"Obsidian",connected:true,enabled:true,count:0},zoho:{name:"Zoho CRM",oauth:false},hubspot:{name:"HubSpot",connected:true,enabled:true,error:"授权已过期"}}; S.ctxForm="zoho"');
+  assert.match(evaluate('contextRows("obsidian",D.settings)'),/上次读到 0 条资料[\s\S]*立即读取[\s\S]*role="switch" aria-checked="true"/);
+  const zohoRows=evaluate('contextRows("zoho",D.settings)');
+  assert.match(zohoRows,/Zoho CRM[\s\S]*数据中心[\s\S]*先配置 Zoho CRM 的开发者应用/); assert.doesNotMatch(zohoRows,/通过账号授权/);
+  const allSrc=evaluate('S.ctxForm=null; S.srcOpen={}; S.setTab="tool"; sysPage()');
+  for (const [id,group] of [["obsidian","笔记"],["zoho","客户"],["hubspot","客户"]]) {
+    assert.match(allSrc,new RegExp(`<div class="src-card[^"]*" data-src="${id}">\\s*<button class="src-head"`), id+" is a source card like the others");
+    assert.ok(allSrc.lastIndexOf(">"+group+"<",allSrc.indexOf(`data-src="${id}"`))>allSrc.lastIndexOf('class="src-group-hd"',allSrc.indexOf(`data-src="${id}"`))-60, id+" sits in "+group);
+  }
+  assert.match(allSrc,/Obsidian<span class="beta-tag"[^>]*>待实测<\/span>/, "not yet tried with a real account: a small tag in the same row");
+  assert.doesNotMatch(allSrc,/飞书<span class="beta-tag"[^>]*>待实测/);
+  assert.match(evaluate('brandIcon("obsidian",22)'),/class="brand-ic"[\s\S]*fill="var\(--subtle\)"/, "no logo: the same plain tile as other icons, not a second style");
+  // 原来接好、现在断了的新来源：是待处理，卡片变红并展开
+  assert.ok(plain("setupProblems().map(x=>x.key)").includes("hubspot"));
+  assert.match(allSrc,/class="src-card attn" data-src="hubspot"/); assert.equal(evaluate('srcIsOpen("hubspot",D.settings,D.system)'),true);
+  evaluate('delete D.settings.context_sources');
   evaluate('S._authUser="new"; S.ctxData={tab:"people",owner:"old",rows:[{name:"other-account"}]}');
   assert.doesNotMatch(evaluate('contextMemory("people")'),/other-account/);
   // 允许 AI 访问：关着时只有开关；开着时有连接提示词（无密钥）、逐个撤销的授权、收起的高级；关之前先确认
   evaluate('S.mcp={ok:true,enabled:false,link:{connected:false}}; S.mcpConfirmOff=false; S.mcpToken=null');
-  let mcpOff=evaluate("mcpSection()");
+  let mcpOff=evaluate("accessPage()");
   assert.match(mcpOff,/允许 AI 访问[\s\S]*role="switch" aria-checked="false"[\s\S]*mcpAct\('on'\)/);
   assert.doesNotMatch(mcpOff,/有效授权|连接提示词/);
   evaluate(`S.mcp={ok:true,enabled:true,online:true,link:{connected:true},resource:"https://mcp.example/mcp",prompt:"请帮我把「超级清单」连接为远程 MCP。地址：https://mcp.example/mcp",
     grants:[{id:"g1",kind:"oauth",label:"Claude",created_at:"2026-12-01T08:00:00",last_used_at:null},{id:"g2",kind:"pat",label:"个人访问令牌",created_at:"2026-12-01T09:00:00",last_used_at:null}]}`);
-  let mcpOn=evaluate("mcpSection()");
+  let mcpOn=evaluate("accessPage()");
   assert.match(mcpOn,/这台电脑已连上/);
   assert.match(mcpOn,/发给 AI 的连接提示词[\s\S]*地址：https:\/\/mcp.example\/mcp[\s\S]*复制/);
   assert.match(mcpOn,/Claude[\s\S]*还没用过[\s\S]*mcpAct\('revoke',\{id:'g1'\}\)/);
   evaluate(`S.mcp.grants[0].last_used_at=new Date(Date.now()-5*60000).toISOString().replace("Z","+00:00")`);
-  assert.match(evaluate("mcpSection()"),/最近使用 5 分钟前/, "the server's UTC time is read with its zone");
-  assert.match(mcpOn,/<details class="wx-how"\s+ontoggle="S.mcpAdv=this.open"><summary>高级<\/summary>[\s\S]*远程地址[\s\S]*个人访问令牌[\s\S]*mcpAct\('revoke',\{id:'g2'\}\)/);
-  assert.ok(mcpOn.indexOf("Claude") < mcpOn.indexOf("<summary>高级"), "oauth clients are listed before the collapsed advanced part");
+  assert.match(evaluate("accessPage()"),/最近使用 5 分钟前/, "the server's UTC time is read with its zone");
+  assert.match(mcpOn,/<details\s+ontoggle="S.mcpAdv=this.open"><summary class="set-sum">高级<\/summary>[\s\S]*远程地址[\s\S]*个人访问令牌[\s\S]*mcpAct\('revoke',\{id:'g2'\}\)/);
+  assert.ok(mcpOn.indexOf("Claude") < mcpOn.indexOf('<summary class="set-sum">高级'), "oauth clients are listed before the collapsed advanced part");
   await evaluate("mcpAct('off')");
-  assert.match(evaluate("mcpSection()"),/关闭后立刻断开，已授权的 AI 全部失效[\s\S]*确认关闭/);
+  assert.match(evaluate("accessPage()"),/关闭后立刻断开，已授权的 AI 全部失效[\s\S]*确认关闭/);
   evaluate("mcpCancelOff()");
-  assert.doesNotMatch(evaluate("mcpSection()"),/确认关闭/);
-  assert.match(evaluate('S.setTab="tool"; sysPage()'),/id="set-mcp"/, "the switch lives in 数据接入");
+  assert.doesNotMatch(evaluate("accessPage()"),/确认关闭/);
+  const accessPg=evaluate('S.setTab="access"; sysPage()');
+  assert.match(accessPg,/<h2 class="set-title">AI 访问<\/h2>[\s\S]*id="set-mcp"/, "the switch has its own page in settings");
+  assert.match(accessPg,/AI 访问<\/span><span class="val">已开启 · 1 个 AI/, "the menu says whether it is on");
+  assert.match(evaluate('S.setTab="mcp"; sysPage()'),/<h2 class="set-title">AI 访问/, "old links land on the new page");
+  assert.doesNotMatch(evaluate('S.setTab="tool"; sysPage()'),/id="set-mcp"|允许 AI 访问/, "数据接入 does not repeat it");
+  assert.match(evaluate("aiAccessPill()"),/onclick="S.health=false;S.setTab='access';go\('sys'\)"[^>]*><i><\/i>AI 访问已开启/, "on: a small mark at the top goes straight there");
+  evaluate('S.mcp.enabled=false'); assert.equal(evaluate("aiAccessPill()"),"", "off: nothing at the top");
   evaluate('S.mcp={ok:true,unavailable:true,enabled:false,link:{}}');
-  assert.equal(evaluate("mcpSection()"),"", "not shown until the account service offers it");
+  assert.doesNotMatch(evaluate('S.setTab="tool"; sysPage()').split('class="set-pane"')[0],/AI 访问/, "not in the menu until the account service offers it");
+  assert.match(evaluate("accessPage()"),/还没开放这个功能/);
   console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");
 })().catch(e => { console.error(e); process.exitCode=1; });

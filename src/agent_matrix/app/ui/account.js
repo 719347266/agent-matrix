@@ -342,14 +342,14 @@ function quotaCard(){
   if(isWin()){
     if(mb.sources?.selection_required) return `<div class="sum bad quota-card"><div><b>当前额度不支持更多来源</b><br><span>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留。</span></div><button class="btn pri" onclick="mbPickSources()">选择</button></div>`;
     const stopped=(mb.sources?.detail||[]).filter(x=>x.paused);
-    if(stopped.length) return `<div class="mb-note" role="status"><span>${stopped.map(x=>esc(x.name)).join("、")} 当前额度不支持，已暂停读取</span></div>`;
-    if(ink.full) return `<div class="mb-note" role="status"><span>本月自动收进已满 ${ink.limit} 件，已读到的消息会保留，下个月自动补上</span></div>`;
+    if(stopped.length) return `<div class="cloud-note" role="status"><span>${stopped.map(x=>esc(x.name)).join("、")} 当前额度不支持，已暂停读取</span></div>`;
+    if(ink.full) return `<div class="cloud-note" role="status"><span>本月自动收进已满 ${ink.limit} 件，已读到的消息会保留，下个月自动补上</span></div>`;
     return "";
   }
   if(mb.sources?.selection_required) return `<div class="sum bad quota-card"><div><b>来源超出免费版</b><br><span>选择要继续读取的 ${mb.max_sources||2} 种，其余暂停，授权和数据都保留。</span></div><button class="btn pri" onclick="mbPickSources()">选择</button></div>`;
   const paused=(mb.sources?.detail||[]).filter(x=>x.paused==="over_limit");
-  if(mb.plan==="free"&&paused.length) return `<div class="mb-note" role="status"><span>${paused.map(x=>esc(x.name)).join("、")} 因免费版来源上限已暂停读取</span><button class="lnk quiet" onclick="S.setTab='member';go('sys')">去选择</button></div>`;
-  if(mb.plan==="free"&&ink.full) return `<div class="mb-note" role="status"><span>本月自动收进已满 ${ink.limit} 件，升级 Pro 继续；已读到的消息会在升级后自动补上</span><button class="lnk quiet" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`;
+  if(mb.plan==="free"&&paused.length) return `<div class="cloud-note" role="status"><span>${paused.map(x=>esc(x.name)).join("、")} 因免费版来源上限已暂停读取</span><button class="lnk quiet" onclick="S.setTab='member';go('sys')">去选择</button></div>`;
+  if(mb.plan==="free"&&ink.full) return `<div class="cloud-note" role="status"><span>本月自动收进已满 ${ink.limit} 件，升级 Pro 继续；已读到的消息会在升级后自动补上</span><button class="lnk quiet" onclick="S.cloudDlg={kind:'plans'};render()">升级 Pro</button></div>`;
   if(!(c.selection_required||c.wechat_held)) return "";
   const key=`${c.selection_required?"s":""}${c.wechat_held}`;
   if(LIVE&&!S.cloudDlg&&!S.ob&&cloudSeen("xx.wxHeldSeen")!==key){ cloudSeen("xx.wxHeldSeen",key); setTimeout(cloudWechat,0); }

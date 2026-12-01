@@ -76,8 +76,10 @@ async function guideSeen(){ D.settings={...(D.settings||{}),guide_version:GUIDE_
 /* ---------- 真实官方品牌图标（本地 macOS 应用图标 + 官方矢量图标，由 /brands/*.png 提供） ---------- */
 const BRAND_IMG=new Set(["feishu","wecom","dingtalk","wechat","slack","jira","mail","qq","163","gmail","exmail","aliyun","icloud","notion","claude","codex","gpt","gemini","cindy","cursor","antigravity","terminal","deepseek","kimi","zhipu"]);
 const BRAND_BARE=new Set(["slack","jira","notion","gemini","gmail","qq","163","exmail","aliyun","deepseek","kimi","zhipu"]);
+const utilTile=t=>`<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--subtle)"/><text x="12" y="16.3" text-anchor="middle" font-size="${/^[A-Za-z]$/.test(t)?12.5:11}" font-weight="650" fill="var(--ink2)">${t}</text></svg>`;
 const BRAND_UTIL={
-  tencent_meeting:'<span aria-hidden="true">会</span>',
+  tencent_meeting:utilTile("会"),google_workspace:utilTile("G"),microsoft_workspace:utilTile("M"),obsidian:utilTile("O"),salesforce:utilTile("S"),
+  hubspot:utilTile("H"),zoho:utilTile("Z"),yuque:utilTile("雀"),siyuan:utilTile("思"),fxiaoke:utilTile("纷"),xiaoshouyi:utilTile("销"),
   telegram:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#2AABEE"/><path d="M5.4 11.7l11.6-4.5c.54-.2 1 .13.83.94l-1.98 9.32c-.14.66-.54.82-1.1.51l-3-2.22-1.45 1.4c-.16.16-.3.3-.6.3l.21-3.06 5.57-5.03c.24-.21-.05-.33-.38-.12l-6.88 4.33-2.96-.93c-.64-.2-.66-.64.14-.95z" fill="#fff"/></svg>',
   api:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--subtle)"/><circle cx="9.2" cy="12" r="2.9" fill="none" stroke="var(--ink2)" stroke-width="1.8"/><path d="M12.1 12h6.4M16 12v2.4M18.4 12v1.8" stroke="var(--ink2)" stroke-width="1.8" stroke-linecap="round"/></svg>',
   device:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--subtle)"/><rect x="5.2" y="6.2" width="13.6" height="9.2" rx="1.6" fill="none" stroke="var(--ink2)" stroke-width="1.7"/><path d="M3.8 17.6h16.4" stroke="var(--ink2)" stroke-width="1.7" stroke-linecap="round"/></svg>'
@@ -120,7 +122,7 @@ const OB_TOOL_SUB={feishu:"会议纪要、私聊群聊与飞书任务",slack:"�
 const OB_CHK_SVG='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.3 4.9 9l4.9-5.6"/></svg>';
 /* 微信只有 Pro 能用：只在微信绑定的地方标一个小「Pro」，点了才说明并给升级入口（Windows 版不显示升级） */
 const wxLocked=()=>!windowsFrame&&mbOf().plan==="free"&&mbOf().wechat_allowed===false;
-const wxProTag=()=>`<small class="pro-tag">Pro</small>`;
+const wxProTag=()=>`<small class="beta-tag pro">Pro</small>`;
 /* 引导里「读到了 N 条最近消息」：本机真实记录（/api/readstats），没读到就说正在读取，不编造数字 */
 let readstatsBusy=false;
 async function loadReadstats(){

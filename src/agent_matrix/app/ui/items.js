@@ -678,14 +678,14 @@ async function dismissNotice(id){
 function healthPanel(){
   if(!S.health||!D) return "";
   const you=setupProblems(), fix=healthIssues(), down=aiDown(), hm=t=>String(t||"").slice(11,16);
-  const rest=[...you.map(x=>`<div class="hl"><b>待处理：${esc(x.title)}</b><span>${x.text}</span></div>`),
+  const rest=[...you.map(x=>`<div class="hl"><b>待处理：${esc(x.title)}</b><span>${x.text}</span><div class="hl-acts"><button class="btn pri" onclick="openFix('${x.key}')">去处理</button></div></div>`),
     ...fix.map(x=>`<div class="hl"><b>${x.you?"待处理：":""}${esc(x.text)}</b><span>${x.you?esc(x.detail||"此操作需你手动完成。")
         :`${x.why?`原因：${esc(x.why)}`:""}${x.at?`${x.why?"　·　":""}最近发生于 ${esc(hm(x.at)||ago(x.at))}${x.count>1?`，近 1 小时发生 ${x.count} 次`:""}`:""}`}</span>
       ${(x.links||[]).length||x.id?`<div class="hl-acts">${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn ${x.you?"pri":""}" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">忽略</button>`:""}</div>`:""}</div>`)];
   const onPage=down.length&&S.outageWait!==down[0].until;   // already at the top of the page: not said twice
   const rows=down.length?[...(onPage?[]:[`<div class="hl">${outageCard(true)}</div>`]),...(rest.length?[onPage?rest.join(""):`<details class="hl-more"><summary>其他 ${rest.length} 条</summary>${rest.join("")}</details>`]:[])]:rest;
   return `<div class="health-panel">${rows.join("")||`<div class="hl"><b>${TERM.health.ok}</b><span>消息同步、事项整理与 AI 执行均运行正常。</span></div>`}
-    <div class="hl-foot"><button class="btn ghost hl-all" onclick="S.health=false;S.inboxTab='system';go('inbox')">全部系统消息</button><button class="btn ghost" onclick="S.health=false;render()">收起</button>${you.length?`<button class="btn pri" onclick="S.health=false;S.setTab=fixTab();go('sys')">前往配置</button>`:""}</div></div>`;
+    <div class="hl-foot"><button class="btn ghost hl-all" onclick="S.health=false;S.inboxTab='system';go('inbox')">全部系统消息</button><button class="btn ghost" onclick="S.health=false;render()">收起</button></div></div>`;
 }
 /* ---------- 事项：按项目看。项目是本人自己分的；没分的由系统猜，猜的会标出来 ---------- */
 const projOf = id => (D.projects||[]).find(p=>p.id===id);
@@ -1142,7 +1142,7 @@ function todayTop(){
   if(aiDown().length) return "";   // the AI that is out is said at the top of every page; nothing else competes with it
   const left=setupProblems();
   if(setupBusy()) return `<div class="pg-card" onclick="S.ob={step:OB.findIndex(x=>x.key==='ai'),started:true};render()">${progressBoard(setupSteps())}</div>`;
-  return left.length?`<div class="sum bad" style="cursor:pointer" onclick="S.setTab=fixTab();go('sys')"><div><b>还需完成 ${left.length} 项配置</b><br><span>${left.map(x=>esc(x.title.split("：")[0])).join("、")}尚未完成配置</span></div><button class="btn pri">前往配置</button></div>`:"";
+  return left.length?`<div class="sum bad" style="cursor:pointer" onclick="openFix('${left[0].key}')"><div><b>有 ${left.length} 件事要你处理</b><br><span>${left.map(x=>esc(x.title.split("：")[0])).join("、")}，不处理会影响使用</span></div><button class="btn pri">前往处理</button></div>`:"";
 }
 const remind = all => { if(all!=="今天") return ""; const r=remindRows(); return r.length?`<div class="sec-h">${TERM.sec.remind}<span class="n">${r.length}</span></div><div class="list">${r.join("")}</div>`:""; };
 /* ---------- 事项页左栏：按来源 / 按联系人 / 按分工 / 按项目，在左栏顶上直接切 ----------
