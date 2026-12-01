@@ -394,6 +394,7 @@ class BackgroundProgram(Base):
         listener = self.listener()
         with patch("agent_matrix.listen.account_allowed", return_value=True), \
                 patch.object(listener, "every", side_effect=lambda name, _: name == "tidy_round"), \
+                patch.object(listener, "wake_worker"), patch("agent_matrix.syncnow.ASKED.is_set", return_value=False), \
                 patch.object(listener, "tidy_round") as round_, patch("agent_matrix.aisources.start") as index:
             listener.timers()
         round_.assert_called_once()
