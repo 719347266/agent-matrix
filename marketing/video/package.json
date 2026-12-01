@@ -1,0 +1,27 @@
+{
+  "name": "hyperlist-promo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "超级清单 / Hyper List 产品介绍视频（Remotion 工程，按 video-shotcraft 流程制作）",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "capture": "node scripts/capture.mjs",
+    "music": "python3 scripts/music.py public/music.wav",
+    "render": "remotion render src/index.ts Promo out/hyperlist-promo-zh-16x9.mp4 --color-space=bt709",
+    "render:vertical": "remotion render src/index.ts PromoVertical out/hyperlist-promo-zh-9x16.mp4 --color-space=bt709",
+    "still": "remotion still src/index.ts Promo",
+    "render:en": "remotion render src/index.ts PromoEN out/hyperlist-promo-en-16x9.mp4 --color-space=bt709",
+    "render:en:vertical": "remotion render src/index.ts PromoVerticalEN out/hyperlist-promo-en-9x16.mp4 --color-space=bt709"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.484",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "puppeteer": "24.10.0",
+    "typescript": "6.0.3"
+  }
+}

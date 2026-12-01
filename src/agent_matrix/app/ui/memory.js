@@ -177,7 +177,7 @@ function libView(){
   const editor=(i,text)=>`<div style="padding:12px 14px"><textarea id="libtext" data-draft="lib:${i}:${String(text||"").length}" rows="18" style="width:100%;font-family:var(--mono,monospace)">${esc(text)}</textarea>
       <div class="acts" style="margin-top:8px;justify-content:flex-end"><button class="btn" onclick="S.libEdit=undefined;render()">取消</button><button class="btn pri" onclick="libSave(${i})">保存</button></div></div>`;
   return `<div class="sec-h">经验库<span class="n">${L.length}</span>${verdictLine()}</div>
-    <p class="hint">AI 执行任务时按目录按需读取对应经验。AI 提炼的规则需你确认后才写入；手动编辑直接生效。</p>
+    <p class="hint">AI 做事时只取和这件事有关的几条经验。AI 记下的直接生效，不对可在下方撤销；你手动改的 AI 不会覆盖。</p>
     ${bad.length?`<div class="callout" style="margin:8px 0">${bad.map(esc).join("<br>")}（以下条目格式有误，AI 暂无法读取，修正后即可生效）</div>`:""}
     <div class="list">${L.map((e,i)=>ed===i?editor(i,e.raw):`<details style="padding:10px 14px"><summary><b>${esc(e.name)}</b> — ${esc(e.description)} <span class="rule-tag">${e.sections.length} 节</span></summary>
       <div class="prof-text" style="margin-top:8px">${esc(e.raw)}</div>
