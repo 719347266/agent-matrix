@@ -273,6 +273,12 @@ def outside_loop(root, path, wake=None):
                 _read_outside(root, config, module, wake)
             except Exception as exc:
                 log("outside failed", module.SOURCE, type(exc).__name__, str(exc)[:200])
+        if run["on"]:
+            from . import context_sources
+            try:
+                context_sources.tick(root, config)
+            except Exception as exc:
+                log("context sources", type(exc).__name__)
 
 
 def _read_outside(root, config, module, wake):

@@ -161,9 +161,105 @@ def people_lines(root, text, first=()):
     """What 小清 understands about the people this is about (the owner's words first), at most three."""
     from . import contacts
     try:
-        return contacts.about(root, contacts.mentioned(root, text, first))
+        known = contacts.about(root, contacts.mentioned(root, text, first))
     except Exception:
+        known = []
+    return known + source_lines(root, text, first)
+
+
+def replace_source(root, owner, source, records):
+    """One consistent provider snapshot. Local notes and other identities remain independent."""
+    from contextlib import closing
+    from . import db
+    with closing(db.open(root, "xinxiang")) as con, con:
+        params = (owner, source)
+        for table in ("source_context", "source_refs"):
+            con.execute("DELETE FROM " + table + " WHERE owner=? AND source=?", params)
+        con.executemany("INSERT INTO source_context VALUES (?,?,?,?,?,?)",
+                        ((*params, r["id"], r["kind"], r["name"], json.dumps(r, ensure_ascii=False)) for r in records))
+        con.executemany("INSERT OR IGNORE INTO source_refs VALUES (?,?,?,?)",
+                        ((*params, r["id"], link) for r in records for link in r["refs"]))
+
+
+def _source_related(con, owner, source, record):
+    if record["kind"] != "person":
         return []
+    companies = [k for k in record["refs"] if k.startswith("company:")]
+    rows = con.execute("""SELECT name FROM source_context c WHERE owner=? AND source=? AND (
+        (kind='company' AND id IN (SELECT value FROM json_each(?))) OR
+        id IN (SELECT id FROM source_refs WHERE owner=c.owner AND source=c.source AND target=?) OR
+        (kind='deal' AND id IN (SELECT id FROM source_refs WHERE owner=c.owner AND source=c.source
+        AND target IN (SELECT value FROM json_each(?))))) ORDER BY kind,name LIMIT 12""",
+                       (owner, source, json.dumps(companies), record["id"], json.dumps(companies)))
+    return [r[0] for r in rows]
+
+
+def source_page(root, owner, tab, offset=0):
+    from contextlib import closing
+    from . import db
+    from .sources.context_readers import LABELS
+    predicate = "kind='person'" if tab == "people" else "kind!='person'"
+    with closing(db.open(root, "xinxiang")) as con:
+        rows = con.execute("SELECT source,data FROM source_context WHERE owner=? AND " + predicate
+                           + " ORDER BY name,source,id LIMIT 31 OFFSET ?", (owner, offset)).fetchall()
+        result = []
+        for source, raw in rows[:30]:
+            record = json.loads(raw)
+            result.append(dict(record, source=LABELS[source], related=_source_related(con, owner, source, record)))
+        return {"rows": result, "more": len(rows) > 30}
+
+
+def _visible_source_owner(root):
+    from . import account_gate
+    from .sources.context_auth import store_path
+    if store_path(root).is_file():
+        gate = account_gate.status(root, verify=False)
+        if gate["allowed"]:
+            return gate["user"]
+    return None
+
+
+def source_lines(root, text, first=()):
+    from contextlib import closing
+    from . import db
+    from .sources.context_readers import LABELS
+    owner = _visible_source_owner(root)
+    if not owner:
+        return []
+    with closing(db.open(root, "xinxiang")) as con:
+        rows = con.execute("""SELECT source,data FROM source_context WHERE owner=?
+            AND kind IN ('person','company','project','deal') AND length(name)>1 AND instr(?,name)>0
+            AND name IN (SELECT name FROM source_context WHERE owner=? GROUP BY name HAVING count(*)=1)
+            ORDER BY length(name) DESC LIMIT 3""", (owner, " ".join([str(text or ""), *map(str, first)]), owner))
+        lines = []
+        for source, raw in rows:
+            record = json.loads(raw)
+            related = _source_related(con, owner, source, record)
+            body = "\n".join([record["text"][:600], *related])
+            lines.append(f"来源资料（{LABELS[source]}）· {record['name']}\n{body}")
+        return lines
+
+
+def source_events(root):
+    from contextlib import closing
+    from . import db
+    from .sources import context_auth
+    owner = _visible_source_owner(root)
+    if not owner:
+        return []
+    active = context_auth.enabled(root)
+    with closing(db.open(root, "xinxiang")) as con:
+        rows = con.execute("SELECT source,data FROM source_context WHERE owner=? AND kind='event'", (owner,))
+        events = []
+        for source, raw in rows:
+            if source not in active:
+                continue
+            r = json.loads(raw)
+            def stamp(s):
+                return {"date" if len(s) == 10 else "datetime": s}
+            events.append({"event_id": source + ":" + r["id"], "summary": r["name"], "start_time": stamp(r["start"]),
+                           "end_time": stamp(r["end"]), "attendees": r["attendees"], "source": source})
+        return events
 
 
 def _row(root, rid):

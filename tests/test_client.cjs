@@ -1458,5 +1458,12 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems().map(x=>x.key)").filter(k=>k==="wechat-keys"),[],"blocked is not an actionable problem");
   evaluate('S.wxRenew=null');
   assert.ok(!evaluate('wxStale({wechat:{enabled:true,stale:0,status:{stale:0}}})'));
+  evaluate('D.settings.context_sources={obsidian:{name:"Obsidian",connected:true,enabled:true,count:0},zoho:{name:"Zoho CRM",oauth:false}}; S.ctxForm="zoho"');
+  const sourceRows=evaluate("backgroundSourceRows(D.settings)");
+  assert.match(sourceRows,/Obsidian[\s\S]*上次读到 0 条资料[\s\S]*立即读取/);
+  assert.match(sourceRows,/Zoho CRM[\s\S]*数据中心[\s\S]*先配置 Zoho CRM 的开发者应用/);
+  assert.doesNotMatch(sourceRows,/通过账号授权/);
+  evaluate('S._authUser="new"; S.ctxData={tab:"people",owner:"old",rows:[{name:"other-account"}]}');
+  assert.doesNotMatch(evaluate('contextMemory("people")'),/other-account/);
   console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");
 })().catch(e => { console.error(e); process.exitCode=1; });

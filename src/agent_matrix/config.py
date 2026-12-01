@@ -28,7 +28,8 @@ def load(path: Path) -> Config:
             if not bad:
                 raise
             for key in bad:
-                dropped.append(f"{key}: {data.pop(key)!r}")
+                value = data.pop(key)
+                dropped.append(f"{key}: 配置格式错误" if key == "context_oauth_apps" else f"{key}: {value!r}")
     else:
         raise MatrixError("配置文件无法读取")
     if dropped:

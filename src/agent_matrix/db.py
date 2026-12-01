@@ -168,6 +168,13 @@ SCHEMAS = {
     ], [
         # how the owner opens that conversation (chatgpt / claude / cindy / terminal / link), written when the job starts
         _add_columns("jobs", "open_with TEXT"),
+    ], [
+        """CREATE TABLE source_context (owner TEXT NOT NULL, source TEXT NOT NULL, id TEXT NOT NULL,
+            kind TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner, source, id))""",
+        "CREATE INDEX source_context_kind ON source_context(owner,kind,name)",
+        """CREATE TABLE source_refs (owner TEXT, source TEXT, id TEXT, target TEXT,
+            PRIMARY KEY(owner,source,id,target))""",
+        "CREATE INDEX source_refs_target ON source_refs(owner,source,target)",
     ]],
     "inbox": [[
         """CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,

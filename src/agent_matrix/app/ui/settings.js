@@ -1375,6 +1375,62 @@ function srcCard(id,name,st,s,rows){
     <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}${betaTag(id)}</span>${rightMeta}<span class="src-chev">${open?"▾":"›"}</span></button>
     ${open?`<div class="src-body"><div class="list">${bodyRows}</div></div>`:""}</div>`;
 }
+const BG_SOURCES={
+  google_workspace:["G","日历与通讯录，用于会前准备和了解参会人。"],
+  microsoft_workspace:["M","读取 Outlook 日历和联系人。"],
+  notion_pages:["N","读取你选择的联系人或项目页面。"],
+  obsidian:["O","从本机或 iCloud 笔记库读取人物和项目资料。"],
+  salesforce:["S","读取联系人、公司、商机和最近往来。"],
+  hubspot:["H","读取联系人、公司、商机和最近往来。"],
+  zoho:["Z","按账号所在数据中心读取客户和商机。"],
+};
+function backgroundSourceRows(st){
+  const states=st.context_sources||{};
+  return Object.keys(BG_SOURCES).filter(k=>states[k]).map(k=>{
+    const x=states[k], [icon,desc]=BG_SOURCES[k];
+    const button=(action,label)=>`<button class="btn" onclick="contextAction('${k}','${action}')">${label}</button>`;
+    const toggle=switchCtl(x.enabled,`contextAction('${k}','${x.enabled?"pause":x.connected?"resume":"form"}')`);
+    const more=x.connected?`${x.enabled?button("sync","立即读取"):""}${button("forget","移除")}`:"";
+    let form="";
+    if(S.ctxForm===k){
+      const input=(id,label,type="text")=>`<label class="ob-field"><span>${label}</span><input id="ctx-${id}" type="${type}" autocomplete="off"></label>`;
+      const token=["hubspot","notion_pages"].includes(k)?input("token",k==="hubspot"?"Private app 访问令牌":"只读集成令牌","password"):"";
+      const pages=k==="notion_pages"?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物页面":"项目页面"}（每行一个页面 ID）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):"";
+      const folder=k==="obsidian"?input("folder","笔记库或文件夹")+button("folder","选择文件夹"):"";
+      const dc=k==="zoho"?`<label>数据中心 <select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
+      const auth=x.oauth?button("authorize","通过账号授权"):!folder&&!pages?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
+      form=`<div class="mail-form">${token}${pages}${folder}${dc}${token||folder?button("connect","检测并接入"):""}${auth}${button("close","收起")}</div>`;
+    }
+    const status=x.error?`<span role="status">${esc(x.error)}</span>`:x.count!=null?`上次读到 ${esc(String(x.count))} 条资料`:"";
+    const title=`<span aria-hidden="true" class="src-monogram">${icon}</span> ${esc(x.name)}`;
+    return setRow(title,desc+(status?`<div class="d">${status}</div>`:""),more+toggle, form);
+  }).join("");
+}
+async function contextAction(kind,op){
+  if(!BG_SOURCES[kind]) return;
+  if(op==="form"||op==="close"){S.ctxForm=op==="form"?kind:null;return render();}
+  if(S.ctxBusy) return;
+  if(op==="forget"&&!await openConfirm({title:"移除这个来源？", body:"同时移除从这里读取的本机资料。",yes:"移除"})) return;
+  const val=id=>$("#ctx-"+id)?.value?.trim()||"";
+  const body={op,kind};
+  if(op==="authorize") body.dc=val("dc")||"us";
+  if(op==="connect"){
+    body.token=val("token"); body.folder=val("folder");
+    body.pages=["person","project"].flatMap(type=>val(type).split(/\s+/).filter(Boolean).map(id=>({kind:type,id})));
+  }
+  const owner=S._authUser;
+  S.ctxBusy=true;
+  try{
+    const r=await api("/api/context",body,op==="folder"?190000:120000);
+    if(owner!==S._authUser||S._locked) return;
+    if(!r.ok) throw Error(r.reply||"读取失败，请重试。");
+    if(op==="folder"){if(r.folder&&$("#ctx-folder")) $("#ctx-folder").value=r.folder;return;}
+    S.ctxForm=null; S.ctxData=null;
+    toast(op==="authorize"?"请在系统浏览器完成授权。":r.count!=null?`读到 ${r.count} 条资料。`:"已保存");
+    await load();
+  }catch(e){toast(e.message||"连接失败，请重试。");}
+  finally{S.ctxBusy=false;}
+}
 function toolPage(st,s){
   const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s)||tgOn(s);
   const feishu=!fs?connectRow("feishu","飞书","开完会、私聊和群里别人找你的事、分给你的飞书任务，自动收进来。")
@@ -1397,6 +1453,7 @@ function toolPage(st,s){
   return problemRows("tool",["feishu","wechat","tools"])
    +(manual&&any?`<p class="hint" style="margin:2px 2px 12px">当前已暂停自动接入，以下来源暂不自动同步。</p>`:"")
    +connBlock+availBlock
+   +(Object.keys(st.context_sources||{}).length?setSec("source-context","日历、客户与笔记","",backgroundSourceRows(st)):"")
    +(any?setSec("filter","过滤与频率","",filterRow(r)
       +setRow("多久整理一次待办",every?`每 ${every} 分钟把新消息整理成待办；@你或紧急消息会优先处理（22:00 后仅处理紧急消息）。`:`每天 ${esc((r.review_times||[]).join("、"))} 定时把新消息整理成待办；@你或紧急消息会优先处理。`,
         `<div class="chips">${[[5,"5 分钟"],[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[0,"固定时间"]].map(([m,l])=>`<button class="chip ${every===m?"on":""}" onclick="setSetting('chat_review_every_minutes',${m})">${l}</button>`).join("")}</div>`)
@@ -1523,6 +1580,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const settingsActions = {
+  contextAction,
   addCodexApi, addSkipChat, bugClose, bugHandIn, bugOp, bugOpen, bugSave, checkCindy, checkModels,
   checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo,
   feedbackMailto, fetchProviderModels, fixTab, jiraOff, jiraOn, jiraOther, jiraProjects, jiraSync,

@@ -80,6 +80,7 @@ class Config(BaseModel):
     dingtalk_enabled: bool = False
     dingtalk_binary: str = ""        # path to dws; empty = find it
     # 邮箱 over IMAP (sources/mail.py): [{"address", "password" (授权码 / 应用专用密码), "provider", "host", "port", "enabled"}]
+    context_oauth_apps: dict[str, dict[str, str]] = Field(default_factory=dict)
     mail_enabled: bool = False
     mail_accounts: list[dict] = Field(default_factory=list)
     # 邮箱一键授权 (sources/mailoauth.py): our app ids at Google / Microsoft (public for desktop programs). Empty = the

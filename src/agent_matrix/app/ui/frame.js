@@ -262,7 +262,7 @@ function demoWork(on){ S.working=on; S.step=0; clearInterval(demoWork.h); if(on)
 function alignRows(){ /* flat borderless Superlist×Linear rows use natural flex alignment */ }
 function render(){
   const authUser=D?.gate?.user||null, locked=LIVE&&(!D||D.gate?.allowed!==true);
-  if(LIVE&&S._authUser!==authUser){if(S._authUser!==undefined)clearAccountView();S._authUser=authUser;S.cloudMethods=null;S.usage=null;}
+  if(LIVE&&S._authUser!==authUser){if(S._authUser!==undefined)clearAccountView();S._authUser=authUser;S.cloudMethods=null;S.usage=null;S.ctxData=null;S.ctxForm=null;}
   if(locked){
     if(!S._locked){clearAccountView();S._locked=true;}
     const app=$("#app");if(app?.dataset)app.dataset.auth="locked";

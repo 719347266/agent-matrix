@@ -560,6 +560,8 @@ def _ready_state(root, gate, recent_commands):
                 "worker_mcp": bool(getattr(cfg, "worker_mcp_tools", False)),
                 "worker_sandbox": bool(getattr(cfg, "worker_sandbox", False))}
     settings["engine_sort"] = thread.setting(root, "engine_sort", settings["engine"] if settings["engine"] != "cindy" else "codex")
+    from . import context_sources
+    settings["context_sources"] = part("资料来源", lambda: context_sources.view(root, cfg, gate.get("user")), {}) if cfg else {}
     settings["pickup_buddy"] = (root / "state/cindy-pickup.json").is_file()
     settings["cindy_project"] = thread.setting(root, "cindy_project", "")
     from . import approvals
@@ -646,7 +648,7 @@ def _ready_state(root, gate, recent_commands):
             "guide": "",   # 同上：接入说明不再对页面公开
             **part("记忆", lambda: memory_view(root, items), {}),
             **part("通讯录", lambda: _contacts_view(root, items), {"people": [], "meetings": []}),
-            "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) else [],
+            "appointments": part("日程", lambda: task_calendar.appointments(root), []) if any(settings.get("sources", {}).get(k) for k in ("meetings", "wecom", "dingtalk")) or any(settings["context_sources"].get(k, {}).get("enabled") for k in ("google_workspace", "microsoft_workspace")) else [],
             "snapshot_at": str(snap.get("at") or "")[11:16], "items": items, "projects": project_list, "threads": threads, "deliverables": deliverables,
             "worker": worker, "approvals": waiting, "inbox": box, "running": running_sessions, "local_sessions": external,
             "settling_chats": part("正在沟通中", lambda: _settling_chats(root, cfg), []),
@@ -1431,6 +1433,17 @@ class Handler(BaseHTTPRequestHandler):
             from .account_gate import status as account_status
             gate=account_status(self.server.root)
             if not gate['allowed']:return self._send(401,{"error":gate['message'],"code":"LOGIN_REQUIRED"})
+        if path == "/oauth/context":
+            from . import context_sources
+            from .models import MatrixError
+            try:
+                message = context_sources.callback(self.server.root, self.path)
+                code = 200
+            except MatrixError as exc:
+                code, message = 400, str(exc)
+            except Exception:
+                code, message = 500, "未能完成只读授权，请返回超级清单重试。"
+            return self._send(code, message.encode("utf-8"), "text/plain; charset=utf-8")
         if path == "/oauth/mail":   # back from Google / Microsoft's consent page (the state ties it to the click here)
             return self._send(200, _mail_oauth_back(self.server.root, self.path).encode("utf-8"),
                               "text/html; charset=utf-8")
@@ -2492,6 +2505,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not module:
                     return self._send(400, {"ok": False, "reply": "不认识要试的是什么。"})
                 return self._send(200, module.check(load(root / "config.yaml")))
+            if path == "/api/context":
+                from . import context_sources
+                from .models import MatrixError
+                try:
+                    result = context_sources.action(root, body, self.server.server_address[1])
+                except MatrixError as exc:
+                    result = {"ok": False, "reply": str(exc)}
+                except Exception:
+                    result = {"ok": False, "reply": "读取失败，请核对所选资料与访问权限，再重试。"}
+                return self._send(200, result)
             if path == "/api/mail":   # 邮箱：加一个、试一下、关掉 / 打开、删掉
                 return self._send(200, _mail_api(root, body))
             if path == "/api/telegram":   # 电报：填 token 并试一下、试读、关掉 / 打开、移除

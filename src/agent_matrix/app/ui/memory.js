@@ -26,6 +26,26 @@ const MEM_GROUPS=[["关于人",[["about","关于你"],["people","身边的人"]]
                   ["关于做法",[["lib","经验"],["spec","我的交付物"]]],
                   ["关于事情",[["proj","项目与版本"]]]];
 const MEM_TABS=MEM_GROUPS.flatMap(([,tabs])=>tabs);
+function contextMemory(tab){
+  if(!["people","proj"].includes(tab)||!Object.values(D.settings?.context_sources||{}).some(x=>x.connected)) return "";
+  const t=tab==="people"?"people":"matters", data=S.ctxData, visible=data?.tab===t&&data.owner===S._authUser;
+  const btn=(offset,label)=>`<button class="btn" onclick="loadContextMemory('${t}',${offset})">${label}</button>`;
+  let rows="";
+  if(visible){
+    rows=data.rows.map(r=>setRow(esc(r.name),esc(r.source),"",`<div class="prof-text">${esc(r.text||"")}${r.related?.length?"<br>"+esc(r.related.join(" · ")):""}</div>`)).join("")||`<div class="empty">暂无资料</div>`;
+    rows+=(data.offset?btn(Math.max(0,data.offset-30),"上一页"):"")+(data.more?btn(data.offset+30,"下一页"):"");
+  }
+  return setSec("source-memory","来源资料","",setRow("已接入的资料","",btn(0,visible?"刷新":"查看"))+rows);
+}
+async function loadContextMemory(tab,offset){
+  const owner=S._authUser;
+  try{
+    const r=await api("/api/context",{op:"browse",tab,offset});
+    if(owner!==S._authUser||S._locked) return;
+    if(!r.ok) throw Error(r.reply);
+    S.ctxData={tab,offset,owner,rows:r.rows,more:r.more};render();
+  }catch(e){toast(e.message||"无法读取来源资料");}
+}
 function memPage(){
   const tab=MEM_TABS.some(([k])=>k===S.memTab)?S.memTab:"about";
   const [,tabs]=MEM_GROUPS.find(([,list])=>list.some(([k])=>k===tab));
@@ -36,7 +56,7 @@ function memPage(){
         return `<button class="${on?"on":""}" role="tab" aria-selected="${on}" onclick="S.memTab='${k}';render()">${label}</button>`; }).join("")}</div>`
     +(tabs.length>1?`<div class="seg mem-sub">${tabs.map(([k,l])=>`<button class="${tab===k?"on":""}" aria-pressed="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`:"")
     +`<div class="mem-body">${body||`<div class="list"><div class="empty">暂无内容</div></div>`}</div>`
-    +changedView();
+    +contextMemory(tab)+changedView();
 }
 /* 待确认更新：修改或删除已有记录 */
 function updatesView(){
@@ -347,6 +367,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const memoryActions = {
+  loadContextMemory,
   askCatalog, askScan, boostPreset, boostSave, boostTest, editDraft, libDelete, libSave, memUndo,
   memUpdate, openScanPick, organize, ruleOp, savePosition, saveProfile, scanToggle, specProposal,
   specSave, useDraft,

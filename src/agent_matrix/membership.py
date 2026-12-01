@@ -10,9 +10,11 @@ import os
 
 from . import cloudaccount as ca
 
-KIND_ORDER = ["feishu", "mail", "jira", "dingtalk", "wecom", "slack", "telegram", "wechat"]
+from .sources import context_auth, context_readers
+
+KIND_ORDER = ["feishu", "mail", "jira", "dingtalk", "wecom", "slack", "telegram", "wechat", *context_readers.LABELS]
 KIND_NAMES = {"feishu": "飞书", "mail": "邮箱", "jira": "Jira", "dingtalk": "钉钉", "wecom": "企业微信",
-              "slack": "Slack", "telegram": "电报", "wechat": "微信"}
+              "slack": "Slack", "telegram": "电报", "wechat": "微信", **context_readers.LABELS}
 AUTO_SOURCES = {"chat-review", "feishu-task", "jira"}   # workflow.Gateway.create 的来源标记：AI 从来源自动收进
 FILE = "membership.json"
 
@@ -59,6 +61,7 @@ def connected(config):
           "telegram": bool(config.telegram_enabled and config.telegram_token), "wechat": bool(config.wechat_enabled)}
     on["jira"] = bool(config.jira_site and config.jira_email and config.jira_token)
     on["slack"] = bool(config.slack_token or os.environ.get("SLACK_USER_TOKEN", ""))
+    on.update(dict.fromkeys(context_auth.enabled(getattr(config, "_instance_root", None)), True))
     return [k for k in KIND_ORDER if on.get(k)]
 
 
