@@ -6,6 +6,10 @@ js_import hl_language from /usr/local/lib/hyperlist-site/language.js;
 js_set $hl_browser_language hl_language.preferred;
 map $hl_country $hl_region_language {
     CN zh;
+    # Hong Kong, Macao and Taiwan follow the browser language.
+    HK $hl_browser_language;
+    MO $hl_browser_language;
+    TW $hl_browser_language;
     "" $hl_browser_language;
     ZZ $hl_browser_language;
     default en;
