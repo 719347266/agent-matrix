@@ -340,24 +340,38 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[]); assert.match(evaluate("checkList()"),/开始接入但没完成：飞书/);
   evaluate('D.settings.want_feishu=false');
   assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","store","ai","perms","done"], "login comes first on its own page; then a name, one work source, where the data is kept, the AI that drives 小清, the system permissions those need, and the finish page");
-  { // 系统权限：按选了的功能列；哪项掉了在顶部卡片说清影响、给「打开设置」「已开启，检测」；外壳的探针结果直接并进来
+  { // 系统权限：按选了的功能列；每项只留一行状态、一行影响，诊断和步骤收进「怎么开」；外壳的探针结果直接并进来
     const items=[
-      {key:"fda",title:"完全磁盘访问",why:["读微信本地聊天记录（微信把聊天存在受保护的位置）","在你放在「文稿」里的项目文件夹里干活"],state:"on",problem:"",affects:"后台读不到这些文件夹",fix:"在「完全磁盘访问」里把「超级清单后台」关掉再打开",paths:["/Users/x/Documents/清单/config.yaml"]},
-      {key:"notify",title:"通知",why:["有事要你处理时及时提醒你"],state:"on",problem:"",affects:"不会弹提醒",fix:"在「通知」里打开"},
-      {key:"background",title:"后台运行",why:["关掉窗口后照样干活"],state:"on",problem:"",affects:"后台不会自己运行",fix:"在「登录项与扩展」里打开"}];
+      {key:"fda",title:"完全磁盘访问",why:["数据放在「桌面」里，没它后台起不来","读微信聊天记录","AI 在「文稿」里的项目文件夹干活"],uses:["data","wechat","folders"],state:"on",problem:"",affects:"后台读不到这些文件夹",fix:"在「完全磁盘访问」里把「超级清单后台」关掉再打开",paths:["/Users/x/Desktop/清单/config.yaml"]},
+      {key:"notify",title:"通知",why:["有事找你时弹提醒"],state:"on",problem:"",affects:"有事找你时不会弹提醒",fix:"在「通知」里打开"},
+      {key:"background",title:"后台运行",why:["关掉窗口也照常收消息、干活"],state:"on",problem:"",affects:"关掉窗口后不收消息，AI 不干活",fix:"在「登录项与扩展」里打开"}];
     evaluate(`D.permissions=${JSON.stringify({platform:"mac",items,off:[]})}; S.shellPerm=null; S.permHide=false; S.permCheck={}`);
     assert.equal(evaluate("permCard()"),"","all on: no card");
-    const ob=evaluate('OB.find(o=>o.key==="perms").body()');
-    for (const label of ["完全磁盘访问","读微信本地聊天记录","「文稿」里的项目文件夹","通知","后台运行","都已开启"]) assert.ok(ob.includes(label), label);
-    evaluate('window.shellPermissions({probe:{"/Users/x/Documents/清单/config.yaml":"hang"},notify:"denied",background:"off",background_detail:"登录项里「超级清单后台」被关掉了"})');
+    let ob=evaluate('OB.find(o=>o.key==="perms").body()');
+    for (const label of ["完全磁盘访问","读微信聊天记录","通知","后台运行","都已开启"]) assert.ok(ob.includes(label), label);
+    evaluate('window.shellPermissions({probe:{"/Users/x/Desktop/清单/config.yaml":"hang"},notify:"denied",background:"off",background_detail:"登录项里「超级清单后台」被关掉了"})');
     assert.deepEqual(plain('permItems().map(x=>[x.key,x.state])'),[["fda","off"],["notify","off"],["background","off"]]);
-    const card=evaluate("permCard()");
-    for (const label of ["需要你处理：3 项系统权限没开","后台读不到「清单」：读的时候被系统挂起","多半是完全磁盘访问失效","影响：后台读不到这些文件夹",
-      "超级清单的通知被关掉了","登录项里「超级清单后台」被关掉了","permGo('fda')","permGo('notify')","permGo('background')","已开启，检测","先收起"]) assert.ok(card.includes(label), label);
-    assert.match(evaluate('OB.find(o=>o.key==="perms").body()'),/还有 3 项没开/);
-    assert.match(evaluate('S.setTab="perm"; sysPage()'),/读的时候被系统挂起/, "the same in 设置 → 系统权限");
-    evaluate(`D.permissions.items[2].open="fda"`); assert.match(evaluate("permCard()"),/permGo\('fda'\)[\s\S]*permGo\('notify'\)[\s\S]*permGo\('fda'\)/, "a background that cannot start because of the folders opens 完全磁盘访问");
-    evaluate('S.permHide=true'); assert.equal(evaluate("permCard()"),"","put away for now");
+    let card=evaluate("permCard()");
+    const shown=html=>html.replace(/<details[\s\S]*?<\/details>/g,"");   // what is visible before 「怎么开」 is opened
+    for (const label of ["需要你处理：3 项系统权限","<b>完全磁盘访问</b>：后台读不到你的文件夹","影响：后台起不来，收不到微信","<b>通知</b>：通知被关掉了","影响：有事找你时不会弹提醒",
+      "<b>后台运行</b>：登录项里被关掉了","permGo('fda')","permGo('notify')","permGo('background')","已开启，检测","先收起"]) assert.ok(card.includes(label), label);
+    assert.doesNotMatch(shown(card),/多半是|关掉再打开|挂起/, "diagnosis and steps only inside 怎么开");
+    assert.match(card,/<summary>怎么开<\/summary><p class="d">后台读不到「清单」：读的时候被系统挂起，等不到结果，多半是完全磁盘访问失效。在「完全磁盘访问」里把「超级清单后台」关掉再打开。/);
+    ob=evaluate('OB.find(o=>o.key==="perms").body()');
+    assert.doesNotMatch(ob,/perm-bad|多半是|挂起|影响：/, "a new owner sees why and the buttons, not a diagnosis");
+    assert.match(ob,/还有|没开的也可以先继续/);
+    assert.match(evaluate('S.setTab="perm"; sysPage()'),/后台读不到你的文件夹[\s\S]*影响：后台起不来，收不到微信/, "设置 → 系统权限: the same two lines");
+    // the background cannot start because it cannot read its folders: one item, not two
+    evaluate(`S.shellPerm={...S.shellPerm,background:"off",background_detail:"后台任务自己起不来：每次启动都马上退出（最近一次退出码 1）"}; D.permissions.items[2].open="fda"`);
+    card=evaluate("permCard()");
+    assert.equal((card.match(/class="perm-i"/g)||[]).length,2, "完全磁盘访问 and the background merged, plus 通知");
+    assert.ok(card.includes("<b>完全磁盘访问失效</b>：后台起不来，重启电脑后也不会自己恢复"));
+    assert.ok(card.includes("影响：收不到微信，AI 进不了项目文件夹"), "the merged line already says the background does not start");
+    assert.doesNotMatch(card,/permGo\('background'\)/);
+    assert.match(card,/<summary>怎么开<\/summary><p class="d">[^<]*挂起[^<]*；后台任务自己起不来[^<]*。在「完全磁盘访问」里/);
+    evaluate('S.permCheck={fda:{busy:true,waiting:true}}; permSettle("fda",true)');
+    assert.equal(evaluate('S.permCheck.fda.error'),"检测完还是没开：后台读不到你的文件夹");
+    evaluate('S.permCheck={}; S.permHide=true'); assert.equal(evaluate("permCard()"),"","put away for now");
     evaluate(`S.permHide=false; S.shellPerm=null; D.permissions={platform:"mac",items:[],off:[]}`);
     assert.match(evaluate('OB.find(o=>o.key==="perms").body()'),/不需要额外的系统权限/);
     evaluate('D.permissions={}');

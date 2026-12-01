@@ -46,10 +46,11 @@ class WhatIsNeeded(Base):
         items = perms.needs(self.root, SimpleNamespace(wechat_enabled=True), home=self.home, platform="darwin")
         self.assertEqual(self.keys(items), ["fda", "notify", "background"])
         fda = items[0]
-        self.assertEqual(len(fda["why"]), 3)
+        self.assertEqual(fda["uses"], ["wechat", "folders", "ai"])
         self.assertIn("微信", fda["why"][0])
-        self.assertIn("AI", fda["why"][1])
-        self.assertIn("「桌面」", fda["why"][2])
+        self.assertIn("「桌面」", fda["why"][1])
+        self.assertIn("AI", fda["why"][2])
+        self.assertTrue(all(len(w) <= 20 for w in fda["why"]), "short: one glance each")
         self.assertEqual(fda["paths"], [str(folder)], "the shell probes the protected project folder")
 
     def test_a_project_folder_outside_protected_places_needs_nothing(self):
@@ -62,7 +63,8 @@ class WhatIsNeeded(Base):
         items = perms.needs(root, None, home=self.home, platform="darwin")
         self.assertEqual(items[0]["key"], "fda")
         self.assertEqual(items[0]["paths"][0], str(root / "config.yaml"))
-        self.assertIn("起不来", items[0]["why"][-1])
+        self.assertIn("起不来", items[0]["why"][0])
+        self.assertEqual(items[0]["uses"], ["data"])
 
     def test_protected_places(self):
         for p in ["Desktop", "Documents/a/b", "Downloads/x", "Library/Mobile Documents/com~apple~CloudDocs/x", "Library/CloudStorage/x"]:

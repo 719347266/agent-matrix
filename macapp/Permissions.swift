@@ -297,19 +297,18 @@ final class PermissionCheck: @unchecked Sendable {
     static func diagnosis(_ r: PermissionReport) -> (String, [[String: String]]) {
         let app = launcher() == nil ? "超级清单" : "超级清单后台"
         if r.folderProblem {   // first: it also makes the background task exit at every start
-            let how = r.hung ? "读的时候被系统挂起，等不到结果" : "被系统拒绝读取"
-            return ("后台读不到你的文件夹（\(how)），多半是完全磁盘访问失效。请在「系统设置 → 隐私与安全性 → 完全磁盘访问」里把「\(app)」关了再开，回来点「已开启，重试」。",
+            return ("后台读不到你的文件夹，多半是完全磁盘访问失效。在设置里把「\(app)」关了再开，回来点「已开启，重试」。",
                     [["op": "open:fda", "label": "打开设置"], ["op": "retry", "label": "已开启，重试"]])
         }
         if r.background == "off", r.lastExit == nil {
-            return ("后台没有在运行：\(r.backgroundDetail.isEmpty ? "后台任务被关掉了" : r.backgroundDetail)。请在「登录项与扩展」里打开「\(app)」，回来点「已开启，重试」。",
+            return ("后台没在运行：\(r.backgroundDetail.isEmpty ? "后台任务被关掉了" : r.backgroundDetail)。在「登录项」里打开「\(app)」，回来点「已开启，重试」。",
                     [["op": "open:background", "label": "打开设置"], ["op": "retry", "label": "已开启，重试"]])
         }
         if let code = r.lastExit, code != 0 {
-            return ("后台启动后马上退出了（退出码 \(code)）。可以先试「自动修复」；还不行就打开日志文件夹看 listen.log，或把诊断信息发给我们。",
+            return ("后台一启动就退出（退出码 \(code)）。先试「自动修复」，不行再看日志。",
                     [["op": "repair", "label": "自动修复"], ["op": "logs", "label": "打开日志文件夹"]])
         }
-        return ("后台在运行，但一直没有回应（可能正忙，或卡住了）。可以先「重试」；还不行就「自动修复」，它会重新启动后台。",
+        return ("后台在运行，但一直没有回应。先「重试」，不行再「自动修复」。",
                 [["op": "retry", "label": "重试"], ["op": "repair", "label": "自动修复"]])
     }
 }

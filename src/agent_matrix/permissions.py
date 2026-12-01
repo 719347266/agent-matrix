@@ -38,11 +38,11 @@ MAC_SETTINGS = {
 }
 WIN_SETTINGS = {"notify": "ms-settings:notifications", "background": "ms-settings:startupapps"}
 TITLES = {"fda": "完全磁盘访问", "notify": "通知", "background": "后台运行", "storage": "文件夹读写"}
-AFFECTS = {
-    "fda": "后台读不到这些文件夹：收不到微信、读不到 AI 的资料、AI 没法在项目文件夹里干活；数据也在这里时，后台整个起不来",
-    "notify": "有事要你处理时不会弹提醒，只能打开超级清单才看得到",
-    "background": "关掉窗口或重启电脑后，后台不会自己运行：不收消息、不整理事项、AI 不干活",
-    "storage": "超级清单存不了数据或更新不了自己",
+AFFECTS = {   # one short line; the page builds 完全磁盘访问's from what it is used for (uses)
+    "fda": "后台读不到这些文件夹",
+    "notify": "有事找你时不会弹提醒",
+    "background": "关掉窗口后不收消息，AI 不干活",
+    "storage": "存不了数据，也没法更新",
 }
 FIX = {
     "fda": "在「完全磁盘访问」里把「超级清单后台」关掉再打开（不在列表里就点「＋」加上），回来点「已开启，检测」",
@@ -116,27 +116,31 @@ def needs(root, config=None, *, home=None, platform=None):
     """[{key, title, why: [一句话…], paths}]: what the features the owner chose need, nothing else."""
     out = []
     if mac(platform):
-        why, paths = [], []
+        why, uses, paths = [], [], []
+        if protected(root, home):
+            why.append(f"数据放在「{_place(root, home)}」里，没它后台起不来")
+            uses.append("data")
+            paths.append(str(Path(root) / "config.yaml"))
         if config is not None and _wechat_on(config):
-            why.append("读微信本地聊天记录（微信把聊天存在受保护的位置）")
-        if _ai_sources(root):
-            why.append("读本机各 AI 留下的记忆、规则和对话")
+            why.append("读微信聊天记录")
+            uses.append("wechat")
         folders = [f for f in project_folders(root) if protected(f, home)]
         if folders:
-            names = "、".join(dict.fromkeys(_place(f, home) for f in folders))
-            why.append(f"在你放在「{names}」里的项目文件夹里干活")
+            names = "」「".join(dict.fromkeys(_place(f, home) for f in folders))
+            why.append(f"AI 在「{names}」里的项目文件夹干活")
+            uses.append("folders")
             paths += folders
-        if protected(root, home):
-            why.append(f"超级清单自己的数据放在「{_place(root, home)}」里，没有它后台起不来")
-            paths.insert(0, str(Path(root) / "config.yaml"))
+        if _ai_sources(root):
+            why.append("读本机 AI 的记忆和对话")
+            uses.append("ai")
         if why:
-            out.append({"key": "fda", "title": TITLES["fda"], "why": why, "paths": paths})
-        out.append({"key": "notify", "title": TITLES["notify"], "why": ["有事要你处理时（待验收、待答复、AI 来问你）及时提醒你"], "paths": []})
-        out.append({"key": "background", "title": TITLES["background"], "why": ["关掉窗口、重启电脑后，照样收消息、整理事项、让 AI 干活"], "paths": []})
+            out.append({"key": "fda", "title": TITLES["fda"], "why": why, "uses": uses, "paths": paths})
+        out.append({"key": "notify", "title": TITLES["notify"], "why": ["有事找你时弹提醒"], "paths": []})
+        out.append({"key": "background", "title": TITLES["background"], "why": ["关掉窗口也照常收消息、干活"], "paths": []})
     else:
-        out.append({"key": "notify", "title": TITLES["notify"], "why": ["有事要你处理时（待验收、待答复、AI 来问你）及时提醒你"], "paths": []})
-        out.append({"key": "background", "title": "开机自启", "why": ["开机后后台自己运行，照样收消息、整理事项、让 AI 干活"], "paths": []})
-        out.append({"key": "storage", "title": TITLES["storage"], "why": ["安装目录和数据目录要能读写：存数据、自己更新"], "paths": [str(root)]})
+        out.append({"key": "notify", "title": TITLES["notify"], "why": ["有事找你时弹提醒"], "paths": []})
+        out.append({"key": "background", "title": "开机自启", "why": ["开机后自己在后台运行"], "paths": []})
+        out.append({"key": "storage", "title": TITLES["storage"], "why": ["存数据、自己更新"], "paths": [str(root)]})
     return out
 
 

@@ -266,22 +266,53 @@ function permItems(){
     return x;
   });
 }
-function permRow(x){
-  const [cls,label]=PERM_STATE[x.state]||PERM_STATE.unknown, c=(S.permCheck||{})[x.key]||{}, opened=(S.permOpened||{})[x.key];
-  const why=(x.why||[]).map(esc).join("；"), bad=x.state==="off"&&x.problem?`<div class="d perm-bad">${esc(x.problem)}。影响：${esc(x.affects)}</div>`:"";
-  const btns=x.state==="on"?`<span class="${cls}">${label}</span>`
-    :`<span class="${cls}">${label}</span><button class="btn ${opened?"":"pri"}" onclick="permGo('${x.open||x.key}')">打开设置</button><button class="btn ${opened?"pri":""}" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button>`;
-  const below=c.busy?`<div class="d">${esc(c.text||"正在检测…")}</div>`:c.error?`<div class="d perm-bad">${esc(c.error)}</div>`
-    :x.state!=="on"?`<details class="wx-how" ${opened?"open":""}><summary>怎么开</summary><p class="d">${esc(x.fix||"")}</p></details>`:"";
-  return setRow(esc(x.title),why+bad,btns,below);
+/* 每项只留两行：一行状态、一行影响（十几个字）；为什么、怎么开收进「怎么开」 */
+const PERM_USE={data:"后台起不来",wechat:"收不到微信",folders:"AI 进不了项目文件夹",ai:"读不到 AI 的资料"};
+const PERM_IMPACT={notify:"有事找你时不会弹提醒",background:"关掉窗口后不收消息，AI 不干活",storage:"存不了数据，也没法更新"};
+function permUses(x){   // what 完全磁盘访问 is for (the background says; older ones only wrote the reasons)
+  if(Array.isArray(x.uses)) return x.uses;
+  const w=(x.why||[]).join("|"), u=[];
+  if(/数据/.test(w)) u.push("data"); if(/微信/.test(w)) u.push("wechat"); if(/项目文件夹/.test(w)) u.push("folders"); if(/记忆|AI 的资料|AI 留下/.test(w)) u.push("ai");
+  return u;
 }
-function permRows(){ const L=permItems(); return L.length?L.map(permRow).join(""):`<div class="empty">你选的功能不需要额外的系统权限</div>`; }
+function permImpact(x,skip=[]){
+  if(x.key!=="fda") return PERM_IMPACT[x.key]||"";
+  const u=["data","wechat","folders","ai"].filter(k=>permUses(x).includes(k)&&!skip.includes(k)).map(k=>PERM_USE[k]);
+  return (u.length?u:["后台读不到这些文件夹"]).slice(0,2).join("，");
+}
+function permStatus(x){
+  const p=x.problem||"";
+  if(x.state==="on") return "已开启"; if(x.state!=="off") return "待检测";
+  if(x.key==="fda") return "后台读不到你的文件夹";
+  if(x.key==="notify") return /还没有/.test(p)?"还没允许通知":"通知被关掉了";
+  if(x.key==="storage") return "文件夹写不进去";
+  if(x.key==="background") return /起不来/.test(p)?"后台起不来，重启电脑后也不会自己恢复":/快捷方式/.test(p)?"开机自启的快捷方式丢了":/开机自启/.test(p)?"开机自启被关掉了"
+    :/没有装上/.test(p)?"后台任务没装上":/等你允许/.test(p)?"登录项里等你允许":/还没有设成/.test(p)?"还没设成登录时打开":/登录项里.*被关掉了/.test(p)?"登录项里被关掉了":"没在后台运行";
+  return "没开";
+}
+const permHow=(x,why=true)=>[why?x.problem:"",x.fix].filter(Boolean).map(t=>esc(String(t).replace(/[。；]+$/,""))).join("。")+"。";
+const permHowBox=(x,why,open)=>`<details class="wx-how" ${open?"open":""}><summary>怎么开</summary><p class="d">${permHow(x,why)}</p></details>`;
+function permRow(x,ob=false){   // ob: 新手引导里只说为什么要，不摆诊断
+  const [cls,label]=PERM_STATE[x.state]||PERM_STATE.unknown, c=(S.permCheck||{})[x.key]||{}, opened=(S.permOpened||{})[x.key], go=x.open||x.key;
+  const desc=x.state==="off"&&!ob?`<span class="perm-bad">${esc(permStatus(x))}</span><br>影响：${esc(permImpact(x))}`:esc((x.why||[]).join("、"));
+  const btns=x.state==="on"?`<span class="${cls}">${label}</span>`
+    :`<span class="${cls}">${label}</span><button class="btn ${opened?"":"pri"}" onclick="permGo('${go}')">打开设置</button><button class="btn ${opened?"pri":""}" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button>`;
+  const below=c.busy?"":c.error?`<div class="d perm-bad">${esc(c.error)}</div>${permHowBox(x,!ob,true)}`:x.state!=="on"?permHowBox(x,!ob,opened):"";
+  return setRow(esc(x.title),desc,btns,below);
+}
+function permRows(ob=false){ const L=permItems(); return L.length?L.map(x=>permRow(x,ob)).join(""):`<div class="empty">你选的功能不需要额外的系统权限</div>`; }
 function permPage(){ return setSec("perm","","",permRows()); }
-/* 顶部卡片：哪项掉了、影响什么、去哪里开。没修好之前一直在（这次打开可以先收起） */
+/* 顶部卡片：没开的每项两行，后台因为读不到文件夹起不来时和完全磁盘访问合成一项。没修好之前一直在（这次打开可以先收起） */
+function permCardItems(){
+  const off=permItems().filter(x=>x.state==="off"), fda=off.find(x=>x.key==="fda"), bg=off.find(x=>x.key==="background"&&x.open==="fda");
+  return off.filter(x=>!(fda&&x===bg)).map(x=>fda&&bg&&x===fda
+    ?{...x,title:"完全磁盘访问失效",status:"后台起不来，重启电脑后也不会自己恢复",impact:permImpact(x,["data"]),problem:[fda.problem,bg.problem].filter(Boolean).map(t=>String(t).replace(/[。；]+$/,"")).join("；")}
+    :{...x,status:permStatus(x),impact:permImpact(x)});
+}
 function permCard(){
-  const off=permItems().filter(x=>x.state==="off"); if(!off.length||S.permHide) return "";
-  return `<div class="perm-card" role="alert"><div class="perm-h"><b>需要你处理：${off.length} 项系统权限没开</b><button class="lnk" onclick="S.permHide=true;render()">先收起</button></div>${off.map(x=>{ const c=(S.permCheck||{})[x.key]||{};
-    return `<div class="perm-i"><div class="perm-t"><b>${esc(x.title)}</b>${x.problem?`：${esc(x.problem)}`:""}<div class="d">影响：${esc(x.affects)}。${esc(x.fix||"")}</div>${c.error?`<div class="d perm-bad">${esc(c.error)}</div>`:""}</div>
+  const off=permCardItems(); if(!off.length||S.permHide) return "";
+  return `<div class="perm-card" role="alert"><div class="perm-h"><b>需要你处理：${off.length} 项系统权限</b><button class="lnk" onclick="S.permHide=true;render()">先收起</button></div>${off.map(x=>{ const c=(S.permCheck||{})[x.key]||{};
+    return `<div class="perm-i"><div class="perm-t"><div><b>${esc(x.title)}</b>：${esc(x.status)}</div><div class="d">影响：${esc(x.impact)}</div>${c.error?`<div class="d perm-bad">${esc(c.error)}</div>`:""}${permHowBox(x,true,!!c.error)}</div>
       <div class="perm-b"><button class="btn pri" onclick="permGo('${x.open||x.key}')">打开设置</button><button class="btn" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button></div></div>`; }).join("")}</div>`;
 }
 async function permGo(key){
@@ -296,20 +327,20 @@ window.addEventListener("focus",()=>{ for(const k of Object.keys(S.permOpened||{
 function permSettle(key,final=false){   // a new look came in: done, or say what is still off
   const c=(S.permCheck||{})[key]; if(!c||!c.busy||!c.waiting) return;
   const x=permItems().find(i=>i.key===key);
-  if(!x||x.state==="unknown"){ if(final) S.permCheck[key]={error:"没等到检测结果：后台和窗口都没有回音，稍后再点一次「已开启，检测」"}; return; }
+  if(!x||x.state==="unknown"){ if(final) S.permCheck[key]={error:"没等到检测结果，稍后再点一次「已开启，检测」"}; return; }
   delete S.permCheck[key];
   if(x.state==="on"){ S.permOpened={...(S.permOpened||{}),[key]:false}; toast(`「${x.title}」已开启`); }
-  else S.permCheck[key]={error:`还没开：${x.problem||x.title}。${x.fix||""}`};
+  else S.permCheck[key]={error:`检测完还是没开：${permStatus(x)}`};
 }
 async function permCheck(key){
   if(!LIVE) return toast("演示模式下暂不支持检测");
   if(((S.permCheck||{})[key]||{}).busy) return;
-  S.permCheck={...(S.permCheck||{}),[key]:{busy:true,text:"正在检测…"}}; render();
+  S.permCheck={...(S.permCheck||{}),[key]:{busy:true}}; render();
   const shell=macShell();
   if(shell) shell.postMessage("check");   // the shell probes as the background would (new permissions count at once)
   try{ const r=await api("/api/permissions",{},30000); D.permissions=r.permissions||D.permissions; }
   catch(e){ if(!shell){ S.permCheck[key]={error:"检测未完成：连不上本机后台"}; return render(); } }
-  S.permCheck[key]={busy:true,waiting:true,text:shell?"正在用后台的身份读一遍你的文件夹…":"正在检测…"};
+  S.permCheck[key]={busy:true,waiting:true};
   if(!shell) permSettle(key,true); else setTimeout(()=>{ permSettle(key,true); render(); },15000);   // the shell answers within its probe's timeout
   render();
 }
@@ -431,7 +462,7 @@ const SET_PAGES={
   usage:()=>["AI 用量与费用","仅统计超级清单实际发起或已明确关联的调用",usagePage()],
   runlog:(st,s,w)=>["运行日志","后台每一步的实时记录：定时任务、AI 执行、各来源同步与系统错误，便于定位问题。",runlogPage()],
   update:(st,s,w)=>["版本与更新","",updatePage(s.update||{})],
-  perm:(st,s,w)=>["系统权限","按你用到的功能，超级清单要用到下面几项。没开的会在顶部提醒你；打开后点「已开启，检测」，或回到这里自动再查。",permPage()],
+  perm:(st,s,w)=>["系统权限","按你用到的功能列出。开完点「已开启，检测」。",permPage()],
   more:(st,s,w)=>["更多","",setSec("all","配置检查","",`<details ${S.checkOpen?"open":""} ontoggle="S.checkOpen=this.open"><summary class="set-sum">各项服务运行与配置状态${setupProblems().length?`<span class="eng-state bad" style="margin-left:8px">待配置 ${setupProblems().length} 项</span>`:`<span class="eng-state ok" style="margin-left:8px">配置完成</span>`}</summary><div style="padding:12px 14px">${checkList()}</div></details>`)+setSec("look","","",setRow("外观","",`<div class="chips">${Object.entries(THEME_NAME).map(([k,l])=>`<button class="chip ${savedTheme()===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}</div>`)
       +setRow("新手引导","配置工作来源和驱动小清的 AI。",`<button class="btn" onclick="obOpen()">打开引导</button><button class="btn ghost" onclick="obOpen(true,'tools')">工作来源</button><button class="btn ghost" onclick="obOpen(true,'ai')">连接 AI</button>`)
       +problemRows("more")
