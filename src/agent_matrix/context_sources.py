@@ -26,11 +26,13 @@ def view(root, cfg, owner):
     for kind, name in readers.LABELS.items():
         entry = entries.get(kind, {})
         cid, secret = auth.app_keys(cfg, kind)
+        regions = [dc for dc in readers.ZOHO_DOMAINS if all(auth.app_keys(cfg, kind, dc))] if kind == "zoho" else []
         result[kind] = {
             "name": name,
             "connected": bool(entry),
             "enabled": bool(entry.get("enabled")),
-            "oauth": bool(cid and (kind not in {"hubspot", "zoho"} or secret)),
+            "oauth": bool(regions) if kind == "zoho" else bool(cid and (kind != "hubspot" or secret)),
+            "regions": regions,
             "count": entry.get("count"),
             "last": entry.get("last", 0),
             "error": entry.get("error", ""),

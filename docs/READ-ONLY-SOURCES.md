@@ -16,7 +16,7 @@
 
 ## 配置 OAuth 应用
 
-在本机受保护的 config.yaml 中设置 context_oauth_apps。来源键为 google_workspace、microsoft_workspace、salesforce、hubspot、zoho。每个键对应 client_id 与该应用类型需要的 client_secret。缺少配置时，设置页会说明需要先注册开发者应用。默认回调是 http://localhost:47865/oauth/context，使用自定义端口时登记对应回调。回调按本机工作区、登录账号、一次性 state 校验。Google、Microsoft、Salesforce 同时使用 S256 PKCE。客户端密钥只供管理该电脑的人配置，分发安装包不携带共享密钥。
+在本机受保护的 config.yaml 中设置 context_oauth_apps。来源键为 google_workspace、microsoft_workspace、salesforce、hubspot、zoho。Zoho 可按数据中心分别配置 zoho.cn、zoho.eu 等键，界面只列可用区。每个键对应 client_id 与该应用类型需要的 client_secret。缺少配置时，设置页会说明需要先注册开发者应用。默认回调是 http://localhost:47865/oauth/context，使用自定义端口时登记对应回调。回调按本机工作区、登录账号、一次性 state 校验。Google、Microsoft、Salesforce 同时使用 S256 PKCE。客户端密钥只供管理该电脑的人配置，分发安装包不携带共享密钥。
 
 日历会出现在本机日程，工作时间内可产生去重的会前准备和会后跟进提示。跟进提示来自会议时间及已有资料，会议决议仍以实际纪要为准。每个启用的来源种类分别计入会员来源数，达到上限沿用原有选择流程。已暂停自动接入或下班时，后台停止这些资料的定时读取。正常间隔 15 分钟，失败逐步退避。账号令牌收在本机受保护的 state/cloud 下，读取结果按账号、来源和记录 ID 存放在本机数据库，账号服务只沿用原有会员计量。
 

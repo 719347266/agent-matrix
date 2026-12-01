@@ -40,8 +40,9 @@ def write_private(path, value):
         Path(tmp).unlink(missing_ok=True)
 
 
-def app_keys(cfg, kind):
-    app = (cfg.context_oauth_apps or {}).get(kind, {})
+def app_keys(cfg, kind, dc=None):
+    apps = cfg.context_oauth_apps or {}
+    app = apps.get(f"zoho.{dc}", apps.get(kind, {})) if kind == "zoho" and dc else apps.get(kind, {})
     return (app.get("client_id") or "", app.get("client_secret") or "")
 
 
@@ -81,7 +82,7 @@ def protocol(kind, dc):
 
 
 def start(root, owner, cfg, kind, dc, port, revision=""):
-    cid, secret = app_keys(cfg, kind)
+    cid, secret = app_keys(cfg, kind, dc)
     if not cid or kind in {"hubspot", "zoho"} and not secret:
         raise MatrixError("请先配置此供应商的开发者应用。")
     auth, _, scope, extra = protocol(kind, dc)
@@ -126,7 +127,7 @@ def finish(root, owner, cfg, state, code):
     if not code:
         raise MatrixError("授权已取消。")
     kind = p["kind"]
-    cid, secret = app_keys(cfg, kind)
+    cid, secret = app_keys(cfg, kind, p["dc"])
     _, url, _, _ = protocol(kind, p["dc"])
     form = {"client_id": cid, "grant_type": "authorization_code", "code": code, "redirect_uri": p["redirect"]}
     if secret:
@@ -153,7 +154,7 @@ def refresh(cfg, kind, creds):
     if not creds.get("refresh_token") or creds["expires"] > time.time():
         return creds
     _, url, _, _ = protocol(kind, creds.get("dc", "us"))
-    cid, secret = app_keys(cfg, kind)
+    cid, secret = app_keys(cfg, kind, creds.get("dc"))
     form = {"client_id": cid, "refresh_token": creds["refresh_token"], "grant_type": "refresh_token"}
     if secret:
         form["client_secret"] = secret

@@ -13,6 +13,21 @@ from agent_matrix.sources import context_auth as auth, context_readers as reader
 
 
 class SourceLifecycle(unittest.TestCase):
+    def test_zoho_dc_specific_client_and_token_endpoint(self):
+        self.cfg.context_oauth_apps = {"zoho.cn": {"client_id": "cn-app", "client_secret": "local-secret"}}
+        view = service.view(self.root, self.cfg, self.owner)["zoho"]
+        self.assertEqual(view["regions"], ["cn"])
+        self.assertTrue(view["oauth"])
+        url = urlsplit(auth.start(self.root, self.owner, self.cfg, "zoho", "cn", 49009))
+        params = parse_qs(url.query)
+        self.assertEqual((url.hostname, params["client_id"][0]), ("accounts.zoho.com.cn", "cn-app"))
+        with patch.object(auth, "exchange", return_value={"access_token": "a", "refresh_token": "b"}) as post:
+            auth.finish(self.root, self.owner, self.cfg, params["state"][0], "code")
+            self.assertEqual(post.call_args.args[0], "https://accounts.zoho.com.cn/oauth/v2/token")
+            self.assertEqual(post.call_args.kwargs["form"]["client_secret"], "local-secret")
+        with self.assertRaises(MatrixError):
+            auth.start(self.root, self.owner, self.cfg, "zoho", "eu", 49009)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

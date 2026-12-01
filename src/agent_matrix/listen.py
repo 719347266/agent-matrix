@@ -273,12 +273,22 @@ def outside_loop(root, path, wake=None):
                 _read_outside(root, config, module, wake)
             except Exception as exc:
                 log("outside failed", module.SOURCE, type(exc).__name__, str(exc)[:200])
-        if run["on"]:
-            from . import context_sources
-            try:
-                context_sources.tick(root, config)
-            except Exception as exc:
-                log("context sources", type(exc).__name__)
+
+
+def context_loop(root, path):
+    """CRM and note pagination can take minutes. Keep it off the mail and message polling thread."""
+    from . import context_sources, worktime
+    from .sources import context_auth
+    while True:
+        time.sleep(60)
+        try:
+            if not context_auth.store_path(root).is_file() or not account_allowed(root):
+                continue
+            cfg = load(path)
+            if cfg.intake_mode != "manual" and worktime.state(root)["on"]:
+                context_sources.tick(root, cfg)
+        except Exception as exc:
+            log("context sources", type(exc).__name__)
 
 
 def _read_outside(root, config, module, wake):
@@ -880,6 +890,7 @@ class Listener:
         threading.Thread(target=backup_loop, args=(self.root, self.path), daemon=True, name="xinxiang-backup").start()
         threading.Thread(target=wechat_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-wechat").start()
         threading.Thread(target=outside_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-outside").start()
+        threading.Thread(target=context_loop, args=(self.root, self.path), daemon=True, name="xinxiang-context").start()
         threading.Thread(target=hymem_loop, args=(self.root, self.path), daemon=True, name="xinxiang-hymem").start()
         threading.Thread(target=cloud_loop, args=(self.root,), daemon=True, name="xinxiang-cloud").start()
         from .approval_push import slack_loop

@@ -1397,7 +1397,7 @@ function backgroundSourceRows(st){
       const token=["hubspot","notion_pages"].includes(k)?input("token",k==="hubspot"?"Private app 访问令牌":"只读集成令牌","password"):"";
       const pages=k==="notion_pages"?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物页面":"项目页面"}（每行一个页面 ID）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):"";
       const folder=k==="obsidian"?input("folder","笔记库或文件夹")+button("folder","选择文件夹"):"";
-      const dc=k==="zoho"?`<label>数据中心 <select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
+      const dc=k==="zoho"?`<label>数据中心 <select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].filter(([v])=>!x.regions?.length||x.regions.includes(v)).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
       const auth=x.oauth?button("authorize","通过账号授权"):!folder&&!pages?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
       form=`<div class="mail-form">${token}${pages}${folder}${dc}${token||folder?button("connect","检测并接入"):""}${auth}${button("close","收起")}</div>`;
     }
@@ -1410,7 +1410,7 @@ async function contextAction(kind,op){
   if(!BG_SOURCES[kind]) return;
   if(op==="form"||op==="close"){S.ctxForm=op==="form"?kind:null;return render();}
   if(S.ctxBusy) return;
-  if(op==="forget"&&!await openConfirm({title:"移除这个来源？", body:"同时移除从这里读取的本机资料。",yes:"移除"})) return;
+  if(op==="forget"&&!await openConfirm({title:"移除这个来源？", body:"同时移除从这里读取的本机资料。",confirmText:"移除",danger:true})) return;
   const val=id=>$("#ctx-"+id)?.value?.trim()||"";
   const body={op,kind};
   if(op==="authorize") body.dc=val("dc")||"us";
