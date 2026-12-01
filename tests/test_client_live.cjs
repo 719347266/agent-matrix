@@ -231,7 +231,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(form(),/id="provider-save"[^>]*disabled/,"a model is still required");
   const lookup=provider.run("fetchProviderModels()");
   assert.match(form(),/正在获取模型/); await lookup;
-  assert.match(form(),/<option value="fictional-chat" selected>/);
+  assert.match(form(),/id="provider-model"[^>]+value="fictional-chat"/);
   assert.doesNotMatch(form(),/id="provider-save"[^>]*disabled/);
   modelResponse={models:[],error:"此地址没有模型列表，请核对接入地址或手动输入模型名。"};
   provider.run('providerInput("key","fake-private-1234")'); await provider.run("fetchProviderModels()");

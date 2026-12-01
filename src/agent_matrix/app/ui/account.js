@@ -12,8 +12,12 @@ import {
 } from "./settings.js";
 
 const cloudView=()=>(D.settings||{}).cloud||{servers:{},methods:{},usage:{wechat:{},meetings:{}},limits:{}};
-const CLOUD_ICON={google:"G",apple:"A"};
-function cloudIcon(p,size=26){ if(CLOUD_ICONS[p]) return `<span aria-hidden="true" class="ai-letter cloud-ic"><svg viewBox="0 0 24 24">${CLOUD_ICONS[p]}</svg></span>`; return brandIcon(p,size)||`<span aria-hidden="true" class="ai-letter">${esc(CLOUD_ICON[p]||String(p||"?").slice(0,1).toUpperCase())}</span>`; }
+function cloudIcon(p,size=26){
+  if(p==="apple")return `<span aria-hidden="true" class="cloud-ic apple">${APPLE_LOGO}</span>`;
+  const icon=brandIcon(p==="google"?"googleworkspace":p,size);
+  if(!CLOUD_ICONS[p]&&icon)return icon;
+  return `<span aria-hidden="true" class="cloud-ic"><svg viewBox="0 0 24 24">${CLOUD_ICONS[p]||CLOUD_ICONS.cloud}</svg></span>`;
+}
 function cloudRegion(c){ const have=Object.keys(c.servers||{}); return have.includes(S.cloudRegion)?S.cloudRegion:have.includes(c.region)?c.region:have[0]||"cn"; }
 const APPLE_LOGO='<svg viewBox="0 0 16 20" aria-hidden="true"><path fill="currentColor" d="M13.2 10.6c0-2.4 2-3.5 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1.9-4 2.4-1.7 2.9-.4 7.3 1.2 9.7.8 1.2 1.800 2.500 3.100 2.500 1.200 0 1.700-.8 3.200-.8 1.500 0 1.900.8 3.200.8 1.300 0 2.200-1.200 3-2.400.9-1.400 1.300-2.700 1.300-2.800 0 0-2.500-1-2.500-4zM10.800 3.500c.7-.8 1.100-1.900 1-3-1 0-2.100.7-2.800 1.500-.6.700-1.200 1.800-1 2.900 1.100.1 2.100-.6 2.800-1.400z"/></svg>';
 function loginMethods(region){

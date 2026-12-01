@@ -1,3 +1,4 @@
+import { choiceField } from "./choice.js";
 import {
   cloudDialog, quotaCard,
 } from "./account.js";
@@ -141,8 +142,8 @@ function sideHTML(){
 }
 function localBindControl(s){
   if(S.bindKey!==s.key) return `<button data-key="${esc(s.key)}" onclick="S.bindKey=this.dataset.key;render()">关联到事项…</button>`;
-  const options=D.items.filter(i=>!i.hidden&&!["完成","取消"].includes(i.status)).map(i=>`<option value="${i.n}">#${i.n} ${esc(i.title)}</option>`).join("");
-  return `<select id="bind-item" aria-label="选择事项"><option value="">选择事项</option>${options}</select><button class="ok" onclick="bindLocal()">确定</button><button class="ok" onclick="S.bindKey=null;render()">取消</button>`;
+  const options=D.items.filter(i=>!i.hidden&&!["完成","取消"].includes(i.status)).map(i=>[i.n,`#${i.n} ${i.title}`]);
+  return `${choiceField({id:"bind-item",label:"选择事项",rows:[["","选择事项"],...options]})}<button class="ok" onclick="bindLocal()">确定</button><button class="ok" onclick="S.bindKey=null;render()">取消</button>`;
 }
 async function bindLocal(){
   const n=Number($("#bind-item")?.value);
@@ -409,7 +410,7 @@ document.addEventListener("keydown",e=>{
   if(S.providerEdit||S.aiDetail||S.sourceDialog){
     if(e.key==="Escape"){ e.preventDefault(); closeAiDialog(); }
     if(e.key==="Tab"){
-      const controls=[...document.querySelectorAll("#ai-dialog button:not(:disabled), #ai-dialog select:not(:disabled), #ai-dialog input:not(:disabled), #ai-dialog a, #ai-dialog summary")].filter(el=>el.getClientRects().length);
+      const controls=[...document.querySelectorAll("#ai-dialog button:not(:disabled), #ai-dialog input:not(:disabled), #ai-dialog a, #ai-dialog summary")].filter(el=>el.getClientRects().length);
       if(controls.length&&(e.shiftKey&&document.activeElement===controls[0]||!e.shiftKey&&document.activeElement===controls[controls.length-1])){
         e.preventDefault(); controls[e.shiftKey?controls.length-1:0].focus();
       }

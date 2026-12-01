@@ -1,3 +1,4 @@
+import { choiceField } from "./choice.js";
 import {
   conversationPane, itemSaid, xbJobRow, xbLeaveItem, xbToEnd,
 } from "./chat.js";
@@ -704,7 +705,7 @@ function chainView(i,compact=false){   // compact: the 「＋」 in the detail h
   const before=(i.before||[]).map(n=>tag(n,"before")).join(""), after=(i.after||[]).map(n=>tag(n,"after")).join("");
   const maybe=(i.related||[]).map(byN).filter(Boolean).filter(x=>!(i.before||[]).includes(x.n)&&!(i.after||[]).includes(x.n)&&!maybeOff(i.n,x.n));
   const picking=S.linking===i.n;
-  const pick=picking?`<div class="inline chain-pick" onclick="event.stopPropagation()"><select id="link-dir" aria-label="先后"><option value="before">前置依赖（先做它）</option><option value="after">后续事项（再做它）</option></select>
+  const pick=picking?`<div class="inline chain-pick" onclick="event.stopPropagation()">${choiceField({id:"link-dir",label:"先后",rows:[["before","前置依赖（先做它）"],["after","后续事项（再做它）"]]})}
       <input id="link-pick" list="link-items" data-draft="link-pick-${i.n}" placeholder="输入事项编号或标题关键词" onkeydown="if(event.key==='Enter')pickLink(${i.n});if(event.key==='Escape'){S.linking=null;render()}">
       <datalist id="link-items">${D.items.filter(x=>x.n!==i.n&&!x.hidden).slice(0,200).map(x=>`<option value="#${x.n} ${esc(x.title)}">`).join("")}</datalist>
       <button class="btn pri" onclick="pickLink(${i.n})">关联</button><button class="btn ghost" onclick="S.linking=null;render()">取消</button></div>`:"";

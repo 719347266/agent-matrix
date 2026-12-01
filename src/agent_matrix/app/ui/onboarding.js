@@ -74,19 +74,18 @@ async function obDone(){
 }
 async function guideSeen(){ D.settings={...(D.settings||{}),guide_version:GUIDE_VERSION}; if(LIVE){ try{ await api("/api/settings",{guide_version:GUIDE_VERSION}); }catch(e){} } }
 /* ---------- 真实官方品牌图标（本地 macOS 应用图标 + 官方矢量图标，由 /brands/*.png 提供） ---------- */
-const BRAND_IMG=new Set(["feishu","wecom","dingtalk","wechat","slack","jira","mail","qq","163","gmail","exmail","aliyun","icloud","notion","claude","codex","gpt","gemini","cindy","cursor","antigravity","terminal","deepseek","kimi","zhipu"]);
+const BRAND_IMG=new Set(["googleworkspace","microsoftworkspace","tencentmeeting","obsidian","salesforce","hubspot","zoho","yuque","siyuan","fxiaoke","xiaoshouyi","feishu","wecom","dingtalk","wechat","slack","jira","mail","qq","163","gmail","exmail","aliyun","icloud","notion","claude","codex","gpt","gemini","cindy","cursor","antigravity","terminal","deepseek","kimi","zhipu"]);
 const BRAND_BARE=new Set(["slack","jira","notion","gemini","gmail","qq","163","exmail","aliyun","deepseek","kimi","zhipu"]);
-const utilTile=t=>`<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--subtle)"/><text x="12" y="16.3" text-anchor="middle" font-size="${/^[A-Za-z]$/.test(t)?12.5:11}" font-weight="650" fill="var(--ink2)">${t}</text></svg>`;
 const BRAND_UTIL={
-  tencent_meeting:utilTile("会"),google_workspace:utilTile("G"),microsoft_workspace:utilTile("M"),obsidian:utilTile("O"),salesforce:utilTile("S"),
-  hubspot:utilTile("H"),zoho:utilTile("Z"),yuque:utilTile("雀"),siyuan:utilTile("思"),fxiaoke:utilTile("纷"),xiaoshouyi:utilTile("销"),
   telegram:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#2AABEE"/><path d="M5.4 11.7l11.6-4.5c.54-.2 1 .13.83.94l-1.98 9.32c-.14.66-.54.82-1.1.51l-3-2.22-1.45 1.4c-.16.16-.3.3-.6.3l.21-3.06 5.57-5.03c.24-.21-.05-.33-.38-.12l-6.88 4.33-2.96-.93c-.64-.2-.66-.64.14-.95z" fill="#fff"/></svg>',
   api:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--subtle)"/><circle cx="9.2" cy="12" r="2.9" fill="none" stroke="var(--ink2)" stroke-width="1.8"/><path d="M12.1 12h6.4M16 12v2.4M18.4 12v1.8" stroke="var(--ink2)" stroke-width="1.8" stroke-linecap="round"/></svg>',
   device:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--subtle)"/><rect x="5.2" y="6.2" width="13.6" height="9.2" rx="1.6" fill="none" stroke="var(--ink2)" stroke-width="1.7"/><path d="M3.8 17.6h16.4" stroke="var(--ink2)" stroke-width="1.7" stroke-linecap="round"/></svg>'
 };
 function brandKey(raw){
   const s=String(raw||"").toLowerCase();
-  if(BRAND_IMG.has(s)||BRAND_UTIL[s]) return s;
+  const asset=s.replaceAll("_","");
+  if(BRAND_IMG.has(asset))return asset;
+  if(BRAND_UTIL[s]) return s;
   if(s.includes("feishu")||s.includes("飞书")||s.includes("lark")) return "feishu";
   if(s.includes("wecom")||s.includes("企业微信")||s.includes("企微")) return "wecom";
   if(s.includes("dingtalk")||s.includes("钉钉")) return "dingtalk";

@@ -20,6 +20,38 @@ function reset(item) {
 }
 (async () => {
   await loadClient(context, fixture);
+  assert.doesNotMatch(html,/<select\b/i,"all picker entry points use the shared control");
+  context.Event=Event;
+  evaluate(`globalThis.keyFixture=()=>{
+    const rows=[["confirm","确认"],["old","不可用",{disabled:true}],["direct","直接执行"]];
+    const text={textContent:"确认"}, events=[];
+    const field={value:"confirm",dataset:{choices:JSON.stringify(rows)},isConnected:true,querySelector:()=>text,
+      focus(){this.focused=true},setAttribute(){},removeAttribute(){},dispatchEvent(e){if(e.type==="change")events.push(this.value)}};
+    const children=rows.map(([v],i)=>({id:"test-choice-"+i,classList:{add(){},remove(){}},getAttribute:()=>String(v==="old")}));
+    opened={button:field,rows,index:0,observer:{disconnect(){}},menu:{children,setAttribute(){},remove(){}}};
+    return {field,text,events};
+  }; globalThis.pressChoice=key=>choiceKeys({key,preventDefault(){},stopPropagation(){}})`);
+  evaluate('globalThis.pick=keyFixture();pressChoice("ArrowDown")');assert.equal(evaluate("opened.index"),2);
+  evaluate('pressChoice("ArrowUp")');assert.equal(evaluate("opened.index"),0);
+  evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.deepEqual(plain("pick.events"),["direct"]);
+  assert.equal(evaluate("pick.text.textContent"),"直接执行");assert.equal(evaluate("pick.field.focused"),true);
+  evaluate('globalThis.pick=keyFixture();pressChoice("ArrowDown");pressChoice("Escape")');
+  assert.deepEqual(plain("pick.events"),[]);assert.equal(evaluate("pick.field.value"),"confirm");
+  {
+    const previousApi=context.api, previousLoad=context.load, writes=[];
+    try {
+      context.api=async(path,body)=>{writes.push([path,body.mode]);return {ok:true};};
+      context.load=async()=>{};
+      const change=evaluate("taskModelSection(D.settings)").match(/aria-label="执行方式"[^>]*onchange="([^"]+)"/)[1];
+      evaluate('globalThis.pick=keyFixture();pick.field.dataset.initial="confirm";pick.field.dispatchEvent=function(){globalThis.saveAttempt='+change+'}');
+      evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.equal(await evaluate("saveAttempt"),true);
+      assert.deepEqual(writes,[["/api/task-model","direct"]]);assert.equal(evaluate("pick.field.value"),"direct");
+      context.api=async()=>{throw Error("网络暂时不可用");};
+      evaluate('globalThis.pick=keyFixture();pick.field.dataset.initial="confirm";pick.field.dispatchEvent=function(){globalThis.saveAttempt='+change+'}');
+      evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.equal(await evaluate("saveAttempt"),false);
+      assert.equal(evaluate("pick.field.value"),"confirm");assert.equal(evaluate("pick.text.textContent"),"确认");
+    } finally {context.api=previousApi;context.load=previousLoad;}
+  }
   reset({n:45,title:"测试事项",status:"待确认",who:"AI"});
   assert.match(evaluate("sideHTML()"),/go\('calendar'\)/);
   assert.equal(evaluate('rowDate({created:"2026-11-27T09:00"})'),"", "no due date: the row says nothing about dates");
@@ -183,8 +215,8 @@ function reset(item) {
   const grid=evaluate('providerDialog()');
   assert.match(grid, /vendor-grid[\s\S]*智谱/);
   assert.match(grid, /title="Kimi（月之暗面）"[^>]*>[\s\S]*?src="\/brands\/kimi.png"[\s\S]*?class="vendor-grid-label">Kimi<\/span>/);
-  for(const [id,letter] of [["ark","火"],["tencent","腾"],["mimo","小"],["siliconflow","硅"],["minimax","M"],["custom","自"]]){
-    assert.match(evaluate(`aiIcon("${id}")`),new RegExp('class="ai-letter">'+letter+'</span>'));
+  for(const [id] of vendors.filter(([id])=>id!=="kimi")){
+    assert.equal(evaluate(`aiIcon("${id}")`), evaluate('brandIcon("api",26)'));
   }
   evaluate('providerPick("provider","kimi")'); assert.match(evaluate('providerDialog()'), /<b>Kimi（月之暗面）<\/b>/);
   evaluate('providerPick("provider","zhipu")'); assert.match(evaluate('providerDialog()'), /vendor-segments[\s\S]*订阅/);
@@ -192,7 +224,8 @@ function reset(item) {
   const offered=evaluate("providerDialog()");
   assert.match(offered,/placeholder="粘贴当前套餐的 Key"/);
   assert.ok(offered.indexOf("fictional-model（推荐）")<offered.indexOf("from-list"));
-  assert.equal((offered.match(/<option value="fictional-model"/g)||[]).length,1);
+  const providerRows=JSON.parse(offered.match(/id="provider-model"[^>]*data-choices="([^"]+)"/)[1].replaceAll("&quot;",'"'));
+  assert.equal(providerRows.filter(([v])=>v==="fictional-model").length,1);
   for (const id of ["wecom","dingtalk","mail","telegram"]){
     assert.ok(evaluate('OB.find(s=>s.key==="tools").body(D.settings,D.system)').includes("obSource('"+id+"')"));
     assert.equal(evaluate("setupChecks().some(c=>c.key==="+JSON.stringify(id)+")"),true);
@@ -1439,7 +1472,7 @@ function reset(item) {
     assert.match(panel,/先出方案，确认后执行/);
     assert.match(panel,/class="ai-group task-split" id="set-task-models"><h3>任务分工<\/h3><div class="ai-list">/, "the same card as the AI lists above it");
     for(const role of ['规划用','执行用'])assert.ok(panel.includes('aria-label="'+role+'"'));
-    assert.match(panel,/ChatGPT Mini · 推荐 · 暂不可用/);
+    assert.match(panel,/ChatGPT Mini[^<]*推荐 · 暂不可用[^<]*disabled&quot;:true/);
     assert.match(evaluate('planTab({...byN(118),who:"AI",status:"进行中"})'),/此事项改用规划模型/);
     const legacyItem=evaluate('planTab({...byN(118),who:"AI",status:"进行中",ai_for:"claude"})');
     assert.match(legacyItem,/沿用此事项的 /);
@@ -1501,11 +1534,14 @@ function reset(item) {
     assert.match(allSrc,new RegExp(`<div class="src-card[^"]*" data-src="${id}">\\s*<button class="src-head"`), id+" is a source card like the others");
     assert.ok(allSrc.lastIndexOf(">"+group+"<",allSrc.indexOf(`data-src="${id}"`))>allSrc.lastIndexOf('class="src-group-hd"',allSrc.indexOf(`data-src="${id}"`))-60, id+" sits in "+group);
   }
-  assert.match(allSrc,/Obsidian<span class="beta-tag"[^>]*>待实测<\/span>/, "not yet tried with a real account: a small tag in the same row");
+  assert.doesNotMatch(allSrc,/待实测/);
   assert.match(allSrc,/data-src="microsoft_workspace">[\s\S]*?<span class="src-name">Microsoft 365</, "the card shows the name the service gives: Microsoft 365");
   assert.match(allSrc,/data-src="google_workspace">[\s\S]*?<span class="src-name">Google Workspace</);
-  assert.doesNotMatch(allSrc,/飞书<span class="beta-tag"[^>]*>待实测/);
-  assert.match(evaluate('brandIcon("obsidian",22)'),/class="brand-ic"[\s\S]*fill="var\(--subtle\)"/, "no logo: the same plain tile as other icons, not a second style");
+  for(const source of ["tencent_meeting","google_workspace","microsoft_workspace","salesforce","hubspot","zoho","fxiaoke","xiaoshouyi","obsidian","yuque","siyuan"]){
+    const path="/brands/"+source.replaceAll("_","")+".png";
+    assert.ok(evaluate("brandIcon("+JSON.stringify(source)+",22)").includes(path),source);
+    assert.ok(require("fs").existsSync(require("path").join(__dirname,"../src/agent_matrix/app",path)),path);
+  }
   // 原来接好、现在断了的新来源：是待处理，卡片变红并展开
   assert.ok(plain("setupProblems().map(x=>x.key)").includes("hubspot"));
   assert.match(allSrc,/class="src-card attn" data-src="hubspot"/); assert.equal(evaluate('srcIsOpen("hubspot",D.settings,D.system)'),true);
