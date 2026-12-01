@@ -126,7 +126,7 @@ def finished_item_turns(root, rid):
             seconds = max(0, int((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()))
         except (ValueError, TypeError):
             continue
-        turns.append({"kind": "item_run", "id": "run-" + job, "at": start, "from": "xiaobo",
+        turns.append({"kind": "item_run", "id": "run-" + job, "job": job, "at": start, "from": "xiaobo",
                       "model": label, "seconds": seconds, "steps": ref.get("steps") or [],
                       "status": status, "ended": end})
     return turns

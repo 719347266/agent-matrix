@@ -3,7 +3,7 @@ import {
   localCommands, openConfirm, openPrompt, putHTML, toast,
 } from "./core.js";
 import {
-  chatOnBtn, choiceChips, handedChat, hiddenRelated, linkify, planActions, planPending, replyState, routeView, sendNote, xbAv,
+  CHAT_IN, chatOnBtn, choiceChips, handedChat, hiddenRelated, linkify, planActions, planPending, replyState, routeView, sendNote, xbAv,
   xbOnce,
 } from "./detail.js";
 import {
@@ -493,7 +493,15 @@ function itemTurnMessages(messages){
 function finishedWork(m){
   const rows=(m.steps||[]).map(cleanStep);
   const label=({blocked:"遇到阻碍 · 处理了",failed:"未完成 · 处理了",released:"已退回队列 · 处理了",cancelled:"已停止 · 处理了"})[m.status]||"处理了";
-  return rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds,false,label)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:`<div class="xc-wh">${label} ${m.seconds} 秒</div>`;
+  // the whole process (what it said, what it ran) stays in the AI's own conversation: read from there, this run's part
+  const all=m.job?`<button class="lnk xc-all" data-job="${esc(m.job)}" onclick="event.preventDefault();event.stopPropagation();openTranscript(this.dataset.job,true)">完整过程</button>`:"";
+  return rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds,false,label)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}${all?`<div>${all}</div>`:""}</div></details>`:`<div class="xc-wh">${label} ${m.seconds} 秒${all?" · "+all:""}</div>`;
+}
+/* 读不到原对话（换了电脑、对话被清理）：留着的摘要，和去那个 AI 里看全文的按钮 */
+function awayNote(o){
+  if(!o) return "";
+  const where=o.open_with==="link"?"打开原对话":o.open_with==="terminal"?"在终端中打开":`在 ${esc(CHAT_IN[o.open_with]||o.app||"原 AI")} 中打开`;
+  return `<div class="xc-link xc-away"><span class="hint" style="margin:0">全文在 ${esc(o.app||"AI")} 的原对话里，这台电脑上读不到，上面是摘要。</span>${o.open_with?`<button class="btn" data-job="${esc(o.job)}" onclick="continueChat(this.dataset.job)">${where} ↗</button>`:""}</div>`;
 }
 const planMessage=m=>m.kind==="thread"&&m.from!=="me"&&(m.plan_round||m.model==="小清"&&/^(?:计划写好了，等你看一眼：|计划：)/.test(m.text));
 function planMessageCard(m,item,v,latest,actionable){
@@ -516,7 +524,7 @@ function xbHim(m,newest,item=null){
   const ok=shown.length&&shown.every(a=>a.ok);
   const own=m.kind==="thread";   // said on the item itself (the working AI, system, Jira), woven in by the server
   const face=(own||item)&&m.model&&m.model!=="小清"?brandIcon(m.sender==="jira"?"jira":(m.driver||m.model),26):own?xbAv("idle"):!newest?`<span class="xb-face"></span>`:m.failed?xbAv("oops"):ok?xbOnce("happy"):xbLive("xb-av");
-  return `<div class="xc-row xb${own?" xc-th":""}${m.ask?" xc-ask":""}">${face}<div class="xc-turn">${own?`<div class="xc-who">${esc(m.model||"")}</div>`:""}${work}${m.fallback?`<div class="xc-notice">${esc(m.fallback)}</div>`:""}${body}${link}${acts}
+  return `<div class="xc-row xb${own?" xc-th":""}${m.ask?" xc-ask":""}">${face}<div class="xc-turn">${own?`<div class="xc-who">${esc(m.model||"")}</div>`:""}${work}${m.fallback?`<div class="xc-notice">${esc(m.fallback)}</div>`:""}${body}${awayNote(m.open)}${link}${acts}
     <div class="xc-bar">${m.text&&!m.failed?`<button onclick="xbCopy('${esc(m.id||"")}')" title="复制">${XI.copy}</button>`:""}<span>${m.stopped?"已停止 · ":""}${m.model?esc(m.model)+" · ":""}${esc(String(m.at||"").slice(5,16).replace("T"," "))}</span></div></div></div>`;
 }
 function xbMenuItems(){

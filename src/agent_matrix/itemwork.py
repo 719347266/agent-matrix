@@ -472,15 +472,24 @@ class Item:
         except Exception as exc:
             activity.swallowed(self.root, "itemwork.release", exc)
 
-    def mirror_reply(self):
-        """What the AI said at the end of its turn goes into the item's conversation in 小清."""
+    def mirror_reply(self, engine=None):
+        """What the AI said at the end of its turn shows in the item's conversation in 小清. When it can be read back
+        from that AI's own conversation (any AI sessions.STORES knows: Codex, Claude Code, Gemini CLI, an API key run
+        through either …), the words stay there, one copy: the item's line is a pointer to this run with a short
+        summary, and the page reads the answer from there (sessions.run_answer). When it cannot (an AI that keeps no
+        conversation, or keeps it where no store names), its words are kept here as before: nothing is lost."""
         try:
             text = (self.workdir / ".last.txt").read_text(encoding="utf-8").strip()
         except OSError:
             return
         if text:
-            from . import thread as conversation
-            conversation.add(self.root, self.rid, "ai", "say", text[:3000], driver=getattr(self, "run_label", None) or "执行 AI")
+            from . import sessions, thread as conversation
+            driver = getattr(self, "run_label", None) or "执行 AI"
+            job = getattr(self, "job_id", None)
+            if job and engine and sessions.run_answer(self.root, job):
+                conversation.add(self.root, self.rid, "ai", "say", sessions.summary(text), url=sessions.NATIVE + job, driver=driver)
+            else:
+                conversation.add(self.root, self.rid, "ai", "say", text[:3000], driver=driver)
         (self.workdir / ".last.txt").unlink(missing_ok=True)
 
     def defer(self, reason, tokens, *, retry_minutes=30):

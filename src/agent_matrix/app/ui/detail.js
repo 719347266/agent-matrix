@@ -695,7 +695,7 @@ function sendNote(complete,n=S.item){
 }
 
 export {
-  chatDone, chatOnBtn, choiceChips, closeItem, dvRemove, handedChat, hiddenRelated, itemInfoModal,
+  CHAT_IN, chatDone, chatOnBtn, choiceChips, closeItem, dvRemove, handedChat, hiddenRelated, itemInfoModal,
   itemView, linkLabel, linkify, mdLite, openItem, planActions, planPending, replyState, routeView, sessionControl,
   sendNote, sourceAttribution, viewPlan, xbAv, xbOnce,
 };

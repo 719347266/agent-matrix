@@ -2550,7 +2550,8 @@ class Handler(BaseHTTPRequestHandler):
                 from .models import MatrixError
                 from . import sessions as ai_sessions
                 try:
-                    return self._send(200, {"ok": True, **ai_sessions.transcript(root, load(root / "config.yaml"), str(body.get("job") or ""))})
+                    return self._send(200, {"ok": True, **ai_sessions.transcript(root, load(root / "config.yaml"), str(body.get("job") or ""),
+                                                                                 run=body.get("run") is True)})
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/chat/flush":

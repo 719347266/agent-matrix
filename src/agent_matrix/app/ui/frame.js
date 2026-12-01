@@ -187,15 +187,15 @@ async function openSession(job,original=false){
   }catch(e){ toast(e.message||"无法打开该对话"); }
 }
 /* the built-in GPT's conversation, read in 小清: the task it got, what it said and ran; live while it works */
-const TV={job:null,data:null,timer:null};
-async function openTranscript(job){
+const TV={job:null,data:null,timer:null,run:false};
+async function openTranscript(job,run=false){   // run: only that run's part of the conversation (an item goes on in one, round after round)
   if(!LIVE) return toast("演示模式下暂不支持打开");
-  TV.job=job; TV.data=null; drawTranscript();
+  TV.job=job; TV.run=run===true; TV.data=null; drawTranscript();
   await refreshTranscript();
 }
 async function refreshTranscript(){
   clearTimeout(TV.timer); if(!TV.job) return;
-  try{ TV.data=await api("/api/session/transcript",{job:TV.job},15000); }
+  try{ TV.data=await api("/api/session/transcript",TV.run?{job:TV.job,run:true}:{job:TV.job},15000); }
   catch(e){ TV.data={error:e.message||"无法读取该对话"}; }
   drawTranscript(true);
   if(TV.data&&TV.data.running) TV.timer=setTimeout(refreshTranscript,4000);
@@ -203,7 +203,9 @@ async function refreshTranscript(){
 function closeTranscript(){ clearTimeout(TV.timer); TV.job=null; TV.data=null; $("#viewer").innerHTML=""; }
 function drawTranscript(scroll){
   const d=TV.data, box=$("#viewer");
-  const body=!d?`<div class="hint">读取中…</div>`:d.error?`<div class="hint">${esc(d.error)}</div>`:(d.entries||[]).map(e=>
+  const body=!d?`<div class="hint">读取中…</div>`:d.error?`<div class="hint">${esc(d.error)}</div>`
+    :d.unreadable?`<div class="hint">这一轮的过程在 ${esc(d.app||d.driver||"AI")} 的原对话里，这台电脑上读不到。</div>${d.open_with?`<button class="btn" data-job="${esc(d.job)}" onclick="continueChat(this.dataset.job)">在 ${esc(d.app||"原 AI")} 中打开 ↗</button>`:""}`
+    :(d.entries||[]).map(e=>
     e.who==="task"?`<div><div class="tr-at">${esc(e.at)}　任务指令</div><div class="tr-task short" onclick="this.classList.toggle('short')" title="点击展开或收起">${esc(e.text)}</div></div>`
     :e.who==="run"?`<div><div class="tr-at">${esc(e.at)}　执行命令</div><div class="tr-run">${esc(e.text)}</div></div>`
     :e.who==="sys"?`<div class="tr-sys">✓ ${esc(e.at)}　${esc(e.text)}</div>`

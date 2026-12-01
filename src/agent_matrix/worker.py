@@ -287,7 +287,7 @@ def run_item_job(root, config, job):
         thread = run.thread or thread
         if thread:
             bind(root, job["id"], thread, engine=session_engine)
-        item.mirror_reply()
+        item.mirror_reply(session_engine if thread else None)   # its words stay in its own conversation, when it keeps one
         if run.timed_out or not thread:
             if run.timed_out:
                 timed.write_text(now().isoformat())

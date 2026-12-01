@@ -478,9 +478,16 @@ def _read_cindy_transcript(sid, limit=120):
     return []
 
 
-def transcript(root, config, job_id):
-    """Read an AI conversation (GPT/Codex, Claude Code, or Cindy) inside 小清 — supports job IDs, pickup:<seq>, and local:<src>:<sid>."""
+def transcript(root, config, job_id, run=False):
+    """Read an AI conversation (GPT/Codex, Claude Code, or Cindy) inside 小清 — supports job IDs, pickup:<seq>, and local:<src>:<sid>.
+    run: only that job's own run (an item goes on in one conversation round after round)."""
     jid = str(job_id or "")
+    if run and not jid.startswith(("local:", "pickup:")):
+        job = _job(root, jid)
+        from .jobstore import actor
+        entries = run_entries(root, jid)
+        return {"entries": (entries or [])[-150:], "running": job["status"] == "open", "title": job.get("title") or "", "n": job.get("n"),
+                "driver": actor(job), "run": True, **({} if entries is not None else {"unreadable": True, **where_open(root, jid)})}
     # 1) External local sessions: local:cindy:<sid> / local:claude:<sid> / local:codex:<sid>
     if jid.startswith("local:"):
         parts = jid.split(":", 2)
@@ -521,3 +528,345 @@ def transcript(root, config, job_id):
         entries = _read_cindy_transcript(session)
     return {"entries": entries[-150:], "running": running, "title": job.get("title") or "", "n": job.get("n"),
             "driver": driver}
+
+
+# ---- one run's process and answer, read where they live: the AI's own conversation ----------------------------------
+# An item keeps the things (plan, deliveries, the owner's verdicts, what they did by hand) in its own record; what the
+# working AI said and did in a run stays in that AI's conversation, one copy. The item's line for a run's answer is a
+# pointer (NATIVE + job id) with a short summary; the page reads the words from there each time, and falls back to the
+# summary and 「在 X 中打开」 when they cannot be read on this computer.
+#
+# Any AI: where each one keeps its conversations is a line in STORES (the owner can add more in the setting
+# "native_stores", same shape); a conversation is found by its id wherever it is. Codex and Claude Code have readers of
+# their own; every other one (Gemini CLI, Qwen Code, Kimi, OpenCode, DeepSeek or Kimi run through Claude Code or Codex
+# with an API key, …) is read by the generic reader: JSON or JSON lines with the usual role / content / parts / time.
+# A run whose conversation cannot be found when it ends keeps its words in the item, as before (nothing is lost).
+
+NATIVE = "native:"                    # the url of an item line whose words live in the AI's own conversation
+STORES = [   # {app, format, homes: [folders, ~ / $VAR / * allowed], files: glob under a home ({session}, {session8})}
+    {"app": "Codex", "format": "codex", "files": "sessions/*/*/*/rollout-*{session}.jsonl",
+     "homes": ["~/.agent-matrix/codex-home", "$CODEX_HOME", "~/.codex", "~/.agent-matrix/accounts/codex/*"]},
+    {"app": "Claude", "format": "claude", "files": "projects/*/{session}.jsonl",
+     "homes": ["$CLAUDE_CONFIG_DIR", "~/.claude", "~/.agent-matrix/claude-api", "~/.agent-matrix/accounts/claude/*"]},
+    {"app": "Gemini", "format": "generic", "files": "tmp/*/chats/*{session8}*.json", "homes": ["~/.gemini"]},
+    {"app": "Qwen Code", "format": "generic", "files": "tmp/*/chats/*{session8}*.json", "homes": ["~/.qwen"]},
+    {"app": "Kimi", "format": "generic", "files": "**/*{session}*.json*", "homes": ["~/.kimi"]},
+    {"app": "OpenCode", "format": "generic", "files": "**/*{session}*.json*", "homes": ["~/.local/share/opencode"]},
+    {"app": "Cindy", "format": "cindy"},   # its own database: messages by session id
+]
+ENGINE_APP = {"gpt": "Codex", "codex": "Codex", "claude": "Claude", "gemini": "Gemini", "cindy": "Cindy"}   # looked in first
+SLACK_SECONDS = 15                    # clocks of the two programs, and the answer written just after the run ended
+SUMMARY_CHARS = 160
+_PARSED = {}                          # (file, mtime, size) → its events: a long conversation is read once per change
+_FOUND = {}                           # session id → (file, store): found once, checked it is still there
+
+
+def summary(text, limit=SUMMARY_CHARS):
+    """The first thing an answer says, short: what the item's line keeps when the words stay in the AI's conversation."""
+    kept = [x for x in (re.sub(r"^[#>*\-\s]+|[*`_]+", "", l).strip() for l in str(text or "").splitlines()) if x]
+    if not kept:
+        return ""
+    first = kept[0]
+    if len(kept) == 1 and len(first) <= limit:
+        return first
+    return (first if len(first) < limit else first[:limit - 1].rstrip()) + "…"
+
+
+def _instant(value):
+    """An aware time from an ISO string (Z or offset) or epoch seconds / milliseconds; None when it is neither."""
+    try:
+        if isinstance(value, (int, float)) or str(value).replace(".", "", 1).isdigit():
+            n = float(value)
+            return datetime.fromtimestamp(n / 1000 if n > 1e11 else n, TZ)
+        t = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return (t if t.tzinfo else t.replace(tzinfo=TZ)).astimezone(TZ)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _rollout_events(path):
+    """A codex conversation as events {t, who, text, answer?}: what it said, what it ran, each round's final answer."""
+    out = []
+    with Path(path).open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            kind, p, t = o.get("type"), o.get("payload") or {}, _instant(o.get("timestamp"))
+            if not t:
+                continue
+            if kind == "response_item" and p.get("type") == "message" and p.get("role") == "assistant":
+                text = "\n".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict)).strip()
+                if text:
+                    out.append({"t": t, "who": "ai", "text": text})
+            elif kind == "response_item" and p.get("type") in ("custom_tool_call", "function_call"):
+                cmd = _command_of(p)
+                if cmd:
+                    out.append({"t": t, "who": "run", "text": cmd[:400]})
+            elif kind == "event_msg" and p.get("type") in ("task_complete", "turn_aborted"):
+                out.append({"t": t, "who": "sys", "text": "这一轮做完了" if p["type"] == "task_complete" else "这一轮被停下了",
+                            "answer": str(p.get("last_agent_message") or "").strip()})
+    return out
+
+
+def _claude_events(path):
+    """A Claude Code conversation as events: what it said (its last words in a round are the answer) and what it ran."""
+    out = []
+    with Path(path).open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            t = _instant(o.get("timestamp"))
+            if o.get("type") != "assistant" or not t or o.get("isSidechain"):
+                continue
+            out += _said(t, (o.get("message") or {}).get("content"))
+    return out
+
+
+AI_ROLES = {"assistant", "model", "gemini", "ai", "bot", "agent", "qwen", "kimi"}
+TIME_KEYS = ("timestamp", "time", "created_at", "createdAt", "create_time", "createTime", "ts", "date")
+TEXT_KEYS = ("content", "text", "parts", "message", "output", "answer")
+
+
+def _said(t, content):
+    """What one AI message holds, as events: its words and the tools it called, in the shapes the usual formats use
+    (a string; a list of parts {type: text | tool_use | function_call | output_text, text, name, input | args})."""
+    out, words = [], []
+    for c in content if isinstance(content, list) else [content]:
+        if isinstance(c, str):
+            words.append(c)
+        elif isinstance(c, dict):
+            kind = str(c.get("type") or "")
+            if kind in ("tool_use", "function_call", "tool_call", "functionCall") or c.get("functionCall") or (c.get("name") and ("input" in c or "args" in c)):
+                call = c.get("functionCall") or c
+                inp = call.get("input") or call.get("args") or call.get("arguments") or {}
+                if isinstance(inp, str):
+                    try:
+                        inp = json.loads(inp)
+                    except ValueError:
+                        inp = {"command": inp}
+                arg = inp.get("command") or inp.get("cmd") or inp.get("file_path") or inp.get("path") or inp.get("pattern") or inp.get("query") or "" \
+                    if isinstance(inp, dict) else ""
+                arg = " ".join(map(str, arg)) if isinstance(arg, list) else arg
+                if call.get("name"):
+                    out.append({"t": t, "who": "run", "text": f"{call['name']}: {str(arg)[:200]}" if arg else str(call["name"])})
+            elif kind in ("", "text", "output_text", "markdown") and isinstance(c.get("text"), str):
+                words.append(c["text"])
+    text = "\n".join(w for w in words if w and w.strip()).strip()
+    return ([{"t": t, "who": "ai", "text": text}] if text else []) + out
+
+
+def _records(data):
+    """The messages of a conversation file of any usual shape: a list, or the list under messages / history / items …"""
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("messages", "history", "items", "conversation", "turns", "chat", "entries", "events"):
+            if isinstance(data.get(key), list):
+                return data[key]
+        return [data]
+    return []
+
+
+def _generic_events(path):
+    """Any AI's conversation saved as JSON or JSON lines: its AI messages (role / type / author among AI_ROLES) with
+    their words and tool calls, at the time the message says (none: the file's own time)."""
+    raw = Path(path).read_text(encoding="utf-8", errors="replace")
+    try:
+        records = _records(json.loads(raw))
+    except ValueError:
+        records = []
+        for line in raw.splitlines():
+            try:
+                records += _records(json.loads(line))
+            except ValueError:
+                continue
+    fallback = datetime.fromtimestamp(Path(path).stat().st_mtime, TZ)
+    out = []
+    for r in records:
+        if not isinstance(r, dict):
+            continue
+        inner = r.get("message") if isinstance(r.get("message"), dict) else r
+        role = str(inner.get("role") or r.get("role") or r.get("type") or r.get("author") or r.get("sender") or "").lower()
+        if role not in AI_ROLES:
+            continue
+        t = next((x for x in (_instant(r.get(k)) or _instant(inner.get(k)) for k in TIME_KEYS) if x), None) or fallback
+        content = next((inner.get(k) for k in TEXT_KEYS if inner.get(k) not in (None, "", [])), None)
+        out += _said(t, content)
+        for call in r.get("toolCalls") or r.get("tool_calls") or []:   # Gemini CLI / OpenAI-style calls beside the words
+            if isinstance(call, dict):
+                fn = call.get("function") if isinstance(call.get("function"), dict) else call
+                out += [e for e in _said(t, [{"type": "tool_call", "name": fn.get("name") or call.get("displayName"),
+                                               "args": fn.get("arguments") or fn.get("args") or {}}]) if e["who"] == "run"]
+    return out
+
+
+PARSERS = {"codex": _rollout_events, "claude": _claude_events, "generic": _generic_events}
+
+
+def stores(root=None):
+    """Where AI conversations are kept: the built-in ones and those the owner added (setting native_stores)."""
+    extra = []
+    if root:
+        try:
+            from .thread import setting
+            extra = [x for x in setting(Path(root), "native_stores", []) or [] if isinstance(x, dict) and x.get("files") and x.get("homes")]
+        except Exception:
+            extra = []
+    return STORES + [{"format": "generic", **x, "app": str(x.get("app") or "AI")[:30]} for x in extra]
+
+
+def _homes(spec, home):
+    for h in spec.get("homes") or []:
+        h = str(h)
+        if h.startswith("$"):
+            value = os.environ.get(h[1:])
+            if value:
+                yield Path(value)
+            continue
+        h = str(home) + h[1:] if h.startswith("~") else h
+        if "*" not in h:
+            yield Path(h)
+            continue
+        parts = Path(h).parts
+        i = next(k for k, part in enumerate(parts) if "*" in part)
+        base = Path(*parts[:i])
+        if base.is_dir():
+            yield from sorted(base.glob(str(Path(*parts[i:]))))
+
+
+def find(session, engine=None, *, root=None, home=None):
+    """(file, store) of the conversation with this id on this computer, or (None, None). The store the run's own AI
+    uses is looked in first; then every other one (an API key run through Claude Code or Codex, an AI added later)."""
+    session = str(session or "")
+    if not SAFE_ID.fullmatch(session):
+        return None, None
+    home = Path(home or Path.home())
+    hit = _FOUND.get((str(home), session))
+    if hit and hit[0].is_file():
+        return hit
+    first = ENGINE_APP.get(str(engine or ""))
+    for spec in sorted(stores(root), key=lambda x: x["app"] != first):
+        if spec["format"] == "cindy" or spec["format"] not in PARSERS:
+            continue
+        pattern = spec["files"].replace("{session8}", session[:8]).replace("{session}", session)
+        for base in dict.fromkeys(_homes(spec, home)):
+            try:
+                found = [p for p in base.glob(pattern) if p.is_file()] if base.is_dir() else []
+            except (OSError, ValueError):
+                continue
+            if found:
+                pick = max(found, key=lambda p: p.stat().st_mtime)
+                _FOUND[(str(home), session)] = (pick, spec)
+                return pick, spec
+    return None, None
+
+
+def _cached(path, parse):
+    st = path.stat()
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if key not in _PARSED:
+        if len(_PARSED) >= 8:
+            _PARSED.pop(next(iter(_PARSED)))
+        _PARSED[key] = parse(path)
+    return _PARSED[key]
+
+
+def _cindy_events(session, start, end, home=None):
+    from contextlib import closing
+    import sqlite3
+    from . import db as database
+    base = Path(home or Path.home()) / "Library/Application Support/Cindy"
+    for p in sorted(base.glob("cindy-*.db")) if base.is_dir() else []:
+        try:
+            with closing(database.read(p, timeout=0.3)) as db:
+                rows = db.execute("SELECT role, content, created_at FROM messages WHERE session_id=? AND role IN ('assistant','tool_use') "
+                                  "AND created_at BETWEEN ? AND ? ORDER BY created_at, rowid",
+                                  (session, int(start.timestamp() * 1000), int(end.timestamp() * 1000))).fetchall()
+                known = rows or db.execute("SELECT 1 FROM sessions WHERE id=?", (session,)).fetchone()
+        except (OSError, sqlite3.Error):
+            continue
+        if not known:
+            continue
+        out = []
+        for role, content, ts in rows:
+            raw = str(content or "").strip()
+            if role == "tool_use":
+                try:
+                    obj = json.loads(raw)
+                    out += [e for e in _said(_instant(ts), [{"type": "tool_use", "name": obj.get("toolName") or obj.get("name"),
+                                                             "input": obj.get("input") or {}}]) if e["who"] == "run"]
+                except (ValueError, AttributeError):
+                    pass
+            elif raw:
+                out.append({"t": _instant(ts), "who": "ai", "text": raw})
+        return out
+    return None
+
+
+def events_between(engine, session, start, end, *, root=None, home=None):
+    """What the AI's own conversation holds between start and end (events {t, who, text, answer?}, with the app it is
+    in), or None when that conversation cannot be found on this computer (another computer, cleaned up, an AI whose
+    conversations are kept somewhere no store names)."""
+    if not session or not SAFE_ID.fullmatch(str(session)) or not start or not end:
+        return None
+    if engine == "cindy":
+        evs = _cindy_events(session, start, end, home)
+        return None if evs is None else {"app": "Cindy", "events": evs}
+    path, spec = find(session, engine, root=root, home=home)
+    if not path:
+        evs = _cindy_events(session, start, end, home)   # an outside AI's run (Cindy took it) says only its session id
+        return None if evs is None else {"app": "Cindy", "events": evs}
+    try:
+        evs = _cached(path, PARSERS[spec["format"]])
+    except (OSError, ValueError):
+        return None
+    return {"app": spec["app"], "events": [e for e in evs if start <= e["t"] <= end]}
+
+
+def _window(job, until=None):
+    from datetime import timedelta
+    slack = timedelta(seconds=SLACK_SECONDS)
+    start, end = _instant(job.get("created")), _instant(until) or _instant(job.get("updated"))
+    if job.get("status") == "open" and not until:
+        end = datetime.now(TZ)
+    return (start - slack if start else None), (end + slack if end else None)
+
+
+def run_answer(root, job_id, until=None, *, home=None):
+    """The answer one run gave, from the AI's own conversation: {text, app} (the last answer up to `until`, the time
+    the item's line was written), or None when it cannot be read here."""
+    try:
+        job = _job(root, job_id)
+    except MatrixError:
+        return None
+    engine, session, _ = _session_of(job)
+    got = events_between(engine, session, *_window(job, until), root=root, home=home)
+    evs = (got or {}).get("events") or []
+    answers = [e["answer"] for e in evs if e.get("answer")] or [e["text"] for e in evs if e["who"] == "ai"]
+    return {"text": answers[-1], "app": got["app"]} if answers else None
+
+
+def run_entries(root, job_id, *, home=None):
+    """One run's process as the transcript shows it (what it said, what it ran, when the round ended), only this run's
+    part of a conversation an item goes on in round after round. None when it cannot be read here."""
+    job = _job(root, job_id)
+    engine, session, _ = _session_of(job)
+    got = events_between(engine, session, *_window(job), root=root, home=home)
+    if got is None:
+        return None
+    return [{"who": e["who"], "text": e["text"][:4000], "at": e["t"].strftime("%m-%d %H:%M")} for e in got["events"]]
+
+
+def where_open(root, job_id):
+    """{job, app, open_with}: where 「在 X 中打开」 takes the owner for this run's conversation ("" open_with: nowhere here)."""
+    try:
+        job = _job(root, job_id)
+    except MatrixError:
+        return {"job": job_id, "app": "", "open_with": ""}
+    engine, session, link = _session_of(job)
+    from .jobstore import actor
+    return {"job": job_id, "app": ENGINE_APP.get(engine) or actor(job), "open_with": open_with(engine, session, link)}

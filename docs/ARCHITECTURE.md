@@ -90,7 +90,7 @@
 | `config.yaml`（0600 不入库） | 来源开关与各种 Key、token、聊天过滤、运行时间 |
 | `state/state.db` | 聊天候选、读取游标、同步状态 |
 | `state/items.db` | 事项（本机为准，后台排队备份到飞书多维表格/Notion） |
-| `state/xinxiang.db` | 设置键值、事项对话与交付版本、项目、人物、记忆 |
+| `state/xinxiang.db` | 设置键值、事项对话与交付版本、项目、人物、记忆。事项对话只存「事」（计划、交付、验收、本人的操作、执行 AI 的汇报和提问）；一轮执行的回复只存指针和摘要，全文和完整过程按会话指针从各 AI 的原生会话读（`sessions.STORES`：Codex、Claude Code 及其 API Key / 多账号目录、Gemini CLI、Qwen Code、Kimi、OpenCode、Cindy，本人可追加；其余格式走通用解析），读不到时显示摘要和「在 X 中打开」 |
 | `state/inbox.db` `activity.db` `app-commands.db` `ai-usage.db` `cindy-pickup.sqlite` | 消息、运行日志、按钮命令队列、AI 用量账本、Cindy 领活 |
 | `state/cloud/*.json`（0600/0700） | 登录令牌、会员凭证、固定公钥、本机计数（membership.json）、时钟记录、HMAC 密钥 |
 | `state/xiaobo/` | 小清的档案、计划、对话（对话.jsonl、对话/*.jsonl） |

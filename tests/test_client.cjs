@@ -1487,6 +1487,22 @@ function reset(item) {
         assert.equal((pending.match(/>开始执行</g)||[]).length,1);
       }
     }
+    // the run's words live in the AI's own conversation: read from there; its whole process opens from the turn; unreadable → the summary and where to open it
+    {
+      const native={...reply,id:"t4",text:"两处节点已核对（读自 Codex 原对话）",native:"Codex"};
+      const away={...reply,id:"t5",text:"两处节点已核对…",open:{job:"item-rec118-a",app:"Codex",open_with:"chatgpt"}};
+      for(const view of ["xbChatCol(byN(118))","xbChatCol()"]){
+        evaluate("XB_CHAT.messages="+JSON.stringify([{...run,job:"item-rec118-a"},native]));
+        const page=evaluate(view);
+        assert.match(page,/处理了 0 秒[\s\S]*openTranscript\(this.dataset.job,true\)">完整过程<[\s\S]*读自 Codex 原对话/, view+": the whole process, this run's part");
+        assert.ok(page.includes('data-job="item-rec118-a"'));
+        assert.doesNotMatch(page,/这台电脑上读不到/);
+        evaluate("XB_CHAT.messages="+JSON.stringify([{...run,job:"item-rec118-a"},away]));
+        const off=evaluate(view);
+        assert.match(off,/两处节点已核对…[\s\S]*全文在 Codex 的原对话里，这台电脑上读不到，上面是摘要。[\s\S]*continueChat\(this.dataset.job\)">在 ChatGPT 中打开 ↗</, view+": the summary, and where to open it");
+      }
+      assert.doesNotMatch(evaluate(`awayNote({job:"j",app:"Gemini",open_with:""})`),/<button/, "nowhere to open it here: only says so");
+    }
     for(const other of [{...chat,model:"Claude · Opus 5.5"},{...chat,at:"2026-12-01T15:54:00+08:00"},{...chat,actions:[{ok:true,text:"已更新"}]}]){
       evaluate("XB_CHAT.messages="+JSON.stringify([run,reply,other]));
       assert.equal(evaluate("xbChatCol(byN(118))").split(chat.text).length-1,2);
