@@ -170,6 +170,19 @@ class CindyQueueAndPage(unittest.TestCase):
         self.assertEqual(self.pickup(), [("s1", "记到 memory:\n1. 版本号写在标题里（原因：本人说的）\n2. 验收逐条编号")])
         self.assertEqual(nativemem.pending_cindy(self.root, self.home), [])
 
+    def test_the_tidy_up_flush_says_how_many_still_wait(self):
+        from agent_matrix import cindy_writeback
+        nativemem.pend_cindy(self.root, self.project, "版本号写在标题里")
+        nativemem.pend_cindy(self.root, self.project, "验收逐条编号")
+        self.set(active_turn_started_at=5000, last_turn_ended_at=1000)   # a turn is running
+        with mock.patch.object(Path, "home", lambda: self.home):
+            self.assertEqual(cindy_writeback.flush(self.root), 2, "busy: both wait for the next call")
+            self.assertEqual(self.pickup(), [])
+            self.set(active_turn_started_at=900, last_turn_ended_at=1000, last_activity_at=1000, user_send_at=800)
+            self.assertEqual(cindy_writeback.flush(self.root), 0, "idle (and quiet for long): sent")
+            self.assertEqual(len(self.pickup()), 1, "as one message")
+            self.assertEqual(cindy_writeback.flush(self.root), 0, "nothing waiting")
+
     def test_the_memory_page_shows_each_ais_memory_and_changes_it_where_it_lives(self):
         from agent_matrix.thread import setting
         claude = nativemem.write_claude(self.project, title="标题带版本", rule="标题带版本号", why="本人说的", home=self.home)

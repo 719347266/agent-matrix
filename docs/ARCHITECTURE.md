@@ -73,7 +73,7 @@
   - 只这件事的：留在事项上。
 - 「待写回 Cindy」给每天的整理时段用：
   - `nativemem.pending_cindy(root)` 列出在等的，按文件夹分组；
-  - `nativemem.flush_cindy(root)` 把每个文件夹的多条合成一条「记到 memory: …」，只在本人那段对话空闲时交给 Cindy 桥，忙就继续等；
+  - 整理时段调用 `cindy_writeback.flush(root)`，几秒内返回还没发出去的条数（0 = 发完或本来就没有）。它调用 `nativemem.flush_cindy`，把每个文件夹的多条合成一条「记到 memory: …」，只在本人那段对话空闲时交给 Cindy 桥，忙就留到下次；
   - 桥发之前还会再查一次是否空闲。
   - Cindy 目前没有给外部程序新建对话的入口，所以发到本人在那个文件夹最近用的对话。
 
