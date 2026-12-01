@@ -134,7 +134,7 @@ def git_state(folder):
                 paths.append(parts[i] if i < len(parts) else "")
         i += 1
     here = os.path.realpath(folder)   # git names the top by its real path (/private/var…, not /var…)
-    dirty = sorted({os.path.relpath(os.path.join(top, x), here) for x in paths if x})
+    dirty = sorted({Path(os.path.relpath(os.path.join(top, x), here)).as_posix() for x in paths if x})   # as snapshot names them
     return {"top": top, "head": head.stdout.decode().strip() if head else "", "dirty": [x for x in dirty if not x.startswith("..")]}
 
 
