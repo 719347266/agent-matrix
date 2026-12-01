@@ -21,6 +21,9 @@ import tempfile
 from hashlib import sha256
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mac_usage  # noqa: E402  why it reads protected folders (macOS shows this when it asks)
+
 ROOT = Path(__file__).resolve().parents[1]
 APPLE = Path(os.environ.get("SUPERLIST_APPLE_DIR", "~/Library/Application Support/Superlist/Apple")).expanduser()
 MACHO = {b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"}
@@ -71,7 +74,7 @@ def build(out, identity, protect=True):
     shutil.copy(mac / "AppIcon.icns", res / "AppIcon.icns")
     shutil.copy(ROOT / "native/startup/startup.html", res / "startup.html")
     shutil.copy(ROOT / "src/agent_matrix/app/xiaobo/curious.png", res / "startup-face.png")
-    run("swiftc", "-O", "-parse-as-library", "-target", "arm64-apple-macos14", mac / "AgentMatrixMonitor.swift", mac / "ClientLinks.swift",
+    run("swiftc", "-O", "-parse-as-library", "-target", "arm64-apple-macos14", mac / "AgentMatrixMonitor.swift", mac / "Permissions.swift", mac / "ClientLinks.swift",
         mac / "AppleLoginBridge.swift", ROOT / "native/apple/AppleSignIn.swift", "-o", app / "Contents/MacOS/AgentMatrixMonitor")
     # runtime + code
     base = standalone_python()
@@ -97,7 +100,7 @@ def build(out, identity, protect=True):
         "CFBundleShortVersionString": version(), "CFBundleVersion": commit(), "LSMinimumSystemVersion": "14.0", "LSUIElement": True,
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         "AgentMatrixRoot": "~/Library/Application Support/Superlist/Home", "AgentMatrixAppURL": "http://127.0.0.1:47865/",
-        "SuperListBuildCommit": commit(),
+        "SuperListBuildCommit": commit(), **mac_usage.USAGE,
     }
     (app / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
     # Use the source build's account endpoint unless the packager chose a specific service.

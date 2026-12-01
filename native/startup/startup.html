@@ -2,17 +2,23 @@
 <style>
 :root{color-scheme:light dark;font:15px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;--bg:#f5f8fd;--sheet:#fff;--ink:#17283e;--muted:#546680;--line:#d8e3ee;--blue:#165aca;--soft:#e1edff}
 @media(prefers-color-scheme:dark){:root{--bg:#141c28;--sheet:#202c3c;--ink:#f0f5ff;--muted:#afbed3;--line:#3b495b;--blue:#8bb8ff;--soft:#263d5c}}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);padding:20px}main{width:min(100%,440px);padding:clamp(20px,5vw,38px);border:1px solid var(--line);background:var(--sheet);border-radius:20px}header{display:flex;align-items:center;gap:10px;color:var(--muted);font-weight:600}img{width:48px;height:48px}h1{font-size:25px;line-height:1.3;margin:17px 0 2px}p{color:var(--muted);margin:6px 0 18px}ol{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:10px;min-height:38px;color:var(--muted)}li i{display:grid;place-items:center;border:1px solid var(--line);width:22px;height:22px;border-radius:50%;font-style:normal}li.current{color:var(--blue);font-weight:600}.current i,.done i{color:var(--blue);background:var(--soft);border-color:var(--soft)}time{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}footer{display:flex;gap:7px;flex-wrap:wrap;margin-top:18px}footer[hidden]{display:none}button{font:inherit;cursor:pointer;border-radius:8px;padding:5px 11px;color:var(--ink);border:1px solid var(--line);background:var(--sheet)}button:first-child{background:#195fcf;color:white}button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-</style></head><body><main><header><img alt="小清" src="data:image/png;base64,__FACE__">超级清单</header><h1 id="title">正在打开超级清单</h1><p id="message" role="status">启动检查</p><ol></ol><footer hidden><button data-op="retry">重试</button><button data-op="repair">自动修复</button><button data-op="copy">复制诊断信息</button><button data-op="logs">打开日志文件夹</button><button data-op="mail">发邮件反馈</button></footer></main>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);padding:20px}main{width:min(100%,440px);padding:clamp(20px,5vw,38px);border:1px solid var(--line);background:var(--sheet);border-radius:20px}header{display:flex;align-items:center;gap:10px;color:var(--muted);font-weight:600}img{width:48px;height:48px}h1{font-size:25px;line-height:1.3;margin:17px 0 2px}p{color:var(--muted);margin:6px 0 18px}ol{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:10px;min-height:38px;color:var(--muted)}li i{display:grid;place-items:center;border:1px solid var(--line);width:22px;height:22px;border-radius:50%;font-style:normal}li.current{color:var(--blue);font-weight:600}.current i,.done i{color:var(--blue);background:var(--soft);border-color:var(--soft)}time{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}footer{display:flex;gap:7px;flex-wrap:wrap;margin-top:18px}footer[hidden]{display:none}button{font:inherit;cursor:pointer;border-radius:8px;padding:5px 11px;color:var(--ink);border:1px solid var(--line);background:var(--sheet)}footer button:first-child{background:#195fcf;color:white}button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+</style></head><body><main><header><img alt="小清" src="data:image/png;base64,__FACE__">超级清单</header><h1 id="title">正在打开超级清单</h1><p id="message" role="status">启动检查</p><ol></ol><footer hidden></footer></main>
 <script>
 const mac=window.webkit?.messageHandlers?.startupAction;
 const names=mac?["检查窗口组件","连接本机后台","读取数据","打开超级清单"]:["检查运行组件","启动后台","读取数据","打开超级清单"];
 const list=names.map(n=>{const e=document.createElement("li"); e.innerHTML="<i></i><span></span><time></time>"; e.children[1].textContent=n; document.querySelector("ol").append(e);return e;});
 let state={step:0,begin:Date.now(),ends:[]};
-function draw(){const {step,begin,ends,error,at}=state;
-document.getElementById("title").textContent=error?"启动需要处理":"正在打开超级清单";
+// The fix for this failure first (打开设置、已开启，重试…), then the usual ones. Hidden while the cause is being looked up.
+const usual=[["retry","重试"],["repair","自动修复"],["copy","复制诊断信息"],["logs","打开日志文件夹"],["mail","发邮件反馈"]];
+let shown="";
+function buttons(){const foot=document.querySelector("footer"),seen=new Set(),list=[];
+for(const [op,label] of [...(state.actions||[]).map(a=>[String(a.op||""),String(a.label||"")]),...usual]){if(!op||!label||seen.has(op))continue;seen.add(op);list.push([op,label]);}
+const key=JSON.stringify(list);if(key===shown)return;shown=key;foot.replaceChildren(...list.map(([op,label])=>{const b=document.createElement("button");b.dataset.op=op;b.textContent=label;return b;}));}
+function draw(){const {step,begin,ends,error,at,checking}=state;
+document.getElementById("title").textContent=error?(checking?"正在查原因":"启动需要处理"):"正在打开超级清单";
 document.getElementById("message").textContent=error||"启动检查";
-document.querySelector("footer").hidden=!error;
+buttons();document.querySelector("footer").hidden=!error||!!checking;
 list.forEach((e,i)=>{const done=i<step,current=i===step;e.className=done?"done":current?"current":"";
 e.firstChild.textContent=done?"✓":current?(error?"!":"●"):"";
 e.lastChild.textContent=done||current?(Math.max(0,((ends[i]||at||Date.now())-(i?ends[i-1]:begin)))/1000).toFixed(1)+" 秒":"";

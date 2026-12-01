@@ -755,6 +755,14 @@ class Listener:
             log("sync", "立即同步")
         run = worktime.state(self.root)   # the click marked the owner as here: after hours too it runs
         chats_on = run["on"] or bool(run.get("urgent"))   # 下班后只盯急事: chats are still read
+        if self.every("permissions", 300):   # 系统权限: what the background can read now; the list the shell probes with
+            def look(root=self.root, cfg=cfg):   # its own thread: a hung folder waits seconds, the loop does not
+                try:
+                    from . import permissions
+                    permissions.refresh(root, cfg)
+                except Exception as exc:
+                    activity.swallowed(root, "listen.permissions", exc)
+            threading.Thread(target=look, daemon=True, name="permissions").start()
         if self.every("tidy_round", 300):   # the day's round of sorting (tidytime): the local index of the owner's other AIs,
             self.tidy_round(cfg, run)        # write-backs to Cindy; the AI employee is woken for it after hours too
         if self.every("run_state", 60):

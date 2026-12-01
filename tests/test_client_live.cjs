@@ -411,7 +411,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   const posts2=[];
   const guide=await harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:false,guide_version:7,me:{name:"小王"},want_feishu:true,engine:"claude",engine_tests:{claude:{ok:true}},run:{chosen:false}}}); posts2.push([url,JSON.parse(opts.body)]); return response({ok:true}); });
   await guide.run("load()");
-  assert.deepEqual(JSON.parse(JSON.stringify(guide.run("OB.map(o=>o.key)"))),["me","tools","store","ai","done"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(guide.run("OB.map(o=>o.key)"))),["me","tools","store","ai","perms","done"]);
   guide.run('S.ob={step:0}'); assert.doesNotMatch(guide.run("obView()"),/ob-alias|常用别名/,"one input: the name");
   guide.run('S.ob={step:1}'); assert.match(guide.run("obView()"),/连一个工作来源/);
   guide.run('D.settings.want_feishu=false;D.settings.want_wechat=false'); assert.match(guide.run("obView()"),/disabled onclick="obGo\(1\)">先连一个来源/,"no source yet: cannot go on");

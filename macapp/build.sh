@@ -10,7 +10,9 @@ mkdir -p "$build/Contents/MacOS" "$build/Contents/Resources"
 cp AppIcon.icns "$build/Contents/Resources/AppIcon.icns"  # redraw with: python make_icon.py
 cp ../native/startup/startup.html "$build/Contents/Resources/startup.html"
 cp ../src/agent_matrix/app/xiaobo/curious.png "$build/Contents/Resources/startup-face.png"
-swiftc -O -parse-as-library -target arm64-apple-macos14 AgentMatrixMonitor.swift ClientLinks.swift AppleLoginBridge.swift ../native/apple/AppleSignIn.swift -o "$build/Contents/MacOS/AgentMatrixMonitor"
+swiftc -O -parse-as-library -target arm64-apple-macos14 AgentMatrixMonitor.swift Permissions.swift ClientLinks.swift AppleLoginBridge.swift ../native/apple/AppleSignIn.swift -o "$build/Contents/MacOS/AgentMatrixMonitor"
+# Why it reads protected folders, in the words macOS shows when it asks (both apps; tools/mac_bundle.py has the same).
+usage="$("${SUPERLIST_PYTHON:-$root/.venv/bin/python}" "$root/tools/mac_usage.py" plist)"
 cat > "$build/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -25,6 +27,7 @@ cat > "$build/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+$usage
   <key>AgentMatrixRoot</key><string>$root</string>
   <key>AgentMatrixAppURL</key><string>http://127.0.0.1:$app_port/</string>
 </dict></plist>
@@ -69,6 +72,7 @@ if [[ "$(cat "$helper/Contents/Resources/source-stamp" 2>/dev/null)" != "$stamp"
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSBackgroundOnly</key><true/>
+$usage
 </dict></plist>
 PLIST
   codesign --force --sign - "$hbuild" >/dev/null

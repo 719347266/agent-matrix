@@ -118,7 +118,9 @@ internal sealed partial class XinxiangWindow
             var info=new ProcessStartInfo(Path.Combine(runtime,"pythonw.exe"),"-I -X utf8 -m agent_matrix.winclient --startup-id "+id+(repair?" --repair":"")) {
                 UseShellExecute=false, CreateNoWindow=true, WorkingDirectory=runtime };
             client=Process.Start(info); clock.Start(); Draw();
-        } catch(Exception) { Fail("components"); }
+        } catch(UnauthorizedAccessException) { Fail("storage"); }
+          catch(IOException) { Fail("storage"); }
+          catch(Exception) { Fail("components"); }
     }
 
     // Share the file with the worker. Ignore an unfinished trailing journal entry.
@@ -202,7 +204,9 @@ internal sealed partial class XinxiangWindow
         statusLabel.Text="超级清单\n"+(reason??steps[Math.Min(step,3)]+"…");
         if(!localVisible || splash==null || splash.IsDisposed) return;
         long[] ends=Array.ConvertAll(new[]{"checked","service","data","ready"},key=>marks.ContainsKey(key)?marks[key]:0L);
-        splash.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {step,begin,ends,error=reason,at=failedAt}));
+        // The fix for this failure comes first on the page (e.g. open the data folder), then the usual buttons.
+        object[] fixes=failure=="storage"?new object[]{new{op="data",label="打开数据文件夹"},new{op="retry",label="已处理，重试"}}:new object[0];
+        splash.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {step,begin,ends,error=reason,at=failedAt,actions=fixes}));
     }
     private void ShowNativeFailure()
     {
@@ -219,7 +223,7 @@ internal sealed partial class XinxiangWindow
             case "timeout": reason="等待"+steps[Math.Min(step,3)]+"超时，请重试。";break;
             case "read": reason="未能读取本机数据，请重试。";break;
             case "webview": reason="窗口组件无法启动，请修复 Microsoft Edge WebView2 Runtime 后重试。";break;
-            case "storage": reason="无法读取本机启动记录，请检查数据文件夹权限。";break;
+            case "storage": reason="超级清单读写不了自己的数据文件夹（"+dataRoot+"）：多半是这个文件夹被设成了只读，或被杀毒软件拦住了。请打开文件夹检查，或在杀毒软件里放行超级清单，然后点「已处理，重试」。";break;
             default: reason="后台未能启动，请重试或运行自动修复。";break;
         }
         if(localVisible && splash!=null) splash.BringToFront();else native.BringToFront();
@@ -250,6 +254,7 @@ internal sealed partial class XinxiangWindow
         try {
             if(op=="copy") Clipboard.SetText(report);
             else if(op=="logs") OpenSystem("logs", Logs);
+            else if(op=="data") OpenSystem("data", dataRoot);
             else if(op=="mail") OpenSystem("mail","mailto:ppt1748@gmail.com?subject="+Uri.EscapeDataString("超级清单 Windows 启动反馈")+"&body="+Uri.EscapeDataString(report+"\r\n\r\n"));
             else if(op=="retry" || op=="repair"){
                 if(failure=="webview"){

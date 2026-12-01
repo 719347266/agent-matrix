@@ -695,6 +695,7 @@ def _ready_state(root, gate, recent_commands):
             "settling_chats": part("正在沟通中", lambda: _settling_chats(root, cfg), []),
             "reminders": part("在等的事", lambda: _reminders_view(root, snap.get("rows") or []), []),
             "conversations": part("对话中心", lambda: _conversations(root, items, running_sessions, external), []),
+            "permissions": part("系统权限", lambda: _permissions_module().cached(root, cfg), {}),
             "system": {**part("系统状态", lambda: system_info(root, cfg), {}), "store": part("存储", lambda: store_info(root), {}),
                        "update": part("版本更新", lambda: _update_status(root), {})}, "bugs": _bugs(root), "build": _build_info(), "broken": broken}
 
@@ -750,6 +751,11 @@ def _carried(root, rid):
 def _specs_module():
     from . import specs
     return specs
+
+
+def _permissions_module():
+    from . import permissions
+    return permissions
 
 
 def _aisources_module():
@@ -2807,6 +2813,17 @@ class Handler(BaseHTTPRequestHandler):
                     finally:
                         st.close()
                 return self._send(200, got)
+            if path == "/api/permissions":   # 系统权限: look again now, or open the settings page for one of them
+                from .config import load
+                permissions = _permissions_module()
+                cfg = load(root / "config.yaml")
+                if body.get("op") == "open":
+                    key = str(body.get("key") or "")
+                    shown = str(root) if key == "storage" else os.environ.get("XIAOBO_APP") or ""   # the folder / the app to switch on
+                    if not permissions.open_settings(key, app_path=shown):
+                        return self._send(400, {"ok": False, "reply": "没有这项设置。"})
+                    return self._send(200, {"ok": True})
+                return self._send(200, {"ok": True, "permissions": permissions.refresh(root, cfg)})
             if path == "/api/wechat/fda":   # macOS keeps WeChat's files from 小清: open the settings page and show the program to add
                 import subprocess
                 from .workenv import State

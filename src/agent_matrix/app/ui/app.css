@@ -1957,3 +1957,12 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .xc-outgoing textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;margin:9px 0;padding:9px 11px;line-height:1.55;color:var(--ink);background:var(--subtle);border:1px solid var(--line2);border-radius:8px}
 .xc-outgoing .acts{display:flex;gap:8px;flex-wrap:wrap}
 .xc-system{font-size:13px;color:var(--ink2);line-height:1.5;overflow-wrap:anywhere}
+
+/* 系统权限：顶部卡片（哪项掉了、影响什么、去哪开），设置页和新手引导里的行 */
+.perm-card{margin:10px 28px 0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--red) 35%,var(--line2));border-radius:12px;background:color-mix(in srgb,var(--red) 7%,var(--panel))}
+.perm-h{display:flex;align-items:center;gap:10px;margin-bottom:6px}.perm-h b{font-size:14px;color:var(--red)}.perm-h .lnk{margin-left:auto}
+.perm-i{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line2)}.perm-i:first-of-type{border-top:0}
+.perm-t{flex:1;min-width:0;font-size:13.5px;line-height:1.5}.perm-t .d{color:var(--ink2);font-size:12.5px;margin-top:2px}
+.perm-b{display:flex;gap:6px;flex-shrink:0}.perm-bad{color:var(--red)!important}
+@media (max-width:720px){.perm-card{margin:8px 12px 0}.perm-i{flex-direction:column}}
+.ob-perms .set-row{padding:10px 12px}

@@ -40,7 +40,8 @@ function setMenu(st,s){ const r=s.record||{};
       ...(S.mcp?.unavailable?[]:[["access","link","#32ade6","AI 访问",mcpMenuVal()]]),
       ["run","clock","#34c759","运行时间",runSummary(st.run)],
       ["work","work","#af52de","AI 执行",(isDev()?"开发模式 · ":"")+modeName(wsNow().preset)],
-      ["data","db","#00c7be","数据与通知",STORE_NAME[r.mode||"feishu"]||""]]],
+      ["data","db","#00c7be","数据与通知",STORE_NAME[r.mode||"feishu"]||""],
+      ...(((D.permissions||{}).items||[]).length?[["perm","adv",permItems().some(x=>x.state==="off")?"#ff3b30":"#8e8e93","系统权限",(()=>{ const off=permItems().filter(x=>x.state==="off").length; return off?`${off} 项没开`:"已检查"; })()]]:[])]],
     ["通用",[["usage","clock","#8e8e93","AI 用量与费用",""],["runlog","clock","#8e8e93","运行日志",""],["bugs","bug","#ff9500","问题反馈",waiting?`${waiting} 条待提交`:""],["update","update",upd.newer&&upd.can?"#ff3b30":"#007aff","版本与更新",upd.newer?`有新版 ${upd.latest}`:(upd.current||"")],
       ["more","adv","#636366","更多",""]]]];
 }
@@ -237,6 +238,84 @@ async function fdaCheck(){
 
 
 
+/* ---------- 系统权限：按用到的功能列（不用的不列）。后台每几分钟自己查一遍；Mac 外壳不受后台卡住影响，也查一遍
+   （在后台同样的进程里跑探针，带超时），直接交给页面（window.shellPermissions）。掉了的在顶部卡片、设置和新手引导里都看得到，
+   按钮直接去对应的设置页，回来自动再查 ---------- */
+const PERM_STATE={on:["eng-state ok","已开启"],off:["eng-state bad","没开"],unknown:["eng-state","待检测"]};
+const macShell=()=>window.webkit?.messageHandlers?.permissionAction;
+window.shellPermissions=state=>{ S.shellPerm=state; for(const k of Object.keys(S.permCheck||{})) permSettle(k); render(); };
+function permFolders(probe){   // which folders the shell's probe could not read: hung (tonight's case) or refused
+  const bad=Object.entries(probe||{}).filter(([,v])=>v==="hang"||v==="denied");
+  const name=p=>{ const parts=String(p).split("/").filter(Boolean); const last=parts.pop()||p; return /\.[a-z]+$/i.test(last)?(parts.pop()||last):last; };
+  return bad.length?{names:[...new Set(bad.map(([p])=>name(p)))].join("、"),hang:bad.some(([,v])=>v==="hang")}:null;
+}
+function permItems(){
+  const P=D.permissions||{}, sh=S.shellPerm;
+  return (P.items||[]).map(x=>{
+    if(!sh) return x;
+    if(x.key==="fda"&&sh.probe&&Object.keys(sh.probe).length){
+      const bad=permFolders(sh.probe);
+      return bad?{...x,state:"off",problem:`后台读不到「${bad.names}」：${bad.hang?"读的时候被系统挂起，等不到结果":"被系统拒绝读取"}，多半是完全磁盘访问失效`}:{...x,state:"on",problem:""};
+    }
+    if(x.key==="notify"&&sh.notify){
+      const on=["authorized","provisional"].includes(sh.notify);
+      return {...x,state:on?"on":"off",problem:on?"":sh.notify==="notDetermined"?"还没有允许超级清单发通知":"超级清单的通知被关掉了"};
+    }
+    if(x.key==="background"&&["on","off"].includes(sh.background))
+      return {...x,state:sh.background,problem:sh.background==="off"?(sh.background_detail||"「超级清单后台」不在后台运行（登录项里被关掉，或后台任务没装上）"):""};
+    return x;
+  });
+}
+function permRow(x){
+  const [cls,label]=PERM_STATE[x.state]||PERM_STATE.unknown, c=(S.permCheck||{})[x.key]||{}, opened=(S.permOpened||{})[x.key];
+  const why=(x.why||[]).map(esc).join("；"), bad=x.state==="off"&&x.problem?`<div class="d perm-bad">${esc(x.problem)}。影响：${esc(x.affects)}</div>`:"";
+  const btns=x.state==="on"?`<span class="${cls}">${label}</span>`
+    :`<span class="${cls}">${label}</span><button class="btn ${opened?"":"pri"}" onclick="permGo('${x.key}')">打开设置</button><button class="btn ${opened?"pri":""}" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button>`;
+  const below=c.busy?`<div class="d">${esc(c.text||"正在检测…")}</div>`:c.error?`<div class="d perm-bad">${esc(c.error)}</div>`
+    :x.state!=="on"?`<details class="wx-how" ${opened?"open":""}><summary>怎么开</summary><p class="d">${esc(x.fix||"")}</p></details>`:"";
+  return setRow(esc(x.title),why+bad,btns,below);
+}
+function permRows(){ const L=permItems(); return L.length?L.map(permRow).join(""):`<div class="empty">你选的功能不需要额外的系统权限</div>`; }
+function permPage(){ return setSec("perm","","",permRows()); }
+/* 顶部卡片：哪项掉了、影响什么、去哪里开。没修好之前一直在（这次打开可以先收起） */
+function permCard(){
+  const off=permItems().filter(x=>x.state==="off"); if(!off.length||S.permHide) return "";
+  return `<div class="perm-card" role="alert"><div class="perm-h"><b>需要你处理：${off.length} 项系统权限没开</b><button class="lnk" onclick="S.permHide=true;render()">先收起</button></div>${off.map(x=>{ const c=(S.permCheck||{})[x.key]||{};
+    return `<div class="perm-i"><div class="perm-t"><b>${esc(x.title)}</b>${x.problem?`：${esc(x.problem)}`:""}<div class="d">影响：${esc(x.affects)}。${esc(x.fix||"")}</div>${c.error?`<div class="d perm-bad">${esc(c.error)}</div>`:""}</div>
+      <div class="perm-b"><button class="btn pri" onclick="permGo('${x.key}')">打开设置</button><button class="btn" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button></div></div>`; }).join("")}</div>`;
+}
+async function permGo(key){
+  if(!LIVE) return toast("演示模式下无法打开系统设置");
+  const shell=macShell();
+  if(shell) shell.postMessage("open:"+key);   // the shell opens it even when the background is stuck
+  else { try{ await api("/api/permissions",{op:"open",key}); }catch(e){ return toast(e.message||"打开失败"); } }
+  S.permOpened={...(S.permOpened||{}),[key]:true}; render();
+}
+// back from System Settings: look again by itself
+window.addEventListener("focus",()=>{ for(const k of Object.keys(S.permOpened||{})) if(S.permOpened[k]&&!((S.permCheck||{})[k]||{}).busy) permCheck(k); });
+function permSettle(key,final=false){   // a new look came in: done, or say what is still off
+  const c=(S.permCheck||{})[key]; if(!c||!c.busy||!c.waiting) return;
+  const x=permItems().find(i=>i.key===key);
+  if(!x||x.state==="unknown"){ if(final) S.permCheck[key]={error:"没等到检测结果：后台和窗口都没有回音，稍后再点一次「已开启，检测」"}; return; }
+  delete S.permCheck[key];
+  if(x.state==="on"){ S.permOpened={...(S.permOpened||{}),[key]:false}; toast(`「${x.title}」已开启`); }
+  else S.permCheck[key]={error:`还没开：${x.problem||x.title}。${x.fix||""}`};
+}
+async function permCheck(key){
+  if(!LIVE) return toast("演示模式下暂不支持检测");
+  if(((S.permCheck||{})[key]||{}).busy) return;
+  S.permCheck={...(S.permCheck||{}),[key]:{busy:true,text:"正在检测…"}}; render();
+  const shell=macShell();
+  if(shell) shell.postMessage("check");   // the shell probes as the background would (new permissions count at once)
+  try{ const r=await api("/api/permissions",{},30000); D.permissions=r.permissions||D.permissions; }
+  catch(e){ if(!shell){ S.permCheck[key]={error:"检测未完成：连不上本机后台"}; return render(); } }
+  S.permCheck[key]={busy:true,waiting:true,text:shell?"正在用后台的身份读一遍你的文件夹…":"正在检测…"};
+  if(!shell) permSettle(key,true); else setTimeout(()=>{ permSettle(key,true); render(); },15000);   // the shell answers within its probe's timeout
+  render();
+}
+
+
+
 /* ---------- 问题反馈：随手记一条，攒起来一起交 ---------- */
 const FEEDBACK_TO="ppt1748@gmail.com";
 function feedbackMailto(){
@@ -352,6 +431,7 @@ const SET_PAGES={
   usage:()=>["AI 用量与费用","仅统计超级清单实际发起或已明确关联的调用",usagePage()],
   runlog:(st,s,w)=>["运行日志","后台每一步的实时记录：定时任务、AI 执行、各来源同步与系统错误，便于定位问题。",runlogPage()],
   update:(st,s,w)=>["版本与更新","",updatePage(s.update||{})],
+  perm:(st,s,w)=>["系统权限","按你用到的功能，超级清单要用到下面几项。没开的会在顶部提醒你；打开后点「已开启，检测」，或回到这里自动再查。",permPage()],
   more:(st,s,w)=>["更多","",setSec("all","配置检查","",`<details ${S.checkOpen?"open":""} ontoggle="S.checkOpen=this.open"><summary class="set-sum">各项服务运行与配置状态${setupProblems().length?`<span class="eng-state bad" style="margin-left:8px">待配置 ${setupProblems().length} 项</span>`:`<span class="eng-state ok" style="margin-left:8px">配置完成</span>`}</summary><div style="padding:12px 14px">${checkList()}</div></details>`)+setSec("look","","",setRow("外观","",`<div class="chips">${Object.entries(THEME_NAME).map(([k,l])=>`<button class="chip ${savedTheme()===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}</div>`)
       +setRow("新手引导","配置工作来源和驱动小清的 AI。",`<button class="btn" onclick="obOpen()">打开引导</button><button class="btn ghost" onclick="obOpen(true,'tools')">工作来源</button><button class="btn ghost" onclick="obOpen(true,'ai')">连接 AI</button>`)
       +problemRows("more")
@@ -1700,7 +1780,7 @@ async function retryBackup(){ try{ await api("/api/backup/retry",{}); toast("已
 
 export {
   ENGINE_NAME, LOCAL_ENGINES, LOCAL_MAIN, SUB_OK, WORK, aiDialog, apiReady, bugClose, bugView,
-  closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs,
+  closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs, permCard, permItems, permRows,
   mailRows, mainAiCards, providerDialog, roleProvider, runlogPage, sameTaskModel, setRow, setSec,
   aiAccessPill, setupProblems, sourceDialog, srcStatus, subDialog, switchCtl, sysPage, taskModelPicker,
   telegramRows, trialNotice, workRows, wxBlocked, wxOn, wxStale,
@@ -1721,7 +1801,7 @@ export const settingsActions = {
   setWorkRoot,
   contextAction,
   addCodexApi, addSkipChat, bugClose, bugHandIn, bugOp, bugOpen, bugSave, checkCindy, checkModels,
-  checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo,
+  checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo, permCheck, permGo,
   feedbackMailto, fetchProviderModels, fixTab, jiraOff, jiraOn, jiraOther, jiraProjects, jiraSync,
   jiraTitle, loadUsage, mailAdd, mailApi, mailOauth, mailOauthStop, mailPick, mailProbe,
   mailRemove, mailTest, mcpAct, mcpCancelOff, mcpLoad, notionOn, openFix, openSub, pickApiModel, pickStore, providerAction, providerEdit,

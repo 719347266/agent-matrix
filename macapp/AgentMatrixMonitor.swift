@@ -33,10 +33,22 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
     private var generation = 0
     private var startupRoot = ""
     private var launched = false
+    private var fixes: [[String: String]] = []
+    private var diagnosed: (String, [[String: String]])?
+    private var diagnosing = false
 
     func startClient() {
         launched = true
+        let root = Runtime.root
+        PermissionCheck.shared.listen { [weak self] r in self?.pushPermissions(r) }
+        PermissionCheck.shared.start(root: root)
         reload()
+    }
+
+    /// Give the page the shell's look (the page merges it with the background's own and shows the card).
+    private func pushPermissions(_ r: PermissionReport) {
+        guard r.checked, let web, web.url?.host == clientURL?.host else { return }
+        web.callAsyncJavaScript("window.shellPermissions?.(state)", arguments: ["state": r.json], in: nil, in: .page, completionHandler: nil)
     }
 
     private func address(_ root: String) -> URL {
@@ -68,6 +80,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
             // the window buttons and a band to drag the window by.
             let setup = WKWebViewConfiguration()
             setup.userContentController.add(self, name: "startupResult")
+            setup.userContentController.add(self, name: "permissionAction")
             let appleLogin = AppleLoginBridge(clientURL: clientURL!)
             appleLogin.install(on: setup); self.appleLogin = appleLogin
             setup.userContentController.addUserScript(WKUserScript(
@@ -107,12 +120,12 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         showSplash()
         generation += 1
         let attempt = generation
-        begin = Date(); ends = []; issue = nil
+        begin = Date(); ends = []; issue = nil; fixes = []
         if splash?.isLoading == false { reached(1) }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(30))
             guard let self, splash != nil, generation == attempt, issue == nil else { return }
-            failStartup("等待本机服务超时，请重试。")
+            failStartup("等待本机服务超时，请重试。", diagnose: true)
         }
         web?.load(URLRequest(url: clientURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
     }
@@ -141,13 +154,31 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         guard let splash else { return }
         var state: [String: Any] = ["step": ends.count, "begin": begin.timeIntervalSince1970 * 1000, "ends": ends]
         if let issue { state["error"] = issue; state["at"] = Date().timeIntervalSince1970 * 1000 }
+        if issue != nil, !fixes.isEmpty { state["actions"] = fixes }
+        if diagnosing { state["checking"] = true }
         splash.callAsyncJavaScript("window.startupState?.(state)", arguments: ["state": state], in: nil, in: .page, completionHandler: nil)
     }
 
-    private func failStartup(_ text: String) {
-        issue = text
+    /// diagnose: the background does not answer. Before saying "retry", find out why (a probe in the background's
+    /// context, the background task, its last exit) and say that, with the button that fixes it.
+    private func failStartup(_ text: String, diagnose: Bool = false) {
+        issue = text; fixes = []
+        if diagnose, let (why, actions) = diagnosed { issue = why; fixes = actions }
+        else if diagnose, diagnosing { issue = "连不上本机后台，正在查原因…" }
         showSplash()
         drawSplash()
+        guard diagnose, diagnosed == nil, !diagnosing else { return }
+        diagnosing = true
+        issue = "连不上本机后台，正在查原因…"
+        drawSplash()
+        PermissionCheck.shared.check(root: Runtime.root) { [weak self] r in
+            guard let self else { return }
+            self.diagnosing = false
+            self.diagnosed = PermissionCheck.diagnosis(r)
+            guard self.splash != nil, self.issue != nil, let (why, actions) = self.diagnosed else { return }
+            self.issue = why; self.fixes = actions
+            self.drawSplash()
+        }
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -158,9 +189,11 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知"
             let report = "超级清单 Mac \(version)\n启动步骤 \(ends.count + 1)\n\(issue)"
             let logs = URL(fileURLWithPath: startupRoot).appendingPathComponent("logs", isDirectory: true)
+            if op.hasPrefix("open:") { PermissionCheck.open(String(op.dropFirst(5))); return }
             switch op {
-            case "retry": retries = 0; reload()
+            case "retry": retries = 0; diagnosed = nil; reload()
             case "repair":
+                diagnosed = nil
                 // BundledBackground supervises the packaged service. For a development build,
                 // start the installed agent only if it is stopped. Existing work keeps running.
                 if Runtime.bundledPython == nil {
@@ -180,11 +213,18 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
             return
         }
         let origin = message.frameInfo.securityOrigin
-        guard message.name == "startupResult", message.webView === web, splash != nil,
-              origin.protocol == "http", origin.host == clientURL?.host, origin.port == clientURL?.port else { return }
+        guard message.webView === web, origin.protocol == "http", origin.host == clientURL?.host, origin.port == clientURL?.port else { return }
+        if message.name == "permissionAction" {   // the page's 「打开设置」「已开启，检测」
+            if op.hasPrefix("open:") { PermissionCheck.open(String(op.dropFirst(5))) }
+            else if op == "check" { PermissionCheck.shared.check(root: Runtime.root) }
+            return
+        }
+        guard message.name == "startupResult", splash != nil else { return }
         switch op {
         case "startup-data": issue = nil; reached(3)
-        case "startup-ready": reached(4); splash?.removeFromSuperview(); splash = nil; retries = 0
+        case "startup-ready":
+            reached(4); splash?.removeFromSuperview(); splash = nil; retries = 0; diagnosed = nil
+            pushPermissions(PermissionCheck.shared.last)
         case "startup-error": failStartup("未能读取本机数据，请重试。")
         default: break
         }
@@ -216,7 +256,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
     }
 
     private func recover(_ webView: WKWebView) {
-        failStartup("暂时无法连接本机后台，请重试。")
+        failStartup("暂时无法连接本机后台，请重试。", diagnose: true)
         guard retries < 3 else { return }
         retries += 1
         Task { @MainActor [weak self] in
@@ -691,6 +731,9 @@ final class Monitor: ObservableObject {
     @Published var problems: [Problem] = []
     @Published var updated = ""
     @Published var busy = ""
+    /// A permission the background lost (完全磁盘访问 / 后台运行 / 通知), with the settings page that fixes it.
+    @Published var permLine = ""
+    @Published var permKey = ""
     var boardURL: String?
     var pagePath: String?
     let root: String
@@ -704,6 +747,13 @@ final class Monitor: ObservableObject {
         root = Runtime.root
         lastSeen = UserDefaults.standard.integer(forKey: "lastSeenEvent")
         Notifier.shared.setup()
+        PermissionCheck.shared.listen { [weak self] r in
+            guard let self else { return }
+            if r.background == "off" { self.permLine = "后台没在运行：" + (r.backgroundDetail.isEmpty ? "后台任务被关掉了" : r.backgroundDetail); self.permKey = "background" }
+            else if r.folderProblem { self.permLine = "后台读不到你的文件夹，多半是完全磁盘访问失效"; self.permKey = "fda" }
+            else if r.notify == "denied" { self.permLine = "超级清单的通知被关掉了，有事不会弹提醒"; self.permKey = "notify" }
+            else { self.permLine = ""; self.permKey = "" }
+        }
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in Task { @MainActor in self.refresh() } }
     }
@@ -861,7 +911,7 @@ final class Monitor: ObservableObject {
         }
     }
 
-    var symbol: String { level == "error" ? "exclamationmark.triangle" : "waveform.path.ecg" }
+    var symbol: String { level == "error" || ["fda", "background"].contains(permKey) ? "exclamationmark.triangle" : "waveform.path.ecg" }
 }
 
 func toneColor(_ t: String) -> Color {
@@ -959,6 +1009,13 @@ struct Panel: View {
                     if p.action == "restart_listener" { Button("修复") { m.perform(p) }.controlSize(.small) }
                 }
             }
+            if !m.permLine.isEmpty {
+                HStack {
+                    Text("⚠︎ " + m.permLine).font(.system(size: 12, weight: .semibold)).foregroundStyle(.red).lineLimit(2)
+                    Spacer()
+                    Button("打开设置") { PermissionCheck.open(m.permKey) }.controlSize(.small)
+                }
+            }
             if !m.busy.isEmpty { Text(m.busy).font(.system(size: 11)).foregroundStyle(Color.accentColor).lineLimit(2) }
 
             HStack {
@@ -1051,6 +1108,9 @@ enum Background {
 enum Entry {
     static func main() {
         let args = CommandLine.arguments
+        if args.count > 1, args[1] == "--probe" {   // a read of the background's folders, in the background's context
+            exit(Probe.run(Array(args.dropFirst(2))))
+        }
         if let i = args.firstIndex(of: "--background"), i + 1 < args.count {
             exit(Background.run(Array(args[(i + 1)...])))
         }
