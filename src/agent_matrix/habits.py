@@ -1351,7 +1351,7 @@ FLOOR = """## 交付的底线（不分类型，都要做到）
 
 WIREFRAME_HOWTO = """## 怎么画原型（有界面就要画）
 1. 每个关键状态写一个 HTML 文件，放在这件事自己文件夹的 `原型/` 下（如 `原型/01-默认.html`）：手机宽 390px，灰白低保真线框，只画布局、文字和按钮，用真实文案，不用图片和外链。
-2. 运行 `cd "$XINXIANG_ITEM_DIR" && {cmd} wireframe 原型/01-默认.html` 出图（得到同名 .png）；画好看一眼，不对就改 HTML 再出。
+2. 运行 `cd "$XINXIANG_ITEM_DIR" && {cmd} wireframe 原型/01-默认.html` 出图（得到同名 .png，按画出的内容裁掉四周空白）；画好看一眼，不对就改 HTML 再出。用别的办法出的图，跑一次 `{cmd} wireframe --crop 原型/*.png` 裁掉空白。
 3. 在 `交付.md` 对应需求下面插图：`![默认状态：……](原型/01-默认.png)`。发布时图片会一起插进文档。"""
 
 
@@ -1392,6 +1392,11 @@ def floor_problems(text, task_title=""):
     process = PROCESS.findall(text)
     if process:
         out.append(f"正文写了做的过程（如「{process[0]}」），这些写进结果.json，正文只留成品内容")
+    links = [re.sub(r"[#?].*$", "", u).rstrip("/") for u in re.findall(r"https?://[^\s)\]>」，。；（）、`|*]+", text)]
+    repeated = sorted({u for u in links if links.count(u) > 1}, key=links.index)
+    if repeated:
+        out.append(f"同一个网页列了不止一次（如 {repeated[0]} 出现 {links.count(repeated[0])} 次，共 {len(repeated)} 个）："
+                   "正文需要时只写一句依据，链接放到文末参考，同一页只列一次")
     return out
 
 
@@ -1406,7 +1411,14 @@ def prototype_problem(text, workdir, needed):
     if not refs:
         return "这类文档本人都配原型图：每个关键状态画一张低保真线框插在对应需求下（见「怎么画原型」）"
     missing = [r for r in refs if not (Path(workdir) / r).is_file()]
-    return f"原型图 {missing[0]} 不在文件夹里" if missing else ""
+    if missing:
+        return f"原型图 {missing[0]} 不在文件夹里"
+    from .wireframe import blank_share
+    empty = [r for r in refs[:60] if r.lower().endswith(".png") and (blank_share(Path(workdir) / r) or 0) > 0.4]
+    if empty:
+        return (f"原型图 {empty[0]} 等 {len(empty)} 张四周有大片空白：用 wireframe --crop 原型/*.png 按内容裁掉"
+                if len(empty) > 1 else f"原型图 {empty[0]} 四周有大片空白：用 wireframe --crop {empty[0]} 按内容裁掉")
+    return ""
 
 
 def needs_prototype(root, kind):

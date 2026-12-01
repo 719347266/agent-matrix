@@ -490,6 +490,35 @@ class Publishing(unittest.TestCase):
             self.assertIn("![不在的图](原型/02.png)", parts[1][0], "a picture that is not there stays as written")
             self.assertIsNone(parts[1][1])
             self.assertEqual(prework._parts(path, "# 无图\n正文"), [("# 无图\n正文", None, "")])
+            charted = prework._parts(path, "# 流程\n先看图：\n```mermaid\nflowchart TD\n  A[抽牌] --> B{已登录？}\n```\n图后的话")
+            self.assertEqual(charted[0], ("# 流程\n先看图：\n", {"mermaid": "flowchart TD\n  A[抽牌] --> B{已登录？}"}, ""),
+                             "a mermaid chart becomes a Feishu whiteboard where it stands, not code")
+            self.assertEqual(charted[1][0].strip(), "图后的话")
+
+    def test_blank_around_a_prototype_is_cut_and_flagged(self):
+        from PIL import Image, ImageDraw
+        from agent_matrix import wireframe
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "原型").mkdir()
+            png = Path(tmp) / "原型/01.png"
+            im = Image.new("RGB", (390, 844), "white")
+            ImageDraw.Draw(im).rectangle((20, 20, 370, 300), fill="#ddd", outline="#333")
+            im.save(png)
+            self.assertGreater(wireframe.blank_share(png), 0.4)
+            self.assertIn("大片空白", habits.prototype_problem("# 需求\n![默认](原型/01.png)", tmp, True))
+            self.assertTrue(wireframe.crop(png))
+            with Image.open(png) as cut:
+                self.assertLess(cut.height, 400, "as tall as what is drawn")
+            self.assertEqual(habits.prototype_problem("# 需求\n![默认](原型/01.png)", tmp, True), "")
+            self.assertFalse(wireframe.crop(png), "already tight")
+
+    def test_the_same_page_linked_twice_is_flagged(self):
+        doc = ("# 观己｜记录看见｜小组件｜需求\n## 规则\n尺寸按苹果规范（https://developer.apple.com/design/human-interface-guidelines/widgets#Specifications）。\n"
+               "点击区域也按它（https://developer.apple.com/design/human-interface-guidelines/widgets）。\n## 参考\n- https://developer.android.com/develop/ui/views/appwidgets\n")
+        said = habits.floor_problems(doc)
+        self.assertTrue(any("同一个网页列了不止一次" in x and "出现 2 次" in x for x in said), said)
+        once = doc.replace("点击区域也按它（https://developer.apple.com/design/human-interface-guidelines/widgets）。", "点击区域同上。")
+        self.assertFalse(any("同一个网页" in x for x in habits.floor_problems(once)))
 
 
 class Wireframe(unittest.TestCase):

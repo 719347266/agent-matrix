@@ -60,7 +60,7 @@ def enqueue(root, route, item, folder, history):
             "target": route["session"]}
 
 
-from .nativemem import CINDY_PREFIX as MEMORY_NOTE   # 「记到 memory:」 notes nativemem queues for a project's Cindy conversation
+from .nativemem import CINDY_PREFIX as MEMORY_NOTE, cindy_idle   # 「记到 memory:」 notes nativemem queues for a project's Cindy conversation
 
 
 def latest(root):
@@ -123,7 +123,11 @@ def run(root, stdin, stdout, listen=False):
             # folder (remember): each to the session it names
             rows = db.execute("SELECT request_key,message,session FROM pickup WHERE receipt IS NULL AND error IS NULL "
                               "AND (session=? OR message LIKE ?) ORDER BY seq LIMIT 10", (route["session"], MEMORY_NOTE + "%")).fetchall()
+            sent = 0
             for key, message, target in rows:
+                if message.startswith(MEMORY_NOTE) and target != route["session"] and not cindy_idle(target):
+                    continue   # the owner is using that conversation right now: the note waits for a quiet moment
+                sent += 1
                 frame("call", id=key, method="sessions.dispatch",
                       params={"target_session_id": target, "message": message, "idempotency_key": key})
                 # A lost response is retried with the exact same payload and host idempotency key.
@@ -139,7 +143,7 @@ def run(root, stdin, stdout, listen=False):
                     else:
                         err = str((res.get("error") or {}).get("code") or "MISSING_RECEIPT")[:100]
                         db.execute("UPDATE pickup SET error=? WHERE request_key=?", (err, key))
-        return len(rows)
+        return sent
 
     if listen:
         # The native scheduler starts one short-lived listener every five minutes.

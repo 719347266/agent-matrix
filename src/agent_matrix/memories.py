@@ -543,7 +543,7 @@ def _scoped(root, kind, d, record_id):
     if not done:
         text = f"这是这个项目的要求，但你在 {folder} 里还没用过 Claude 或 Cindy，没有可写的项目记忆，先只记在这件事上：{rule}"
     else:
-        where = "；".join(f"Claude 的项目记忆 {x['path']}" if x["ai"] == "Claude" else f"已交给 Cindy 在这个文件夹的对话记下（{x['message']}）"
+        where = "；".join(f"Claude 的项目记忆 {x['path']}" if x["ai"] == "Claude" else f"排进了「待写回 Cindy」，每天整理时段等她在这个文件夹的对话空闲时交给她（{x['message']}）"
                          for x in done)
         text = f"记进了这个项目自己的记忆：{where}"
     thread.add(root, record_id, "system", "say", text, dedupe=f"project-note:{rule[:80]}")

@@ -491,12 +491,20 @@ def publish_markdown(config, client, state, record_id, version, path, result, *,
     parsed = urlparse(url)
     if not token or parsed.scheme != "https" or parsed.hostname != urlparse(config.base_url).hostname or parsed.path != "/docx/" + token:
         raise MatrixError("新文档回执的 ID 或地址未核验，不发送结果。")
-    for i, (_, picture, caption) in enumerate(parts):   # each prototype where the text shows it, then the text after it
+    for i, (_, picture, caption) in enumerate(parts):   # each prototype / chart where the text shows it, then the text after it
         if not picture:
             continue
-        shown = picture.relative_to(client.root.resolve()).as_posix()
-        state.once(f"{key}:image{i}", lambda: client._exec(["docs", "+media-insert", "--doc", token, "--file", "./" + shown,
-                                                           "--caption", caption[:80], "--as", "user"]))
+        if isinstance(picture, dict):   # a mermaid chart: a whiteboard in the document, drawn by Feishu
+            from html import escape
+            board = path.parent / f".发布-图{i}.xml"
+            board.write_text(f'<whiteboard type="mermaid">{escape(picture["mermaid"], quote=False)}</whiteboard>', encoding="utf-8")
+            drawn = board.relative_to(client.root.resolve()).as_posix()
+            state.once(f"{key}:board{i}", lambda: client._exec(["docs", "+update", "--doc", token, "--command", "append",
+                                                               "--doc-format", "xml", "--content", "@./" + drawn, "--as", "user"]))
+        else:
+            shown = picture.relative_to(client.root.resolve()).as_posix()
+            state.once(f"{key}:image{i}", lambda: client._exec(["docs", "+media-insert", "--doc", token, "--file", "./" + shown,
+                                                               "--caption", caption[:80], "--as", "user"]))
         if i + 1 < len(parts) and parts[i + 1][0].strip():
             seg = path.parent / f".发布-{i + 1}.md"
             seg.write_text(parts[i + 1][0], encoding="utf-8")
@@ -505,7 +513,8 @@ def publish_markdown(config, client, state, record_id, version, path, result, *,
                                                                   "--doc-format", "markdown", "--content", "@./" + more, "--as", "user"]))
     fetched = client._exec(["docs", "+fetch", "--doc", token, "--doc-format", "markdown", "--as", "user"])
     remote = _md_plain((fetched.get("document") or {}).get("content", "") or json.dumps(fetched, ensure_ascii=False))
-    lines = [_md_plain(x)[:14] for x in data.decode("utf-8").splitlines() if x.strip() and not x.lstrip().startswith(("#", "|", "```", "!["))]
+    lines = [_md_plain(x)[:14] for x in MERMAID.sub("", data.decode("utf-8")).splitlines()   # a chart reads back as a whiteboard
+             if x.strip() and not x.lstrip().startswith(("#", "|", "```", "!["))]
     probes = [x for x in lines if len(x) >= 6][:3]
     if not probes or not all(p in remote for p in probes):
         raise MatrixError("文档正文读回不一致，暂不标记待验收。")
@@ -515,17 +524,27 @@ def publish_markdown(config, client, state, record_id, version, path, result, *,
 LOCAL_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
 
 
+MERMAID = re.compile(r"```mermaid[ \t]*\n(.*?)\n?```[ \t]*", re.S)
+
+
 def _parts(path, text):
-    """[(text, picture, caption)]: the document cut at each local picture it shows (a prototype it drew), so each one is
-    put where it stands. A picture that is not there, or a web link, stays as written."""
+    """[(text, picture, caption)]: the document cut at each local picture it shows (a prototype it drew) and at each
+    mermaid chart (picture {"mermaid": code}: drawn as a Feishu whiteboard, not left as code), so each one is put where
+    it stands. A picture that is not there, or a web link, stays as written."""
     out, start, picture, caption = [], 0, None, ""
+    cuts = []
     for m in LOCAL_IMAGE.finditer(text):
         ref = m.group(2)
         found = (Path(path).parent / ref).resolve()
         if ref.startswith(("http://", "https://")) or not found.is_file() or Path(path).parent.resolve() not in found.parents:
             continue
-        out.append((text[start:m.start()], picture, caption))
-        start, picture, caption = m.end(), found, m.group(1) or found.stem
+        cuts.append((m.start(), m.end(), found, m.group(1) or found.stem))
+    cuts += [(m.start(), m.end(), {"mermaid": m.group(1).strip()}, "") for m in MERMAID.finditer(text) if m.group(1).strip()]
+    for begin, end, what, said in sorted(cuts, key=lambda c: c[0]):
+        if begin < start:
+            continue   # an image written inside a chart's code: part of the chart
+        out.append((text[start:begin], picture, caption))
+        start, picture, caption = end, what, said
     out.append((text[start:], picture, caption))
     # (text before the first picture, None, ""), then (text after picture k, picture k, its caption) — shift so each
     # entry is (text, the picture that follows it): what the publisher walks through

@@ -50,6 +50,43 @@ def size_of(text, given=None):
     return min(int(m.group(1)), MAX_SIDE), min(int(m.group(2)), MAX_SIDE)
 
 
+def blank_share(png):
+    """How much of a picture is empty background around its content (0–1), or None when it cannot be read."""
+    box = _content_box(png)
+    if not box:
+        return None
+    (left, top, right, bottom), (width, height) = box
+    return 1 - ((right - left) * (bottom - top)) / float(width * height or 1)
+
+
+def _content_box(png):
+    try:
+        from PIL import Image, ImageChops
+        with Image.open(png) as im:
+            im = im.convert("RGB")
+            corner = im.getpixel((im.width - 1, im.height - 1))
+            box = ImageChops.difference(im, Image.new("RGB", im.size, corner)).getbbox()
+            return (box or (0, 0, im.width, im.height)), im.size
+    except Exception:
+        return None
+
+
+def crop(png, margin=24):
+    """Cut the empty background around a screen drawn smaller than the window (a widget on a phone-sized page), keeping a
+    small margin. Returns True when it was cut. Without Pillow nothing happens."""
+    box = _content_box(png)
+    if not box:
+        return False
+    (left, top, right, bottom), (width, height) = box
+    keep = (max(0, left - margin), max(0, top - margin), min(width, right + margin), min(height, bottom + margin))
+    if keep == (0, 0, width, height):
+        return False
+    from PIL import Image
+    with Image.open(png) as im:
+        im.crop(keep).save(png)
+    return True
+
+
 def render(src, out=None, size=None, *, run=subprocess.run, chrome=None):
     """src (.html / .htm / .svg) → PNG next to it (or at out). Returns the PNG's path; raises RuntimeError saying why not."""
     src = Path(src).resolve()
@@ -79,6 +116,7 @@ def render(src, out=None, size=None, *, run=subprocess.run, chrome=None):
                  f"--user-data-dir={work / 'profile'}", "--force-device-scale-factor=2", f"--window-size={width},{height}",
                  f"--screenshot={out}", page.as_uri()], capture_output=True, timeout=90)
             if out.is_file() and out.stat().st_size > 0:
+                crop(out)   # as big as what is drawn, not the whole window
                 return out
         if sys.platform == "darwin" and src.suffix.lower() == ".svg" and shutil.which("qlmanage"):
             run(["qlmanage", "-t", "-s", str(max(width, height)), "-o", str(work), str(src)], capture_output=True, timeout=60)
@@ -95,8 +133,14 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="xinxiang wireframe", description="把 HTML / SVG 线框渲染成 PNG，插进交付文档")
     p.add_argument("files", nargs="+", type=Path, help="原型/01-默认.html 这样的文件，可以一次给几个")
     p.add_argument("--size", help="宽x高，默认 390x844（手机屏）")
+    p.add_argument("--crop", action="store_true", help="只把已有的 PNG 按内容裁掉四周空白")
     a = p.parse_args(argv)
     made, failed = [], []
+    if a.crop:
+        for f in a.files:
+            (made if f.is_file() and crop(f) else failed).append(str(f))
+        print(json.dumps({"ok": True, "cropped": made, "unchanged": failed}, ensure_ascii=False))
+        return 0
     for f in a.files:
         try:
             made.append(str(render(f, size=a.size)))

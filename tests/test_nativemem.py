@@ -108,5 +108,96 @@ class Scoped(unittest.TestCase):
         self.assertTrue(any("只记在这件事上（不进记忆）：这次先不画原型" in t for t in said), said)
 
 
+class CindyQueueAndPage(unittest.TestCase):
+    """Notes for Cindy wait for the daily tidy-up and go, several in one message, only to an idle conversation; the
+    memory page shows what each AI keeps for a project where it lives and changes it there."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "home"
+        self.root = Path(self.tmp.name) / "data"
+        (self.root / "state").mkdir(parents=True)
+        self.project = self.home / "Documents/🐮纸月"
+        self.project.mkdir(parents=True)
+        base = self.home / "Library/Application Support/Cindy"
+        base.mkdir(parents=True)
+        self.db = base / "cindy-x.db"
+        con = sqlite3.connect(self.db)
+        con.execute("CREATE TABLE sessions (id TEXT, working_dir TEXT, project_dir TEXT, source TEXT, orca_role TEXT, hidden_at TEXT, "
+                    "last_activity_at INTEGER, updated_at INTEGER, active_turn_started_at INTEGER, last_turn_ended_at INTEGER, user_send_at INTEGER)")
+        con.execute("INSERT INTO sessions VALUES ('s1', ?, NULL, 'desktop', NULL, NULL, 1000, 1000, 900, 1000, 800)", (str(self.project),))
+        con.commit()
+        con.close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def set(self, **cols):
+        con = sqlite3.connect(self.db)
+        con.execute("UPDATE sessions SET " + ",".join(f"{k}=?" for k in cols), tuple(cols.values()))
+        con.commit()
+        con.close()
+
+    def pickup(self):
+        from agent_matrix import cindy_pickup
+        if not (self.root / "state/cindy-pickup.sqlite").exists():
+            return []
+        with cindy_pickup.db_for(self.root) as con:
+            return con.execute("SELECT session, message FROM pickup").fetchall()
+
+    def test_busy_is_a_running_turn_or_the_owner_just_now(self):
+        quiet = 1000 / 1000 + nativemem.IDLE_MINUTES * 60 + 1
+        self.assertTrue(nativemem.cindy_idle("s1", self.home, now=quiet))
+        self.assertFalse(nativemem.cindy_idle("s1", self.home, now=1.5), "used a moment ago")
+        self.set(active_turn_started_at=2000, last_turn_ended_at=1000)
+        self.assertFalse(nativemem.cindy_idle("s1", self.home, now=10 ** 6), "a turn is running")
+        self.assertFalse(nativemem.cindy_idle("nope", self.home, now=10 ** 6))
+
+    def test_notes_wait_and_go_together_to_an_idle_conversation(self):
+        with mock.patch.object(nativemem, "uses_claude", lambda *a, **k: False):
+            done = nativemem.remember(self.root, self.project, title="t", rule="版本号写在标题里", why="本人说的", home=self.home)
+            nativemem.remember(self.root, self.project, title="t", rule="验收逐条编号", home=self.home)
+            nativemem.remember(self.root, self.project, title="t", rule="验收逐条编号", home=self.home)
+        self.assertEqual(done[0]["queued"], "waiting")
+        self.assertEqual(self.pickup(), [], "nothing goes at once")
+        self.assertEqual(nativemem.pending_cindy(self.root, self.home)[0]["lines"], ["版本号写在标题里（原因：本人说的）", "验收逐条编号"])
+        self.set(active_turn_started_at=5000, last_turn_ended_at=1000)
+        report = nativemem.flush_cindy(self.root, self.home, now=10 ** 6)
+        self.assertEqual(report[0]["waiting"], "对话正在用，等它空闲")
+        self.assertEqual(self.pickup(), [])
+        self.set(active_turn_started_at=900, last_turn_ended_at=1000)
+        report = nativemem.flush_cindy(self.root, self.home, now=10 ** 6)
+        self.assertEqual((report[0]["sent"], report[0]["count"]), ("queued", 2))
+        self.assertEqual(self.pickup(), [("s1", "记到 memory:\n1. 版本号写在标题里（原因：本人说的）\n2. 验收逐条编号")])
+        self.assertEqual(nativemem.pending_cindy(self.root, self.home), [])
+
+    def test_the_memory_page_shows_each_ais_memory_and_changes_it_where_it_lives(self):
+        from agent_matrix.thread import setting
+        claude = nativemem.write_claude(self.project, title="标题带版本", rule="标题带版本号", why="本人说的", home=self.home)
+        cindy = self.home / "Library/Application Support/Cindy/owners/o1/maker-memory" / nativemem.cindy_key(self.project)
+        cindy.mkdir(parents=True)
+        (cindy / "feedback_short.md").write_text("---\ntitle: 需求写短\ndescription: 只写改动\n---\n只写这次改的。\n", encoding="utf-8")
+        (self.project / "AGENTS.md").write_text("# 项目说明\n先读背景。\n", encoding="utf-8")
+        shown = nativemem.project_memories(self.project, self.home)
+        self.assertEqual([(m["ai"], m["how"], m["name"]) for m in shown],
+                         [("Claude Code", "edit", "标题带版本"), ("Cindy", "tell", "需求写短"), ("项目里的规则文件", "read", "AGENTS")])
+        said = nativemem.edit(self.root, self.project, claude["path"], "标题带版本号和日期", self.home)
+        self.assertIn("已改好 Claude", said)
+        text = Path(claude["path"]).read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("---\nname: ") and text.rstrip().endswith("标题带版本号和日期"), "its frontmatter kept")
+        self.assertEqual(nativemem.undo_edit(self.root, claude["path"]), "已撤销这次修改。")
+        self.assertIn("**Why:** 本人说的", Path(claude["path"]).read_text(encoding="utf-8"))
+        said = nativemem.edit(self.root, self.project, str(cindy / "feedback_short.md"), "只写这次改的，配图齐全", self.home)
+        self.assertIn("待写回 Cindy", said)
+        self.assertEqual(setting(self.root, nativemem.PENDING)[-1]["line"], "把「需求写短」这条记忆改成：只写这次改的，配图齐全")
+        self.assertEqual((cindy / "feedback_short.md").read_text(encoding="utf-8").split("---\n")[-1], "只写这次改的。\n", "Cindy's file is hers")
+        with self.assertRaises(ValueError):
+            nativemem.edit(self.root, self.project, str(self.project / "AGENTS.md"), "改掉", self.home)
+
+    def test_an_emoji_folder_matches_its_claude_project(self):
+        from agent_matrix import aisources
+        self.assertEqual(aisources.claude_slug("/Users/a/Documents/🐮Angles"), "-Users-a-Documents---Angles")
+        self.assertEqual(aisources.cindy_key("/Users/a/Desktop/01 项目/观己"), "Users-a-Desktop-01 项目-观己")
+
+
 if __name__ == "__main__":
     unittest.main()

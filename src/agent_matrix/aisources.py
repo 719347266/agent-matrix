@@ -122,9 +122,19 @@ PROJECT_PLACES = [("rules", "CLAUDE.md"), ("rules", ".claude/CLAUDE.md"), ("rule
                   ("skill", ".claude/skills/*/SKILL.md"), ("skill", ".agents/skills/*/SKILL.md")]
 
 
-def _slug(path):
-    """The folder name Claude Code gives a project under ~/.claude/projects."""
-    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
+def claude_slug(path):
+    """The folder name Claude Code keeps a project under (~/.claude/projects): every character but ASCII letters and
+    digits becomes "-", and one beyond the basic plane (an emoji) two, as its JavaScript counts them."""
+    return "".join(c if c.isascii() and c.isalnum() else ("--" if ord(c) > 0xFFFF else "-") for c in str(path))
+
+
+def cindy_key(path):
+    """The folder name Cindy keeps a folder's memory under (owners/*/maker-memory/<key>): the path without its first
+    "/", the other "/" as "-"."""
+    return str(path).strip("/").replace("/", "-")
+
+
+_slug = claude_slug
 
 
 def _glob(base, pattern):

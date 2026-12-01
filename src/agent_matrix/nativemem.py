@@ -14,10 +14,7 @@ from . import db as database
 CINDY_PREFIX = "记到 memory:"
 
 
-def claude_slug(path):
-    """The folder name Claude Code keeps a project under: every character but ASCII letters and digits becomes "-",
-    and one beyond the basic plane (an emoji) two, as its JavaScript counts them."""
-    return "".join(c if c.isascii() and c.isalnum() else ("--" if ord(c) > 0xFFFF else "-") for c in str(path))
+from .aisources import claude_slug, cindy_key  # noqa: E402  (where each AI keeps a folder's memory)
 
 
 def claude_project(folder, home=None):
@@ -63,15 +60,47 @@ def _one_line(text):
     return " ".join(str(text or "").split())
 
 
+def _cindy_db(home=None):
+    found = sorted((Path(home or Path.home()) / "Library/Application Support/Cindy").glob("cindy-*.db"))
+    return found[0] if found else None
+
+
+IDLE_MINUTES = 10   # a conversation the owner used this recently is theirs right now: notes wait
+
+
+def cindy_idle(session, home=None, now=None):
+    """The conversation is not running a turn and the owner has not used it in the last few minutes; False when it
+    cannot be told (a note waits rather than lands in the middle of their work)."""
+    import time
+    db = _cindy_db(home)
+    if not db or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(session or "")):
+        return False
+    try:
+        con = database.read(db)
+        try:
+            row = con.execute("SELECT active_turn_started_at, last_turn_ended_at, last_activity_at, user_send_at FROM sessions "
+                              "WHERE id=? AND hidden_at IS NULL", (session,)).fetchone()
+        finally:
+            con.close()
+    except Exception:
+        return False
+    if not row:
+        return False
+    started, ended, active, sent = (int(x or 0) for x in row)
+    if started and started > ended:
+        return False   # a turn is running
+    now_ms = int((now if now is not None else time.time()) * 1000)
+    return now_ms - max(active, sent, ended) >= IDLE_MINUTES * 60 * 1000
+
+
 def cindy_session(folder, home=None):
     """The owner's own Cindy conversation in this folder they used last (not a schedule's, a bot's or an AI lead's
     worker's), or None: where a 「记到 memory:」 goes so Cindy records it for this folder."""
-    base = Path(home or Path.home()) / "Library/Application Support/Cindy"
-    found = sorted(base.glob("cindy-*.db"))
+    found = _cindy_db(home)
     if not found:
         return None
     try:
-        con = database.read(found[0])
+        con = database.read(found)
         try:
             row = con.execute("SELECT id FROM sessions WHERE (working_dir=? OR project_dir=?) AND hidden_at IS NULL "
                               "AND coalesce(source,'') NOT IN ('scheduler','bot') AND coalesce(orca_role,'') NOT IN ('worker','lead') "
@@ -90,18 +119,76 @@ def cindy_message(rule, why=""):
 
 def remember(root, folder, *, title, rule, why="", how="", home=None, send=True):
     """What the owner said about this project, into the memory of each AI they use in it. Returns what was done:
-    [{ai, path | session, before, after | message}]. send=False only says what would go to Cindy."""
+    [{ai, path | session, before, after | message}]. Claude's memory file is written now; for Cindy the note waits in
+    「待写回 Cindy」 and goes in the daily tidy-up, several in one message, only to a conversation that is idle
+    (flush_cindy). send=False only says what would go to Cindy."""
     done = []
     if uses_claude(folder, home):
         done.append({"ai": "Claude", **write_claude(folder, title=title, rule=rule, why=why, how=how, home=home)})
     session = cindy_session(folder, home)
     if session:
-        message = cindy_message(rule, why)
-        queued = None
+        line = cindy_line(rule, why)
         if send:
-            queued = queue_cindy(root, session, message)
-        done.append({"ai": "Cindy", "session": session, "message": message, "queued": queued})
+            pend_cindy(root, folder, line)
+        done.append({"ai": "Cindy", "session": session, "message": f"{CINDY_PREFIX} {line}", "queued": "waiting" if send else None})
     return done
+
+
+# ---- 待写回 Cindy: what goes to Cindy waits for the daily tidy-up (the scheduler calls flush_cindy) --------------------
+PENDING = "cindy:pending"   # [{folder, line, at}]
+
+
+def cindy_line(rule, why=""):
+    return _one_line(rule) + (f"（原因：{_one_line(why)}）" if why else "")
+
+
+def pend_cindy(root, folder, line):
+    """One note for Cindy's memory of this folder, kept until the tidy-up sends it (the same note once)."""
+    from .thread import set_setting, setting
+    notes = setting(root, PENDING, []) or []
+    if not any(n.get("folder") == str(folder) and n.get("line") == line for n in notes):
+        set_setting(root, PENDING, [*notes, {"folder": str(folder), "line": line, "at": stamp()}][-200:])
+
+
+def pending_cindy(root, home=None):
+    """What waits for Cindy, by folder: [{folder, session, idle, lines}]."""
+    from .thread import setting
+    out = {}
+    for n in setting(root, PENDING, []) or []:
+        out.setdefault(n.get("folder") or "", []).append(n.get("line") or "")
+    groups = []
+    for folder, lines in out.items():
+        session = cindy_session(folder, home)
+        groups.append({"folder": folder, "session": session, "idle": bool(session) and cindy_idle(session, home), "lines": lines})
+    return groups
+
+
+def cindy_batch(lines):
+    """Several notes in one message: one numbered line each."""
+    lines = [l for l in lines if l]
+    return f"{CINDY_PREFIX} {lines[0]}" if len(lines) == 1 else CINDY_PREFIX + "\n" + "\n".join(f"{i}. {l}" for i, l in enumerate(lines, 1))
+
+
+def flush_cindy(root, home=None, now=None):
+    """The daily tidy-up sends what waits for Cindy: per folder one message to the owner's conversation there, only
+    when it is idle; the rest keeps waiting. Returns [{folder, session, sent | waiting: why, count}]."""
+    from .thread import set_setting, setting
+    notes = setting(root, PENDING, []) or []
+    report, keep = [], []
+    by_folder = {}
+    for n in notes:
+        by_folder.setdefault(n.get("folder") or "", []).append(n)
+    for folder, group in by_folder.items():
+        session = cindy_session(folder, home)
+        why = "这个文件夹里还没有你的 Cindy 对话" if not session else "" if cindy_idle(session, home, now) else "对话正在用，等它空闲"
+        if why:
+            keep += group
+            report.append({"folder": folder, "session": session, "waiting": why, "count": len(group)})
+            continue
+        state = queue_cindy(root, session, cindy_batch([n.get("line") for n in group]))
+        report.append({"folder": folder, "session": session, "sent": state, "count": len(group)})
+    set_setting(root, PENDING, keep)
+    return report
 
 
 def queue_cindy(root, session, message):
@@ -123,3 +210,112 @@ def queue_cindy(root, session, message):
 
 def stamp():
     return datetime.now().isoformat(timespec="seconds")
+
+
+# ---- the memory page: what each AI keeps for one project, shown where it lives, edited there ------------------------
+UNDO_KEY = "nativemem:edits"   # [{path, before, after, at}] the last Claude memory edits made from the memory page
+PROJECT_RULES = ("CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", "GEMINI.md")
+
+
+def _front(text):
+    """(fields, body) of a memory file with a frontmatter (name/title, description), or ({}, text)."""
+    m = re.match(r"---\s*\n(.*?)\n---\s*\n?", text, re.S)
+    if not m:
+        return {}, text
+    fields = {}
+    for line in m.group(1).splitlines():
+        k, _, v = line.partition(":")
+        if v.strip():
+            fields[k.strip()] = v.strip().strip("'\"")
+    return fields, text[m.end():]
+
+
+def _cindy_dirs(folder, home=None):
+    base = Path(home or Path.home()) / "Library/Application Support/Cindy/owners"
+    try:
+        return [d for d in base.glob(f"*/maker-memory/{cindy_key(folder)}") if d.is_dir()]
+    except OSError:
+        return []
+
+
+def project_memories(folder, home=None, limit=1200):
+    """What the owner's AIs keep for this folder, each where it lives: Claude's project memory (edited in place), Cindy's
+    memory for the folder (changed by telling her), the folder's own rule files (the owner's, only shown)."""
+    if not folder:
+        return []
+    out = []
+
+    def add(ai, path, how):
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        fields, body = _front(text)
+        out.append({"ai": ai, "path": str(path), "how": how, "name": fields.get("title") or fields.get("name") or Path(path).stem,
+                    "description": fields.get("description", ""), "text": body.strip()[:limit], "full": len(body.strip()) <= limit})
+    memory = claude_project(folder, home) / "memory"
+    for p in sorted(memory.glob("*.md")) if memory.is_dir() else []:
+        if p.name != "MEMORY.md":
+            add("Claude Code", p, "edit")
+    for d in _cindy_dirs(folder, home):
+        for p in sorted(d.glob("*.md")):
+            if p.name != "MEMORY.md":
+                add("Cindy", p, "tell")
+    for name in PROJECT_RULES:
+        p = Path(folder) / name
+        if p.is_file():
+            add("项目里的规则文件", p, "read")
+    return out
+
+
+def _inside(path, base):
+    try:
+        Path(path).resolve().relative_to(Path(base).resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def edit(root, folder, path, text, home=None):
+    """The owner changed one memory on the memory page: a Claude memory file is rewritten in place (its frontmatter
+    kept, the old text kept for 撤销); a Cindy memory is changed by telling her in her conversation in this folder;
+    the folder's own rule files are the owner's and are not written. Returns what happened, in words."""
+    text = str(text or "").strip()
+    if not text:
+        raise ValueError("内容不能为空；不要这条的话，到对应的 AI 里删。")
+    p = Path(path)
+    memory = claude_project(folder, home) / "memory"
+    if p.suffix == ".md" and p.name != "MEMORY.md" and p.parent.resolve() == memory.resolve() and p.is_file():
+        before = p.read_text(encoding="utf-8")
+        fields, _ = _front(before)
+        head = re.match(r"---\s*\n.*?\n---\s*\n?", before, re.S)
+        after = (head.group(0).rstrip("\n") + "\n\n" if head else "") + text + "\n"
+        p.write_text(after, encoding="utf-8")
+        from .thread import set_setting, setting
+        edits = [*(setting(root, UNDO_KEY, []) or []), {"path": str(p), "before": before, "after": after, "at": stamp()}][-20:]
+        set_setting(root, UNDO_KEY, edits)
+        return f"已改好 Claude 在这个项目的记忆《{fields.get('name') or p.stem}》（{p}）"
+    if any(_inside(p, d) for d in _cindy_dirs(folder, home)) and p.suffix == ".md":
+        session = cindy_session(folder, home)
+        if not session:
+            raise ValueError("Cindy 在这个文件夹里还没有你的对话，没法交给她改。")
+        fields, _ = _front(p.read_text(encoding="utf-8", errors="replace"))
+        line = f"把「{fields.get('title') or fields.get('name') or p.stem}」这条记忆改成：{_one_line(text)}"
+        pend_cindy(root, folder, line)
+        return f"已排进「待写回 Cindy」，每天整理时段等她在这个文件夹的对话空闲时一起交给她：{line}"
+    raise ValueError("这份文件是你自己的项目文件或不在记忆里，超级清单不改它。")
+
+
+def undo_edit(root, path):
+    """Put back the last memory-page edit of this Claude memory file (if it was not changed since)."""
+    from .thread import set_setting, setting
+    edits = setting(root, UNDO_KEY, []) or []
+    last = next((e for e in reversed(edits) if e.get("path") == str(path)), None)
+    if not last:
+        raise ValueError("没有可以撤销的修改。")
+    p = Path(path)
+    if not p.is_file() or p.read_text(encoding="utf-8") != last["after"]:
+        raise ValueError("这条记忆之后又被改过，不撤销，免得盖掉新的内容。")
+    p.write_text(last["before"], encoding="utf-8")
+    set_setting(root, UNDO_KEY, [e for e in edits if e is not last])
+    return "已撤销这次修改。"
