@@ -830,6 +830,15 @@ function reset(item) {
   assert.match(t2,/日常工作/); assert.equal(evaluate("listGroups(listItems().filter(isOpen)).flatMap(g=>g.items).length"),6,"each root item occurs once");
   assert.ok(t2.includes("告诉实习生安排") && t2.includes("AI 已备好材料，待验收"), "the 备材料 shows inside its item");
   assert.doesNotMatch(t2,/备材料：告诉实习生安排/, "not as a row of its own");
+  // an old 备材料 left over is never a row of its own, whatever became of its item: closed, gone, or in 已结束
+  evaluate(`D.items.push({n:18,title:"看小组件文档",status:"完成",who:"我",finished:TODAY},{n:19,title:"备材料：看小组件文档",status:"待验收",who:"AI",parent:18,prep:true},
+    {n:20,title:"备材料：无主的旧材料",status:"完成",who:"AI",parent:999,prep:true},{n:21,title:"核对标签文档",status:"完成",who:"AI",parent:18})`);
+  const rowsOf = html => [...html.matchAll(/<span class="no">#(\d+)<\/span>/g)].map(m=>+m[1]);
+  const all2 = rowsOf(evaluate("allPage()")), ended2 = rowsOf(evaluate("S.listSplit='done'; allPage()"));
+  for (const n of [19,20]) { assert.ok(!all2.includes(n) && !ended2.includes(n), "#"+n+" never a row of its own"); }
+  assert.ok(ended2.includes(18) && ended2.includes(21), "its item and an old AI draft that is not a 备材料 still show");
+  assert.equal(evaluate("listItems().filter(i=>/^备材料/.test(i.title)).length"),0);
+  evaluate("S.listSplit='all'; D.items=D.items.filter(i=>![18,19,20,21].includes(i.n))");
   assert.ok(t2.includes("陈娈娇"), "why it is here: who it came from (the words themselves are in the item)");
   assert.ok(t2.includes("返回按钮加上了") && t2.includes("未完成"), "done, with the words that show it");
   assert.doesNotMatch(t2,/269 分钟/, "no system notice in the list");

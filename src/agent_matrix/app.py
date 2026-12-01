@@ -29,6 +29,7 @@ import webbrowser
 from contextlib import closing
 from . import activity
 from . import db as database
+from . import prep_cleanup
 from .models import intake as _intake
 from .timeutil import TZ
 
@@ -464,6 +465,7 @@ def _ready_state(root, gate, recent_commands):
                 "summary": r.get("预做结果摘要"), "quote": _clean(r.get("原话引用")), "source": r.get("来源"),
                 "source_url": _url(r.get("来源链接")), "criterion": r.get("完成标准"), "extra": r.get("补充材料"),
                 "rejected": r.get("退回意见"), "parent": n_of.get(parent), "next": r.get("下一步动作"),
+                "prep": prep_cleanup.is_prep(r),   # an old 备材料 left over: never a row of its own (prep_cleanup folds it in)
                 "finished": _day(r.get("完成时间")), "hidden": bool(r.get("排除本人提醒")),
                 "updated": str(r.get("更新时间") or "")[:19], "created": str(r.get("创建时间") or "")[:19],
                 "finished_at": str(r.get("完成时间") or "")[:16].replace("T", " "),
@@ -2742,6 +2744,11 @@ def make_server(root, port):
     from .instance_command import install
     install(root)
     api_profiles.migrate_gemini(root)
+    try:   # old 备材料 items folded into their items, then deleted (backed up first); nothing to do once done
+        prep_cleanup.run(root)
+    except Exception as exc:   # the page still opens; the next start tries again
+        from . import activity
+        activity.swallowed(root, "prep_cleanup", exc)
     server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
     server.daemon_threads = True

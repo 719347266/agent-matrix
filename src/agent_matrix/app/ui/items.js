@@ -330,7 +330,7 @@ function why(i){
 /* ---------- 备材料：AI 给一件事备的材料，并在那件事里，不单独占一行 ---------- */
 const kidsOf = i => D.items.filter(k=>k.parent===i.n&&live(k));
 const childOf = i => { const p=i.parent&&byN(i.parent); return p&&live(p)&&!p.archived&&!["完成","取消"].includes(p.status)?p:null; };
-const topLevel = i => !childOf(i);
+const topLevel = i => !i.prep&&!childOf(i);   // an old 备材料 is never a row of its own, whatever became of its item
 function kidLine(i){
   const k=kidsOf(i)[0]; if(!k) return "";
   const s=blockedAI(k)?`AI 准备材料：${TERM.status.reply}`:k.status==="待验收"?`AI 已备好材料，${TERM.status.review}`:k.status==="完成"?"AI 已备好材料":isWorking(k)?"AI 准备材料中":"AI 待准备材料";
