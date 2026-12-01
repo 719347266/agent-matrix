@@ -504,7 +504,8 @@ function planMessageCard(m,item,v,latest,actionable){
   return `<article class="xc-plan${old?" past":""}" ${wait?`id="plan-${item.n}"`:""}><header><strong>执行计划</strong><span class="plan-version">v${v}</span>${m.plan_round&&m.model!=="小清"?`<span class="xc-who">${esc(m.model)}</span>`:""}<time datetime="${esc(m.at)}">${esc(time)}</time><span class="pill ${wait?"amber":old?"":"blue"}">${state}</span></header><div class="xc-plan-body">${chatText(text,item)}</div>${wait?routeView(item)+planActions(item):""}</article>`;
 }
 function xbHim(m,newest,item=null){
-  const undoBtn=u=>u&&u.kind&&u.v?`<button class="lnk" onclick="specUndo(${esc(JSON.stringify(u.kind))},${Number(u.v)})">撤销</button>`:"";   // a memory template changed: take it back here
+  const undoBtn=u=>u&&u.round?`<button class="lnk" onclick="xbFolderUndo(${esc(JSON.stringify(u.rid))},${esc(JSON.stringify(u.round))})">撤销这一轮的改动</button>`   // what a run changed in a git folder
+    :u&&u.kind&&u.v?`<button class="lnk" onclick="specUndo(${esc(JSON.stringify(u.kind))},${Number(u.v)})">撤销</button>`:"";   // a memory template changed: take it back here
   if(m.sender==="system"||m.kind==="thread"&&m.model==="系统") return `<div class="xc-notice">${chatText(cleanStep(m.text),item)}${m.undo?" "+undoBtn(m.undo):""}</div>`;
   const rows=m.steps||[];
   const work=m.run?finishedWork(m.run):rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds||0,false)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:"";
@@ -791,6 +792,11 @@ async function xbOp(body,fail){
   const epoch=xbEpoch;
   try{ const r=await api("/api/xiaobo",body); if(epoch===xbEpoch){ xbRead++; xbTake(r); return true; } }catch(e){ toast(e.message||fail); }
 }
+async function xbFolderUndo(rid,round){   // only the files this run changed; the owner's own uncommitted changes stay
+  if(!LIVE) return toast("演示模式下暂不支持修改");
+  try{ const r=await api("/api/folder/undo",{record_id:rid,round}); toast(r.reply||"已撤销"); loadChat(); }
+  catch(e){ toast(e.message||"撤销失败"); }
+}
 async function xbStop(){
   if(!LIVE){ XB_CHAT.thinking=false; XB_CHAT.live=null; return render(); }
   await xbOp({...{op:"stop"},...xbReq()},"停止失败"); render(); clearTimeout(loadChat.h); loadChat.h=setTimeout(loadChat,500);
@@ -847,7 +853,7 @@ export const chatActions = {
   outgoingAct, outgoingMail,
   chooseProjectFolder, clearProjectFolder, findProjectFolder, itemXbOpen, loadProjectFolder,
   quickNewProject, xbDocument, xbAddFiles, xbBlank, xbCopy, xbDrag, xbDrop, xbDropFiles, xbEditCancel,
-  xbEditStart, xbInput, xbKey, xbMenuKey, xbMenuList, xbMenuToggle, xbNew, xbOpenWork, xbPaste,
+  xbEditStart, xbFolderUndo, xbInput, xbKey, xbMenuKey, xbMenuList, xbMenuToggle, xbNew, xbOpenWork, xbPaste,
   xbPick, xbPrimary, xbResume, xbItemModel, xbSetModel, xbStop, xbSwapPref, xbSwitch, xbTry, xbWithdraw,
   xbWorkReply,
 };

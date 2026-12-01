@@ -2781,6 +2781,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not inbox.dismiss(root, body.get("id") or 0):
                     return self._send(400, {"ok": False, "reply": "找不到这条通知。"})
                 return self._send(200, {"ok": True})
+            if path == "/api/folder/undo":   # 撤销这一轮的改动: what one run changed in the owner's git folder
+                from . import ownerdir
+                rid, round_id = str(body.get("record_id") or ""), str(body.get("round") or "")
+                if not re.fullmatch(r"rec[A-Za-z0-9]+", rid) or not re.fullmatch(r"[0-9a-f]{12}", round_id):
+                    return self._send(400, {"ok": False, "reply": "撤销的是哪一轮没说清楚。"})
+                try:
+                    return self._send(200, {"ok": True, "reply": ownerdir.undo_round(root, rid, round_id)})
+                except ValueError as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
             if path == "/api/memory/undo":   # 撤销 something the AI changed in the memory by itself
                 from . import tidy
                 problem = tidy.undo(root, body.get("id") or 0)

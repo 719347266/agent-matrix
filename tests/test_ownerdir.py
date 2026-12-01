@@ -133,5 +133,88 @@ class NativeWork(unittest.TestCase):
         self.assertIn("不要写进本人的文件夹", text)
 
 
+class UndoRound(unittest.TestCase):
+    """撤销这一轮的改动 in a git folder: only what the run changed goes back; the owner's own uncommitted changes, files
+    changed again since, never. Outside git only the list is said."""
+    def setUp(self):
+        import subprocess
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.root = base / "data"
+        (self.root / "state").mkdir(parents=True)
+        self.repo = base / "纸月"
+        self.folder = self.repo / "app"
+        self.folder.mkdir(parents=True)
+        self.git = lambda *a: subprocess.run(["git", "-C", str(self.repo), "-c", "user.email=t@example.com", "-c", "user.name=t", *a],
+                                             check=True, capture_output=True)
+        self.git("init", "-q")
+        for name in ("a.md", "b.md", "e.md", "f.md"):
+            (self.folder / name).write_text(f"{name} 提交时\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "init")
+        (self.folder / "b.md").write_text("本人还没提交的改动\n", encoding="utf-8")
+        (self.folder / "c.md").write_text("本人新建、没提交\n", encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_round(self):
+        from agent_matrix import worker
+        before, start = ownerdir.snapshot(self.folder), ownerdir.git_state(self.folder)
+        self.assertEqual(start["dirty"], ["b.md", "c.md"])
+        for name in ("a.md", "b.md", "f.md"):
+            (self.folder / name).write_text("AI 改的\n", encoding="utf-8")
+        (self.folder / "d.md").write_text("AI 新建\n", encoding="utf-8")
+        (self.folder / "e.md").unlink()
+        touched = worker.folder_changes(self.root, "recR1abcdef", self.folder, before, start)
+        self.assertEqual(touched, ["a.md", "b.md", "d.md", "e.md", "f.md"])
+        notice = thread.history(self.root, ["recR1abcdef"])["recR1abcdef"]["messages"][-1]
+        return ownerdir.undo_link(notice.get("url"))
+
+    def test_only_what_the_run_changed_goes_back(self):
+        link = self.run_round()
+        self.assertTrue(link and ownerdir.undoable(self.root, link["rid"], link["round"]))
+        import os, time
+        time.sleep(0.01)
+        (self.folder / "f.md").write_text("本人后来又改了\n", encoding="utf-8")
+        os.utime(self.folder / "f.md", ns=(time.time_ns(), time.time_ns()))
+        said = ownerdir.undo_round(self.root, link["rid"], link["round"])
+        self.assertEqual((self.folder / "a.md").read_text(encoding="utf-8"), "a.md 提交时\n")
+        self.assertEqual((self.folder / "e.md").read_text(encoding="utf-8"), "e.md 提交时\n", "deleted by the run: back")
+        self.assertFalse((self.folder / "d.md").exists(), "made by the run: removed")
+        self.assertEqual((self.folder / "b.md").read_text(encoding="utf-8"), "AI 改的\n", "the owner had uncommitted changes: not touched")
+        self.assertEqual((self.folder / "c.md").read_text(encoding="utf-8"), "本人新建、没提交\n")
+        self.assertEqual((self.folder / "f.md").read_text(encoding="utf-8"), "本人后来又改了\n", "changed again since: not touched")
+        self.assertIn("还原了 2 个", said)
+        self.assertIn("删掉了这一轮新建的 1 个：d.md", said)
+        self.assertIn("b.md（你本来就有没提交的改动）", said)
+        self.assertIn("f.md（这一轮之后又改过）", said)
+        self.assertEqual(thread.history(self.root, ["recR1abcdef"])["recR1abcdef"]["messages"][-1]["text"], said, "said in the conversation")
+        self.assertFalse(ownerdir.undoable(self.root, link["rid"], link["round"]))
+        self.assertEqual(ownerdir.undo_round(self.root, link["rid"], link["round"]), "这一轮的改动已经撤销过了。")
+
+    def test_the_button_is_in_the_items_conversation_until_used(self):
+        from agent_matrix import xiaobo_chat
+        link = self.run_round()
+        shown = [m for m in xiaobo_chat.with_thread(self.root, [], rid="recR1abcdef") if "改了这些文件" in (m.get("text") or "")]
+        self.assertEqual(shown[-1]["undo"], link)
+        ownerdir.undo_round(self.root, link["rid"], link["round"])
+        shown = [m for m in xiaobo_chat.with_thread(self.root, [], rid="recR1abcdef") if "改了这些文件" in (m.get("text") or "")]
+        self.assertIsNone(shown[-1]["undo"], "taken back: no button any more")
+
+    def test_outside_git_only_the_list(self):
+        from agent_matrix import worker
+        plain = Path(self.tmp.name) / "plain"
+        plain.mkdir()
+        (plain / "x.md").write_text("原来的\n", encoding="utf-8")
+        before, start = ownerdir.snapshot(plain), ownerdir.git_state(plain)
+        self.assertIsNone(start)
+        (plain / "x.md").write_text("AI 改的，长一点\n", encoding="utf-8")
+        worker.folder_changes(self.root, "recR2abcdef", plain, before, start)
+        notice = thread.history(self.root, ["recR2abcdef"])["recR2abcdef"]["messages"][-1]
+        self.assertIn("x.md", notice["text"])
+        self.assertIsNone(ownerdir.undo_link(notice.get("url")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -169,14 +169,18 @@ def _memories_used(root, workdir):
 ITEM_DIR_ENV = "XINXIANG_ITEM_DIR"   # the item's own folder (its brief, result, deliverable), for an AI running elsewhere
 
 
-def folder_changes(root, rid, folder, before):
+def folder_changes(root, rid, folder, before, start=None):
     """After a run in the owner's folder: the files it added, changed or removed there, said on the item (once per
-    change), as the owner would see them had they run it themselves. The AI may change them; the owner looks."""
+    change), as the owner would see them had they run it themselves. The AI may change them; the owner looks. In a git
+    folder (start: ownerdir.git_state before the run) the notice carries 撤销这一轮的改动."""
     from . import ownerdir, thread
-    touched = ownerdir.changed(before, folder)
+    after = ownerdir.snapshot(folder) if folder and before else {}
+    touched = ownerdir.changed(before, folder, after, limit=10 ** 6)
     if touched:
+        round_id = ownerdir.keep_round(root, rid, folder, before, after, start, touched)
         thread.add(root, rid, "system", "say", f"这一轮在项目文件夹（{folder}）里改了这些文件："
                    + "、".join(touched[:12]) + (f"等 {len(touched)} 个" if len(touched) > 12 else ""),
+                   url=f"{ownerdir.UNDO}{rid}:{round_id}" if round_id else None,
                    dedupe="ownerdir:" + "|".join(touched)[:200])
     return touched
 
@@ -256,7 +260,7 @@ def run_item_job(root, config, job):
     from . import mailtool, ownerdir
     relay = mailtool.relay_dir(item.workdir)
     folder = ownerdir.work_folder(root, item.rid)   # the owner's own folder for this work, as they would open it
-    before = ownerdir.snapshot(folder)
+    before, start = ownerdir.snapshot(folder), ownerdir.git_state(folder)
 
     def relayed(r):   # the AI's 「xinxiang mail …」 goes through its own folder: it cannot reach the mailbox from its sandbox
         r.usage_context={"root":str(root),"feature":"事项执行","task":job.get("n") or job.get("id")}
@@ -266,8 +270,8 @@ def run_item_job(root, config, job):
 
     for _ in range(ITEM_FIX_ROUNDS + 1):
         run = relayed(Run(config, item.workdir, thread=thread, guard=guard)).run(prompt, on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
-        folder_changes(root, item.rid, folder, before)
-        before = ownerdir.snapshot(folder)
+        folder_changes(root, item.rid, folder, before, start)
+        before, start = ownerdir.snapshot(folder), ownerdir.git_state(folder)
         _memories_used(root, item.workdir)
         if not run.stopped and not stop() and thread and not run.messages and not run.timed_out and run.returncode:
             # the old conversation cannot be resumed: start a new one, the history comes with the instructions
@@ -367,10 +371,10 @@ def run_job(root, config, job):
         from . import ownerdir
         runner.cwd, runner.native = ownerdir.work_folder(root, rid), True
         runner.extra_env = {**getattr(runner, "extra_env", {}), ITEM_DIR_ENV: str(folder)}
-        before = ownerdir.snapshot(runner.cwd)
+        before, start = ownerdir.snapshot(runner.cwd), ownerdir.git_state(runner.cwd)
     run = attach(runner, root, feature, task=task).run(job["instructions"])
     if rid:
-        folder_changes(root, rid, runner.cwd, before)
+        folder_changes(root, rid, runner.cwd, before, start)
     if run.thread:
         from .sessions import ENGINES as AI_OF, bind
         bind(root, job["id"], run.thread, engine=AI_OF.get(info["engine"]))

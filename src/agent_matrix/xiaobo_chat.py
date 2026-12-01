@@ -397,11 +397,14 @@ def with_thread(root, msgs, cid=None, rid=None):
               "sender": m["from"], "driver": m.get("driver"), **({"plan_round": m["plan_round"]} if m.get("plan_round") else {}),
               "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"], "url": m.get("url") or None}
              for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
-    from . import habits
-    for message in extra:   # a change to a memory template carries its 撤销
+    from . import habits, ownerdir
+    for message in extra:   # a change to a memory template carries its 撤销; so does what a run changed in a git folder
         undo = habits.undo_link(message.get("url"))
+        folder = ownerdir.undo_link(message.get("url"))
         if undo:
             message.update(undo=undo, url=None)
+        elif folder:
+            message.update(undo=folder if ownerdir.undoable(root, folder["rid"], folder["round"]) else None, url=None)
     from . import xiaobo
     saved = xiaobo.plan_of(root, rid) or {}
     plan = saved.get("plan") or {}

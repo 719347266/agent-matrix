@@ -80,16 +80,163 @@ def snapshot(folder):
     return out
 
 
-def changed(before, folder):
-    """The files of the owner's folder a run added, changed or removed (sorted, at most 20)."""
+def changed(before, folder, after=None, limit=20):
+    """The files of the owner's folder a run added, changed or removed (sorted, at most limit)."""
     if not folder or not before:
         return []
-    after = snapshot(folder)
+    after = snapshot(folder) if after is None else after
     if len(before) >= SNAPSHOT_FILES or len(after) >= SNAPSHOT_FILES:
         keys = set(before) & set(after)   # a folder too big to list whole: what was seen both times
     else:
         keys = set(before) | set(after)
-    return sorted(k for k in keys if before.get(k) != after.get(k))[:20]
+    return sorted(k for k in keys if before.get(k) != after.get(k))[:limit]
+
+
+# ---- 撤销这一轮的改动 (a folder in git only) ----------------------------------------------------------------------
+# Before each run: the commit the folder is on and the files the owner had not committed. After it: what the run
+# changed. Undo puts back only what was clean before (from that commit) and removes what the run created; the owner's
+# own uncommitted changes, and anything changed again since, are never touched.
+
+ROUNDS = ".rounds.json"
+UNDO = "folder-undo:"
+
+
+def _git(*args, timeout=30):
+    import subprocess
+    try:
+        done = subprocess.run(["git", *args], capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done if done.returncode == 0 else None
+
+
+def git_state(folder):
+    """{top, head, dirty} for a folder inside a git repository (dirty: its files with changes not committed, relative to
+    the folder, untracked ones too), or None."""
+    if not folder or not Path(folder).is_dir():
+        return None
+    top = _git("-C", str(folder), "rev-parse", "--show-toplevel")
+    if not top:
+        return None
+    top = top.stdout.decode("utf-8", "replace").strip()
+    head = _git("-C", top, "rev-parse", "--verify", "-q", "HEAD")
+    status = _git("-C", top, "status", "--porcelain=v1", "-z", "--untracked-files=all", timeout=120)
+    if status is None:
+        return None
+    paths, parts = [], status.stdout.decode("utf-8", "replace").split("\0")
+    i = 0
+    while i < len(parts):
+        entry = parts[i]
+        if len(entry) > 3:
+            paths.append(entry[3:])
+            if entry[0] in "RC":   # a rename: the old name follows
+                i += 1
+                paths.append(parts[i] if i < len(parts) else "")
+        i += 1
+    here = os.path.realpath(folder)   # git names the top by its real path (/private/var…, not /var…)
+    dirty = sorted({os.path.relpath(os.path.join(top, x), here) for x in paths if x})
+    return {"top": top, "head": head.stdout.decode().strip() if head else "", "dirty": [x for x in dirty if not x.startswith("..")]}
+
+
+def _rounds_file(root, rid):
+    folder = Path(root) / "state/work" / rid   # the item's own copy of its folder (itemwork.record_copy)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / ROUNDS
+
+
+def _rounds(root, rid):
+    import json
+    try:
+        data = json.loads(_rounds_file(root, rid).read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _save_rounds(root, rid, rounds):
+    import json
+    _rounds_file(root, rid).write_text(json.dumps(rounds[-20:], ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def keep_round(root, rid, folder, before, after, start, touched):
+    """What one run changed in a git folder, kept so it can be taken back: returns the round's id (None outside git)."""
+    if not start or not touched:
+        return None
+    from datetime import datetime
+    from hashlib import sha256
+    at = datetime.now().isoformat(timespec="seconds")
+    rid_ = sha256(f"{rid}|{at}|{'|'.join(touched)}".encode()).hexdigest()[:12]
+    rounds = _rounds(root, rid)
+    rounds.append({"id": rid_, "at": at, "folder": str(folder), "top": start["top"], "head": start["head"],
+                   "dirty": sorted(set(start["dirty"]) & set(touched)),
+                   "touched": [{"path": k, "existed": k in before, "after": list(after[k]) if k in after else None} for k in touched]})
+    _save_rounds(root, rid, rounds)
+    return rid_
+
+
+def undo_link(url):
+    """{rid, round} from the change notice's link while it can still be taken back, else None."""
+    m = re.fullmatch(re.escape(UNDO) + r"(rec[A-Za-z0-9]+):([0-9a-f]{12})", str(url or ""))
+    return {"rid": m.group(1), "round": m.group(2)} if m else None
+
+
+def undo_round(root, rid, round_id):
+    """Take back what one run changed in the owner's git folder. Returns what was done, in words (also said on the
+    item). Files the owner had changed and not committed, files changed again since, and files git does not keep are
+    left as they are and named."""
+    rounds = _rounds(root, rid)
+    r = next((x for x in rounds if x.get("id") == round_id), None)
+    if not r:
+        raise ValueError("这一轮的改动记录找不到了。")
+    if r.get("undone"):
+        return "这一轮的改动已经撤销过了。"
+    folder, top, head = Path(r["folder"]), r["top"], r.get("head") or ""
+    restored, removed, kept = [], [], []
+    for t in r.get("touched") or []:
+        rel = t["path"]
+        path = folder / rel
+        if rel.startswith("..") or os.path.isabs(rel):
+            continue
+        try:
+            st = os.stat(path, follow_symlinks=False)
+            now = [st.st_mtime_ns, st.st_size]
+        except OSError:
+            now = None
+        if rel in r.get("dirty", []):
+            kept.append(f"{rel}（你本来就有没提交的改动）")
+            continue
+        if now != t.get("after"):
+            kept.append(f"{rel}（这一轮之后又改过）")
+            continue
+        in_git = os.path.relpath(os.path.join(os.path.realpath(folder), rel), top)
+        if head and _git("-C", top, "cat-file", "-e", f"{head}:{in_git}"):
+            if _git("-C", top, "checkout", head, "--", in_git):
+                restored.append(rel)
+            else:
+                kept.append(f"{rel}（还原没成功）")
+        elif not t.get("existed"):
+            if path.is_file() or path.is_symlink():
+                path.unlink()
+            removed.append(rel)
+        else:
+            kept.append(f"{rel}（不在 git 里，没法还原）")
+    r["undone"] = True
+    _save_rounds(root, rid, rounds)
+    said = []
+    if restored:
+        said.append(f"还原了 {len(restored)} 个：" + "、".join(restored[:10]))
+    if removed:
+        said.append(f"删掉了这一轮新建的 {len(removed)} 个：" + "、".join(removed[:10]))
+    if kept:
+        said.append("没动：" + "、".join(kept[:10]))
+    text = "撤销了这一轮在项目文件夹里的改动。" + "；".join(said) if (restored or removed) else "这一轮的改动没有能撤销的。" + "；".join(said)
+    from . import thread
+    thread.add(root, rid, "system", "say", text, dedupe=f"folder-undo:{round_id}")
+    return text
+
+
+def undoable(root, rid, round_id):
+    return any(x.get("id") == round_id and not x.get("undone") for x in _rounds(root, rid))
 
 
 RELATED, RELATED_CHARS = 8, 600

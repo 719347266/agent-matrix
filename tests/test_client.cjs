@@ -1557,6 +1557,9 @@ function reset(item) {
   const told = evaluate(`xbHim({id:"t1",from:"xiaobo",kind:"thread",model:"系统",text:"改了「需求文档」记忆模板的「必有内容」，加了一句：「每个状态一张原型图」。不对的话点「撤销」改回去。",undo:{kind:"需求文档",v:2}},false)`);
   assert.match(told, /改了「需求文档」记忆模板[\s\S]*onclick="specUndo\(&quot;需求文档&quot;,2\)">撤销</, "said in the conversation, with 撤销 right there");
   assert.match(evaluate(`xbHim({id:"m9",from:"xiaobo",text:"好",actions:[{ok:true,text:"改了「需求文档」记忆模板的「标题」",undo:{kind:"需求文档",v:3}}]},false)`), /specUndo\(&quot;需求文档&quot;,3\)/);
+  const round = evaluate(`xbHim({id:"t2",from:"xiaobo",kind:"thread",model:"系统",sender:"system",text:"这一轮在项目文件夹（/p/纸月）里改了这些文件：a.md、d.md",undo:{rid:"recR1abcdef",round:"0123456789ab"}},false)`);
+  assert.match(round, /改了这些文件[\s\S]*onclick="xbFolderUndo\(&quot;recR1abcdef&quot;,&quot;0123456789ab&quot;\)">撤销这一轮的改动</, "a run's changes in a git folder: taken back right in the conversation");
+  assert.doesNotMatch(evaluate(`xbHim({id:"t3",from:"xiaobo",kind:"thread",model:"系统",sender:"system",text:"这一轮在项目文件夹（/p/纸月）里改了这些文件：a.md",undo:null},false)`), /撤销/, "outside git, or taken back already: only the list");
   assert.doesNotMatch(specCards, /<b>周报<\/b>/, "a kind not done yet is a name in one line, not a card");
   // 术语：状态、分区、按钮只用 TERM 里的说法；这些口语和旧叫法在页面上一处都不许出现
   const BANNED = /卡住|要你来|看起来|都不要|都我来|我自己来|办完|AI 问你|等你定|你来做|别人在做|AI 排队|AI 正在做|等你验收|关掉|没办完|恢复（标错了）|先做这件|要你看|等你看|等你确认接不接|AI 问：|等你回答|先放着，在等|不等了，接着做|我去别处做了|小波看进度|全部不做/;
