@@ -49,6 +49,12 @@ def add(root, record_id, sender, kind, text, *, url=None, driver=None, at=None, 
 
 
 URL = re.compile(r"https?://[^\s；;，,)）]+")
+# What the owner did by hand, as its writer puts it in the notebook: reply.Applier.write (挂起, 换交付链接 with its
+# version), deliverables.change (加了交付 vN) and drive.hand_over(by="本人"). The owner's, as a note: an action, not words to the AI, so it does not wait for a reply
+# (reply_timing, the detail's reply state) and is not a correction for the lessons job (it reads 本人 feedback).
+OWNER_ACTS = ("本人挂起：", "本人把交付链接换成", "本人加了交付", "本人把这件事交给了", "本人 把这件事交给了")
+# What happened to a run, not something the AI said: stopped (worker), not done and retried later (itemwork.defer)
+RUN_EVENTS = ("这一轮超时", "GPT 没有启动", "本轮已停止", "没做成，已尝试")
 
 
 def closed(root, record_id, by, how, note=None, at=None):
@@ -88,13 +94,15 @@ def classify(text):
         return "me", "feedback", t[2:], None
     if t.startswith("（整理自"):
         return "me", "feedback", t, None
+    if t.startswith(OWNER_ACTS):
+        return "me", "note", t.removeprefix("本人").lstrip(), url
     if t.startswith("进度："):
         return "ai", "step", t[3:], None
     if t.startswith("卡住："):
         return "ai", "ask", t[3:], None
     if t.startswith("已交付"):  # "已交付：<url>；…" or "已交付 v2：<url>；…"
         return "ai", "deliver", t.split("；", 1)[-1] if "；" in t else t, url
-    if "开始处理" in t or "并入（" in t or t.startswith(("这一轮超时", "GPT 没有启动")):
+    if "开始处理" in t or "并入（" in t or t.startswith(RUN_EVENTS) or ("。已排队，将在" in t and t.endswith("重试。")):
         return "system", "say", t, None
     return "ai", "say", t, url
 
@@ -179,9 +187,13 @@ def history(root, record_ids=None):
         out = {}
         for rid, at, sender, kind, text, url, driver, dedupe in db.execute(
                 "SELECT record_id, at, sender, kind, text, url, driver, dedupe FROM messages" + q + " ORDER BY at, id", args):
-            if sender == "ai" and kind == "say" and (dedupe or "").startswith("note:") and text.startswith("本人要改："):
-                sender, kind, text, url = classify(text)
-                driver = None
+            if sender == "ai" and kind == "say" and (dedupe or "").startswith("note:"):
+                # a notebook line stored before classify knew it (the owner's own action, a run event): shown as
+                # whoever it really came from, without the AI's name on it
+                fixed = classify(text)
+                if fixed[0] != "ai":
+                    sender, kind, text, url = fixed
+                    driver = None
             out.setdefault(rid, {"messages": [], "deliverables": []})["messages"].append(
                 {"at": at[5:16].replace("T", " "), "iso_at": at, "from": sender, "kind": kind, "text": text, "url": url, "driver": driver})
         for rid, version, at, summary, url, confirm, assumptions, sources in db.execute(

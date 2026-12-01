@@ -1,3 +1,4 @@
+import { choiceField } from "./choice.js";
 import {
   XB_CHAT, XB_HOME, itemSaid, itemXbOpen, loadChat, loadProjectFolder, xbForItem, xbReq, xbSend,
 } from "./chat.js";
@@ -50,9 +51,9 @@ const blockedAI = i => i.who==="AI" && i.status==="卡住" && !parked(i) && !han
    spoke: the status stays, the item says 「对方已回复」 until the owner answers, goes on, or says to keep waiting */
 const heardBack = i => {
   if(!parked(i)) return null;
-  const th=(D.threads||{})[i.n]||[]; let other=-1, mine=-1, park=-1;
-  th.forEach((m,k)=>{ if(m.from==="me") mine=k; else if(!["ai","system"].includes(m.from)) other=k; else if(m.from==="ai"&&/^本人挂起/.test(m.text||"")) park=k; });
-  return other>mine&&other>park?th[other]:null;
+  const th=(D.threads||{})[i.n]||[]; let other=-1, mine=-1;   // parking it is the owner's own line too (挂起：…)
+  th.forEach((m,k)=>{ if(m.from==="me") mine=k; else if(!["ai","system"].includes(m.from)) other=k; });
+  return other>mine?th[other]:null;
 };
 const planWaits = i => !!(i.plan&&i.plan.state==="waiting") && !["完成","取消","待确认"].includes(i.status);
 const needsYou = i => live(i) && (blockedAI(i) || handedOver(i) || !!heardBack(i) || planWaits(i) || (i.status==="待验收"&&!isWorking(i)) || (i.status==="待确认"&&i.who!=="别人"));
@@ -1342,7 +1343,7 @@ function personPage(name,items,pick,kind,headerOnly=false,identity=null){
     ?`<span>身份：</span><span class="chips" style="margin:0">${PEOPLE_KINDS.map(k=>`<button class="chip ${draftKind===k?"on":""}" onclick="S.pcKindDraft='${k}';render()">${k}</button>`).join("")}</span><button class="btn pri" style="height:24px;padding:0 9px;font-size:12px" onclick="savePersonKind(${q})">保存</button><button class="btn ghost" style="height:24px;padding:0 8px;font-size:12px" onclick="S.pcEditKind=null;S.pcKindDraft=null;render()">取消</button>`
     :`<button class="pc-act" onclick="S.pcEditKind=${q};S.pcKindDraft='${esc(p.kind)}';S.pcMerge=null;render()">修改身份（${esc(p.kind)}）</button>`;
   const mergeCtl=merging
-    ?`<select id="merge-target" style="height:24px;max-width:170px;padding:0 6px;border-radius:6px;border:1px solid var(--line);background:var(--sheet);font-size:12.5px"><option value="">合并到…</option>${others.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button class="btn pri" style="height:24px;padding:0 9px;font-size:12px" onclick="doMergePerson(${q})">确认合并</button><button class="btn ghost" style="height:24px;padding:0 8px;font-size:12px" onclick="S.pcMerge=null;render()">取消</button>`
+    ?`${choiceField({id:"merge-target",label:"合并到",rows:[["","合并到…"],...others.map(n=>[n,n])]})}<button class="btn pri" style="height:24px;padding:0 9px;font-size:12px" onclick="doMergePerson(${q})">确认合并</button><button class="btn ghost" style="height:24px;padding:0 8px;font-size:12px" onclick="S.pcMerge=null;render()">取消</button>`
     :(others.length?`<button class="pc-act" onclick="S.pcMerge=${q};S.pcEditKind=null;render()">角色合并</button>`:"");
   const aliasMeta=aliases.length?`<span class="pc-sep">·</span>${aliases.map(a=>`<span>已合并 ${esc(a)} <button class="pc-act" style="padding:0 4px" onclick="unmergePerson(${esc(JSON.stringify(a))})">拆分</button></span>`).join(" ")}`:"";
   const footBar=`<div class="pc-foot">${kindCtl}${mergeCtl?`<span class="pc-sep">·</span>${mergeCtl}`:""}${aliasMeta}</div>`;

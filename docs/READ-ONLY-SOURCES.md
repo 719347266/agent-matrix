@@ -1,6 +1,6 @@
 # 连接只读资料来源
 
-在「设置 → 数据接入 → 日历、客户与笔记」选择来源。首次连接会检测能否实际读取。状态显示上次成功读取的记录数，读取失败会保留上次成功的资料。暂停会保留本机授权，移除会删除此来源的本机授权与资料快照。需要撤销供应商那一侧的授权时，请到该供应商的应用管理页面操作。
+在「设置 → 数据接入 → 会议与日历、客户或笔记」选择来源。展开来源即可配置。每个来源显示本机当前的接入状态，首次连接时检查能否读取。状态显示上次成功读取的记录数，读取失败会保留上次成功的资料。暂停会保留本机授权，移除会删除此来源的本机授权与资料快照。需要撤销供应商那一侧的授权时，请到该供应商的应用管理页面操作。
 
 在「记忆 → 关于人 → 身边的人」和「记忆 → 关于事情」打开「来源资料」。记录保留原来源和稳定 ID。CRM 客户的公司、商机和往来按供应商的关联 ID 展示。已有本机人物笔记独立保留，小清只引用可唯一匹配的来源背景。
 
@@ -41,3 +41,21 @@ Gmail 的受限 OAuth 范围有独立审核，服务端存储或传输受限数�
 | 思源笔记 | 本人在电脑打开思源，取得本机 API 令牌，在来源表单选择已打开的笔记本及资料类型。 | 通过 127.0.0.1:6806 调用本地接口，只读取所选笔记本的 Markdown 文档。[思源内核 API](https://github.com/siyuan-note/siyuan/blob/master/API.md) |
 
 以上企业 API 已按接口契约用模拟服务验证，未使用个人或企业生产账号。腾讯会议导出以合成的真实格式文件验证；扫描件 PDF 需要重新导出文字版本。
+
+## 来源图标
+
+图标随客户端提供。Google Workspace 使用 Google 标识，Microsoft 365 使用微软品牌资源库的产品图标，其余使用发布方在 App Store 提供的应用图标。
+
+| 产品 | 图标来源 |
+| --- | --- |
+| Google Workspace | [官方页面](https://workspace.google.com/) · [图像](https://www.gstatic.com/images/branding/product/2x/googleg_96dp.png) |
+| Microsoft 365 | [官方页面](https://www.microsoft365.com/) · [图像](https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/svg/m365_48x1.svg) |
+| 腾讯会议 | [官方页面](https://apps.apple.com/cn/app/%E8%85%BE%E8%AE%AF%E4%BC%9A%E8%AE%AE-%E5%A4%9A%E4%BA%BA%E5%AE%9E%E6%97%B6%E8%A7%86%E9%A2%91%E4%BC%9A%E8%AE%AE%E8%BD%AF%E4%BB%B6/id1484048379) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/3f/de/64/3fde649f-3cad-d123-2d03-4ee8c62379fc/AppIcon-Release-0-0-1x_U007epad-0-9-0-85-220.png/512x512bb.jpg) |
+| Salesforce | [官方页面](https://apps.apple.com/us/app/salesforce/id404249815) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/be/ec/04/beec042b-028b-627f-9d97-1401a9d1220f/SalesforceAppIcon-0-0-1x_U007epad-0-1-0-0-0-85-220.png/512x512bb.jpg) |
+| HubSpot | [官方页面](https://apps.apple.com/us/app/hubspot/id1107711722) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/2d/81/c8/2d81c86e-5d0d-26ff-a9a1-7e19106951f5/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg) |
+| Zoho CRM | [官方页面](https://apps.apple.com/us/app/zoho-crm-sales-marketing/id444908810) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/04/bc/12/04bc1266-cdf0-d681-e52a-2c3132ab2078/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg) |
+| 纷享销客 | [官方页面](https://apps.apple.com/cn/app/%E7%BA%B7%E4%BA%AB%E9%94%80%E5%AE%A2-%E6%99%BA%E8%83%BD%E5%9E%8Bcrm/id560969504) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/fe/ea/d0/feead003-b3f1-cc1a-e037-06b048649c4a/AppIcon-0-0-1x_U007emarketing-0-5-0-sRGB-85-220.png/512x512bb.jpg) |
+| 销售易 | [官方页面](https://apps.apple.com/cn/app/%E9%94%80%E5%94%AE%E6%98%93crm/id654720925) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/23/f5/22/23f5220b-457f-b743-eb8e-cffdb835ea6d/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg) |
+| Obsidian | [官方页面](https://apps.apple.com/us/app/obsidian-connected-notes/id1557175442) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9f/6e/41/9f6e419e-d85c-d3b6-550b-40c51bf9ff26/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg) |
+| 语雀 | [官方页面](https://apps.apple.com/cn/app/%E8%AF%AD%E9%9B%80-%E6%96%87%E6%A1%A3%E7%AC%94%E8%AE%B0%E5%92%8C%E7%9F%A5%E8%AF%86%E5%BA%93%E5%B7%A5%E5%85%B7/id1601937668) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ad/37/98/ad3798bf-ca68-42af-fe7d-0aa5ddc58d72/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/512x512bb.jpg) |
+| 思源笔记 | [官方页面](https://apps.apple.com/cn/app/%E6%80%9D%E6%BA%90%E7%AC%94%E8%AE%B0/id1583226508) · [图像](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/13/af/25/13af2556-5daa-fde3-1118-8c57e73f08c6/logo-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg) |

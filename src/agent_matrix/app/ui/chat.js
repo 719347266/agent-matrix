@@ -384,7 +384,7 @@ function xbMe(m,waiting){
   const editing=S.xbEdit===m.id;
   const q=waiting?`<div class="xc-q">${editing?`<span>✎ 正在下方输入框编辑…</span>`:`<button class="lnk" onclick="S.xbQ=S.xbQ==='${esc(m.id)}'?null:'${esc(m.id)}';render()">排队中 ▾</button>`}
     ${S.xbQ===m.id&&!editing?`<div class="xc-qm"><button onclick="xbEditStart('${esc(m.id)}')">编辑</button><button onclick="xbWithdraw('${esc(m.id)}')">取消发送</button></div>`:""}</div>`:"";
-  return `<div class="xc-row me${waiting?" queued":""}"><div class="xc-mine">${m.kind==="thread"?`<div class="xc-who">给执行 AI</div>`:""}${files}${m.text?`<div class="xc-b">${chatText(m.text)}</div>`:""}${q}</div></div>`;
+  return `<div class="xc-row me${waiting?" queued":""}"><div class="xc-mine">${m.kind==="thread"?`<div class="xc-who">${m.note?"记录":"给执行 AI"}</div>`:""}${files}${m.text?`<div class="xc-b">${chatText(m.text)}</div>`:""}${q}</div></div>`;
 }
 function xbHim(m,newest){
   const rows=m.steps||[];

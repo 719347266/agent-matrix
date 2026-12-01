@@ -1,3 +1,4 @@
+import { choiceField, updateChoice } from "./choice.js";
 import {
   accountPage, cloudCall, cloudQrPoll, cloudView, devicesPage, isWin, mbOf, memberPage,
 } from "./account.js";
@@ -364,9 +365,9 @@ function usagePage(){
   if(!u&&!S.usageBusy&&LIVE){S.usageBusy=true;setTimeout(()=>loadUsage(),0);}
   const value=v=>v==null?"未知":String(v).replace(/\B(?=(\d{3})+(?!\d))/g,",");
   const moneyKind={model_reference:"订阅模型计价参考（非扣费）",provider_reported:"供应商响应报告（非账单）",estimate:"按自定义价格估算",billed:"供应商账单实付"};
-  const controls=`<div class="usage-controls"><button class="btn" onclick="S.usageRange='hour';loadUsage()">最近 60 分钟</button><button class="btn" onclick="S.usageRange='today';loadUsage()">今天</button><input type="date" id="usage-from" aria-label="开始日期" value="${esc(S.usageFrom||TODAY)}" onchange="S.usageFrom=this.value"><input type="date" id="usage-to" aria-label="结束日期" value="${esc(S.usageTo||TODAY)}" onchange="S.usageTo=this.value"><button class="btn" onclick="S.usageRange='custom';loadUsage()">查询</button><select aria-label="用量拆分" onchange="S.usageGroup=this.value;loadUsage()">${[["feature","按功能"],["task","按事项"],["conversation","按对话"],["model","按模型"],["provider","按供应商"],["account","按AI账号"]].map(([k,l])=>`<option value="${k}" ${(S.usageGroup||'feature')===k?'selected':''}>${l}</option>`).join("")}</select><button class="btn ghost" onclick="loadUsage()">刷新</button></div>`;
+  const controls=`<div class="usage-controls"><button class="btn" onclick="S.usageRange='hour';loadUsage()">最近 60 分钟</button><button class="btn" onclick="S.usageRange='today';loadUsage()">今天</button><input type="date" id="usage-from" aria-label="开始日期" value="${esc(S.usageFrom||TODAY)}" onchange="S.usageFrom=this.value"><input type="date" id="usage-to" aria-label="结束日期" value="${esc(S.usageTo||TODAY)}" onchange="S.usageTo=this.value"><button class="btn" onclick="S.usageRange='custom';loadUsage()">查询</button>${choiceField({label:"用量拆分",value:S.usageGroup||"feature",change:"S.usageGroup=this.value;loadUsage()",rows:[["feature","按功能"],["task","按事项"],["conversation","按对话"],["model","按模型"],["provider","按供应商"],["account","按AI账号"]]})}<button class="btn ghost" onclick="loadUsage()">刷新</button></div>`;
   if(!u)return controls+`<p class="hint">${S.usageError?esc(S.usageError):"正在读取用量…"}</p>`;
-  return controls+`<div class="usage-summary"><div><small>输入 Token</small><b>${value((u.exact_totals||u.totals)?.input)}</b></div><div><small>输出 Token</small><b>${value((u.exact_totals||u.totals)?.output)}</b></div><div><small>缓存读取</small><b>${value((u.exact_totals||u.totals)?.cache_read)}</b></div><div><small>缓存写入</small><b>${value((u.exact_totals||u.totals)?.cache_write)}</b></div></div><p class="hint">${u.requests||0} 条已记录调用 · ${u.complete_requests||0} 次有完整回执 · ${u.incomplete_requests||0} 次用量不完整。${esc(u.time_basis||"")}</p><div class="list">${(u.costs||[]).map(c=>`<div class="set-row"><div><b>${moneyKind[c.kind]||"费用参考"}</b><p>${esc(c.currency)} ${esc(c.amount)}</p></div></div>`).join("")||'<p class="hint">没有可核验费用。订阅消耗不等于额外扣款；无单价或回执时暂无法估算。</p>'}</div><p class="hint">${esc(u.history_note||"")}${u.started_at?` 开始记录：${new Date(u.started_at*1000).toLocaleString()}`:" 尚无用量记录。"}</p><div class="list">${(u.groups||[]).map(g=>`<div class="set-row"><div><b>${esc(g.label)}</b><p>${g.requests} 次 · 输入 ${value(g.input)} / 输出 ${value(g.output)} · 不完整 ${g.unknown}</p>${(g.costs||[]).map(c=>`<small>${esc(moneyKind[c.kind]||"费用参考")} · ${esc(c.currency)} ${esc(c.amount)}</small>`).join("")}</div></div>`).join("")}</div><details><summary>调用明细（最多 200 条）</summary>${(u.rows||[]).map(r=>`<div class="set-row"><div><b>${esc(r.feature)} · ${esc(r.model)}</b><p>${new Date(r.ended*1000).toLocaleString()} · ${esc(r.provider)} · ${esc(r.account||"账号未记录")} · ${esc(r.plan||"")} · ${r.complete?"有回执":"不完整"}</p><p>输入 ${value(r.tokens?.input)} / 输出 ${value(r.tokens?.output)} · ${esc(r.status)}</p></div></div>`).join("")}</details><div class="vendor-actions"><button class="btn" onclick="loadUsage(true)">回查本产品历史回执</button></div><details><summary>自定义单价（估算，非实际账单）</summary><div class="usage-controls"><input id="usage-provider" placeholder="供应商标识" aria-label="供应商标识"><input id="usage-model" placeholder="模型标识" aria-label="模型标识"><select id="usage-currency" aria-label="币种"><option>USD</option><option>CNY</option><option>EUR</option><option>JPY</option></select><input type="date" id="usage-effective" aria-label="价格生效日期" value="${TODAY}">${[["input","输入"],["output","输出"],["cache_read","缓存读"],["cache_write","缓存写"]].map(([k,l])=>`<input id="usage-price-${k}" placeholder="${l} / 百万Token" aria-label="${l}单价">`).join("")}<button class="btn" onclick="saveUsagePrice()">保存价格</button></div></details>`;
+  return controls+`<div class="usage-summary"><div><small>输入 Token</small><b>${value((u.exact_totals||u.totals)?.input)}</b></div><div><small>输出 Token</small><b>${value((u.exact_totals||u.totals)?.output)}</b></div><div><small>缓存读取</small><b>${value((u.exact_totals||u.totals)?.cache_read)}</b></div><div><small>缓存写入</small><b>${value((u.exact_totals||u.totals)?.cache_write)}</b></div></div><p class="hint">${u.requests||0} 条已记录调用 · ${u.complete_requests||0} 次有完整回执 · ${u.incomplete_requests||0} 次用量不完整。${esc(u.time_basis||"")}</p><div class="list">${(u.costs||[]).map(c=>`<div class="set-row"><div><b>${moneyKind[c.kind]||"费用参考"}</b><p>${esc(c.currency)} ${esc(c.amount)}</p></div></div>`).join("")||'<p class="hint">没有可核验费用。订阅消耗不等于额外扣款；无单价或回执时暂无法估算。</p>'}</div><p class="hint">${esc(u.history_note||"")}${u.started_at?` 开始记录：${new Date(u.started_at*1000).toLocaleString()}`:" 尚无用量记录。"}</p><div class="list">${(u.groups||[]).map(g=>`<div class="set-row"><div><b>${esc(g.label)}</b><p>${g.requests} 次 · 输入 ${value(g.input)} / 输出 ${value(g.output)} · 不完整 ${g.unknown}</p>${(g.costs||[]).map(c=>`<small>${esc(moneyKind[c.kind]||"费用参考")} · ${esc(c.currency)} ${esc(c.amount)}</small>`).join("")}</div></div>`).join("")}</div><details><summary>调用明细（最多 200 条）</summary>${(u.rows||[]).map(r=>`<div class="set-row"><div><b>${esc(r.feature)} · ${esc(r.model)}</b><p>${new Date(r.ended*1000).toLocaleString()} · ${esc(r.provider)} · ${esc(r.account||"账号未记录")} · ${esc(r.plan||"")} · ${r.complete?"有回执":"不完整"}</p><p>输入 ${value(r.tokens?.input)} / 输出 ${value(r.tokens?.output)} · ${esc(r.status)}</p></div></div>`).join("")}</details><div class="vendor-actions"><button class="btn" onclick="loadUsage(true)">回查本产品历史回执</button></div><details><summary>自定义单价（估算，非实际账单）</summary><div class="usage-controls"><input id="usage-provider" placeholder="供应商标识" aria-label="供应商标识"><input id="usage-model" placeholder="模型标识" aria-label="模型标识">${choiceField({id:"usage-currency",label:"币种",rows:["USD","CNY","EUR","JPY"].map(k=>[k,k])})}<input type="date" id="usage-effective" aria-label="价格生效日期" value="${TODAY}">${[["input","输入"],["output","输出"],["cache_read","缓存读"],["cache_write","缓存写"]].map(([k,l])=>`<input id="usage-price-${k}" placeholder="${l} / 百万Token" aria-label="${l}单价">`).join("")}<button class="btn" onclick="saveUsagePrice()">保存价格</button></div></details>`;
 }
 async function loadUsage(backfill=false){
   clearTimeout(loadUsage.timer);S.usageBusy=true;
@@ -426,7 +427,7 @@ function sysPage(){ const s=D.system||{}, st=D.settings||{}, w=D.worker||{}, men
   const want=SET_ALIAS[S.setTab]||S.setTab, tab=SET_PAGES[want]?want:"ai", [title,lead,body]=SET_PAGES[tab](st,s,w);
   return `<div class="set-grid"><div class="set-menu">${menu.map(([cap,rows])=>`${cap?`<div class="set-cap">${cap}</div>`:""}<div class="list">${rows.map(([k,ic,color,label,val])=>
       `<button class="cell ${tab===k?"on":""}" aria-current="${tab===k}" onclick="S.setTab='${k}';render();document.querySelector('.main').scrollTop=0"><span class="ic" style="--ic-c:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${SET_IC[ic]}</svg></span><span class="txt"><span class="lab">${label}</span>${val?`<span class="val">${esc(val)}</span>`:""}</span><span class="chev">›</span></button>`).join("")}</div>`).join("")}</div>
-    <div class="set-page-select"><select aria-label="设置分类" onchange="S.setTab=this.value;render()">${menu.flatMap(([,rows])=>rows).map(([k,,,name])=>`<option value="${k}" ${k===tab?"selected":""}>${esc(name)}</option>`).join("")}</select></div><div class="set-pane"><h2 class="set-title">${title}</h2><p class="set-lead">${lead}</p>${body}</div></div>`;
+    <div class="set-page-select">${choiceField({label:"设置分类",value:tab,rows:menu.flatMap(([,rows])=>rows.map(([k,,,name])=>[k,name])),change:"S.setTab=this.value;render()"})}</div><div class="set-pane"><h2 class="set-title">${title}</h2><p class="set-lead">${lead}</p>${body}</div></div>`;
 }
 const switchCtl=(on,call)=>`<div class="switch ${on?"on":""}" style="margin:0;padding:0;border:0;background:none" role="switch" aria-checked="${!!on}" tabindex="0" onclick="${call}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${call}}"><div class="tr"></div></div>`;
 const toggle=(key,on)=>switchCtl(on,`setSetting('${key}',${!on})`);
@@ -508,8 +509,7 @@ const vendorOf=id=>providerSetup().catalog.find(v=>v.id===id);
 function aiIcon(id){
   const img=brandIcon(id==="bailian"?"aliyun":id==="google"?"gemini":id,26);
   if(img) return img;
-  const name=vendorOf(id)?.name||id;
-  return `<span aria-hidden="true" class="ai-letter">${esc(name.slice(0,1).toUpperCase())}</span>`;
+  return brandIcon("api",26);
 }
 function providerEdit(id,model){
   const old=providerSetup().profiles.find(p=>p.id===id);
@@ -614,7 +614,6 @@ function providerDialog(){
   if(!v) return aiDialog("添加供应商",`<div class="vendor-grid">${a.catalog.map(x=>`<button title="${esc(x.name)}" onclick="providerPick('provider','${x.id}')">${aiIcon(x.id)}<span class="vendor-grid-label">${x.id==="kimi"?"Kimi":esc(x.name)}</span></button>`).join("")}</div>`);
   const p=v.plans[e.plan], fmt=e.format||p.format, model=e.model??p.models[0], busy=!!S.providerBusy;
   const models=[...new Set([...p.models,...(e.fetchedModels||[]),model].filter(Boolean))], custom=e.customModel||!models.length;
-  const selected=(a,b)=>a===b?"selected":"";
   const links=[p.keys&&`<a href="${esc(p.keys)}" target="_blank" rel="noopener">获取 Key ↗</a>`,p.docs[0]&&`<a href="${esc(p.docs[0])}" target="_blank" rel="noopener">官方文档 ↗</a>`].filter(Boolean);
   const planButton=([id,x])=>`<button type="button" aria-pressed="${id===e.plan}" onclick="providerPick('plan','${id}')">${id==="coding"?"订阅":id==="metered"?"按量":id==="agent"?"订阅 · Agent Plan":esc(x.label)}</button>`;
   const formats={anthropic:'Anthropic',openai:'OpenAI Responses',chat:'OpenAI Chat Completions'};
@@ -624,8 +623,8 @@ function providerDialog(){
     ${v.id!=="custom"?`<div class="v-field"><span>套餐类型</span><div class="vendor-segments">${Object.entries(v.plans).map(planButton).join("")}</div></div>`:""}
     <label class="v-field"><span>接入地址</span><input id="provider-base" value="${esc(e.base_url||'')}" oninput="providerInput('base',this.value)" onchange="queueModelLookup()" placeholder="https://…/v1" autocomplete="off"></label>
     <label class="v-field" for="provider-key"><span>API Key</span><input id="provider-key" data-profile="${esc([e.id,e.provider,e.plan].join('|'))}" type="password" autocomplete="new-password" oninput="providerInput('key',this.value)" onchange="queueModelLookup()" placeholder="${e.has_key?'已填 ····'+esc(e.key_last4||'')+'，留空保留':v.id==='custom'?'粘贴 API Key':'粘贴当前套餐的 Key'}"></label>
-    <label class="v-field"><span>接口格式</span><select id="provider-format" onchange="providerPick('format',this.value)">${Object.entries(formats).filter(([k])=>v.id!=="google"||k==="chat").map(([k,l])=>`<option value="${k}" ${selected(k,fmt)}>${l}</option>`).join("")}</select></label>
-    <div class="v-field"><label for="provider-model">模型</label><div class="vendor-model-controls"><select id="provider-model" onchange="S.providerEdit.customModel=!this.value;S.providerEdit.model=this.value;render()">${models.map(m=>`<option value="${esc(m)}" ${!custom&&selected(m,model)}>${esc(m)}${p.models.includes(m)?"（推荐）":""}</option>`).join("")}<option value="" ${custom?'selected':''}>手动输入模型名…</option></select><button class="btn" id="provider-fetch" ${!providerCredentialsReady(e)||e.listState==="loading"?"disabled":""} onclick="fetchProviderModels()">获取模型</button></div></div>
+    <label class="v-field"><span>接口格式</span>${choiceField({id:"provider-format",label:"接口格式",value:fmt,rows:Object.entries(formats).filter(([k])=>v.id!=="google"||k==="chat"),change:"providerPick('format',this.value)"})}</label>
+    <div class="v-field"><label for="provider-model">模型</label><div class="vendor-model-controls">${choiceField({id:"provider-model",label:"模型",value:custom?"":model,rows:[...models.map(m=>[m,m+(p.models.includes(m)?"（推荐）":""),{icon:v.id}]),["","手动输入模型名…"]],change:"S.providerEdit.customModel=!this.value;S.providerEdit.model=this.value;render()"})}<button class="btn" id="provider-fetch" ${!providerCredentialsReady(e)||e.listState==="loading"?"disabled":""} onclick="fetchProviderModels()">获取模型</button></div></div>
     ${custom?`<input id="provider-custom-model" aria-label="模型名称" value="${esc(model||'')}" oninput="providerInput('model',this.value)" placeholder="控制台中的模型名">`:""}
     ${status?`<div role="status" class="${e.listError?'vendor-error':'vendor-note'}">${esc(status)}</div>`:""}
     <label class="v-field"><span>账号名称</span><input id="provider-name" value="${esc(e.name||'')}" oninput="S.providerEdit.name=this.value" placeholder="选填，用于区分账号"></label>
@@ -764,13 +763,21 @@ function taskModelPicker(role,item=null){
   const recommended=!item&&!t.manual?.[role], selected=choices.findIndex(x=>sameTaskModel(x,current)), label=item?"此事项执行模型":role==="plan"?"规划用":"执行用";
   const legacy=item?.ai_for&&(item.provider_for?engName("api:"+item.provider_for):engName(item.ai_for));
   const inherited=item?(legacy?"沿用此事项的 "+legacy:"跟随已设执行模型"):"沿用当前 AI 配置";
-  return `<select aria-label="${label}" onchange="chooseTaskModel('${role}',this,${item?item.n:0})"><option value="" ${!current?"selected":""}>${esc(inherited)}</option>${current&&selected<0?`<option disabled selected>${esc(current.model)} · 暂不可用</option>`:""}${choices.map((x,index)=>`<option value="${esc(JSON.stringify({engine:x.engine,model:x.model,account:x.account}))}" ${selected===index?"selected":""} ${x.available===false?"disabled":""}>${esc(x.label)}${recommended&&selected===index?" · 推荐":""}${x.available===false?" · 暂不可用":""}</option>`).join("")}</select>`;
+  const rows=[["",inherited]];
+  if(current && selected<0) rows.push(["unavailable",current.model+" · 暂不可用",{disabled:true}]);
+  for(const [index,x] of choices.entries()){
+    const key=JSON.stringify({engine:x.engine,model:x.model,account:x.account});
+    const note=[recommended&&selected===index?"推荐":"",x.available===false?"暂不可用":""].filter(Boolean).join(" · ");
+    rows.push([key,x.label,{icon:x.engine==="codex"?"gpt":x.engine,note,disabled:x.available===false}]);
+  }
+  return choiceField({label,rows,value:selected>=0?rows[1+selected][0]:current?"unavailable":"",
+    change:`chooseTaskModel('${role}',this,${item?item.n:0})`});
 }
 async function saveTaskModel(body,control){
   if(control)control.disabled=true;
   try{await api("/api/task-model",body);await load();return true;}
   catch(e){
-    if(control?.options)control.selectedIndex=Array.from(control.options).findIndex(o=>o.defaultSelected);
+    if(control?.dataset?.initial!==undefined)updateChoice(control,control.dataset.initial);
     toast(e.message||"模型设置未保存");return false;
   }finally{if(control)control.disabled=false;}
 }
@@ -780,7 +787,7 @@ function taskModelSection(st){
   const t=st.task_models||{};
   const line=(name,note,ctl)=>`<div class="ai-line task-line"><span class="task-k"><b>${name}</b>${note?`<small>${note}</small>`:""}</span>${ctl}</div>`;
   return `<div class="ai-group task-split" id="set-task-models"><h3>任务分工</h3><div class="ai-list">`
-    +line("交给 AI 后","",`<select aria-label="执行方式" onchange="saveTaskModel({mode:this.value},this)"><option value="confirm" ${t.mode!=="direct"?"selected":""}>先出方案，确认后执行</option><option value="direct" ${t.mode==="direct"?"selected":""}>直接执行</option></select>`)
+    +line("交给 AI 后","",choiceField({label:"执行方式",value:t.mode==="direct"?"direct":"confirm",rows:[["confirm","先出方案，确认后执行"],["direct","直接执行"]],change:"saveTaskModel({mode:this.value},this)"}))
     +line("规划用","分析事项、写方案",taskModelPicker("plan"))
     +line("执行用","按确认的方案完成，可选更省的模型",taskModelPicker("execute"))
     +`</div></div>`;
@@ -840,8 +847,8 @@ function providerRows(){
     return aiLine(p.provider,p.name,subtitle,status,manage,use?"使用":"管理",use?`providerAction('default','${p.id}')`:manage);
   }).join("");
 }
-function modelSelect(opts,cur,action,label="模型"){
-  return `<select class="ai-model" aria-label="${label}" onchange="${action}" ${!action?"disabled":""}>${opts.map(([id,text])=>`<option value="${esc(id)}" ${id===cur?"selected":""}>${esc(text)}</option>`).join("")}</select>`;
+function modelSelect(opts,cur,action,icon=""){
+  return choiceField({cls:"ai-model",label:"模型",rows:opts.map(([v,l])=>[v,l,{icon}]),value:cur,change:action,disabled:!action});
 }
 function activeAi(st,subs){
   const main=st.engine||"codex", x=subs.find(x=>x.name===main), p=main==="api"&&roleProvider(st);
@@ -852,7 +859,7 @@ function activeAi(st,subs){
   }else if(p){
     id=p.provider; name=p.name; status=profileStatus(p);
     const models=[...new Set([p.model,...(vendorOf(p.provider)?.plans[p.plan]?.models||[])])].filter(Boolean);
-    picker=modelSelect([...models.map(m=>[m,m]),["","其他模型…"]],p.model,`providerEdit('${p.id}',this.value);this.value=${esc(JSON.stringify(p.model))}`);
+    picker=modelSelect([...models.map(m=>[m,m]),["","其他模型…"]],p.model,`providerEdit('${p.id}',this.value);this.value=${JSON.stringify(p.model)}`,p.provider);
   }else{
     const d=obDriver(st), legacy=st.api||{}, ready=main==="api"?apiReady(st):main==="cindy"?st.cindy?.ready:d?.online;
     status=[ready?"ok":"",""+(ready?"可用":"待连接")];
@@ -871,7 +878,7 @@ function subModels(x,st){
   const models=x.models?.length?x.models:checked?.models||[];
   const opts=models.map(m=>[m.value,m.label||m.value]);
   if(!opts.some(([v])=>v===cur)) opts.unshift([cur,cur||"账号默认"]);
-  return modelSelect(opts,cur,opts.length>1?`saveModel('${ENG[x.name][2]}',this.value)`:"");
+  return modelSelect(opts,cur,opts.length>1?`saveModel('${ENG[x.name][2]}',this.value)`:"",x.name==="codex"?"gpt":x.name);
 }
 function subSubtitle(x){
   if(x.state==="第三方中转")return ["API",x.relay].filter(Boolean).join(" · ");
@@ -1357,8 +1364,6 @@ const SRC_GROUPS=[
   ["客户",["wecom_customers","salesforce","hubspot","zoho","fxiaoke","xiaoshouyi"]],
   ["笔记",["notion_pages","obsidian","yuque","siyuan"]],
 ];
-// 已能接入、但还没用真实账号完整测过的来源：在同一张卡上标「待实测」。实测通过一个，就从这里删一个
-const SRC_UNTESTED=new Set(["google_workspace","microsoft_workspace","notion_pages","obsidian","salesforce","hubspot","zoho","tencent_meeting","wecom_customers","fxiaoke","xiaoshouyi","yuque","siyuan"]);
 const isCtxSrc=(id,st)=>!!(CONTEXT_DESC[id]&&((st||{}).context_sources||{})[id]);
 const srcName=(id,st)=>(isCtxSrc(id,st)&&st.context_sources[id].name)||SRC_LABELS[id]||id;
 const srcError=(k,s)=>((s[k]||{}).status||{}).error||(((s[k]||{}).accounts||[]).find(a=>a.error)||{}).error||"";
@@ -1408,7 +1413,7 @@ function srcCard(id,name,st,s,rows){
   const rightMeta=configured?`${freqPill}${txt?srcChip(cls,txt):""}`:`<span class="src-add-hint">${pending?"继续接入":"去接入"}</span>`;
   const undo=pending&&(st||{})["want_"+id]?setRow("暂时不接","不想接了就取消，以后想接再点「接入」。",`<button class="btn ghost" onclick="setSetting('want_${id}',false)">不接了</button>`):"";
   const bodyRows=rows+(hasPoll?srcPollRow(s,id):"")+undo;
-  const tags=betaTag(id)+(pending?srcTag("未完成","开始接入但还没完成，不影响使用，可随时继续"):"")+(SRC_UNTESTED.has(id)?srcTag("待实测","已能接入，还没用真实账号完整测过"):"");
+  const tags=betaTag(id)+(pending?srcTag("未完成","开始接入但还没完成，不影响使用，可随时继续"):"");
   return `<div class="src-card${cls==="bad"?" attn":""}${configured?"":" unconf"}" data-src="${id}">
     <button class="src-head" onclick="toggleSrc('${id}',${open})" aria-expanded="${open}">${brandIcon(id,22)}<span class="src-name">${name}${tags}</span>${rightMeta}<span class="src-chev">${open?"▾":"›"}</span></button>
     ${open?`<div class="src-body"><div class="list">${bodyRows}</div></div>`:""}</div>`;
@@ -1444,9 +1449,9 @@ function contextRows(k,st){
     const pages=["notion_pages","yuque"].includes(k)?["person","project"].map(t=>`<label class="ob-field"><span>${t==="person"?"人物资料":"项目资料"}（每行一个${k==="yuque"?"知识库或文档链接":"页面 ID"}）</span><textarea id="ctx-${t}"></textarea></label>`).join(""):k==="siyuan"?`<div class="vendor-actions">${button("notebooks","选择笔记本")}</div><div id="ctx-books"></div>`:"";
     const folder=["obsidian","tencent_meeting"].includes(k)?input("folder",k==="obsidian"?"笔记库或文件夹":"腾讯会议导出文件夹")+`<div class="vendor-actions">${button("folder","选择文件夹")}</div>`:"";
     const enterprise=k==="tencent_meeting"&&x.enterprise?"<details><summary>使用企业自建应用</summary>"+[["app_id","企业 AppId"],["sdk_id","应用 SdkId"],["secret_id","企业 AK","password"],["secret_key","企业 SK","password"],["user","本人企业用户 ID"],["ticket_file","管理员更新的本机 STS 票据文件"]].map(args=>input(...args)).join("")+"</details>":"";
-    const dc=k==="zoho"?`<label class="ob-field"><span>数据中心</span><select id="ctx-dc">${[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].filter(([v])=>!x.regions?.length||x.regions.includes(v)).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>`:"";
+    const dc=k==="zoho"?`<label class="ob-field"><span>数据中心</span>${choiceField({id:"ctx-dc",label:"数据中心",rows:[["cn","中国"],["us","美国"],["eu","欧洲"],["in","印度"],["au","澳大利亚"],["jp","日本"],["ca","加拿大"],["sa","沙特阿拉伯"]].filter(([v])=>!x.regions?.length||x.regions.includes(v))})}</label>`:"";
     const fields=(CRM_FIELDS[k]||[]).map(args=>input(...args)).join("");
-    const deal=k==="fxiaoke"?'<label class="ob-field"><span>商机对象</span><select id="ctx-deal_object"><option>NewOpportunityObj</option><option>SalesOpportunityObj</option><option>OpportunityObj</option></select></label>':"";
+    const deal=k==="fxiaoke"?`<label class="ob-field"><span>商机对象</span>${choiceField({id:"ctx-deal_object",label:"商机对象",rows:["NewOpportunityObj","SalesOpportunityObj","OpportunityObj"].map(v=>[v,v])})}</label>`:"";
     const auth=x.oauth?button("authorize","通过账号授权","btn pri"):!folder&&!pages&&!fields?`<p class="hint">如需账号授权，请先配置 ${esc(x.name)} 的开发者应用。</p>`:"";
     form=`<div class="mail-form">${token}${pages}${folder}${enterprise}${dc}${fields}${deal}<div class="vendor-actions">${token||folder||fields?button("connect","检测并接入","btn pri"):""}${auth}${button("close","收起","btn ghost")}</div></div>`;
   }
@@ -1469,7 +1474,7 @@ async function contextAction(kind,op){
     if(kind==="fxiaoke")body.deal_object=val("deal_object");
     body.token=val("token"); body.folder=val("folder");
     body.pages=["person","project"].flatMap(type=>val(type).split(/\s+/).filter(Boolean).map(id=>({kind:type,id})));
-    if(kind==="siyuan") body.pages=Array.from(document.querySelectorAll("#ctx-books select")).filter(el=>el.value).map(el=>({id:el.dataset.book,kind:el.value}));
+    if(kind==="siyuan") body.pages=Array.from(document.querySelectorAll("#ctx-books [data-book]")).filter(el=>el.value).map(el=>({id:el.dataset.book,kind:el.value}));
   }
   const owner=S._authUser;
   S.ctxBusy=true;
@@ -1479,7 +1484,7 @@ async function contextAction(kind,op){
     if(!r.ok) throw Error(r.reply||"读取失败，请重试。");
     if(op==="notebooks"){
       const box=$("#ctx-books");
-      if(box)box.innerHTML=(r.notebooks||[]).map(b=>`<label class="ob-field"><span>${esc(b.name)}</span><select data-book="${esc(b.id)}"><option value="">不导入</option><option value="person">人物资料</option><option value="project">项目资料</option></select></label>`).join("")||"请先在思源打开一个笔记本。";
+      if(box)box.innerHTML=(r.notebooks||[]).map(b=>`<label class="ob-field"><span>${esc(b.name)}</span>${choiceField({book:b.id,label:b.name,rows:[["","不导入"],["person","人物资料"],["project","项目资料"]]})}</label>`).join("")||"请先在思源打开一个笔记本。";
       return;
     }
     if(op==="folder"){if(r.folder&&$("#ctx-folder")) $("#ctx-folder").value=r.folder;return;}

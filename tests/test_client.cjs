@@ -20,6 +20,38 @@ function reset(item) {
 }
 (async () => {
   await loadClient(context, fixture);
+  assert.doesNotMatch(html,/<select\b/i,"all picker entry points use the shared control");
+  context.Event=Event;
+  evaluate(`globalThis.keyFixture=()=>{
+    const rows=[["confirm","确认"],["old","不可用",{disabled:true}],["direct","直接执行"]];
+    const text={textContent:"确认"}, events=[];
+    const field={value:"confirm",dataset:{choices:JSON.stringify(rows)},isConnected:true,querySelector:()=>text,
+      focus(){this.focused=true},setAttribute(){},removeAttribute(){},dispatchEvent(e){if(e.type==="change")events.push(this.value)}};
+    const children=rows.map(([v],i)=>({id:"test-choice-"+i,classList:{add(){},remove(){}},getAttribute:()=>String(v==="old")}));
+    opened={button:field,rows,index:0,observer:{disconnect(){}},menu:{children,setAttribute(){},remove(){}}};
+    return {field,text,events};
+  }; globalThis.pressChoice=key=>choiceKeys({key,preventDefault(){},stopPropagation(){}})`);
+  evaluate('globalThis.pick=keyFixture();pressChoice("ArrowDown")');assert.equal(evaluate("opened.index"),2);
+  evaluate('pressChoice("ArrowUp")');assert.equal(evaluate("opened.index"),0);
+  evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.deepEqual(plain("pick.events"),["direct"]);
+  assert.equal(evaluate("pick.text.textContent"),"直接执行");assert.equal(evaluate("pick.field.focused"),true);
+  evaluate('globalThis.pick=keyFixture();pressChoice("ArrowDown");pressChoice("Escape")');
+  assert.deepEqual(plain("pick.events"),[]);assert.equal(evaluate("pick.field.value"),"confirm");
+  {
+    const previousApi=context.api, previousLoad=context.load, writes=[];
+    try {
+      context.api=async(path,body)=>{writes.push([path,body.mode]);return {ok:true};};
+      context.load=async()=>{};
+      const change=evaluate("taskModelSection(D.settings)").match(/aria-label="执行方式"[^>]*onchange="([^"]+)"/)[1];
+      evaluate('globalThis.pick=keyFixture();pick.field.dataset.initial="confirm";pick.field.dispatchEvent=function(){globalThis.saveAttempt='+change+'}');
+      evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.equal(await evaluate("saveAttempt"),true);
+      assert.deepEqual(writes,[["/api/task-model","direct"]]);assert.equal(evaluate("pick.field.value"),"direct");
+      context.api=async()=>{throw Error("网络暂时不可用");};
+      evaluate('globalThis.pick=keyFixture();pick.field.dataset.initial="confirm";pick.field.dispatchEvent=function(){globalThis.saveAttempt='+change+'}');
+      evaluate('pressChoice("ArrowDown");pressChoice("Enter")');assert.equal(await evaluate("saveAttempt"),false);
+      assert.equal(evaluate("pick.field.value"),"confirm");assert.equal(evaluate("pick.text.textContent"),"确认");
+    } finally {context.api=previousApi;context.load=previousLoad;}
+  }
   reset({n:45,title:"测试事项",status:"待确认",who:"AI"});
   assert.match(evaluate("sideHTML()"),/go\('calendar'\)/);
   assert.equal(evaluate('rowDate({created:"2026-11-27T09:00"})'),"", "no due date: the row says nothing about dates");
@@ -183,8 +215,8 @@ function reset(item) {
   const grid=evaluate('providerDialog()');
   assert.match(grid, /vendor-grid[\s\S]*智谱/);
   assert.match(grid, /title="Kimi（月之暗面）"[^>]*>[\s\S]*?src="\/brands\/kimi.png"[\s\S]*?class="vendor-grid-label">Kimi<\/span>/);
-  for(const [id,letter] of [["ark","火"],["tencent","腾"],["mimo","小"],["siliconflow","硅"],["minimax","M"],["custom","自"]]){
-    assert.match(evaluate(`aiIcon("${id}")`),new RegExp('class="ai-letter">'+letter+'</span>'));
+  for(const [id] of vendors.filter(([id])=>id!=="kimi")){
+    assert.equal(evaluate(`aiIcon("${id}")`), evaluate('brandIcon("api",26)'));
   }
   evaluate('providerPick("provider","kimi")'); assert.match(evaluate('providerDialog()'), /<b>Kimi（月之暗面）<\/b>/);
   evaluate('providerPick("provider","zhipu")'); assert.match(evaluate('providerDialog()'), /vendor-segments[\s\S]*订阅/);
@@ -192,7 +224,8 @@ function reset(item) {
   const offered=evaluate("providerDialog()");
   assert.match(offered,/placeholder="粘贴当前套餐的 Key"/);
   assert.ok(offered.indexOf("fictional-model（推荐）")<offered.indexOf("from-list"));
-  assert.equal((offered.match(/<option value="fictional-model"/g)||[]).length,1);
+  const providerRows=JSON.parse(offered.match(/id="provider-model"[^>]*data-choices="([^"]+)"/)[1].replaceAll("&quot;",'"'));
+  assert.equal(providerRows.filter(([v])=>v==="fictional-model").length,1);
   for (const id of ["wecom","dingtalk","mail","telegram"]){
     assert.ok(evaluate('OB.find(s=>s.key==="tools").body(D.settings,D.system)').includes("obSource('"+id+"')"));
     assert.equal(evaluate("setupChecks().some(c=>c.key==="+JSON.stringify(id)+")"),true);
@@ -1257,6 +1290,10 @@ function reset(item) {
   evaluate("S.xbModel=false");
   assert.match(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",at:"2026-11-27T15:01",model:"Claude · Opus",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /Claude · Opus · 11-27 15:01/);
   assert.doesNotMatch(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /xc-acts/, "the project shows on top, not as a done line");
+  // the owner's words on the item go to the working AI; a note or what the owner did by hand (挂起、换链接) is only on record
+  assert.match(evaluate(`xbMe({id:"t1",from:"me",kind:"thread",text:"退回：少了定价"},false)`), /class="xc-row me"[\s\S]*>给执行 AI<[\s\S]*退回：少了定价/);
+  const kept = evaluate(`xbMe({id:"t2",from:"me",kind:"thread",note:true,text:"挂起：等法务确认第 3 条"},false)`);
+  assert.match(kept, /class="xc-row me"[\s\S]*>记录<[\s\S]*挂起：等法务确认第 3 条/); assert.doesNotMatch(kept, /给执行 AI/);
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}');
   let xc = evaluate("xiaoboPage()");
   for (const label of ["你好，我是小清","今天有哪些待处理事项？","以后给管理层看的文档","向小清提问或下达指令",'class="xc-send"','title="更多操作"','id="xbfile"']) assert.ok(xc.includes(label), label);
@@ -1345,9 +1382,10 @@ function reset(item) {
     evaluate("D.items=D.items.filter(x=>x.n!==301); XB_CHAT={messages:[],thinking:false,loaded:true}"); }
   // 挂起的事对方回了（Jira 评论）、AI 交付了等验收：小清页的进度条直接说、直接点；事项里只在「下一步」卡说一次、按钮只有一份
   { evaluate(`D.items.push({n:302,rid:"rec302",title:"等法务回复合同",status:"卡住",progress:"本人挂起",who:"我",blocker:"等法务回复"},{n:303,rid:"rec303",title:"写本周周报",status:"待验收",who:"AI"});
-      D.threads={...(D.threads||{}),302:[{from:"ai",text:"本人挂起：等法务回复",at:"11-30 10:00"},{from:"jira",driver:"王律师 · Jira",text:"第 3 条改好了，请看",at:"11-30 11:00",url:"https://jira.example/browse/LG-1"}]};
+      D.threads={...(D.threads||{}),302:[{from:"jira",driver:"王律师 · Jira",text:"先挂着吧",at:"11-30 09:00"},{from:"me",kind:"note",text:"挂起：等法务回复",at:"11-30 10:00"},{from:"jira",driver:"王律师 · Jira",text:"第 3 条改好了，请看",at:"11-30 11:00",url:"https://jira.example/browse/LG-1"}]};
       D.deliverables={...(D.deliverables||{}),303:[{v:2,at:"11-30 12:00",summary:"本周周报",url:"https://x.feishu.cn/docx/w2"}]}`);
-    assert.equal(evaluate("heardBack(byN(302)).text"),"第 3 条改好了，请看"); assert.equal(evaluate("needsYou(byN(302))"),true);
+    assert.equal(evaluate("heardBack(byN(302)).text"),"第 3 条改好了，请看", "what they said after it was parked, not before"); assert.equal(evaluate("needsYou(byN(302))"),true);
+    evaluate('D.threads[3025]=D.threads[302].slice(0,2)'); assert.equal(evaluate("heardBack({...byN(302),n:3025})"),null, "they spoke, then the owner parked it: nothing new");
     assert.equal(evaluate("statusOf(byN(302))[0]"),"等待中 · 对方已回复".replace("等待中",evaluate("TERM.status.blocked")));
     const heard=evaluate("xbJobRow(byN(302),true)");
     assert.match(heard,/class="xc-job ask red"[\s\S]*对方已回复<\/b>王律师 · Jira[\s\S]*第 3 条改好了，请看[\s\S]*>继续执行<[\s\S]*keepWaiting\(302\)">继续等/);
@@ -1459,7 +1497,7 @@ function reset(item) {
     assert.match(panel,/先出方案，确认后执行/);
     assert.match(panel,/class="ai-group task-split" id="set-task-models"><h3>任务分工<\/h3><div class="ai-list">/, "the same card as the AI lists above it");
     for(const role of ['规划用','执行用'])assert.ok(panel.includes('aria-label="'+role+'"'));
-    assert.match(panel,/ChatGPT Mini · 推荐 · 暂不可用/);
+    assert.match(panel,/ChatGPT Mini[^<]*推荐 · 暂不可用[^<]*disabled&quot;:true/);
     assert.match(evaluate('planTab({...byN(118),who:"AI",status:"进行中"})'),/此事项改用规划模型/);
     const legacyItem=evaluate('planTab({...byN(118),who:"AI",status:"进行中",ai_for:"claude"})');
     assert.match(legacyItem,/沿用此事项的 /);
@@ -1521,11 +1559,14 @@ function reset(item) {
     assert.match(allSrc,new RegExp(`<div class="src-card[^"]*" data-src="${id}">\\s*<button class="src-head"`), id+" is a source card like the others");
     assert.ok(allSrc.lastIndexOf(">"+group+"<",allSrc.indexOf(`data-src="${id}"`))>allSrc.lastIndexOf('class="src-group-hd"',allSrc.indexOf(`data-src="${id}"`))-60, id+" sits in "+group);
   }
-  assert.match(allSrc,/Obsidian<span class="beta-tag"[^>]*>待实测<\/span>/, "not yet tried with a real account: a small tag in the same row");
+  assert.doesNotMatch(allSrc,/待实测/);
   assert.match(allSrc,/data-src="microsoft_workspace">[\s\S]*?<span class="src-name">Microsoft 365</, "the card shows the name the service gives: Microsoft 365");
   assert.match(allSrc,/data-src="google_workspace">[\s\S]*?<span class="src-name">Google Workspace</);
-  assert.doesNotMatch(allSrc,/飞书<span class="beta-tag"[^>]*>待实测/);
-  assert.match(evaluate('brandIcon("obsidian",22)'),/class="brand-ic"[\s\S]*fill="var\(--subtle\)"/, "no logo: the same plain tile as other icons, not a second style");
+  for(const source of ["tencent_meeting","google_workspace","microsoft_workspace","salesforce","hubspot","zoho","fxiaoke","xiaoshouyi","obsidian","yuque","siyuan"]){
+    const path="/brands/"+source.replaceAll("_","")+".png";
+    assert.ok(evaluate("brandIcon("+JSON.stringify(source)+",22)").includes(path),source);
+    assert.ok(require("fs").existsSync(require("path").join(__dirname,"../src/agent_matrix/app",path)),path);
+  }
   // 原来接好、现在断了的新来源：是待处理，卡片变红并展开
   assert.ok(plain("setupProblems().map(x=>x.key)").includes("hubspot"));
   assert.match(allSrc,/class="src-card attn" data-src="hubspot"/); assert.equal(evaluate('srcIsOpen("hubspot",D.settings,D.system)'),true);
