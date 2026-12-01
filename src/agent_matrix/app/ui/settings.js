@@ -270,7 +270,7 @@ function permRow(x){
   const [cls,label]=PERM_STATE[x.state]||PERM_STATE.unknown, c=(S.permCheck||{})[x.key]||{}, opened=(S.permOpened||{})[x.key];
   const why=(x.why||[]).map(esc).join("；"), bad=x.state==="off"&&x.problem?`<div class="d perm-bad">${esc(x.problem)}。影响：${esc(x.affects)}</div>`:"";
   const btns=x.state==="on"?`<span class="${cls}">${label}</span>`
-    :`<span class="${cls}">${label}</span><button class="btn ${opened?"":"pri"}" onclick="permGo('${x.key}')">打开设置</button><button class="btn ${opened?"pri":""}" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button>`;
+    :`<span class="${cls}">${label}</span><button class="btn ${opened?"":"pri"}" onclick="permGo('${x.open||x.key}')">打开设置</button><button class="btn ${opened?"pri":""}" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button>`;
   const below=c.busy?`<div class="d">${esc(c.text||"正在检测…")}</div>`:c.error?`<div class="d perm-bad">${esc(c.error)}</div>`
     :x.state!=="on"?`<details class="wx-how" ${opened?"open":""}><summary>怎么开</summary><p class="d">${esc(x.fix||"")}</p></details>`:"";
   return setRow(esc(x.title),why+bad,btns,below);
@@ -282,7 +282,7 @@ function permCard(){
   const off=permItems().filter(x=>x.state==="off"); if(!off.length||S.permHide) return "";
   return `<div class="perm-card" role="alert"><div class="perm-h"><b>需要你处理：${off.length} 项系统权限没开</b><button class="lnk" onclick="S.permHide=true;render()">先收起</button></div>${off.map(x=>{ const c=(S.permCheck||{})[x.key]||{};
     return `<div class="perm-i"><div class="perm-t"><b>${esc(x.title)}</b>${x.problem?`：${esc(x.problem)}`:""}<div class="d">影响：${esc(x.affects)}。${esc(x.fix||"")}</div>${c.error?`<div class="d perm-bad">${esc(c.error)}</div>`:""}</div>
-      <div class="perm-b"><button class="btn pri" onclick="permGo('${x.key}')">打开设置</button><button class="btn" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button></div></div>`; }).join("")}</div>`;
+      <div class="perm-b"><button class="btn pri" onclick="permGo('${x.open||x.key}')">打开设置</button><button class="btn" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button></div></div>`; }).join("")}</div>`;
 }
 async function permGo(key){
   if(!LIVE) return toast("演示模式下无法打开系统设置");

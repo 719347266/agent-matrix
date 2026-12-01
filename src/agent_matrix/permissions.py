@@ -353,8 +353,14 @@ def view(root, config=None, *, home=None, platform=None, self_check=True, shell=
                 state = said if said in ("on", "off") else "unknown"
                 problem = (shell.get("background_detail") or _job_problem(job)
                            or "「超级清单后台」不在后台运行（登录项里被关掉，或后台任务没装上）") if state == "off" else ""
-            out.append({**x, "state": state, "problem": problem, "affects": AFFECTS[x["key"]], "fix": FIX[x["key"]],
-                        "settings": MAC_SETTINGS[x["key"]]})
+            fix, go = FIX[x["key"]], x["key"]
+            crashing = job.get("why") == "crashing" or (shell.get("background") == "off" and shell.get("last_exit") not in (None, 0))
+            if x["key"] == "background" and state == "off" and crashing and "fda" in [y["key"] for y in out if y["state"] == "off"]:
+                fix, go = "先处理上面的「完全磁盘访问」：把「超级清单后台」关掉再打开。它好了，后台任务就能自己起来", "fda"
+            elif x["key"] == "background" and state == "off" and crashing:
+                fix = "打开日志文件夹看 listen.log 最后的报错，或在菜单栏点「重启监听」；还不行就把诊断信息发给我们"
+            out.append({**x, "state": state, "problem": problem, "affects": AFFECTS[x["key"]], "fix": fix,
+                        "settings": MAC_SETTINGS[go], "open": go})
     else:
         seen = windows if windows is not None else (windows_checks(root, install_dir=install_dir_windows()) if self_check else {})
         for x in items:

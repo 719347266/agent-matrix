@@ -213,6 +213,9 @@ class Background(unittest.TestCase):
         self.assertEqual(got["background"][0], "off")
         self.assertIn("退出码 1", got["background"][1])
         self.assertIn("重启电脑后不会自己起来", got["background"][1])
+        bg = next(x for x in v["items"] if x["key"] == "background")
+        self.assertEqual((bg["open"], bg["settings"]), ("fda", perms.MAC_SETTINGS["fda"]), "its fix is the folder permission, not 登录项")
+        self.assertIn("完全磁盘访问", bg["fix"])
         log.write_text("ModuleNotFoundError: No module named 'x'\n")
         self.assertFalse(perms.launchd_job(501, run=run)["hung_at_start"], "another reason: not blamed on the permission")
 

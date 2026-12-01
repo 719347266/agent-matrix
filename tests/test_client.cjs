@@ -356,6 +356,7 @@ function reset(item) {
       "超级清单的通知被关掉了","登录项里「超级清单后台」被关掉了","permGo('fda')","permGo('notify')","permGo('background')","已开启，检测","先收起"]) assert.ok(card.includes(label), label);
     assert.match(evaluate('OB.find(o=>o.key==="perms").body()'),/还有 3 项没开/);
     assert.match(evaluate('S.setTab="perm"; sysPage()'),/读的时候被系统挂起/, "the same in 设置 → 系统权限");
+    evaluate(`D.permissions.items[2].open="fda"`); assert.match(evaluate("permCard()"),/permGo\('fda'\)[\s\S]*permGo\('notify'\)[\s\S]*permGo\('fda'\)/, "a background that cannot start because of the folders opens 完全磁盘访问");
     evaluate('S.permHide=true'); assert.equal(evaluate("permCard()"),"","put away for now");
     evaluate(`S.permHide=false; S.shellPerm=null; D.permissions={platform:"mac",items:[],off:[]}`);
     assert.match(evaluate('OB.find(o=>o.key==="perms").body()'),/不需要额外的系统权限/);
