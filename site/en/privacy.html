@@ -13,15 +13,15 @@
 <main class="doc">
 <a class="home" href="/en/">Hyper List</a><a class="home alt" href="/privacy" hreflang="zh-CN" lang="zh-CN">中文</a>
 <h1>Privacy Policy</h1>
-<p class="meta">Last updated: November 30, 2026 · Effective: November 30, 2026</p>
+<p class="meta">Last updated: December 1, 2026 · Effective: December 1, 2026</p>
 <p class="note">This English version is a translation for reference. If it differs from the <a href="/privacy" hreflang="zh-CN">Chinese version</a>, the Chinese version prevails.</p>
 
 <p>Hyper List (超级清单, "the product") is built and run by an independent developer ("we"). We know that what you give the product is some of the most important information in your work, so the product is designed to keep your data on your own computer. This policy explains in plain words what we collect, why, where it is stored, for how long, and how you can see and delete it.</p>
 
-<div class="note"><b>In one sentence:</b> your tasks, chats, meetings, emails and files stay on your own computer. Our servers can't see them and don't keep them. The server only keeps the small amount of information needed for you to sign in and use your membership.</div>
+<div class="note"><b>In one sentence:</b> your tasks, chats, meetings, emails and files stay on your own computer, and our servers don't keep them. The server only keeps the small amount of information needed for you to sign in and use your membership. If you turn on Allow AI access, what an AI you authorized asks for is passed from your computer through our server to it; the server only relays it and doesn't keep it.</div>
 
 <h2>1. What we don't collect</h2>
-<p>The product reads and processes the following on your computer. It is <b>not uploaded to our servers</b>:</p>
+<p>The product reads and processes the following on your computer. It is <b>not uploaded to or stored on our servers</b> (except query results relayed through the server to an AI you authorized after you turn on Allow AI access, see section 4; the server doesn't keep those either):</p>
 <ul>
 <li>your tasks, plans, notes, deliverables and conversations with Clara;</li>
 <li>chats you allow the product to read from WeChat, Feishu, DingTalk, WeCom, Telegram and similar services, meeting notes and transcripts, and email content;</li>
@@ -38,7 +38,8 @@
 <tr><td>Device information: device type (computer or phone), the name you give the device (by default "My computer"; we don't read your computer's name), and when it was last online</td><td>To list your signed-in devices on the Devices page so you can sign any of them out</td></tr>
 <tr><td>Sign-in credentials</td><td>To keep you signed in. The server stores only a non-reversible digest</td></tr>
 <tr><td>Membership and allowance: plan, expiry date, AI credit balance and its history</td><td>To provide the benefits of your plan</td></tr>
-<tr><td>Usage counts: WeChat conversations and meetings used this month</td><td>To apply your plan's allowance. We keep only cryptographically hashed identifiers, so we cannot tell who you chat with or what meetings you hold</td></tr>
+<tr><td>Usage counts: the number of source types connected and tasks collected automatically this month (numbers only, no content), plus cryptographically hashed WeChat conversation and meeting identifiers</td><td>To apply your plan's allowance. The hashes can't be reversed, so we cannot tell who you chat with or what meetings you hold</td></tr>
+<tr><td>Outside AI authorizations (only after you turn on Allow AI access): the AI client's name and callback address, when it was authorized and last used, and non-reversible digests of its access tokens; for each query, the client name, query type, duration and data size</td><td>To let the AI you authorized read your data, to let you see and revoke authorizations, and to troubleshoot and prevent abuse. The content of queries and results is not recorded</td></tr>
 <tr><td>Phone push token (once the mobile app launches)</td><td>To send reminders to your phone</td></tr>
 <tr><td>IP address</td><td>To prevent abusive sign-ups and brute-force attempts. IP addresses are processed non-reversibly for rate limiting, and those records are deleted automatically within 2 days. Our servers don't keep web access logs</td></tr>
 </table>
@@ -46,7 +47,17 @@
 <h2>3. Messages between your phone and computer</h2>
 <p>When you use your phone to view or control Hyper List on your computer, messages between them are <b>end-to-end encrypted</b>. Only your phone and your computer hold the keys; our server only passes along encrypted data and cannot decrypt it. Messages are deleted once delivered, and undelivered ones are deleted when they expire.</p>
 
-<h2>4. Third-party services you choose</h2>
+<h2>4. Allowing outside AI read-only access (optional)</h2>
+<p>This is off by default. After you turn on Allow AI access (允许 AI 访问) under Settings → 数据接入 (Data sources) on your computer, then sign in and click Allow on the Hyper List authorization page, the AI service you authorized (for example ChatGPT, Claude or Doubao) can <b>read</b> your tasks, contacts and meetings:</p>
+<ul>
+<li>Each query is read on your computer, and the result is <b>relayed through our server</b> to that AI service. The server only passes it along in memory and <b>does not store or log</b> the content of queries or results; logs record only which AI client, which kind of query, how long it took and how much data.</li>
+<li>It cannot create, change, send or delete anything.</li>
+<li>Once data reaches the AI service you authorized, that service's own privacy policy and terms apply.</li>
+<li>You can revoke any authorization on your computer at any time. Turning off Allow AI access disconnects immediately and ends every authorization.</li>
+<li>Your computer needs to be on and online while you use it. If it is offline, the AI only gets a message that the Hyper List desktop app isn't running, and no data.</li>
+</ul>
+
+<h2>5. Third-party services you choose</h2>
 <p>You choose and authorize the services below. Data moves directly between your computer and these services, not through our servers, and each service's own privacy policy applies:</p>
 <ul>
 <li><b>AI services</b>: the product uses the AI services you set up yourself (such as AI tools installed on your computer, or AI providers whose key you enter) to organize and carry out tasks. To do what you ask, the relevant content is sent from your computer to the AI service you chose.</li>
@@ -55,34 +66,34 @@
 </ul>
 <p>If we later offer AI that we call on your behalf (AI credits) or online payment, we will update this policy before launch and ask for your consent before you use it.</p>
 
-<h2>5. Service providers we use</h2>
-<p>To send sign-in codes we use Alibaba Cloud's email delivery service, which receives your email address and the code email only to deliver it. The account service is hosted in Tencent Cloud's Singapore data center. Apart from these cases and what the law requires, we don't provide, sell or share your information with any third party, and we don't use it for advertising.</p>
+<h2>6. Service providers we use</h2>
+<p>To send sign-in codes we use Alibaba Cloud's email delivery service, which receives your email address and the code email only to deliver it. The account service is hosted in Tencent Cloud's Singapore data center. Apart from these cases, AI services you authorize through Allow AI access, and what the law requires, we don't provide, sell or share your information with any third party, and we don't use it for advertising.</p>
 
-<h2>6. Where and how long data is stored</h2>
+<h2>7. Where and how long data is stored</h2>
 <ul>
 <li>Every user's email address, device records, credential digests and membership records are stored in Singapore. Tasks, chats, meetings, emails and files stay on your computer.</li>
-<li>Account information is kept until you delete your account; sign-in codes expire within 5 minutes; anti-abuse records are deleted within 2 days; relayed messages are deleted on delivery.</li>
+<li>Account information is kept until you delete your account; sign-in codes expire within 5 minutes; anti-abuse records are deleted within 2 days; relayed messages are deleted on delivery; outside AI authorization records are kept until you revoke them, turn off Allow AI access or delete your account, and revoked records are deleted within 30 days.</li>
 </ul>
 
-<h2>7. Your rights</h2>
+<h2>8. Your rights</h2>
 <ul>
 <li><b>See</b>: under Settings → Account / My Membership / Devices you can see the account, membership and device information we keep about you.</li>
 <li><b>Correct</b>: you can rename devices at any time.</li>
-<li><b>Withdraw</b>: you can disconnect any source, AI service or backup in the product at any time, and sign out any device.</li>
+<li><b>Withdraw</b>: you can disconnect any source, AI service or backup in the product at any time, revoke any outside AI's access, and sign out any device.</li>
 <li><b>Delete your account</b>: request deletion under Settings → Account. There is a 7-day cooling-off period during which you can cancel. After that we delete your account, sign-in identities, devices, membership and any undelivered relay data. Data on your computer isn't affected and stays yours.</li>
 </ul>
 <p>To use any of these rights or ask a question, email us. We reply within 15 working days.</p>
 
-<h2>8. Security</h2>
+<h2>9. Security</h2>
 <p>We protect information on our servers by using HTTPS for all traffic, storing only non-reversible digests of credentials and sign-in codes, signing membership credentials to prevent tampering, opening only the ports we need, and keeping security patches up to date. No system can guarantee absolute security. If a personal information security incident happens, we will notify you as the law requires.</p>
 
-<h2>9. Children</h2>
+<h2>10. Children</h2>
 <p>The product is made for work and isn't intended for children under 14. If you are under 14, use it only with a guardian's consent and guidance.</p>
 
-<h2>10. Changes to this policy</h2>
+<h2>11. Changes to this policy</h2>
 <p>If this policy changes in an important way, we will let you know in the product. You can always find the latest version on this page.</p>
 
-<h2>11. Contact</h2>
+<h2>12. Contact</h2>
 <p>Email: <a href="mailto:ppt1748@gmail.com">ppt1748@gmail.com</a></p>
 </main>
 </body>
