@@ -35,7 +35,7 @@ def snapshot(folder):
                 st = os.stat(path, follow_symlinks=False)
             except OSError:
                 continue
-            out[os.path.relpath(path, folder)] = (st.st_mtime_ns, st.st_size)
+            out[Path(os.path.relpath(path, folder)).as_posix()] = (st.st_mtime_ns, st.st_size)   # the same on Windows
             if len(out) >= SNAPSHOT_FILES:
                 return out
     return out
