@@ -10,7 +10,10 @@ FIELDS=('input','output','cache_read','cache_write','reasoning','embedding')
 ALIASES={'input':('input_tokens','prompt_tokens'),'output':('output_tokens','completion_tokens'),'cache_read':('cache_read_input_tokens','cached_input_tokens','cached'),'cache_write':('cache_creation_input_tokens',),'reasoning':('reasoning_tokens',),'embedding':('embedding_tokens',)}
 
 def owner(root):
-    # Import lazily to keep storage independent of remote authentication calls.
+    """The account this space belongs to (accounts/index.json); the old one-owner file before the move to spaces."""
+    from .spaces import owner_of
+    who=owner_of(root)
+    if who:return who
     path=Path(root)/'state/workspace-owner.json'
     try:return json.loads(path.read_text())['owner']
     except (OSError,ValueError,KeyError):return None
@@ -142,7 +145,7 @@ def _request_usage(rows):
 
 def report(root,start=None,end=None,group='feature'):
     who=owner(root)
-    if not who:return {'rows':[],'totals':{},'incomplete':True,'message':'登录并确认资料归属后开始统计'}
+    if not who:return {'rows':[],'totals':{},'incomplete':True,'message':'登录后开始统计'}
     end=float(end or time.time());start=float(start if start is not None else end-3600)
     if end<start or end-start>366*86400:raise ValueError('日期范围须在一年内')
     rows=_request_usage(latest(root,who));measured_tasks={str(d.get('task')) for _,d in rows if d.get('source')!='external_driver' and d.get('task') is not None};rows=[(rid,d) for rid,d in rows if d.get('source')!='external_driver' or str(d.get('task')) not in measured_tasks];selected=[(rid,d) for rid,d in rows if start<=float(d.get('ended',0))<=end]

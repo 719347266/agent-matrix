@@ -33,7 +33,7 @@
 | AI 执行 | `engines` `itemwork` `drive` `worker` `sessions` `local_sessions` `cindy_pickup` `aidrivers` `wakeup` `modelcheck` `project_locations` `xiaobo_chat` | 引擎调用、领活/干活/交活协议、事项作业、本机 AI 会话、外部 AI 接入、小清聊天 |
 | 业务规则 | `workflow`(Gateway) `reply` `merge` `prework` `meeting_*` `chat_review` `brief_*` `agents/*` `proactive` `reminders` `membership` `assist` `xiaobo` `task_calendar` `linked_sync` `sources/feishu_tasks` `sources/jira` | 提取、合并、状态流转、简报、提醒、会员额度、产品助手 |
 | 外部连接 | `feishu` `bitable` `records` `notion` `storemode` `cloudaccount` `account_gate` `api_profiles` `mailtool` `hymem` `workenv` `accounts` `sources/*`（chats、wechat、wecom、dingtalk、mail、mailoauth、slack、telegram、outside、connect） | 各来源读取、云账号、供应商 API、AI 运行环境 |
-| 存储 | `state` `itemstore` `thread` `inbox` `memory` `activity` `usage` `contacts` `people` `projects` `organization` `library` `tidy` `keydates` `specs` … | 本机数据库读写 |
+| 存储 | `state` `spaces` `itemstore` `thread` `inbox` `memory` `activity` `usage` `contacts` `people` `projects` `organization` `library` `tidy` `keydates` `specs` … | 本机数据库读写 |
 | 基础 | `db` `lifecycle` `models` `config` `schema` `values` `timeutil` `ed25519` `trust` `promptfile` … | 不依赖业务的底座 |
 
 分层由 `tools/archmap.py` + `tests/test_architecture.py` 守着：无向上引用、无循环依赖、只有 `db.py` 连库。
@@ -72,7 +72,8 @@
 | `state/inbox.db` `activity.db` `app-commands.db` `ai-usage.db` `cindy-pickup.sqlite` | 消息、运行日志、按钮命令队列、AI 用量账本、Cindy 领活 |
 | `state/cloud/*.json`（0600/0700） | 登录令牌、会员凭证、固定公钥、本机计数（membership.json）、时钟记录、HMAC 密钥 |
 | `state/xiaobo/` | 小清的档案、计划、对话（对话.jsonl、对话/*.jsonl） |
-| `state/workspace-owner.json` | 这台电脑资料属于哪个账号（账号门禁） |
+| `accounts/index.json` `accounts/README.md` | 资料跟着账号走：每个账号一个空间（结构同上）；数据目录本身是第一个账号的，其他账号在 `accounts/<账号>/`；index.json 的 current 是当前登录（`spaces`） |
+| `state/workspace-owner.json` | 旧版的单一归属文件，迁移到账号空间时读一次、备份后保留不再使用 |
 | 实例专属的 `state/bin/xinxiang`（需要纯英文路径时按数据目录散列存放） | 外部 AI 用的领活命令 |
 | 云端数据库 | 账号、设备、订阅、点数账本、用量计数、加密中转的密文 |
 
@@ -100,7 +101,7 @@
 
 ## 7. 会员与门禁
 
-- 账号门禁（`account_gate`）：必须登录；电脑资料只属于一个账号，不同账号登录会停下并要求认领（先备份）。
+- 账号门禁（`account_gate`）：必须登录。资料跟着账号走（`spaces`）：谁登录就进谁自己的空间，不再认领、不再挡「另一账号的资料」；换账号登录时登录信息直接写进那个账号的空间，停掉旧空间的 AI 员工，后台重启进新空间（Mac 原地 exec，Windows 退出码 75 由客户端立刻再起）。后台、各来源监听、定时任务、远程 MCP 都只为当前空间运行。本机资料不加密。
 - 会员（`membership` → `cloudaccount.credential_state`）：见 `MEMBERSHIP-SECURITY.md`。
 - 产品助手（`assist`）：不看会员。
 

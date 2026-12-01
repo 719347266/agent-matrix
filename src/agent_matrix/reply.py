@@ -725,7 +725,8 @@ def main(argv=None):
     p.add_argument("--message-ref")
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     args = p.parse_args(argv)
-    path = args.config.resolve()
+    from .spaces import resolve_config
+    path = resolve_config(args.config)   # started from the data folder: the account signed in now
     try:
         config = load(path)
         from contextlib import nullcontext

@@ -524,7 +524,8 @@ def main(argv=None):
     p.add_argument("--refresh", action="store_true", help="马上从飞书重读事项，刷新本地快照（小清点完按钮后用）")
     p.add_argument("--clear-resolved", action="store_true", help="清掉已经处理好的旧提示")
     args = p.parse_args(argv)
-    root = args.config.resolve().parent
+    from .spaces import resolve_config
+    root = resolve_config(args.config).parent   # started from the data folder: the account signed in now
     if args.clear_resolved:
         clear_resolved(root)
     if args.test_send:

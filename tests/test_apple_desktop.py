@@ -25,12 +25,12 @@ class AppleDesktopTests(unittest.TestCase):
             if path.endswith('/start'):return {'state':'s'*40,'nonce':'n'*40,'flow_token':'p'*64,'mode':'native','client_id':'com.agent-matrix.monitor'}
             if path.endswith('/complete'):return {'user_id':'fake-user','access_token':'fake-access','refresh_token':'fake-refresh'}
             return {}
-        with patch.object(ca,'_http',side_effect=http),patch.object(ca,'_finish_login') as finish:
+        with patch.object(ca,'_http',side_effect=http),patch.object(ca,'_finish_login',return_value=False) as finish:
             flow=ca.start_apple_native(self.root,self.config,'cn','com.agent-matrix.monitor')
             self.assertNotIn('flow_token',flow)
             self.assertEqual(ca.pending(self.root)['flow_token'],'p'*64)
             with self.assertRaises(ca.CloudError):ca.complete_apple_native(self.root,'wrong','token','code')
-            self.assertEqual(ca.complete_apple_native(self.root,flow['state'],'fake-apple-token','fake-code'),{'state':'done'})
+            self.assertEqual(ca.complete_apple_native(self.root,flow['state'],'fake-apple-token','fake-code'),{'state':'done','switch':False})
             self.assertIsNone(ca.pending(self.root));self.assertEqual(finish.call_args.args[1]['region'],'cn')
         self.assertTrue(all(server=='https://cn.example.invalid' for server,_,_ in calls))
         complete=[body for _,path,body in calls if path.endswith('/complete')][0]

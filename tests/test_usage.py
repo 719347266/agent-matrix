@@ -4,13 +4,13 @@ from decimal import Decimal
 from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
-from agent_matrix import usage,account_gate,db
+from agent_matrix import usage,spaces,db
 from agent_matrix.models import Config
 from agent_matrix.engines import ClaudeRun,CodexRun
 class UsageTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name);self.root.mkdir(exist_ok=True)
-  account_gate.bind(self.root,{'server':'https://example.invalid','user_id':'one'})
+  spaces.for_login(self.root,'https://example.invalid','one')
  def test_codex_resume_costs_only_the_increment_in_range(self):
   base=time.time()-1000
   for rid,sid,at,input_count in [('a','one',1,120),('b','two',2,30),('c','one',3,200),('d','one',4,None)]:
@@ -25,7 +25,7 @@ class UsageTests(unittest.TestCase):
   usage.write(self.root,'r',{**data,'tokens':{'input':n+3,'output':20}},'final')
   report=usage.report(self.root);self.assertEqual(report['requests'],1);self.assertEqual(report['totals']['input'],n+3)
   self.assertNotIn('SECRET',json.dumps(report));self.assertIsNone(report['totals']['embedding'])
-  account_gate.bind(self.root,{'server':'https://example.invalid','user_id':'two'});self.assertEqual(usage.report(self.root)['requests'],0)
+  with patch.object(usage,'owner',return_value=spaces.key('https://example.invalid','two')):self.assertEqual(usage.report(self.root)['requests'],0,'another account sees none of it')
  def test_claude_partial_final_cache_reference_not_bill(self):
   r=usage.attach(ClaudeRun(Config(),self.root),self.root,'事项执行',task='1');m=usage.RunMeter(r)
   partial={'type':'assistant','message':{'id':'msg','model':'claude-real','usage':{'input_tokens':10,'output_tokens':2,'cache_creation_input_tokens':5}}}

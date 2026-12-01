@@ -113,7 +113,8 @@ def _subs_with_models(root, config, subs):
 def token(root):
     """The one token the page and the service share. Made once; two copies starting at the same moment get the same
     one (only one of them can create the file), so a page from one is never refused by the other."""
-    path = Path(root) / "state/app-token"
+    from .spaces import token_path
+    path = token_path(root)
     for _ in range(3):
         try:
             value = path.read_text().strip()
@@ -286,17 +287,20 @@ def cloud_action(root, body):
     from . import cloudaccount as ca
     from .config import load as load_config
     op, config = str(body.get("op") or ""), load_config(root / "config.yaml")
+
+    def landed(result, extra=None):
+        """A sign-in finished. Another account's space: stop this one's AI employee and restart into that space."""
+        if result.get("switch"):
+            from . import spaces
+            spaces.stop_worker(root)
+            return 200, {"ok": True, **result, "restarting": spaces.restart_soon()}
+        return 200, {"ok": True, **result, **(extra() if extra else {})}
     try:
-        if op not in {"methods","login","poll","cancel","email_code","email_login","password_login","apple_native_start","apple_native_complete","logout","claim_local_data","account_deletion","cancel_deletion"}:
+        if op not in {"methods","login","poll","cancel","email_code","email_login","password_login","apple_native_start","apple_native_complete","logout","account_deletion","cancel_deletion"}:
             from .account_gate import require
             from .models import MatrixError
             try:require(root)
             except MatrixError as exc:return 401,{"ok":False,"reply":str(exc)}
-        if op == "claim_local_data":
-            from .account_gate import claim
-            from .models import MatrixError
-            try:return 200,{"ok":True,**claim(root,body.get("confirmation"))}
-            except MatrixError as exc:return 400,{"ok":False,"reply":str(exc)}
         if op == "methods":
             return 200, {"ok": True, "methods": ca.methods(root, config, str(body.get("region") or next(iter(ca.servers(config)), "global")))}
         if op == "account_deletion":
@@ -310,25 +314,27 @@ def cloud_action(root, body):
         if op == "apple_native_start":
             return 200, {"ok":True, **ca.start_apple_native(root,config,str(body.get("region") or ""),str(body.get("client_id") or ""))}
         if op == "apple_native_complete":
-            return 200, {"ok":True, **ca.complete_apple_native(root,body.get("state"),body.get("id_token"),body.get("code"))}
+            return landed(ca.complete_apple_native(root,body.get("state"),body.get("id_token"),body.get("code")))
         if op == "login":
             out = ca.start_login(root, config, str(body.get("region") or ""), str(body.get("provider") or ""))
             webbrowser.open(out["url"])
             return 200, {"ok": True, **out}
         if op == "poll":
-            return 200, {"ok": True, **ca.poll_login(root)}
+            return landed(ca.poll_login(root))
         if op == "password_login":
-            return 200, {"ok": True, **ca.password_login(root, config, str(body.get("region") or next(iter(ca.servers(config)), "global")),
-                                                          body.get("username"), body.get("password"))}
+            return landed(ca.password_login(root, config, str(body.get("region") or next(iter(ca.servers(config)), "global")),
+                                            body.get("username"), body.get("password")))
         if op == "email_code":
             return 200, {"ok": True, **ca.email_code(root, config, str(body.get("region") or ""), body.get("email"))}
         if op == "email_login":
-            return 200, {"ok": True, **ca.email_login(root, config, str(body.get("region") or ""), body.get("email"), body.get("code")),
-                         "cloud": ca.view(root, config)}
+            return landed(ca.email_login(root, config, str(body.get("region") or ""), body.get("email"), body.get("code")),
+                          lambda: {"cloud": ca.view(root, config)})
         if op == "cancel":
             ca.cancel_login(root)
         elif op == "logout":
             ca.logout(root)
+            from . import spaces
+            spaces.stop_worker(root)   # signed out: this account's AI employee stops too
         elif op == "refresh":
             ca.sync(root)
         elif op == "rename":

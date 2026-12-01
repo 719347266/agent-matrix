@@ -340,6 +340,17 @@ function reset(item) {
   assert.match(acct,/<p class="legal-line">登录即表示你同意<a href="https:\/\/hyperlist.example\/terms" target="_blank" rel="noopener">《用户协议》<\/a>和<a href="https:\/\/hyperlist.example\/privacy" target="_blank" rel="noopener">《隐私政策》<\/a><\/p>/);
   assert.doesNotMatch(acct,/type="checkbox"[^>]*协议/, "nothing to tick, nothing in the way");
   assert.match(evaluate("loginGatePage()"),/登录即表示你同意[\s\S]*《隐私政策》/,"dedicated login page shows agreements before onboarding");
+  { // 资料跟着账号走：没有「确认资料归属」「请使用资料所属账号」；换账号时只显示正在打开这个账号自己的资料
+    evaluate('S._keepGate=D.gate; S._keepST=globalThis.setTimeout; D.gate={allowed:false,state:"switch",message:"正在打开这个账号自己的资料…"}');
+    evaluate('globalThis.setTimeout=(f)=>0');   // the page would start waiting for the background to come back
+    const switching=evaluate("loginGatePage()");
+    assert.match(switching,/正在打开你的资料/);
+    assert.doesNotMatch(switching,/确认本机资料归属|请使用资料所属账号|claimLocalData/);
+    evaluate('D.gate={allowed:false,state:"offline",message:"账号服务暂时无法连接"}');
+    assert.match(evaluate("loginGatePage()"),/暂时无法验证登录[\s\S]*重试[\s\S]*退出登录/);
+    assert.equal(evaluate('typeof onboardingActions.claimLocalData'),"undefined","no claim action is left");
+    evaluate('D.gate=S._keepGate; globalThis.setTimeout=S._keepST');
+  }
   evaluate('S.cloudLogin={provider:"apple"}'); assert.match(pane("account"),/等待浏览器授权[\s\S]*cloudCancel\(\)/); evaluate('S.cloudLogin=null');
   { // 专用登录页：Apple 官方样式按钮；没开通的登录方式整行不出现；邮箱验证码展开成表单
     evaluate('S._keepCloud=D.settings.cloud; S._keepM=S.cloudMethods; S._keepAuth=S._authUser; D.settings.cloud={...D.settings.cloud,servers:{cn:true},regions:{cn:"国内"}}; S._authUser=undefined; S.emailLogin=null; S.cloudMethods={cn:[{provider:"apple",configured:true,browser:true,native:false,name:"Apple"},{provider:"dingtalk",configured:false,name:"钉钉"},{provider:"email",configured:true,name:"邮箱"}]}');

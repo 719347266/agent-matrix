@@ -705,8 +705,10 @@ class Listener:
         """One background program per data folder: a second one (two windows opened at once, the installer's own
         start next to the owner's) would serve the same port and do every job twice. Held while this one runs."""
         from .state import _try_lock
-        (self.root / "state").mkdir(parents=True, exist_ok=True)
-        self._only = open(self.root / "state/listen.lock", "a+")
+        from .spaces import base_of
+        base = base_of(self.root)   # one per computer's data folder, whichever account's space it runs for
+        (base / "state").mkdir(parents=True, exist_ok=True)
+        self._only = open(base / "state/listen.lock", "a+")
         try:
             _try_lock(self._only)
             return True
@@ -883,6 +885,8 @@ class Listener:
         if not self.only_copy():
             log("another 小清 background program is already running for", self.root, "· this copy stops")
             return
+        from . import spaces
+        spaces.restartable = True   # signing in with another account restarts this program into that account's space
         config = load(self.path)
         from .itemstore import feishu_free
         self._consumers_started=False;self._consumers=[]
@@ -932,7 +936,10 @@ def main(argv=None):
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     p.add_argument("--status", action="store_true")
     args = p.parse_args(argv)
-    path = args.config.resolve()
+    from . import spaces
+    if not args.status:
+        spaces.migrate(spaces.base_of(args.config.resolve().parent))   # once: an older one-owner folder becomes spaces
+    path = spaces.resolve_config(args.config)   # the space of the account signed in on this computer
     if args.status:
         state = State(path.parent / "state/state.db")
         try:
@@ -941,8 +948,11 @@ def main(argv=None):
             state.close()
         return 0
     if sys.stdout is None:  # started without a console (pythonw on Windows): log to a file
-        (path.parent / "logs").mkdir(exist_ok=True)
+        (path.parent / "logs").mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(path.parent / "logs/listen.log", "a", buffering=1, encoding="utf-8")
+    if not path.exists() and path.parent != spaces.base_of(path.parent):
+        spaces._new_space(spaces.base_of(path.parent), path.parent)
+    os.chdir(path.parent)   # what is opened by a relative path is this account's
     Listener(path).run()
 
 

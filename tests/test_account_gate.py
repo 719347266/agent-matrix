@@ -16,30 +16,33 @@ class GateTests(unittest.TestCase):
   set_setting(self.root,'onboarded',True)
   itemstore.create(self.root,{'标题':'must not leak'})
   d=app.build_state(self.root);self.assertFalse(d['gate']['allowed']);self.assertEqual(d['items'],[]);self.assertNotIn('must not leak',json.dumps(d))
- def test_valid_account_binds_only_empty_workspace(self):
-  self.authenticate();self.assertTrue(gate.status(self.root)['allowed']);self.assertIsNotNone(gate.read_owner(self.root))
- def test_existing_data_needs_explicit_claim_and_backup(self):
+ def test_signed_in_opens_at_once_even_with_data_already_here(self):
   itemstore.create(self.root,{'标题':'keep this data'});self.authenticate()
-  self.assertEqual(gate.status(self.root)['state'],'claim')
-  with self.assertRaises(MatrixError):gate.claim(self.root,'yes')
-  result=gate.claim(self.root,'确认这些本机资料属于当前账号')
-  self.assertIn('备份',result['message']);self.assertTrue(gate.status(self.root)['allowed']);self.assertTrue(list((self.root/'backups').glob('*/items.db')))
+  self.assertTrue(gate.status(self.root)['allowed'],'nothing to claim: no confirmation page')
   self.assertEqual(itemstore.rows(self.root)[0]['标题'],'keep this data')
- def test_cross_account_hidden_and_logout_preserves_data(self):
-  self.authenticate();gate.bind(self.root,self.account);itemstore.create(self.root,{'标题':'first account only'})
-  ca._write(self.root,'account.json',{**self.account,'user_id':'other'})
+ def test_another_accounts_sign_in_moves_to_its_own_space_and_this_data_stays(self):
+  from agent_matrix import spaces
+  self.authenticate();spaces.for_login(self.root,self.account['server'],self.account['user_id'],'first@example.com')
+  itemstore.create(self.root,{'标题':'first account only'})
+  ca._write(self.root,'account.json',{**self.account,'user_id':'other'})   # left by an older version in this space
   with patch.object(ca,'call',return_value={'id':'other'}):
-   d=app.build_state(self.root);self.assertEqual(d['gate']['state'],'different_account');self.assertEqual(d['items'],[])
+   d=app.build_state(self.root);self.assertEqual(d['gate']['state'],'switch');self.assertEqual(d['items'],[])
+  self.assertIsNone(ca.account(self.root),'the other sign-in left this space')
+  other=spaces.current(self.root)
+  self.assertNotEqual(other.resolve(),self.root.resolve());self.assertEqual(ca.account(other)['user_id'],'other')
+  self.assertEqual([r['标题'] for r in itemstore.rows(self.root)],['first account only']);self.assertEqual(itemstore.rows(other),[])
+ def test_logout_preserves_data(self):
+  self.authenticate();itemstore.create(self.root,{'标题':'stays'})
   ca._signed_out(self.root);self.assertEqual(gate.status(self.root)['state'],'login');self.assertTrue(itemstore.rows(self.root))
  def test_timeout_keeps_credentials_and_only_signed_offline_entitlement_allows(self):
-  self.authenticate();gate.bind(self.root,self.account)
+  self.authenticate()
   with patch.object(ca,'call',side_effect=ca.Unreachable()),patch.object(ca,'entitlement',return_value={'exp':time.time()+100}):
    self.assertTrue(gate.status(self.root)['allowed']);self.assertTrue(ca.account(self.root))
   gate._cache.clear()
   with patch.object(ca,'call',side_effect=ca.Unreachable()),patch.object(ca,'entitlement',return_value=None):
    self.assertEqual(gate.status(self.root)['state'],'offline');self.assertTrue(ca.account(self.root))
  def test_offline_reads_share_network_attempt_but_recheck_the_credential(self):
-  self.authenticate();gate.bind(self.root,self.account)
+  self.authenticate()
   with patch.object(ca,"call",side_effect=ca.Unreachable()) as network, patch.object(ca,"entitlement",side_effect=[{"exp":1},None]):
    self.assertTrue(gate.status(self.root)["offline"])
    self.assertEqual(gate.status(self.root)["state"],"offline")

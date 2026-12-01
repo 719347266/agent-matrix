@@ -262,7 +262,8 @@ def text(rep):
 def _post(root, path, body, timeout=200):
     from .config import load
     port = load(Path(root) / "config.yaml").app_port
-    token = (Path(root) / "state/app-token").read_text(encoding="utf-8").strip()
+    from .spaces import token_path
+    token = token_path(root).read_text(encoding="utf-8").strip()
     request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode("utf-8"),
                                      headers={"Content-Type": "application/json", "X-Xinxiang-Token": token})
     try:

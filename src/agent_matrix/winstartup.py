@@ -55,7 +55,8 @@ def probe(root, url):
         reply = conn.getresponse()
         body = reply.read(100)
         if reply.status == 200:
-            token = (Path(root) / "state/app-token").read_text(encoding="ascii").strip()
+            from .spaces import token_path
+            token = token_path(root).read_text(encoding="ascii").strip()
             if (
                 re.fullmatch("[a-f0-9]{32}", token)
                 and body == sha256(("startup:" + token).encode()).hexdigest().encode()

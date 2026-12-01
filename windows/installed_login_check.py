@@ -89,12 +89,69 @@ def check_page(page, password, root, uid, shots):
     print("PASS All is the default; New Tasks shows the open item and drops it when completed; no purchase menu")
 
 
+def check_switch(page, password, root, codes, port):
+    """Data follows the account: another account signs in on this computer, then the first one again."""
+    def answering():
+        try:
+            with urlopen(f"http://127.0.0.1:{port}/api/startup", timeout=2) as reply:
+                return reply.status == 200
+        except OSError:
+            return False
+
+    def restarted():
+        down, deadline = False, time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if not answering():
+                down = True
+            elif down:
+                return True
+            time.sleep(0.1)
+        raise RuntimeError("The background program did not start again for the new account")
+
+    def sign_in_by_email(address):
+        page.evaluate("async a => await api('/api/cloud', {op:'email_code', region:'cn', email:a})", address)
+        code = [c for to, c in codes if to == address][-1]
+        return page.evaluate("async ([a, c]) => await api('/api/cloud', {op:'email_login', region:'cn', email:a, code:c})",
+                             [address, code])
+
+    page.evaluate("async () => await api('/api/cloud', {op:'logout'})")
+    reply = sign_in_by_email("owner@example.com")
+    assert reply.get("switch"), reply
+    restarted()
+    page.reload()
+    page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
+    assert page.evaluate("D.items.length") == 0, "a new account starts with its own empty space"
+    index = json.loads((root / "accounts/index.json").read_text(encoding="utf-8"))
+    space = index["accounts"][index["current"]]["dir"]
+    assert space.startswith("accounts/owner@example.com-") and (root / space / "config.yaml").is_file(), index
+    assert "owner@example.com" in (root / "accounts/README.md").read_text(encoding="utf-8")
+    print("PASS another account signs in: the background starts again in that account's own empty space")
+    page.evaluate("async () => await api('/api/cloud', {op:'logout'})")
+    reply = page.evaluate("async p => await api('/api/cloud', {op:'password_login', region:'cn', username:'dev@hyperlist.top', password:p})",
+                          password)
+    assert reply.get("switch"), reply
+    restarted()
+    page.reload()
+    page.wait_for_function("window.D?.gate?.allowed === true", timeout=60000)
+    assert page.evaluate("D.items.some(i => i.title === '验收用的新任务')"), "the first account's data is back as it was"
+    print("PASS the first account signs in again: its own data, nothing of the other account's")
+
+
 def check_install(python, folder, shots):
     root = folder / "验收 client"
     settings = Settings(_env_file=None, environment="test", region="cn",
                         database_url=f"sqlite:///{(folder / 'account.db').as_posix()}",
-                        jwt_secret=secrets.token_urlsafe(48), enabled_login_methods=[])
+                        jwt_secret=secrets.token_urlsafe(48), enabled_login_methods=[],
+                        email_login_enabled=True, otp_interval=0)
     app = create_app(settings)
+    codes = []
+
+    class Codes:
+        ready = True
+
+        def send(self, destination, code):
+            codes.append((destination, code))
+    app.state.code_sender = Codes()
     Base.metadata.create_all(app.state.engine)
     password = secrets.token_urlsafe(32)
     with app.state.sessions.begin() as db:
@@ -137,6 +194,7 @@ def check_install(python, folder, shots):
                 page = browser.new_page(viewport={"width": 1440, "height": 950})
                 page.goto("http://127.0.0.1:47993/")
                 check_page(page, password, root, uid, shots)
+                check_switch(page, password, root, codes, 47993)
                 browser.close()
         finally:
             if client.poll() is None:

@@ -1,0 +1,232 @@
+"""Local data follows the account: one space per account, the one-owner folder moved over once, switching cleanly."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from agent_matrix import app, cloudaccount as ca, itemstore, spaces, winclient
+from agent_matrix.config import load as load_config, save as save_config
+
+SERVER = "https://sg.example.test"
+OWNER, DEV = "owner-user-0001", "dev-user-0002"
+
+
+def files(root):
+    """Every file under a folder with its bytes (to prove nothing of an account's data moved or changed)."""
+    root = Path(root)
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+class Spaces(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        winclient.ensure_config(self.base)
+        config = load_config(self.base / "config.yaml")
+        config.app_port, config.cloud_global_url, config.owner_name = 47999, "http://127.0.0.1:48021", "本人"
+        save_config(self.base / "config.yaml", config)
+
+    def sign_in(self, root, user_id, **extra):
+        ca._write(root, "account.json", {"server": SERVER, "region": "global", "provider": "email", "user_id": user_id,
+                                         "access_token": "a", "refresh_token": "r", "access_until": time.time() + 999, **extra})
+
+    def legacy(self, owner=OWNER, signed=None):
+        """The folder as the one-owner version left it."""
+        itemstore.create(self.base, {"标题": "本人的事"})
+        (self.base / "notes").mkdir()
+        (self.base / "notes" / "a.md").write_text("本人的笔记", encoding="utf-8")
+        if owner:
+            (self.base / "state/workspace-owner.json").write_text(json.dumps({"version": 1, "owner": spaces.key(SERVER, owner)}))
+        if signed:
+            self.sign_in(self.base, signed)
+            ca._write(self.base, "devices.json", {signed: {"device_id": "d1", "device_token": "t1"}})
+            ca._write(self.base, "cache.json", {"identities": [{"provider": "email", "email": "dev@hyperlist.top"}]})
+            ca._write(self.base, "wechat.json", {"chats": {"x": {"name": "群"}}})
+            (ca.folder(self.base) / "keys").mkdir(exist_ok=True)
+            (ca.folder(self.base) / "keys" / f"{signed}.key").write_text("k" * 64)
+
+    def data_files(self):
+        return {k: v for k, v in files(self.base).items()
+                if not k.startswith(("accounts/", "backups/", "state/cloud/", "state/accounts-lock"))}
+
+    # ---- migration ----------------------------------------------------------------------------------------
+
+    def test_owner_signed_in_keeps_the_folder_as_their_space_and_nothing_moves(self):
+        self.legacy(signed=OWNER)
+        before = self.data_files()
+        data = spaces.migrate(self.base)
+        k = spaces.key(SERVER, OWNER)
+        self.assertEqual(data["current"], k)
+        self.assertEqual(data["accounts"][k]["dir"], ".")
+        self.assertEqual(spaces.current(self.base).resolve(), self.base.resolve())
+        self.assertEqual(self.data_files(), before, "the owner's data stays exactly where it was")
+        self.assertEqual(ca.account(self.base)["user_id"], OWNER)
+        backup = self.base / data["backup"]
+        self.assertTrue((backup / "state/workspace-owner.json").is_file() and (backup / "state/cloud/account.json").is_file())
+        self.assertFalse((self.base / "accounts" / spaces.JOURNAL).exists())
+        again = spaces.migrate(self.base)
+        self.assertEqual(again, data, "a second run changes nothing")
+        self.assertEqual(len(list((self.base / "backups").iterdir())), 1, "and makes no second backup")
+        readme = (self.base / "accounts/README.md").read_text(encoding="utf-8")
+        self.assertIn("数据目录本身", readme)
+        self.assertIn("index.json", readme)
+
+    def test_signed_in_with_another_account_gets_its_own_space_and_the_owner_data_stays(self):
+        self.legacy(signed=DEV)
+        before = self.data_files()
+        data = spaces.migrate(self.base)
+        dev = data["accounts"][spaces.key(SERVER, DEV)]
+        self.assertTrue(dev["dir"].startswith("accounts/dev@hyperlist.top-"), dev)
+        self.assertEqual(data["current"], spaces.key(SERVER, DEV))
+        mine = spaces.current(self.base)
+        self.assertEqual(mine.resolve(), (self.base / dev["dir"]).resolve())
+        self.assertIsNone(ca.account(self.base), "the owner's space keeps no other account's sign-in")
+        self.assertFalse((ca.folder(self.base) / "wechat.json").exists())
+        self.assertEqual(ca.account(mine)["user_id"], DEV)
+        self.assertTrue((ca.folder(mine) / "wechat.json").is_file())
+        self.assertTrue((ca.folder(mine) / "keys" / f"{DEV}.key").is_file())
+        self.assertEqual(json.loads((ca.folder(mine) / "devices.json").read_text())[DEV]["device_id"], "d1")
+        self.assertEqual(itemstore.rows(mine), [], "a new space starts empty")
+        self.assertEqual([r["标题"] for r in itemstore.rows(self.base)], ["本人的事"])
+        self.assertEqual(self.data_files(), before)
+        config = load_config(mine / "config.yaml")
+        self.assertEqual((config.app_port, config.cloud_global_url, config.item_store), (47999, "http://127.0.0.1:48021", "device"))
+        self.assertNotEqual(config.owner_name, "本人", "the account's own settings are not copied")
+
+    def test_data_without_owner_goes_to_the_first_account_signed_in_without_asking(self):
+        self.legacy(owner=None, signed=OWNER)
+        data = spaces.migrate(self.base)
+        self.assertEqual(data["accounts"][spaces.key(SERVER, OWNER)]["dir"], ".")
+        self.assertEqual(spaces.current(self.base).resolve(), self.base.resolve())
+
+    def test_nobody_signed_in_and_no_owner_waits_for_the_first_sign_in(self):
+        self.legacy(owner=None)
+        self.assertEqual(spaces.migrate(self.base)["accounts"], {})
+        target, switched = spaces.for_login(self.base, SERVER, OWNER, "me@example.com")
+        self.assertEqual((target.resolve(), switched), (self.base.resolve(), False), "the first account takes the folder")
+
+    def test_an_interrupted_migration_finishes_the_next_time(self):
+        self.legacy(signed=DEV)
+        real = spaces.save
+        with patch.object(spaces, "save", side_effect=OSError("power cut")):
+            with self.assertRaises(OSError):
+                spaces.migrate(self.base)
+        self.assertTrue((self.base / "accounts" / spaces.JOURNAL).is_file(), "the plan was written first")
+        self.assertIsNone(spaces.load(self.base))
+        moved = next((self.base / "accounts").glob("dev@hyperlist.top-*"))
+        self.assertTrue((moved / "state/cloud/account.json").is_file())
+        spaces.save = real
+        data = spaces.migrate(self.base)
+        self.assertEqual(data["current"], spaces.key(SERVER, DEV))
+        self.assertEqual(ca.account(spaces.current(self.base))["user_id"], DEV)
+        self.assertFalse((self.base / "accounts" / spaces.JOURNAL).exists())
+
+    # ---- switching ---------------------------------------------------------------------------------------
+
+    def test_dev_and_owner_switch_back_and_forth_each_seeing_only_their_own(self):
+        self.legacy(signed=OWNER)
+        spaces.migrate(self.base)
+        owner_files = self.data_files()
+        ca._signed_out(self.base)
+        dev, switched = spaces.for_login(self.base, SERVER, DEV, "dev@hyperlist.top")
+        self.assertTrue(switched)
+        self.assertEqual(spaces.resolve(self.base).resolve(), dev.resolve())
+        itemstore.create(dev, {"标题": "开发者的事"})
+        self.assertEqual([r["标题"] for r in itemstore.rows(dev)], ["开发者的事"])
+        back, switched = spaces.for_login(dev, SERVER, OWNER)
+        self.assertEqual((back.resolve(), switched), (self.base.resolve(), True))
+        self.assertEqual([r["标题"] for r in itemstore.rows(self.base)], ["本人的事"])
+        self.assertEqual(self.data_files(), owner_files, "the owner's data is untouched by the other account's use")
+        again, switched = spaces.for_login(self.base, SERVER, DEV)
+        self.assertEqual((again.resolve(), switched), (dev.resolve(), True), "the same account always gets the same space")
+        self.assertEqual([r["标题"] for r in itemstore.rows(again)], ["开发者的事"])
+        index = spaces.load(self.base)
+        self.assertEqual(len(index["accounts"]), 2)
+        readme = (self.base / "accounts/README.md").read_text(encoding="utf-8")
+        self.assertIn("dev@hyperlist.top", readme)
+        self.assertIn("当前登录", readme)
+
+    def test_signing_in_writes_into_the_accounts_own_space_and_tells_the_page(self):
+        self.legacy(signed=OWNER)
+        spaces.migrate(self.base)
+        ca._signed_out(self.base)
+        landed = []
+        reply = {"user_id": DEV, "access_token": "a2", "refresh_token": "r2", "expires_in": 3600}
+        with patch.object(ca, "_http", return_value=reply), patch.object(ca, "_land", side_effect=lambda root, p, d, n=None: landed.append(root)), \
+                patch.object(spaces, "stop_worker") as stop:
+            status, body = app.cloud_action(self.base, {"op": "password_login", "username": "dev@hyperlist.top", "password": "x"})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["switch"])
+        self.assertFalse(body["restarting"], "outside the background program nothing restarts")
+        self.assertEqual(landed[0].resolve(), spaces.current(self.base).resolve())
+        self.assertNotEqual(landed[0].resolve(), self.base.resolve())
+        stop.assert_called_once_with(self.base)
+        self.assertIsNone(ca.account(self.base))
+
+    def test_logout_stops_that_accounts_ai_employee(self):
+        self.sign_in(self.base, OWNER)
+        with patch.object(ca, "logout"), patch.object(spaces, "stop_worker") as stop:
+            app.cloud_action(self.base, {"op": "logout"})
+        stop.assert_called_once_with(self.base)
+
+    def test_stop_worker_ends_the_process_and_what_it_started(self):
+        if os.name == "nt":
+            self.skipTest("process groups are POSIX; Windows uses taskkill /T")
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        from agent_matrix import workenv
+        workenv.status_path(self.base).parent.mkdir(parents=True, exist_ok=True)
+        workenv.status_path(self.base).write_text(json.dumps({"running": True, "pid": proc.pid}), encoding="utf-8")
+        self.assertTrue(spaces.stop_worker(self.base))
+        self.assertIsNotNone(proc.wait(10))
+
+    # ---- one program per computer, found from the data folder ----------------------------------------------
+
+    def test_programs_started_in_the_data_folder_use_the_current_space(self):
+        self.legacy(signed=OWNER)
+        spaces.migrate(self.base)
+        dev, _ = spaces.for_login(self.base, SERVER, DEV, "dev@hyperlist.top")
+        self.assertEqual(spaces.resolve_config(self.base / "config.yaml"), (dev / "config.yaml").resolve())
+        self.assertEqual(spaces.resolve_config(dev / "config.yaml"), (dev / "config.yaml").resolve(), "a space's own config stays")
+        self.assertEqual(spaces.base_of(dev), self.base.resolve())
+        self.assertEqual(spaces.token_path(dev), spaces.token_path(self.base), "one page token per computer")
+        self.assertEqual(app.token(dev), app.token(self.base))
+
+    def test_only_one_background_program_for_the_whole_data_folder(self):
+        from agent_matrix.listen import Listener
+        self.legacy(signed=OWNER)
+        spaces.migrate(self.base)
+        dev, _ = spaces.for_login(self.base, SERVER, DEV, "dev@hyperlist.top")
+        first = Listener(self.base / "config.yaml")
+        self.assertTrue(first.only_copy())
+        self.addCleanup(first._only.close)
+        self.assertFalse(Listener(dev / "config.yaml").only_copy(), "another account's space cannot start a second one")
+
+    def test_windows_client_starts_the_background_again_at_once_for_the_new_space(self):
+        keeper = winclient.Keeper(self.base, "http://127.0.0.1:47999/")
+
+        class Done:
+            returncode = spaces.RESTART_CODE
+
+            def poll(self):
+                return self.returncode
+        keeper.proc = Done()
+        started = []
+
+        def restart(root):
+            started.append(root)
+            keeper.stopping = True
+            return Done()
+        with patch.object(winclient, "start_listener", side_effect=restart), patch.object(winclient.time, "sleep"):
+            keeper.watch()
+        self.assertEqual(started, [self.base])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -38,3 +38,4 @@ fake-lark-calls.jsonl
 
 # 本机数据备份（数据库、config.yaml）：含个人数据和凭证，不进仓库
 backups/
+/accounts/

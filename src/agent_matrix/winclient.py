@@ -213,10 +213,19 @@ class Keeper:
         self.proc = start_listener(self.root)
 
     def watch(self):
+        from .spaces import RESTART_CODE
+        waited = 0
         while not self.stopping:
-            time.sleep(20)
-            if self.proc and self.proc.poll() is not None and not self.stopping and not serving(self.url):
+            time.sleep(1)
+            waited += 1
+            if not self.proc or self.proc.poll() is None or self.stopping:
+                continue
+            if self.proc.returncode == RESTART_CODE:   # another account signed in: start again, now in its space
+                self.proc = start_listener(self.root)
+                waited = 0
+            elif waited >= 20 and not serving(self.url):
                 self.proc = start_listener(self.root)  # it died and nobody else serves: bring it back
+                waited = 0
 
     def stop(self):
         self.stopping = True
@@ -308,9 +317,15 @@ def main(argv=None):
             return 1
         raise
     if args.headless:
+        from .spaces import RESTART_CODE
         try:
-            while keeper.proc and keeper.proc.poll() is None:
-                time.sleep(1)
+            while keeper.proc:
+                if keeper.proc.poll() is None:
+                    time.sleep(1)
+                elif keeper.proc.returncode == RESTART_CODE:   # another account signed in: again, in its space
+                    keeper.proc = start_listener(root)
+                else:
+                    break
         except KeyboardInterrupt:
             pass
         keeper.stop()

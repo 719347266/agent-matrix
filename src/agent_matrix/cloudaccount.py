@@ -317,8 +317,9 @@ def password_login(root, config, region, username, password, device_name=None):
         raise CloudError(400, "PASSWORD_INVALID", "请输入专用账号密码")
     data = _http(server, "POST", "/v1/auth/password/login", {"username": username, "password": password})
     _drop(root, "pending.json")
-    _finish_login(root, {"server": server, "region": region, "provider": "password"}, data, device_name)
-    return {"state": "done"}
+    switched = _finish_login(root, {"server": server, "region": region, "provider": "password"}, data, device_name,
+                             label=str(username or "").strip().lower())
+    return {"state": "done", "switch": switched}
 
 
 def email_login(root, config, region, address, code, device_name=None):
@@ -335,8 +336,8 @@ def email_login(root, config, region, address, code, device_name=None):
     except CloudError as exc:
         raise _email_error(exc, False) from None
     _drop(root, "pending.json")
-    _finish_login(root, {"server": server, "region": region, "provider": "email"}, data, device_name)
-    return {"state": "done"}
+    switched = _finish_login(root, {"server": server, "region": region, "provider": "email"}, data, device_name, label=address)
+    return {"state": "done", "switch": switched}
 
 
 def start_login(root, config, region, provider):
@@ -378,8 +379,8 @@ def complete_apple_native(root, state, id_token, code):
         raise CloudError(400,"APPLE_CREDENTIAL_INVALID","Apple 未返回完整凭据，请重新登录")
     data=_http(p["server"],"POST","/v1/auth/apple/complete",{"state":p["state"],"flow_token":p["flow_token"],"id_token":id_token,"code":code})
     _drop(root,"pending.json")
-    _finish_login(root,p,data)
-    return {"state":"done"}
+    switched=_finish_login(root,p,data)
+    return {"state":"done","switch":switched}
 
 
 def pending(root):
@@ -418,14 +419,23 @@ def poll_login(root, device_name=None):
         _drop(root, "pending.json")
         raise
     _drop(root, "pending.json")
-    _finish_login(root, p, data, device_name)
-    return {"state": "done"}
+    switched = _finish_login(root, p, data, device_name)
+    return {"state": "done", "switch": switched}
 
 
 DEVICE_NAME = "我的电脑"   # the computer's own name is not sent; the owner renames it in 设备 if they like
 
 
-def _finish_login(root, p, data, name=None):
+def _finish_login(root, p, data, name=None, label=""):
+    """Sign-in done: everything from here goes into this account's own space (its data follows the account).
+    Returns True when that is another space than the one running now (the background then restarts into it)."""
+    from . import spaces
+    root, switched = spaces.for_login(root, p["server"], data["user_id"], label)
+    _land(root, p, data, name)
+    return switched
+
+
+def _land(root, p, data, name=None):
     with _guard(root):
         acc = _save_tokens(root, {"server": p["server"], "region": p["region"], "provider": p["provider"],
                                   "user_id": data["user_id"], "since": time.time()}, data)

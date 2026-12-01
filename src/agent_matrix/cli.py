@@ -60,7 +60,8 @@ def main(argv=None):
     client = None
     locks = ExitStack()
     try:
-        path = args.config.resolve()
+        from .spaces import resolve_config
+        path = resolve_config(args.config)   # started from the data folder: the account signed in now
         root = path.parent
         config = load(path)
         if args.command in LATER:

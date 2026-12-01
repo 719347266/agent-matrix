@@ -241,8 +241,23 @@ function cloudDialog(){
   return "";
 }
 async function cloudCall(body,ms=20000){
-  try{ const r=await api("/api/cloud",body,ms); if(r.cloud&&D.settings) D.settings.cloud=r.cloud; return r; }
+  try{ const r=await api("/api/cloud",body,ms); if(r.switch){ openOwnSpace(); return r; } if(r.cloud&&D.settings) D.settings.cloud=r.cloud; return r; }
   catch(e){ if(e.name==="AbortError"||e instanceof TypeError){ const err=new Error(e.name==="AbortError"?"等待超时，请稍后重试":"连接中断，请检查网络后重试"); err.status=503; throw err; } throw e; }
+}
+/* 换了一个账号登录：资料跟着账号走，后台重新启动进这个账号自己的空间。等它停下再起来（最多一分钟）后重新载入页面。 */
+let switchingSpace=false;
+async function openOwnSpace(){
+  if(switchingSpace) return; switchingSpace=true; S.switchingSpace=true; render();
+  const wait=ms=>new Promise(r=>setTimeout(r,ms)), up=async()=>{ try{ return (await fetch("/api/startup",{cache:"no-store"})).ok; }catch{ return false; } };
+  const deadline=Date.now()+60000; let wentDown=false;
+  await wait(600);
+  while(Date.now()<deadline){
+    const ok=await up();
+    if(!ok) wentDown=true;
+    else if(wentDown||Date.now()>deadline-55000) break;   // back up after the restart (or it never visibly went down)
+    await wait(400);
+  }
+  globalThis.location?.reload?.();
 }
 async function cloudDeleteAccount(){
   if(!(await openConfirm({title:"注销超级清单账号",body:"冷静期后删除云端账号、设备、权益与中转数据。Apple 授权将撤销。本机事项不会由此删除。",confirmText:"申请注销",danger:true}))) return;
@@ -361,7 +376,7 @@ function quotaCard(){
 }
 
 export {
-  APPLE_LOGO, accountPage, cloudCall, cloudDialog, cloudIcon, cloudQrPoll, cloudRegion, cloudView,
+  APPLE_LOGO, accountPage, cloudCall, cloudDialog, cloudIcon, cloudQrPoll, cloudRegion, cloudView, openOwnSpace,
   devicesPage, emailOn, emailRow, isWin, loginMethods, mbOf, memberPage, passwordForm, quotaCard,
 };
 

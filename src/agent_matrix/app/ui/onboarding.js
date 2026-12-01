@@ -1,6 +1,6 @@
 import {
   APPLE_LOGO, cloudCall, cloudIcon, cloudRegion, cloudView, emailOn, emailRow, loginMethods, mbOf,
-  passwordForm,
+  openOwnSpace, passwordForm,
 } from "./account.js";
 import {
   $, D, LIVE, S, api, esc, failing, load, openConfirm, toast, windowsFrame,
@@ -317,13 +317,12 @@ function loginCard(c){
 function loginGatePage(){
   const g=D?.gate;
   if(!D) return `<section class="login-page"><h1>超级清单</h1><p>${failing?"无法连接本机服务，请重试":"正在检查登录状态…"}</p>${failing?'<button class="btn" onclick="load()">重试</button>':""}</section>`;
-  if(g?.state==="claim")return `<section class="login-page"><h1>确认本机资料归属</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="claimLocalData()">这些资料属于我，保留并继续</button><button class="btn" onclick="cloudLogout()">换个账号登录</button></section>`;
-  if(g?.state==="different_account"||g?.state==="offline")return `<section class="login-page"><h1>${g.state==="offline"?"暂时无法验证登录":"请使用资料所属账号"}</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="load()">重试</button><button class="btn" onclick="cloudLogout()">退出登录</button></section>`;
+  if(S.switchingSpace||g?.state==="switch"){   // signed in with another account: its own data opens (nothing to confirm)
+    if(g?.state==="switch") setTimeout(openOwnSpace,0);
+    return `<section class="login-page"><h1>正在打开你的资料</h1><p>每个账号的资料各自存放，换账号登录就打开这个账号自己的那一份，其他账号的资料不动。</p></section>`;
+  }
+  if(g?.state==="offline")return `<section class="login-page"><h1>暂时无法验证登录</h1><p>${esc(g.message)}</p><button class="btn pri" onclick="load()">重试</button><button class="btn" onclick="cloudLogout()">退出登录</button></section>`;
   return loginCard(cloudView());
-}
-async function claimLocalData(){
-  if(!(await openConfirm({title:"确认本机资料归属",body:"确认后会先备份已有本机数据，再将这个工作空间关联到当前账号。不会上传事项或记忆。",confirmText:"确认并继续"})))return;
-  try{await cloudCall({op:"claim_local_data",confirmation:"确认这些本机资料属于当前账号"});await load();}catch(e){toast(e.message||"归属确认失败");}
 }
 
 export {
@@ -334,5 +333,5 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const onboardingActions = {
-  OB, claimLocalData, newsClose, obDone, obGo, obOpen, obSource, retryListener, wxProHint, xbAllow,
+  OB, newsClose, obDone, obGo, obOpen, obSource, retryListener, wxProHint, xbAllow,
 };
