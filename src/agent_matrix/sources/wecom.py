@@ -199,6 +199,8 @@ def _chats(cli, since, now, me):
                 continue
             sender = str(m.get("user_name") or "")
             lines.append({"id": str(m.get("send_time")) + sender, "at": str(m.get("send_time") or "")[:16], "sender": sender,
+                          "reply_source": {"identity_known": bool(me), "sender_id": m.get("userid"), "direct_user": m.get("userid"),
+                                           "route": {"kind": "wecom", "chat_id": cid, "group": True}},
                           "text": text, "mine": bool(me) and sender == me})
         chats.append({"id": cid, "name": c.get("chat_name") or c.get("name") or "群聊", "group": True, "lines": lines})
     return chats

@@ -28,7 +28,7 @@ SETTING = "migration:prep-cleanup"
 WAITING = re.compile(r"^\s*等#\d+\s*备材料\s*$")   # what the old 备材料 left on the item it was made for
 DBS = ("items", "xinxiang", "state", "inbox")
 OWN_TABLES = ("messages", "deliverables", "closures", "judgments", "outcomes", "item_projects", "item_versions",
-              "item_organization", "organization_history")   # xinxiang.db tables that hold one item's own rows
+              "item_requesters", "item_organization", "organization_history")   # xinxiang.db tables that hold one item's own rows
 
 
 def _one(value):

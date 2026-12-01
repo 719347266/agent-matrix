@@ -578,6 +578,42 @@ function xiaoboPage(){
 }
 /* 小清的聊天区：小清对话页和事项详情共用这一份（思考过程、切换模型、停止、附件、排队、改写都一样）。
    i：事项详情里用，这件事自己的对话——说第一句时才在小清的对话列表里出现。 */
+const outgoingBusy=new Set();
+function outgoingCard(i,slot){
+  const r=i[slot==="notice"?"draft_notice":"draft_reply"];
+  if(!r)return "";
+  const notice=slot==="notice",who=esc(r.name||"发起人"),key=slot+"-"+i.n;
+  if(["sent","dropped"].includes(r.status)&&XB_CHAT.messages?.some(m=>m.outgoing_slot===(notice?"notify":"reply")))return "";
+  if(r.status==="dropped")return `<div class="xc-system">已决定${notice?"不发群通知":"不用回复 "+who}</div>`;
+  if(r.status==="sent")return `<div class="xc-system">已${notice?"发出群通知":"回复 "+who} · ${esc(r.text)}</div>`;
+  const pending=r.status==="unconfirmed", args=`${i.n},'${slot}'`, disabled=outgoingBusy.has(key)?"disabled":"";
+  const send=pending||!r.where?"":r.compose?`<a class="btn pri" href="${esc(r.compose)}" onclick="this.href=outgoingMail(${args})">${esc(r.where)}</a>`:`<button class="btn pri" ${disabled} onclick="outgoingAct(${args},'send')">${esc(r.where)}</button>`;
+  return `<section class="xc-outgoing"><strong>${notice?"可以这样在群里答复":"可以这样回复"} ${who}</strong>
+    <textarea id="${key}" data-draft="${key}" rows="3" aria-label="回复正文">${esc(r.text)}</textarea>
+    ${pending?'<p>未收到发送回执，请先核对原会话。</p>':""}<div class="acts">${send}<button class="btn" onclick="outgoingAct(${args},'copy')">复制</button><button class="btn ghost" ${disabled} onclick="outgoingAct(${args},'drop')">${notice?"不用通知":"不用回"}</button></div></section>`;
+}
+function outgoingMail(n,slot){
+  const r=byN(n)?.draft_reply;
+  return r?.compose?r.compose+"&body="+encodeURIComponent($("#"+slot+"-"+n)?.value??r.text):"";
+}
+async function outgoingAct(n,slot,action){
+  const i=byN(n),r=i?.[slot==="notice"?"draft_notice":"draft_reply"];
+  if(!r)return;
+  const key=slot+"-"+n,text=($("#"+key)?.value??r.text).trim();
+  if(action==="copy"){
+    try{await navigator.clipboard.writeText(text);toast("已复制");}catch{toast("请选中回复正文复制");}
+    return;
+  }
+  if(outgoingBusy.has(key))return;
+  if(action==="send"&&!text)return toast("请填写回复正文");
+  if(!LIVE&&action==="send")return toast("演示模式不会发送消息");
+  outgoingBusy.add(key);
+  try{
+    if(LIVE)await api("/api/"+slot+"/"+action,{rid:i.rid,text,version:r.version},40000);
+    r.status=action==="send"?"sent":"dropped"; drafts.delete(key); render();
+  }catch(e){toast(e.message||"操作失败，请刷新后核对");}
+  finally{outgoingBusy.delete(key);if(LIVE)await load();}
+}
 function conversationPane(item=null){
   if(item) xbForItem(item);
   return xbChatCol(item);
@@ -598,6 +634,7 @@ function xbChatCol(i=null){
   const replyActions=needsReply?`<div class="xc-reply-acts">${stepButtons(linked).map(b=>btn(linked,b)).join("")}</div>${inlineForm(linked,i?"xbi":"xbc")}`:"";
   const lastHand=linked&&handedOver(linked)&&!linked.handed?.returned?ms.findLast(m=>m.handoff):null;
   const one=m=>{
+    if(m.outgoing_slot)return `<div class="xc-system">${esc(m.text)}</div>`;
     if(m===lastHand){   // 交给你接着聊: right on that line, open the conversation, pick a direction, or say it is settled
       const A=TERM.act;
       return xbHim(m,m===newest)+`<div class="xc-hand">${chatOnBtn(handedChat(linked),"btn pri")}${btn(linked,[A.chatDone,"chat_done",""])}</div>${choiceChips(linked,linked.handed?.choices,true)}`;
@@ -622,7 +659,7 @@ function xbChatCol(i=null){
   const empty=!ms.length&&!XB_CHAT.thinking;
   const status=linked&&!askAt?replyState(linked)+(needsReply?replyActions:""):"";
   const relatedActions=!i&&linked&&!needsReply&&!planWaits(linked)&&!isWorking(linked)?xbJobRow(linked,true):"";
-  const tail=pending+itemLiveTurn(linked)+status+relatedActions;
+  const tail=pending+itemLiveTurn(linked)+status+relatedActions+(linked?outgoingCard(linked,"reply")+outgoingCard(linked,"notice"):"");
   const scroll=`<div class="xc-scroll"><div class="xc${empty&&!i?" empty-chat":" has-msg"}">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):(i||XB_CHAT.conv?.item?"":hello)+liveRow}${tail}</div></div>`;
   // in an item the box sits outside the messages, straight in the pane: it stays at the bottom however long the item's details above get
   return (i?`<div class="d-body d-chat">${scroll}</div>`:scroll)+`
@@ -807,6 +844,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const chatActions = {
+  outgoingAct, outgoingMail,
   chooseProjectFolder, clearProjectFolder, findProjectFolder, itemXbOpen, loadProjectFolder,
   quickNewProject, xbDocument, xbAddFiles, xbBlank, xbCopy, xbDrag, xbDrop, xbDropFiles, xbEditCancel,
   xbEditStart, xbInput, xbKey, xbMenuKey, xbMenuList, xbMenuToggle, xbNew, xbOpenWork, xbPaste,

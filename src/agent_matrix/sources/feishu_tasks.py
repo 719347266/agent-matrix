@@ -117,7 +117,11 @@ def sync(config, client, state, now, *, notify=True):
     merged = []
     for task in open_tasks:
         key = "feishu-task:" + task["guid"]
-        if key in rows or task["guid"] in linked:
+        if key in rows:
+            from .. import requesters
+            requesters.remember(client.root, rows[key]["record_id"], requesters.task(task, owner))
+            continue
+        if task["guid"] in linked:
             continue
         target, _, _ = find_same(all_rows, task.get("summary"), task_link=task.get("url"))
         fields = fields_for(task, config, now.tzinfo)
@@ -134,9 +138,12 @@ def sync(config, client, state, now, *, notify=True):
             fields.update({"状态": ["待确认"], "进度": "0/1 待确认"})
         receipt = gateway.create(fields, key, "feishu-task")
         created.append(receipt["record_id_list"][0])
+        from .. import requesters
+        fact = requesters.task(task, owner)
+        requesters.remember(client.root, created[-1], fact)
         if waits:
             from ..thread import judge
-            judge(client.root, created[-1], "ask", "他人在飞书任务里分配给你")
+            judge(client.root, created[-1], "ask", "飞书任务已分配给你")
     # Completion follows the Feishu task, whether the item was created from it or merged with it.
     by_link = {}
     for r in all_rows:

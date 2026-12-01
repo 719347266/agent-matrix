@@ -83,12 +83,13 @@ def check_result(workdir, row, root=None):
         return result, None
     if plan.get("outline"):
         return result, "这一轮只交提纲：写 提纲.md，结果.json 的 outcome 写 outline。"
-    if result.get("reply") is not None and (not isinstance(result["reply"], str) or len(result["reply"]) > 2000):
-        return result, "reply 是要发给对方的原话，文字，不超过 2000 字；不用回复就不写这一项。"
-    notice = result.get("notify")
-    if notice is not None and not (isinstance(notice, dict) and re.fullmatch(r"[CG][A-Z0-9]{6,}", str(notice.get("channel") or ""))
-                                   and isinstance(notice.get("text"), str) and 0 < len(notice["text"].strip()) <= 2000):
-        return result, 'notify 是群通知：{"channel": "Slack 频道 ID（C 开头）", "label": "#频道名", "text": "原话，不超过 2000 字"}；不用通知就不写这一项。'
+    for slot in ("reply", "notify"):
+        draft = result.get(slot)
+        if draft is not None and not (isinstance(draft, dict) and set(draft) == {"recipient", "text"}
+                                      and isinstance(draft["recipient"], str) and isinstance(draft["text"], str)
+                                      and 0 < len(draft["text"].strip()) <= 2000):
+            # Legacy workers sometimes return unsolicited prose. Omit it without blocking their actual deliverable.
+            result.pop(slot, None)
     sources = result.get("sources")
     if not (isinstance(sources, list) and any(str(x).strip() for x in sources)):
         return result, "sources 要列出实际用到的资料（链接或出处）。"
@@ -294,7 +295,8 @@ def work_text(root, row, kind):
     from .promptfile import read as prompt_text
     from .instance_command import command
     core = prompt_text(root, "worker.md").format(xinxiang=command(root), item=f"#{row.get('编号')} {_one(row.get('标题'))}", n=row.get("编号"))
-    return core + "\n\n" + prompt_text(root, WORK_PARTS.get(kind) or WORK_PARTS["文档"])
+    from . import replies
+    return core + "\n\n" + prompt_text(root, WORK_PARTS.get(kind) or WORK_PARTS["文档"]) + "\n" + replies.instructions(root, row.get("record_id"))
 
 
 def write_guides(root, workdir):
@@ -595,12 +597,10 @@ class Item:
         left = " ".join(str(result.get("left") or "").split())[:60]
         if left:   # an action the AI could not do: what it prepared is above, what is left says so plainly
             conversation.add(self.root, self.rid, "ai", "say", f"还差：{left}", driver=os.environ.get("XINXIANG_DRIVER"))
-        if str(result.get("reply") or "").strip():   # waits in 小清 for the owner's 发送; never sent from here
-            from . import replies
-            replies.save(self.root, self.rid, result["reply"])
-        if isinstance(result.get("notify"), dict):   # a group notice (e.g. PR is up): also waits for 发送
-            from . import replies
-            replies.save_notice(self.root, self.rid, result["notify"])
+        from . import replies
+        for key, slot in (("reply", ""), ("notify", replies.NOTICE)):
+            if result.get(key):
+                replies.save(self.root, self.rid, result[key], slot, delivery_url=published["url"])
         try:   # 检索增强: what was delivered and its conclusions, for later work to build on
             from . import hymem
             hymem.remember(self.root, "deliverable", f"交付「{self.title}」第 {version} 版：{result.get('summary', '')}\n{doc[:1500]}",

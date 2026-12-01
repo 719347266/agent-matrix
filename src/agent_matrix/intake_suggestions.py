@@ -8,9 +8,9 @@ from . import db as database
 from .models import MatrixError
 
 
-def offer(state, source_key, fields, source):
+def offer(state, source_key, fields, source, *, request=None):
     identifier = sha256(source_key.encode()).hexdigest()
-    payload = json.dumps(fields, ensure_ascii=False)
+    payload = json.dumps({**fields, "_request": request} if request else fields, ensure_ascii=False)
     state.db.execute("INSERT OR IGNORE INTO intake_suggestions(id,source_key,fields,source) VALUES(?,?,?,?)",
                      (identifier, source_key, payload, source))
     state.db.commit()
@@ -57,12 +57,19 @@ def decide(root, ident, action):
             client.verify_owner(client.auth())
             require_owned(config, state)
             gateway = Gateway(client, state, on_rows=None if enabled(config) else lambda rows: save_snapshot(root, rows))
-            if (state.operation(key) or {}).get("status") != "done":
-                fields = json.loads(payload)
+            fields = json.loads(payload)
+            request = fields.pop("_request", None)
+            operation = state.operation(key) or {}
+            if operation.get("status") != "done":
                 if config.owner_open_id:
                     fields["负责人"] = [{"id": config.owner_open_id}]
                 fields.update({"执行方": ["我"], "排除本人提醒": False, "状态": ["未开始"], "进度": "0/1 未开始"})
-                gateway.create(fields, key, "owner-confirmed")
+                receipt = gateway.create(fields, key, "owner-confirmed")
+            else:
+                receipt = operation["receipt"]
+            if request:
+                from . import requesters
+                requesters.remember(root, receipt["record_id_list"][0], request)
         elif state.operation(key):
             raise MatrixError("这条建议已有收进记录，请先核对事项")
         state.db.execute("UPDATE intake_suggestions SET status=? WHERE id=?", (action, ident))

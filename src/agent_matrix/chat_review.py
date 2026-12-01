@@ -23,7 +23,7 @@ from .bitable import js, require_owned
 from .config import load
 from .feishu import Feishu
 from .models import MatrixError, MatrixBusy, intake
-from . import responsibility
+from . import requesters, responsibility
 from .sources import chats
 from .state import State, exclusive_lock
 from .timeutil import TZ
@@ -331,6 +331,9 @@ def prepare(config, state, root, now, *, force=False):
     attach_local_replies(state, chosen)
     for m in chosen:
         m["direction"] = direction(m)
+        meta = state.get("reply-source:" + m["message_id"])
+        if meta:
+            m["source_metadata"] = meta
     (folder / "candidates.json").write_text(json.dumps({"batch_id": batch, "owner_name": config.owner_name,
                                                         "owner_aliases": config.owner_aliases, "wechat_evidence_required": True, "evidence_required": True, "messages": chosen},
                                                        ensure_ascii=False, indent=1))
@@ -679,7 +682,7 @@ def publish(config, client, state, review):
         if any(r.message_id == a.message_id for r in review.resolved_items) or a.same_as:
             continue
         key = "chat:" + a.message_id + ":" + sha1(re.sub(r"\s+", "", a.title).encode()).hexdigest()[:10]
-        offer(state, key, task_fields(config, a, m), m.get("chat_name") or "聊天")
+        offer(state, key, task_fields(config, a, m), m.get("chat_name") or "聊天", request=requesters.chat(config, a, m, direction(m)))
         outcome[a.message_id] = "suggest:等待本人确认"
     for a, m in kept:
         key = "chat:" + a.message_id + ":" + sha1(re.sub(r"\s+", "", a.title).encode()).hexdigest()[:10]
@@ -709,6 +712,7 @@ def publish(config, client, state, review):
         if m.get("handed"):
             fields.update({"状态": ["待确认"], "进度": "0/1 待确认"})
         rec_id = gateway.create(fields, key, "chat-review")["record_id_list"][0]
+        requesters.remember(client.root, rec_id, requesters.chat(config, a, m, direction(m)))
         created.append(rec_id)
         remember_mail_source(client.root, rec_id, m)
         outcome[a.message_id] = "item:" + rec_id

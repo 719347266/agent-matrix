@@ -314,7 +314,7 @@ function itemView(i){
     S.tab=null;
   }
   return `<div class="d-head">${detailTop(i)}${titleView(i)}${metaChips(i)}${stageBar(i)}</div>
-    <div class="d-main">${itemDescription(i)}${decisionCard(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${replyView(i)}${noticeView(i)}${itemInfo(i)}</div>
+    <div class="d-main">${itemDescription(i)}${decisionCard(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${itemInfo(i)}</div>
     ${S.view==="xiaobo"&&wide()?`<div class="d-body"><div class="xc-item-foot"><button class="btn" onclick="itemXbOpen(${i.n})">在左边的对话里聊这件事</button></div></div>`
       :conversationPane(i)}`;
 }
@@ -610,49 +610,6 @@ async function handTo(n,to){
 /* ---------- 回复对方：AI 起草，本人看过、可以改，点「发送」才以本人身份回到原消息下面 ---------- */
 // ponytail: line count guessed at ~40 characters per line; the box can still be dragged taller
 function fitRows(text){ const n=String(text||"").split("\n").reduce((a,l)=>a+Math.max(1,Math.ceil(l.length/40)),0); return Math.min(24,Math.max(8,n+1)); }
-function replyView(i){
-  const r=i.draft_reply; if(!r) return "";
-  if(r.status==="sent") return `<div class="d-sec" style="padding-top:14px"><h3>已回复</h3><div class="inner-list"><div class="dv-row"><div style="min-width:0"><div class="t wrap">${linkify(r.text)}</div><div class="s">${esc(String(r.sent_at||"").slice(5,16).replace("T"," "))} 发出</div></div></div></div></div>`;
-  const can=!!r.where;
-  return `<div class="d-sec" style="padding-top:14px"><h3>待发送回复<span class="hint" style="margin:0 0 0 8px;font-weight:400">${can?`由 AI 起草，点击「发送」后将以你的身份回复至${esc(r.where)}`:"该事项非来源于飞书或 Slack 消息，请复制后自行发送"}</span></h3>
-    <textarea id="reply-${i.n}" data-draft="reply-${i.n}" rows="${fitRows(r.text)}" style="width:100%" aria-label="待发送回复">${esc(r.text)}</textarea>
-    <div class="acts" style="margin-top:6px">${can?`<button class="btn pri" onclick="sendReply(${i.n})">发送</button>`:""}<button class="btn" onclick="copyReply(${i.n})">复制</button><button class="btn ghost" onclick="dropReply(${i.n})">忽略</button></div></div>`;
-}
-function replyText(n){ const el=$("#reply-"+n); return String(el?el.value:(byN(n).draft_reply||{}).text||"").trim(); }
-async function sendReply(n){
-  const i=byN(n), text=replyText(n); if(!text) return toast("回复内容不能为空");
-  if(!LIVE) return toast("演示模式：不会实际发送");
-  try{ await api("/api/reply/send",{rid:i.rid,text},40000); drafts.delete("reply-"+n); toast("已发送"); }catch(e){ toast(e.message||"发送失败"); }
-  load();
-}
-async function dropReply(n){
-  const i=byN(n);
-  if(LIVE){ try{ await api("/api/reply/drop",{rid:i.rid}); }catch(e){ return toast(e.message||"操作失败"); } } else i.draft_reply=null;
-  drafts.delete("reply-"+n); toast("已忽略该回复"); LIVE?load():render();
-}
-function copyReply(n){ navigator.clipboard?.writeText(replyText(n)).then(()=>toast("已复制"),()=>toast("复制失败，请手动复制")); }
-/* ---------- 群通知：AI 起草（比如 PR 发了通知 reviewer），本人看过、可以改，点「发送」才以本人身份发到那个 Slack 频道 ---------- */
-function noticeView(i){
-  const r=i.draft_notice; if(!r) return "";
-  const where=esc(r.label||r.channel);
-  if(r.status==="sent") return `<div class="d-sec" style="padding-top:14px"><h3>已发送群通知</h3><div class="inner-list"><div class="dv-row"><div style="min-width:0"><div class="t wrap">${linkify(r.text)}</div><div class="s">${esc(String(r.sent_at||"").slice(5,16).replace("T"," "))} 发到 Slack ${where}</div></div></div></div></div>`;
-  return `<div class="d-sec" style="padding-top:14px"><h3>待发送群通知<span class="hint" style="margin:0 0 0 8px;font-weight:400">由 AI 起草，点击「发送」后将以你的身份发送至 Slack ${where}</span></h3>
-    <textarea id="notice-${i.n}" data-draft="notice-${i.n}" rows="${fitRows(r.text)}" style="width:100%" aria-label="待发送群通知">${esc(r.text)}</textarea>
-    <div class="acts" style="margin-top:6px"><button class="btn pri" onclick="sendNotice(${i.n})">发送</button><button class="btn" onclick="copyNotice(${i.n})">复制</button><button class="btn ghost" onclick="dropNotice(${i.n})">忽略</button></div></div>`;
-}
-function noticeText(n){ const el=$("#notice-"+n); return String(el?el.value:(byN(n).draft_notice||{}).text||"").trim(); }
-async function sendNotice(n){
-  const i=byN(n), text=noticeText(n); if(!text) return toast("通知内容不能为空");
-  if(!LIVE) return toast("演示模式：不会实际发送");
-  try{ await api("/api/notice/send",{rid:i.rid,text},40000); drafts.delete("notice-"+n); toast("群通知已发送"); }catch(e){ toast(e.message||"发送失败"); }
-  load();
-}
-async function dropNotice(n){
-  const i=byN(n);
-  if(LIVE){ try{ await api("/api/notice/drop",{rid:i.rid}); }catch(e){ return toast(e.message||"操作失败"); } } else i.draft_notice=null;
-  drafts.delete("notice-"+n); toast("已忽略该群通知"); LIVE?load():render();
-}
-function copyNotice(n){ navigator.clipboard?.writeText(noticeText(n)).then(()=>toast("已复制"),()=>toast("复制失败，请手动复制")); }
 /* ---------- 交付：每一版的链接和说明都能改、能删，也能自己加一版 ---------- */
 function mdLite(text){
   return String(text||"").split("\n").map(ln=>{
@@ -738,8 +695,8 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const detailActions = {
-  chatDone, closeItem, composer, continueChat, copyNotice, copyReply, delegateTo, dropNotice,
-  dropReply, dvClose, dvOpen, dvSave, editDesc, editReference, editTitle, handTo, linkByAge,
-  maybeHide, openItem, pickLink, saveDesc, saveTitle, sendNote, sendNotice, sendReply, sendSay,
+  chatDone, closeItem, composer, continueChat, delegateTo,
+  dvClose, dvOpen, dvSave, editDesc, editReference, editTitle, handTo, linkByAge,
+  maybeHide, openItem, pickLink, saveDesc, saveTitle, sendNote, sendSay,
   setLink, setRoute, toggleChip, toggleItemInfo, viewPlan,
 };

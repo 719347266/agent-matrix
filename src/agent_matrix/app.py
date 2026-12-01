@@ -462,6 +462,9 @@ def _ready_state(root, gate, recent_commands):
         joined |= {parent_of.get(rid)} | {c for c, p in parent_of.items() if p == rid}  # its own 备材料 / parent
         scored = sorted(((overlap(signature, title_pairs[other]), other) for other, t in titled if other != rid and other not in joined), reverse=True)
         return [n_of[other] for score, other in scored[:3] if score >= 0.45]
+    from .config import load as load_config
+    cfg = part("本机配置", lambda: load_config(root / "config.yaml"), None)
+
     def add_item(r):   # one item at a time: a broken record is left out and named, the rest still shows
         n = n_of.get(r.get("record_id"))
         if n is None:
@@ -481,8 +484,8 @@ def _ready_state(root, gate, recent_commands):
                 "before": before_of.get(r["record_id"], []), "after": after_of.get(r["record_id"], []),
                 "ai_linked": ai_of.get(r["record_id"], []),
                 "related": suggest(r["record_id"], r.get("标题") or "") if linked is not None else [],
-                "draft_reply": part("回复草稿", lambda: _draft_reply(root, r), None),
-                "draft_notice": part("群通知草稿", lambda: _draft_notice(root, r), None)}
+                "draft_reply": part("回复草稿", lambda: _draft_reply(root, r, cfg), None),
+                "draft_notice": part("群通知草稿", lambda: _draft_notice(root, r, cfg), None)}
         item["dates"] = task_calendar.item_dates(item)
         items.append(item)
         h = history.get(r["record_id"], {})
@@ -560,8 +563,6 @@ def _ready_state(root, gate, recent_commands):
             "blocks": m["blocks"], "at": str(m.get("at") or "")[:19], "read": m["read"]}  # blocks: the whole message, opened in place
            for m in part("动态", lambda: inbox.messages(root, 150), [])]
     judged = {n_of[rid]: j for rid, j in part("判断记录", lambda: thread.judgments(root), {}).items() if n_of.get(rid)}
-    from .config import load as load_config
-    cfg = part("本机配置", lambda: load_config(root / "config.yaml"), None)
     settings = {"auto_assign": bool(thread.setting(root, "auto_assign", False)),
                 "builtin_driver": True if not aidrivers_external() else bool(thread.setting(root, "builtin_driver", True)),
                 "engine": thread.setting(root, "engine", "codex"),
@@ -797,22 +798,15 @@ def _done_hints(root, items):
             item["done_hint"] = {k: h.get(k) for k in ("evidence", "where", "url", "at")}
 
 
-def _draft_notice(root, row):
+def _draft_notice(root, row, config=None):
     """The group notice the AI wrote (e.g. a PR is up), waiting for the owner's 发送 (or already sent)."""
     from . import replies
-    entry = replies.get(root, row["record_id"], replies.NOTICE)
-    if not entry or entry.get("status") == "dropped":
-        return None
-    return entry
+    return replies.view(root, row["record_id"], replies.NOTICE, config)
 
 
-def _draft_reply(root, row):
-    """The reply the AI wrote for the person who asked, waiting for the owner's 发送 (or already sent / dropped)."""
+def _draft_reply(root, row, config=None):
     from . import replies
-    entry = replies.get(root, row["record_id"])
-    if not entry or entry.get("status") == "dropped":
-        return None
-    return {**entry, "where": replies.where(replies.target(row))}
+    return replies.view(root, row["record_id"], config=config)
 
 
 def _build_info():
@@ -2224,40 +2218,22 @@ class Handler(BaseHTTPRequestHandler):
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 return self._send(200, {"ok": True})
-            if path in ("/api/reply/send", "/api/reply/drop"):   # only ever from the owner's own click
+            if path in ("/api/reply/send", "/api/reply/drop", "/api/notice/send", "/api/notice/drop"):
                 from . import replies
-                from .models import MatrixError
-                from .snapshot import _snapshot
-                rid = str(body.get("rid") or "")
-                if path.endswith("drop"):
-                    ok = replies.discard(root, rid)
-                    return self._send(200 if ok else 400, {"ok": ok, "reply": "" if ok else "这条回复已经发过或不发了。"})
-                row = next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == rid), None)
-                if not row:
-                    return self._send(400, {"ok": False, "reply": "找不到这件事。"})
                 from .config import load as load_config
+                from .models import MatrixError
+                rid = str(body.get("rid") or "")
+                slot = replies.NOTICE if path.startswith("/api/notice/") else ""
                 try:
-                    return self._send(200, replies.send(root, load_config(root / "config.yaml"), row, body.get("text")))
+                    if path.endswith("/drop"):
+                        ok = replies.discard(root, rid, slot, version=body.get("version") or "")
+                        return self._send(200 if ok else 400, {"ok": ok, "reply": "" if ok else "草稿状态已变化，请刷新。"})
+                    return self._send(200, replies.send(root, load_config(root / "config.yaml"), rid, body.get("text"), slot, version=body.get("version") or ""))
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
-                except Exception as exc:   # Feishu / Slack refused: say so, the draft stays for another try
+                except Exception as exc:
                     activity.swallowed(root, "app.reply_send", exc)
-                    return self._send(400, {"ok": False, "reply": f"没发出去（{type(exc).__name__}: {str(exc)[:120]}），草稿还在，可以再点一次。"})
-            if path in ("/api/notice/send", "/api/notice/drop"):   # only ever from the owner's own click
-                from . import replies
-                from .models import MatrixError
-                rid = str(body.get("rid") or "")
-                if path.endswith("drop"):
-                    ok = replies.discard(root, rid, replies.NOTICE)
-                    return self._send(200 if ok else 400, {"ok": ok, "reply": "" if ok else "这条群通知已经发过或不发了。"})
-                from .config import load as load_config
-                try:
-                    return self._send(200, replies.send_notice(root, load_config(root / "config.yaml"), rid, body.get("text")))
-                except MatrixError as exc:
-                    return self._send(400, {"ok": False, "reply": str(exc)})
-                except Exception as exc:   # Slack refused: say so, the draft stays for another try
-                    activity.swallowed(root, "app.notice_send", exc)
-                    return self._send(400, {"ok": False, "reply": f"没发出去（{type(exc).__name__}: {str(exc)[:120]}），草稿还在，可以再点一次。"})
+                    return self._send(400, {"ok": False, "reply": "未收到发送回执，请先在原会话核对。"})
             if path == "/api/approval":
                 from . import approvals
                 ok = approvals.decide(root, str(body.get("id") or ""), bool(body.get("allow")), body.get("note"))

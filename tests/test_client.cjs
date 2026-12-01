@@ -53,6 +53,15 @@ function reset(item) {
     } finally {context.api=previousApi;context.load=previousLoad;}
   }
   reset({n:45,title:"测试事项",status:"待确认",who:"AI"});
+  evaluate('byN(45).draft_reply={status:"draft",name:"林舟",text:"新版排期已确定。",where:"回复到飞书任务"}');
+  const replyCard=evaluate('outgoingCard(byN(45),"reply")');
+  for(const label of ["可以这样回复 林舟","回复到飞书任务","复制","不用回"]) assert.ok(replyCard.includes(label),label);
+  evaluate('byN(45).draft_reply.where=null');
+  assert.doesNotMatch(evaluate('outgoingCard(byN(45),"reply")'),/onclick="[^"]*'send'|不是飞书|非来源/);
+  await evaluate('outgoingAct(45,"reply","drop")');
+  assert.match(evaluate('outgoingCard(byN(45),"reply")'),/已决定不用回复 林舟/);
+  assert.doesNotMatch(evaluate('outgoingCard(byN(45),"reply")'),/<textarea|<button/);
+  evaluate('delete byN(45).draft_reply');
   assert.match(evaluate("sideHTML()"),/go\('calendar'\)/);
   assert.equal(evaluate('rowDate({created:"2026-11-27T09:00"})'),"", "no due date: the row says nothing about dates");
   assert.match(evaluate('rowDate({due:"2026-12-02"})'),/12月2日<\/time>截止/);

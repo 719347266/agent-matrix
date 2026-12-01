@@ -96,13 +96,18 @@ def resolve(row, explicit=None, *, chosen=None, projects=(), suggested=None):
 def decorate(root, rows, items, projects, suggested):
     records=stored(root)
     db=database.open(root,'xinxiang')
-    try:chosen=dict(db.execute('SELECT record_id,project_id FROM item_projects'))
+    try:
+        chosen=dict(db.execute('SELECT record_id,project_id FROM item_projects'))
+        sources={rid:json.loads(fact) for rid,fact in db.execute('SELECT record_id,fact FROM item_requesters')}
     finally:db.close()
     raw={r.get('record_id'):r for r in rows}
     for item in items:
         rid=item['rid'];record=records.get(rid,{});row=raw.get(rid,{})
         item['ownership']=resolve(row,record,chosen=chosen,projects=projects,suggested=suggested.get(rid))
         item['participants']=record.get('participants') if record.get('participants') is not None else legacy_people(row)
+        if record.get('participants') is None and not item['participants']['initiator'] and rid in sources:
+            fact = sources[rid]
+            item['participants']['initiator'] = ('本人' if fact.get('self') else fact.get('name')) or None
         item['organization_revision']=record.get('revision',0)
         # Legacy associations remain inspectable even when the exclusive home changed.
         item['association_evidence']={'source_person':(item.get('origin') or {}).get('person'),'legacy_project':chosen.get(rid),'suggested_project':(suggested.get(rid) or (None,))[0]}

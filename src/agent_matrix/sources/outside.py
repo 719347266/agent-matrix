@@ -204,6 +204,9 @@ def file_lines(config, root, state, now, source, chats, *, me=()):
                 mid, chat["id"], cname, mode, sender, speaker, str(line.get("at") or "")[:16], text[:500],
                 json.dumps(history[-2:], ensure_ascii=False), kind, "pending"))
             kept += state.db.execute("SELECT changes()").fetchone()[0]
+            if line.get("reply_source"):
+                state.db.execute("INSERT OR IGNORE INTO kv(key,value) VALUES(?,?)",
+                                 ("reply-source:" + mid, json.dumps(line["reply_source"], ensure_ascii=False)))
             history.append(f"{speaker}：{text[:120]}")
         if dialog:
             state.set(dialog_key, sorted(dialog.values(), key=lambda r: r["at"])[-32:])

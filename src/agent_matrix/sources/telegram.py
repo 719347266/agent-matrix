@@ -90,6 +90,9 @@ def _line(msg, owner_id, bot, now):
         return None
     when = sent.strftime("%Y-%m-%d %H:%M")
     return {"id": f"{(msg.get('chat') or {}).get('id')}:{msg.get('message_id')}", "at": when,
+            "reply_source": {"identity_known": bool(owner_id), "sender_id": str(sender.get("id") or ""),
+                             "route": {"kind": "telegram", "chat_id": (msg.get("chat") or {}).get("id"),
+                                       "message_id": msg.get("message_id"), "business": msg.get("business_connection_id")}},
             "sender": _name(sender) or "对方", "text": text, "mine": mine, "at_me": at_me}
 
 

@@ -186,6 +186,8 @@ SCHEMAS = {
         "(note LIKE '%目前提审中%' OR note LIKE '%目前审核中%' OR note LIKE '%已提交审核，等待%')",
         # Legacy forecasts had no source-row identity or explicit owner evidence. Keep the records for history.
         "UPDATE expected SET status='archived' WHERE status='open' AND source_ref IS NULL",
+    ], [
+        "CREATE TABLE item_requesters (record_id TEXT PRIMARY KEY, fact TEXT NOT NULL)",
     ]],
     "inbox": [[
         """CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,

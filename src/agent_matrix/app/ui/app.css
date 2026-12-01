@@ -1952,3 +1952,8 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .pm-editor textarea,.pm-editor input{box-sizing:border-box;width:100%;min-width:0;padding:7px 9px;font:inherit;color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:7px}
 .pm-edit-version{display:grid;grid-template-columns:1fr 1fr 1.5fr 3fr;gap:6px;margin:5px 0}.pm-error{color:var(--red);margin:5px 0}.pm-editor .acts{justify-content:flex-end}
 @media(max-width:760px){.pm-version,.pm-edit-version{grid-template-columns:1fr 1fr}.pm-version>span:last-child{grid-column:1/-1}}
+
+.xc-outgoing{align-self:stretch;margin:8px 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--sheet);color:var(--ink)}
+.xc-outgoing textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;margin:9px 0;padding:9px 11px;line-height:1.55;color:var(--ink);background:var(--subtle);border:1px solid var(--line2);border-radius:8px}
+.xc-outgoing .acts{display:flex;gap:8px;flex-wrap:wrap}
+.xc-system{font-size:13px;color:var(--ink2);line-height:1.5;overflow-wrap:anywhere}

@@ -127,6 +127,8 @@ def _line(m, tz, me):
     sender = _name(_first(m, "sender", "senderName", "senderNick", "from"))
     kind = str(_first(m, "messageType", "msgType", "type") or "text").lower()
     return {"id": str(_first(m, "messageId", "msgId", "id") or ""), "at": at.strftime("%Y-%m-%d %H:%M") if at else "",
+            "reply_source": {"identity_known": bool(me), "sender_id": _first(m, "senderId", "senderUserId") or sender,
+                             "route": {"kind": "dingtalk", "message_id": _first(m, "messageId", "msgId", "id")}},
             "sender": sender, "text": _text(m) if kind in ("text", "markdown", "richtext", "rich_text", "1") else "",
             "mine": bool(me) and sender == me, "when": at}
 

@@ -439,11 +439,14 @@ def publish(config, client, state, review):
     from .intake_suggestions import offer, decision
     for action in review.actions:
         fields=task_fields(action,config,row["metadata"])
+        from . import requesters
+        speaker = speaker_of(transcript, action.quote, transcript.index(action.reference))
+        fact = requesters.meeting(config, action, speaker)
         if decision(state, prefix + ":" + fields["去重键"]):
             continue
         if action.confidence < MIN_CONFIDENCE or not action.owner_name:
             if not action.same_as and action.direction != "others" and (not action.owner_name or action.owner_name == config.owner_name):
-                offer(state, prefix + ":" + fields["去重键"], fields, "会议 · " + str(row["metadata"].get("topic") or "会议记录"))
+                offer(state, prefix + ":" + fields["去重键"], fields, "会议 · " + str(row["metadata"].get("topic") or "会议记录"), request=fact)
             continue
         create_key = prefix + ":" + fields["去重键"]
         merge_key = prefix + ":merge:" + fields["去重键"]
@@ -452,6 +455,7 @@ def publish(config, client, state, review):
             ids = (created["receipt"] or {}).get("record_id_list", [])
             if len(ids) != 1:
                 raise MatrixError("已创建事项缺少唯一的记录编号。")
+            requesters.remember(client.root, ids[0], fact)
             task_ids.extend(ids)
             continue
         if created:
@@ -488,6 +492,7 @@ def publish(config, client, state, review):
         if not isinstance(ids,list) or len(ids)!=1:
             raise MatrixError("事项创建回执缺少唯一记录 ID，停止。")
         task_ids.extend(ids)
+        requesters.remember(client.root, ids[0], fact)
         if handed:
             from .thread import judge
             judge(client.root,ids[0],"ask","他人在会上交给你")

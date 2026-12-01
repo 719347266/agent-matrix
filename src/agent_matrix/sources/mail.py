@@ -353,7 +353,9 @@ def _read_folder(imap, folder, sent, since, seen, me, now):
             direct = me in to
             lines.append({"peer": address.lower() or name, "name": name.strip(), "group": not direct or len(to | cc) > 1, "line": {
                 "id": mid, "at": at.strftime("%Y-%m-%d %H:%M"), "sender": name or address, "text": text,
-                "mine": False, "at_me": direct and len(to) == 1}})
+                "mine": False, "at_me": direct and len(to) == 1,
+                "reply_source": {"sender_id": address.lower(), "identity_known": bool(address and me),
+                                 "route": {"kind": "mail", "address": address.lower(), "subject": subject, "message_id": mid}}}})
     return lines, {"validity": validity, "uid": max([last, *uids])}, behind
 
 

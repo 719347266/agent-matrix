@@ -25,7 +25,7 @@ from .. import activity
 from ..models import MatrixError, intake
 
 OPEN_JQL = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
-FIELDS = ["summary", "duedate", "status", "assignee", "project", "description", "updated"]
+FIELDS = ["summary", "duedate", "status", "assignee", "project", "description", "updated", "creator", "reporter"]
 
 
 def _owner_field(config):
@@ -220,7 +220,13 @@ def sync(config, client, state, now, *, api=call, translate=None):
     chinese = _translations(client.root, state, now, fresh + untranslated, translate=translate)
     for issue in open_issues.values():
         key = issue["key"]
-        if key in by_key or state.get("jira:merged:" + key):
+        from .. import requesters
+        fact = requesters.jira(issue, state.get("jira:account"), (_handler(issue, config) or {}).get("accountId"),
+                               _original(issue) or str((issue.get("fields") or {}).get("summary") or ""))
+        if key in by_key:
+            requesters.remember(client.root, by_key[key]["record_id"], fact)
+            continue
+        if state.get("jira:merged:" + key):
             continue
         summary = (issue.get("fields") or {}).get("summary") or ""
         target, _, _ = find_same(others, summary)
@@ -239,10 +245,11 @@ def sync(config, client, state, now, *, api=call, translate=None):
         rid = gateway.create(fields, "jira:" + key, "jira")["record_id_list"][0]
         created.append(key)
         created_ids.append(rid)
+        requesters.remember(client.root, rid, fact)
         if waits:
             from ..thread import judge
             judge(client.root, rid, "ask", "Jira 里还没人领的单子，待确认是否接下" if nobody
-                  else "他人在 Jira 里指派给你")
+                  else "Jira 单子已分配给你")
     for key, row in by_key.items():   # whoever does it (an AI's item too)
         if key not in open_issues:
             continue

@@ -392,6 +392,7 @@ def with_thread(root, msgs, cid=None, rid=None):
         return msgs
     who = {"ai": "执行 AI", "system": "系统", "jira": "Jira"}
     extra = [{"id": f"t{k}", "at": m["iso_at"], "from": "me" if m["from"] == "me" else "xiaobo", "kind": "thread", "note": m["kind"] == "note",
+              **({"outgoing_slot": m["kind"][9:]} if m["kind"].startswith("outgoing_") else {}),
               "ask": m["kind"] == "ask", "handoff": m["kind"] == "handoff", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
               "sender": m["from"], "driver": m.get("driver"), **({"plan_round": m["plan_round"]} if m.get("plan_round") else {}),
               "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"], "url": m.get("url") or None}

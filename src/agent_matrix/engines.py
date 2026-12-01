@@ -331,7 +331,7 @@ MCP_CACHE_SECONDS = 6 * 3600
 # ponytail: a prefix list; a command spelled another way (full path, npx) is not caught. Only Claude honours it.
 LARK_DENY = " ".join(f"Bash(lark-cli {c}:*)" for c in (
     "im +messages-send", "im +messages-reply", "im +messages-edit", "im +messages-forward", "im +chat-create",
-    "im +chat-update", "mail", "approval", "api"))
+    "im +chat-update", "task +comment", "mail", "approval", "api"))
 from .approvals import MCP_DENY_WORDS  # noqa: E402  (shared with 开发模式, which asks for a let-through send)
 MCP_DENY = " ".join(f"mcp__*{w}*" for w in MCP_DENY_WORDS)
 
