@@ -16,7 +16,8 @@ final class DragStrip: NSView {
     }
 }
 
-final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
+@MainActor
+final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     static let shared = CenterWindow()
     private var window: NSWindow?
     private var web: WKWebView?
@@ -24,6 +25,19 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
     private var retries = 0
     private var links: ClientLinks?
     private var appleLogin: AppleLoginBridge?
+
+    private var splash: WKWebView?
+    private var begin = Date()
+    private var ends = [Double]()
+    private var issue: String?
+    private var generation = 0
+    private var startupRoot = ""
+    private var launched = false
+
+    func startClient() {
+        launched = true
+        reload()
+    }
 
     private func address(_ root: String) -> URL {
         // Never read project files on the UI thread: an unavailable volume can
@@ -35,6 +49,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
     }
 
     func show(_ root: String, item: Int? = nil) {
+        startupRoot = root
         clientURL = address(root)
         let fresh = window == nil || window?.isVisible == false
         // item 0 opens the inbox (several new things at once); a positive number opens that item
@@ -52,6 +67,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
             // The page runs up under the title bar (no separate strip on top); it is told so, to leave room for
             // the window buttons and a band to drag the window by.
             let setup = WKWebViewConfiguration()
+            setup.userContentController.add(self, name: "startupResult")
             let appleLogin = AppleLoginBridge(clientURL: clientURL!)
             appleLogin.install(on: setup); self.appleLogin = appleLogin
             setup.userContentController.addUserScript(WKUserScript(
@@ -76,8 +92,9 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
             if !w.setFrameUsingName("XinxiangMain") { w.center() }
             w.setFrameAutosaveName("XinxiangMain")
             window = w; self.web = web
-            reload()
-        } else if window?.isVisible == false {
+            showSplash()
+            if launched { reload() }
+        } else if window?.isVisible == false, launched {
             reload()
         }
         NSApp.setActivationPolicy(.regular)
@@ -87,7 +104,94 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
 
     func reload() {
         guard let clientURL else { return }
+        showSplash()
+        generation += 1
+        let attempt = generation
+        begin = Date(); ends = []; issue = nil
+        if splash?.isLoading == false { reached(1) }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard let self, splash != nil, generation == attempt, issue == nil else { return }
+            failStartup("等待本机服务超时，请重试。")
+        }
         web?.load(URLRequest(url: clientURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
+    }
+
+    private func showSplash() {
+        guard splash == nil, let web, let holder = web.superview,
+              let url = Bundle.main.url(forResource: "startup", withExtension: "html"),
+              let template = try? String(contentsOf: url, encoding: .utf8),
+              let image = Bundle.main.url(forResource: "startup-face", withExtension: "png"),
+              let bytes = try? Data(contentsOf: image) else { return }
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name: "startupAction")
+        let panel = WKWebView(frame: holder.bounds, configuration: config)
+        panel.autoresizingMask = [.width, .height]
+        holder.addSubview(panel, positioned: .above, relativeTo: web)
+        splash = panel
+        panel.loadHTMLString(template.replacingOccurrences(of: "__FACE__", with: bytes.base64EncodedString()), baseURL: nil)
+    }
+
+    private func reached(_ step: Int) {
+        while ends.count < step { ends.append(Date().timeIntervalSince1970 * 1000) }
+        drawSplash()
+    }
+
+    private func drawSplash() {
+        guard let splash else { return }
+        var state: [String: Any] = ["step": ends.count, "begin": begin.timeIntervalSince1970 * 1000, "ends": ends]
+        if let issue { state["error"] = issue; state["at"] = Date().timeIntervalSince1970 * 1000 }
+        splash.callAsyncJavaScript("window.startupState?.(state)", arguments: ["state": state], in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func failStartup(_ text: String) {
+        issue = text
+        showSplash()
+        drawSplash()
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let op = message.body as? String else { return }
+        if message.webView === splash, message.name == "startupAction" {
+            if op == "visible" { reached(1); return }
+            guard let issue else { return }
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知"
+            let report = "超级清单 Mac \(version)\n启动步骤 \(ends.count + 1)\n\(issue)"
+            let logs = URL(fileURLWithPath: startupRoot).appendingPathComponent("logs", isDirectory: true)
+            switch op {
+            case "retry": retries = 0; reload()
+            case "repair":
+                // BundledBackground supervises the packaged service. For a development build,
+                // start the installed agent only if it is stopped. Existing work keeps running.
+                if Runtime.bundledPython == nil {
+                    let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+                    p.arguments = ["kickstart", "gui/\(getuid())/com.agent-matrix.listen"]
+                    try? p.run()
+                }
+                retries = 0; reload()
+            case "copy": NSPasteboard.general.clearContents(); NSPasteboard.general.setString(report, forType: .string)
+            case "logs": NSWorkspace.shared.open(logs)
+            case "mail":
+                var parts = URLComponents(); parts.scheme = "mailto"; parts.path = "ppt1748@gmail.com"
+                parts.queryItems = [URLQueryItem(name:"subject",value:"超级清单 Mac 启动反馈"),URLQueryItem(name:"body",value:report + "\n\n")]
+                if let url = parts.url { NSWorkspace.shared.open(url) }
+            default: break
+            }
+            return
+        }
+        let origin = message.frameInfo.securityOrigin
+        guard message.name == "startupResult", message.webView === web, splash != nil,
+              origin.protocol == "http", origin.host == clientURL?.host, origin.port == clientURL?.port else { return }
+        switch op {
+        case "startup-data": issue = nil; reached(3)
+        case "startup-ready": reached(4); splash?.removeFromSuperview(); splash = nil; retries = 0
+        case "startup-error": failStartup("未能读取本机数据，请重试。")
+        default: break
+        }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if splash != nil, webView.url?.host == clientURL?.host { reached(2) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -112,12 +216,7 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
     }
 
     private func recover(_ webView: WKWebView) {
-        // Do not leave a blank window when the local service or WebKit restarts.
-        let url = clientURL?.absoluteString ?? "http://127.0.0.1:47865/"
-        webView.loadHTMLString("""
-        <meta name="viewport" content="width=device-width"><style>:root{color-scheme:light dark}body{font:16px -apple-system;padding:32px;line-height:1.8}a{color:inherit}</style>
-        <h2>正在重新连接超级清单</h2><p>你的事项保存在本机和飞书，正在恢复页面。</p><a href="\(url)">重新加载</a>
-        """, baseURL: nil)
+        failStartup("暂时无法连接本机后台，请重试。")
         guard retries < 3 else { return }
         retries += 1
         Task { @MainActor [weak self] in
@@ -881,18 +980,21 @@ struct Panel: View {
 /// Opening 超级清单 again (Spotlight, Launchpad, Dock) while it runs in the menu bar shows the main window.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        chooseLegacyAccountService()
-        BundledBackground.shared.start()
-        Task { @MainActor in CenterWindow.shared.show(Notifier.shared.root) }
+        CenterWindow.shared.show(Notifier.shared.root)
+        Task { @MainActor in
+            await chooseLegacyAccountService()
+            BundledBackground.shared.start()
+            CenterWindow.shared.startClient()
+        }
     }
-    private func chooseLegacyAccountService() {
+    @MainActor private func chooseLegacyAccountService() async {
         guard Runtime.bundledPython != nil, let resources = Bundle.main.resourceURL,
               let seed = try? String(contentsOf: resources.appendingPathComponent("default-config.yaml"), encoding: .utf8),
               seed.trimmingCharacters(in: .whitespacesAndNewlines) == "{}" else { return }
         let root = Runtime.root
         let preference = "keepLegacyAccountService." + root
         guard !UserDefaults.standard.bool(forKey: preference),
-              let result = Monitor.python(root, ["agent_matrix.legacy_account"]),
+              let result = await Task.detached(operation: { Monitor.python(root, ["agent_matrix.legacy_account"]) }).value,
               String(decoding: result, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "choose" else { return }
         let alert = NSAlert()
         alert.messageText = "选择账号服务"

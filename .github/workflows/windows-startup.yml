@@ -70,7 +70,7 @@ jobs:
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
           & "$app/python/python.exe" -I -X utf8 -c "from pathlib import Path;import sys;from agent_matrix.winruntime import make_repair_archive;make_repair_archive(Path(sys.executable).parent)"
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
-          $version=(Select-String pyproject.toml '^version = "(.*)"').Matches[0].Groups[1].Value
+          $version = python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
           @{version=$version;commit=$env:GITHUB_SHA} | ConvertTo-Json | Set-Content "$app/BUILD.json" -Encoding utf8
       - name: Measure cold and warm starts and exercise real failures
         run: python windows/startup_check.py candidate

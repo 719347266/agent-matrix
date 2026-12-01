@@ -82,7 +82,11 @@ async function api(path, body, ms=12000){
 let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=null;
 /* never reload under the owner's hands: something typed and not yet sent, or the first-run guide is open */
 function midEdit(){ return !!S.emailLogin||!!S.cloudDlg||!!S.providerEdit||!!S.aiDetail||!!S.sourceDialog||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
-let nativeStartup = windowsFrame && new URLSearchParams(location.search).has("startup");
+let nativeStartup = !!window.webkit?.messageHandlers?.startupResult || (windowsFrame && new URLSearchParams(location.search).has("startup"));
+function startupResult(message){
+  const bridge=window.webkit?.messageHandlers?.startupResult || window.chrome?.webview;
+  bridge?.postMessage(message);
+}
 async function load(){
   const seq=++loadSequence;
   let data;
@@ -107,8 +111,8 @@ async function load(){
   if(failing || LIVE&&!D?.gate?.allowed || !openFromHash()) render();  // a notification or the menu may ask for one item or the inbox
   if(nativeStartup){
     nativeStartup=false;
-    window.chrome?.webview?.postMessage(failing?"startup-error":"startup-data");
-    if(!failing) requestAnimationFrame(()=>requestAnimationFrame(()=>window.chrome?.webview?.postMessage("startup-ready")));
+    startupResult(failing?"startup-error":"startup-data");
+    if(!failing) requestAnimationFrame(()=>requestAnimationFrame(()=>startupResult("startup-ready")));
   }
   clearTimeout(refreshTimer);
   if(!document.hidden) refreshTimer=setTimeout(load,commands().some(waiting)?1500:S.ob&&OB[S.ob.step]?.key==="ai"||(D&&setupBusy())?2500:15000);   // waiting for the AI to say hello: look often

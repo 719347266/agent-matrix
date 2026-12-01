@@ -69,6 +69,8 @@ def build(out, identity, protect=True):
     res.mkdir(parents=True)
     mac = ROOT / "macapp"
     shutil.copy(mac / "AppIcon.icns", res / "AppIcon.icns")
+    shutil.copy(ROOT / "native/startup/startup.html", res / "startup.html")
+    shutil.copy(ROOT / "src/agent_matrix/app/xiaobo/curious.png", res / "startup-face.png")
     run("swiftc", "-O", "-parse-as-library", "-target", "arm64-apple-macos14", mac / "AgentMatrixMonitor.swift", mac / "ClientLinks.swift",
         mac / "AppleLoginBridge.swift", ROOT / "native/apple/AppleSignIn.swift", "-o", app / "Contents/MacOS/AgentMatrixMonitor")
     # runtime + code
