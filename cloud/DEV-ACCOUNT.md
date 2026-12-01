@@ -15,9 +15,9 @@
 - 启动前设环境变量 `SUPERLIST_DEV_LOGIN=1`；或者
 - 在这份源码版的数据目录（`XINXIANG_HOME`）里放一个空文件 `dev-login`，用完删掉。
 
-**外部 AI 的授权页（不公开的地址）。** 公开授权页 `/oauth/authorize` 只有 Apple 和邮箱验证码。开发者账号测外部 AI 授权时：
+**外部 AI 的授权页（不公开的地址）。** 公开授权页 `/oauth/authorize` 只有 Apple 和邮箱验证码（Apple 开通时）。开发者账号测外部 AI 授权时：
 
-1. 照常在外部 AI（Claude、ChatGPT 等）里添加超级清单的远程 MCP，浏览器会打开 `https://sg.hyperlist.top/oauth/authorize?…`；
+1. 照常在外部 AI（Claude、ChatGPT 等）里添加超级清单的远程 MCP，浏览器会打开 `https://mcp.hyperlist.top/oauth/authorize?…`；
 2. 在地址栏里把路径 `/oauth/authorize?` 改成 `/oauth/authorize/developer?`，问号后面的参数原样保留，回车；
 3. 页面下方多出「专用账号 / 密码」，输入 `dev@hyperlist.top` 和密码，进入同意页后点允许。
 
