@@ -52,12 +52,24 @@ function memPage(){
   const [,tabs]=MEM_GROUPS.find(([,list])=>list.some(([k])=>k===tab));
   const body={about:aboutView,people:memPeopleView,lib:()=>libView()+effectView(),spec:specsView,proj:versionsView}[tab]();
   return (tab==="proj"?'<p class="hint">AI 做事前会参考这些项目资料，你可以随时修改。</p>':`<p class="hint">AI 执行任务前会自动读取以下记忆。日常由 AI 自动记录和更新，支持随时撤销或手动编辑；你手动修改的内容不会被 AI 覆盖。</p>`)
-    +(tab==="proj"?"":conflictNotice()+updatesView())
+    +(tab==="proj"?"":roundBar()+conflictNotice()+updatesView())
     +`<div class="seg mem-tabs" role="tablist">${MEM_GROUPS.map(([label,list])=>{ const on=list===tabs, k=on?tab:list[0][0];
         return `<button class="${on?"on":""}" role="tab" aria-selected="${on}" onclick="S.memTab='${k}';render()">${label}</button>`; }).join("")}</div>`
     +(tabs.length>1?`<div class="seg mem-sub">${tabs.map(([k,l])=>`<button class="${tab===k?"on":""}" aria-pressed="${tab===k}" onclick="S.memTab='${k}';render()">${l}</button>`).join("")}</div>`:"")
     +`<div class="mem-body">${body||`<div class="list"><div class="empty">暂无内容</div></div>`}</div>`
     +contextMemory(tab)+(tab==="proj"?"":changedView());
+}
+/* 整理时段：复盘、学规矩、整理记忆每天集中做一轮（时间在「设置 → 运行时间」）；想马上看就「立即整理」 */
+function roundBar(){
+  const R=(D.memory||{}).round; if(!R||!R.time) return "";
+  const busy=R.running||R.asked||S.tidyAsked, last=R.last?`上次 ${String(R.last).slice(5,16).replace("T"," ")}`:"还没整理过";
+  return `<div class="spec-cat mem-round"><span class="hint" style="margin:0">${busy?"正在整理记忆，做完后小清会在对话里告诉你改了哪些":`${esc(R.text)}；${esc(last)}`}</span>${busy?"":`<button class="btn" onclick="tidyNow()">立即整理</button>`}</div>`;
+}
+async function tidyNow(){
+  if(!LIVE) return toast("演示模式下暂不支持");
+  S.tidyAsked=true; render();
+  try{ await api("/api/memory/tidy",{}); toast("开始整理，做完后小清会在对话里告诉你改了哪些"); }catch(e){ toast(e.message||"没能开始整理"); }
+  await load(); S.tidyAsked=false; render();
 }
 /* 待确认更新：修改或删除已有记录 */
 function updatesView(){
@@ -495,5 +507,5 @@ export const memoryActions = {
   loadContextMemory, editProjectMemory, addMemoryVersion, saveProjectMemory,
   askCatalog, askScan, boostPreset, boostSave, boostTest, editDraft, libDelete, libSave, memUndo,
   memUpdate, openScanPick, organize, ruleOp, savePosition, saveProfile, scanToggle, specProposal,
-  specSave, useDraft,
+  specSave, tidyNow, useDraft,
 };

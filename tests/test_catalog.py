@@ -84,7 +84,11 @@ class Catalog(unittest.TestCase):
             (folder / "素材.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
             return index
 
+        from agent_matrix import tidytime
         with mock.patch.object(habits, "collect", collect):
+            self.assertIsNone(drive._prepare_catalog(self.root, None, "本机 GPT"), "not by day: in the round of sorting")
+            tidytime.ask(self.root)
+            tidytime.start(self.root)
             job = drive._prepare_catalog(self.root, None, "本机 GPT")
         self.assertEqual(job["output"], ["habits.json"])
         self.assertIn("habits.json", job["instructions"])

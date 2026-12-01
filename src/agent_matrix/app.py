@@ -657,7 +657,8 @@ def _ready_state(root, gate, recent_commands):
         settings["cloud"] = _cloud_view(root, cfg)
         settings["gemini_key"] = bool(cfg.worker_gemini_api_key)   # only whether one is set; the key itself never leaves the config
         from . import worktime   # 运行时间: the owner's choice, and whether 小清 runs right now
-        settings["run"] = {**worktime.get(root), "state": worktime.state(root)}
+        from . import tidytime   # 整理时间: when the day's round of sorting runs (shown with 运行时间)
+        settings["run"] = {**worktime.get(root), "state": worktime.state(root), "tidy": tidytime.view(root)}
         from .engines import API_FORMATS, API_PROVIDERS, api_format, api_target
         from . import api_profiles
         settings["provider_setup"] = api_profiles.view(root, cfg)
@@ -985,11 +986,36 @@ def memory_view(root, items):
                            "updates": [{k: u[k] for k in ("id", "type", "label", "content", "why", "created")} | {"old": u["data"].get("old") or ""}
                                        | {"detail": _draft_detail(u["data"]) if u["type"] == "memory" else ""}
                                        for u in tidy.updates(root)],
-                           "changed": tidy.recent(root),
+                           "changed": tidy.recent(root), "round": _tidy_round_view(root),
                            "tidying": next(({"by": j.get("driver"), "step": j.get("step") or ""} for j in jobs if j["kind"] == "tidy"), None)},
                 "history": history}
     except Exception as exc:
         return {"memory": {"library": [], "waiting": [], "recent": [], "error": str(exc)[:120]}, "history": {}}
+
+
+def _tidy_round_view(root):
+    from . import tidytime
+    try:
+        return tidytime.view(root)
+    except Exception:
+        return {}
+
+
+def _tidy_summary(root, cid):
+    """The first time 小清's chat is opened the day after a round of sorting: what it changed in the memory, each with
+    撤销 (tidytime.summary_message); nothing changed, nothing said."""
+    from . import tidytime, xiaobo_chat
+    try:
+        msg = tidytime.summary_message(root)
+        if msg:
+            xiaobo_chat._append(root, msg, cid=cid)
+    except Exception as exc:
+        activity.swallowed(root, "app.tidy_summary", exc)
+
+
+def _tidy_marks(root, msgs):
+    from . import tidytime
+    return tidytime.mark_undone(root, msgs)
 
 
 def _draft_detail(d):
@@ -1765,6 +1791,15 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 return self._send(200, {"ok": True})
+            if path == "/api/memory/tidy":   # 立即整理: the day's round of sorting now, not waiting for its time (tidytime)
+                from . import tidytime
+                from .config import load as load_config
+                from .workenv import kick
+                tidytime.ask(root)
+                tidytime.start(root)
+                tidytime.hooks(root)
+                threading.Thread(target=kick, args=(root, load_config(root / "config.yaml")), kwargs={"force": True}, daemon=True).start()
+                return self._send(200, {"ok": True, "round": tidytime.view(root)})
             if path == "/api/memory/updates":  # 待你确认: 用 applies a rewrite the AI proposed, 不要 leaves the memory alone
                 from . import tidy
                 pick = lambda v: [u["id"] for u in tidy.updates(root)] if v == "all" else [int(x) for x in (v if isinstance(v, list) else [v])]
@@ -2056,7 +2091,9 @@ class Handler(BaseHTTPRequestHandler):
                             return self._send(409, {"ok": False, "reply": "小清已经在回这句了，改不了。"})
                     except ValueError as exc:
                         return self._send(400, {"ok": False, "reply": str(exc)})
-                    return self._send(200, {"ok": True, "cid": cid, "messages": xiaobo_chat.with_thread(root, xiaobo_chat.messages(root, cid=cid), cid),
+                    if not (xiaobo_chat.meta(root, cid) or {}).get("item"):   # 小清's own chat: what last night's round changed, once
+                        _tidy_summary(root, cid)
+                    return self._send(200, {"ok": True, "cid": cid, "messages": _tidy_marks(root, xiaobo_chat.with_thread(root, xiaobo_chat.messages(root, cid=cid), cid)),
                                             "thinking": bool(xiaobo_chat.thinking(root, cid)), "live": xiaobo_chat.live(root, cid),
                                             "queued": [m["id"] for m in xiaobo_chat.unanswered(root, cid)],
                                             "paused": xiaobo_chat.paused(root, cid), "convs": xiaobo_chat.conversations(root),
@@ -2330,6 +2367,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/settings":
                 from . import thread
                 from . import aidrivers
+                if any(k in body for k in ("tidy_at", "tidy_deep_day")):   # 整理时间 (in 运行时间)
+                    from . import tidytime
+                    try:
+                        tidytime.choose(root, at=body.get("tidy_at"), deep_day=body.get("tidy_deep_day"))
+                    except (ValueError, TypeError) as exc:
+                        return self._send(400, {"ok": False, "reply": str(exc)})
                 if any(k in body for k in ("run_mode", "run_days", "run_start", "run_end", "run_lead")):   # 运行时间
                     from . import worktime
                     try:

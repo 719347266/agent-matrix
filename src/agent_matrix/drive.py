@@ -75,6 +75,33 @@ def _busy(root, kind):
     return any(j["kind"] == kind for j in open_jobs(root))
 
 
+def _evening(root):
+    """The day's round of sorting (tidytime) may run now: already started, or due while nothing of the owner's is being
+    worked on and they are not using 小清. learn, catalog, people and tidy wait for it unless the owner asked (see each)."""
+    from . import tidytime
+    if tidytime.started(root):
+        return True
+    return tidytime.on(root, busy=any(j["kind"] not in tidytime.QUIET for j in open_jobs(root)))
+
+
+def evening_finish(root, empty=()):
+    """The round is over when none of its work is open and each kind found nothing more to do (or an hour went by: a kind
+    no AI here takes does not keep it open). Also asked by the background program every few minutes."""
+    from . import tidytime
+    st = tidytime.started(root)
+    if not st:
+        return False
+    if empty:
+        tidytime.checked(root, empty)
+        st = tidytime.started(root) or st
+    if any(j["kind"] in tidytime.QUIET for j in open_jobs(root)):
+        return False
+    if set(tidytime.QUIET) <= set(st.get("checked") or ()) or now() - datetime.fromisoformat(st["at"]) >= tidytime.SETTLE:
+        tidytime.finish(root)
+        return True
+    return False
+
+
 def _lease(minutes):
     return (now() + timedelta(minutes=minutes)).isoformat(timespec="seconds")
 
@@ -221,9 +248,13 @@ def _prepare_people(root, config, driver):
     """A few people the owner deals with, with what was said with them: who are they, what do they care about (contacts)."""
     from . import contacts
     from .workenv import scratch
+    from . import tidytime
     if _busy(root, "people"):
         return None
     picked = contacts.due(root, contacts.directory(root, contacts.self_names(root)), now())
+    if not tidytime.started(root):   # 平时只写你点名要写的人；其余的留到整理时段（tidytime）
+        asked = contacts._get(root, contacts.ASKED)
+        picked = [p for p in picked if p["name"] in asked]
     if not picked:
         return None
     from .snapshot import _snapshot
@@ -439,9 +470,11 @@ def _scan_steps(root, sources):
 def _prepare_catalog(root, config, driver):
     """记忆模板: the owner's own documents, corrections, words to other AIs and in meetings, gathered by the program
     (habits.collect: only what is theirs), for the AI to distill how each kind of thing is written, every sentence sourced."""
-    from . import habits, memory, specs
+    from . import habits, memory, specs, tidytime
     from .workenv import scratch
-    if _busy(root, "catalog") or not specs.catalog_due(root, now()):
+    asked = specs.catalog_asked(root)   # 你点了「重新整理」：马上做；其余的在整理时段，每周深度整理那一轮（没做成之后每轮再试）
+    if _busy(root, "catalog") or not (asked or tidytime.started(root)) or \
+            not specs.catalog_due(root, now(), since=None if asked else tidytime.deep_slot(root)):
         return None
     from .thread import setting
     consent = list((setting(root, "profile_checked_sources", {}) or {}).keys()) or ["feishu"]
@@ -676,9 +709,9 @@ def _submit_organize(root, job):
 
 def _prepare_tidy(root, config, driver):
     """Once a day, when something new came in: the AI reads the whole memory and proposes changes (tidy.py)."""
-    from . import tidy
+    from . import tidy, tidytime
     from .workenv import scratch
-    if _busy(root, "tidy"):
+    if _busy(root, "tidy") or not tidytime.started(root):   # 只在整理时段（tidytime）
         return None
     new = tidy.due(root)
     if not new:
@@ -756,12 +789,12 @@ def _prepare_learn(root, config, driver):
     for o in outcomes:
         row = snap.get(o["record_id"]) or {}
         verdicts.append({**{k: v for k, v in o.items() if k != "record_id"}, "n": row.get("编号"), "item": str(row.get("标题") or "")})
-    # At most once a calendar day, so the day's lessons come as one batch (the first tick of the day, i.e. morning).
+    # The lessons come as one batch in the day's round (tidytime), not after each piece of feedback.
     # A correction to how a kind of document is written is not kept waiting: its template changes within the half hour.
-    from . import habits
+    from . import habits, tidytime
     about_writing = any(habits.DOC_WORDS.search(t or "") for _, _, t in messages) or any(o.get("reason") and habits.DOC_WORDS.search(o["reason"]) for o in outcomes)
-    if since and datetime.fromisoformat(since).date() >= now().date() and not (
-            about_writing and habits.kinds(root) and now() - datetime.fromisoformat(since) >= timedelta(minutes=30)):
+    writing_now = about_writing and habits.kinds(root) and (not since or now() - datetime.fromisoformat(since) >= timedelta(minutes=30))
+    if not writing_now and not tidytime.started(root):
         return None
     stamp = now().strftime("%Y%m%d%H%M%S")
     folder = scratch(root, "learn", stamp)
@@ -1578,14 +1611,20 @@ def has_sorting_for(root, config):
             from .snapshot import _snapshot
             if donecheck.due(root, _snapshot(root).get("rows") or [], now()):
                 return "donecheck"
+        from . import tidytime
+        evening = _evening(root)   # learn, catalog, people, tidy: in the day's round, or when the owner asked
         if not _busy(root, "catalog"):
             from . import specs
-            if specs.catalog_due(root, now()):
+            asked = specs.catalog_asked(root)
+            if (asked or evening) and specs.catalog_due(root, now(), since=None if asked else tidytime.deep_slot(root)):
                 return "catalog"
         if not _busy(root, "people"):
             from . import contacts
-            if contacts.due(root, contacts.directory(root, contacts.self_names(root)), now()):
+            picked = contacts.due(root, contacts.directory(root, contacts.self_names(root)), now())
+            if picked and (evening or any(p["name"] in contacts._get(root, contacts.ASKED) for p in picked)):
                 return "people"
+        if evening and tidytime.due(root):
+            return "tidy"   # the round has not run yet: whoever does the sorting is woken for it
     except Exception as exc:
         activity.swallowed(root, "drive.has_sorting_for", exc)
     return None
@@ -1598,14 +1637,16 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
     only: one item by its record id, that the owner or another AI handed to whoever got the message."""
     from .account_gate import allowed
     if not allowed(root):return None
-    chats_only = False
-    if not only and not builtin:   # another AI asking for work after hours: none (or only the chats, if so chosen)
+    from . import tidytime
+    after = None
+    if not only and not builtin:   # another AI asking for work after hours: none (or only the chats, if so chosen; the day's round of sorting)
         from . import worktime
         run = worktime.state(root)
         if not run["on"]:
-            if not run.get("urgent"):
+            evening = _evening(root)
+            if not run.get("urgent") and not evening:
                 return None
-            chats_only = True
+            after = {*(("chat",) if run.get("urgent") else ()), *(tidytime.QUIET if evening else ())}
     root = Path(root)
     from . import aidrivers
     allow, name_for = None, None
@@ -1625,8 +1666,11 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         # Cindy's schedule and every AI that said hello take what was handed to them, whatever their prompt asks for
         kinds, allow = kinds_for(root, driver), item_filter(root, driver)
     wanted = set(kinds or (*SORTING, "item"))
-    if chats_only:
-        wanted &= {"chat"}
+    if after is not None:
+        wanted &= after
+    if wanted & set(tidytime.QUIET) and _evening(root):
+        tidytime.start(root)   # the day's round begins (learn, catalog, people, tidy may run now)
+    empty = []   # the round's kinds that found nothing more to do
     if "setup" in wanted:   # the owner is waiting on this one: it goes before anything else
         job = _prepare_setup(root, config, driver)
         if job:
@@ -1650,6 +1694,8 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
                     job = prepare(root, config, driver)
                     if job:
                         return _open(root, job, driver, builtin=builtin)
+                    if kind == "learn":
+                        empty.append(kind)
             except MatrixBusy:
                 pass
             continue
@@ -1657,11 +1703,14 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         if job:
             return _open(root, job, driver, builtin=builtin)
     def tidy_now():   # idle work: getting to know people, tidying the memory; after the owner's own work, never before it
-        if "catalog" in wanted and (job := _prepare_catalog(root, config, driver)):   # what the owner produces comes first
-            return _open(root, job, driver, builtin=builtin)
-        if "people" in wanted and (job := _prepare_people(root, config, driver)):
-            return _open(root, job, driver, builtin=builtin)
-        return _open(root, job, driver, builtin=builtin) if "tidy" in wanted and (job := _prepare_tidy(root, config, driver)) else None
+        for kind, prepare in (("catalog", _prepare_catalog), ("people", _prepare_people), ("tidy", _prepare_tidy)):   # what the owner produces comes first
+            if kind in wanted:
+                job = prepare(root, config, driver)
+                if job:
+                    return _open(root, job, driver, builtin=builtin)
+                empty.append(kind)
+        evening_finish(root, empty)   # the day's round: done when nothing of it is left
+        return None
     if "item" not in wanted:
         return tidy_now()   # tidying the memory is for idle time: after the owner's own work, never before it
     tried = set(skip)
@@ -1771,14 +1820,21 @@ def work_for(root, config, driver):
     """What this AI would get if it asked now, checked in code before it is woken (a schedule's pre-run check):
     "setup", "profile", "organize", "tidy", "item", "meeting", "chat", "triage", or None. No model, no job opened."""
     from . import memory, setupasks, tidy, versions, worktime
+    from . import tidytime
     kinds = set(kinds_for(root, driver))
     run = worktime.state(root)
-    if not run["on"]:   # outside the hours the owner chose: nothing (下班后只盯急事: only the chats)
-        if not run.get("urgent"):
+    if not run["on"]:   # outside the hours the owner chose: nothing (下班后只盯急事: only the chats; the day's round of sorting)
+        evening = _evening(root)
+        if not run.get("urgent") and not evening:
             return None
-        kinds &= {"chat"}
+        if evening and kinds & set(tidytime.QUIET) and tidytime.due(root):
+            return "tidy"
+        kinds &= {"chat"} if run.get("urgent") else set()
+        if not kinds:
+            return None
+    tidy_due = lambda r: _evening(r) and tidy.due(r)   # 整理记忆: only in the day's round (tidytime)
     for kind, asked in (("setup", setupasks.pending), ("profile", memory.scan_asked), ("organize", versions.organize_asked),
-                        ("tidy", tidy.due)):
+                        ("tidy", tidy_due)):
         if kind in kinds and not _busy(root, kind) and asked(root):
             return kind
     if "item" in kinds and has_items_for(root, config, driver):

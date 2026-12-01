@@ -17,6 +17,14 @@ FRI_23 = datetime(2026, 11, 27, 23, 0, tzinfo=TZ)
 SAT_10 = datetime(2026, 11, 28, 10, 0, tzinfo=TZ)
 
 
+def tidied(root):
+    """Thursday's round of sorting (tidytime) has run: after hours nothing more."""
+    from agent_matrix import tidytime
+    with mock.patch("agent_matrix.tidytime._now", return_value=THU_23):
+        tidytime.start(root)
+        tidytime.finish(root)
+
+
 class Root:
     def __enter__(self):
         self.d = tempfile.TemporaryDirectory()
@@ -78,20 +86,39 @@ class AfterHoursTests(unittest.TestCase):
     def test_no_ai_work_after_hours(self):
         with Root() as root:
             worktime.choose(root, mode="work")
-            with mock.patch("agent_matrix.worktime._now", return_value=THU_23), mock.patch("agent_matrix.drive.next_job") as taken:
+            tidied(root)
+            with mock.patch("agent_matrix.worktime._now", return_value=THU_23), mock.patch("agent_matrix.tidytime._now", return_value=THU_23), \
+                    mock.patch("agent_matrix.drive.next_job") as taken:
                 out = worker.run_loop(root, Config())
             taken.assert_not_called()
             self.assertIn("已停", out["paused"])
+
+    def test_after_hours_only_the_days_round_of_sorting_runs(self):
+        from agent_matrix import drive
+        with Root() as root:
+            worktime.choose(root, mode="work")
+            with mock.patch("agent_matrix.worktime._now", return_value=THU_23), mock.patch("agent_matrix.tidytime._now", return_value=THU_23), \
+                    mock.patch("agent_matrix.drive.local_kinds", return_value=["item", "chat", "learn", "tidy", "people", "catalog"]), \
+                    mock.patch("agent_matrix.drive.next_job", return_value=None) as taken:
+                worker.run_loop(root, Config())
+            self.assertEqual(sorted(taken.call_args.kwargs["kinds"]), ["catalog", "learn", "people", "tidy"], "no items, no chats: the round only")
+            with mock.patch("agent_matrix.worktime._now", return_value=THU_23), mock.patch("agent_matrix.tidytime._now", return_value=THU_23), \
+                    mock.patch("agent_matrix.drive.kinds_for", return_value=["item", "chat", "tidy"]), \
+                    mock.patch("agent_matrix.drive.has_items_for", return_value=True) as items, \
+                    mock.patch("agent_matrix.tidy.due", return_value={"verdicts": 1}):
+                self.assertEqual(drive.work_for(root, Config(), "Cindy"), "tidy")
+                items.assert_not_called()
 
     def test_another_ai_gets_no_work_after_hours_and_only_chats_if_urgent(self):
         from agent_matrix import drive
         with Root() as root:
             worktime.choose(root, mode="work")
-            with mock.patch("agent_matrix.worktime._now", return_value=THU_23):
+            tidied(root)
+            with mock.patch("agent_matrix.worktime._now", return_value=THU_23), mock.patch("agent_matrix.tidytime._now", return_value=THU_23):
                 self.assertIsNone(drive.next_job(root, Config(), "Cindy"))
                 self.assertIsNone(drive.work_for(root, Config(), "Cindy"))
             worktime.choose(root, mode="urgent")
-            with mock.patch("agent_matrix.worktime._now", return_value=THU_23), \
+            with mock.patch("agent_matrix.worktime._now", return_value=THU_23), mock.patch("agent_matrix.tidytime._now", return_value=THU_23), \
                     mock.patch("agent_matrix.drive.kinds_for", return_value=["item", "chat", "meeting"]), \
                     mock.patch("agent_matrix.drive.has_items_for", return_value=True) as items, \
                     mock.patch("agent_matrix.drive.has_sorting_for", return_value="chat"):

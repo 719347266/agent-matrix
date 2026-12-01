@@ -622,6 +622,22 @@ class Listener:
             from . import activity
             activity.resolve(self.root, f"job:{name}")
 
+    def tidy_round(self, cfg, run):
+        """整理时段 (tidytime): learn, catalog, people and tidy wait for the day's round; once it is due and 小清 is idle
+        the AI employee is woken for it (after hours too), the round's other work is started (the local index of the
+        owner's AIs, write-backs to Cindy) and a round that has nothing left is closed."""
+        try:
+            from . import drive, tidytime
+            began = tidytime.hooks(self.root)
+            if began:
+                log("tidy", "round", ",".join(began))
+            drive.evening_finish(self.root)
+            if not run["on"] and drive._evening(self.root) and tidytime.due(self.root):
+                self.wake_worker(cfg)   # in the hours the regular kick below does it
+            self._job_ok("tidy_round")
+        except Exception as exc:
+            self.trouble("tidy_round", f"{type(exc).__name__} {str(exc)[:300]}")
+
     def wake_worker(self, config, force=False):
         """The AI employee runs in its own process; this only starts it when it is idle."""
         try:
@@ -739,9 +755,8 @@ class Listener:
             log("sync", "立即同步")
         run = worktime.state(self.root)   # the click marked the owner as here: after hours too it runs
         chats_on = run["on"] or bool(run.get("urgent"))   # 下班后只盯急事: chats are still read
-        if self.every("aisources", 600):   # the owner's other AIs: keep the local index fresh, in the background, a little at a time
-            from . import aisources
-            aisources.start(self.root)
+        if self.every("tidy_round", 300):   # the day's round of sorting (tidytime): the local index of the owner's other AIs,
+            self.tidy_round(cfg, run)        # write-backs to Cindy; the AI employee is woken for it after hours too
         if self.every("run_state", 60):
             activity.beat(self.root, "运行时间", run["text"])
         if run["on"] and self.every("minute", 300) and not no_source:   # after hours: meetings wait for the morning

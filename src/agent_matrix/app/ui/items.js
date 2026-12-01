@@ -611,8 +611,11 @@ function runChooser(st,inGuide){
       +setRow("工作时段","",`<div class="run-times"><input type="time" data-draft="run-start:${esc(r.start)}" value="${esc(r.start)}" onchange="saveRun({run_start:this.value})"><span>至</span><input type="time" data-draft="run-end:${esc(r.end)}" value="${esc(r.end)}" onchange="saveRun({run_end:this.value})"></div>`)
       +setRow("提前开始","工作开始前提前同步并整理夜间消息",`<div class="chips">${[0,15,30,60].map(m=>chip(r.lead===m,`saveRun({run_lead:${m}})`,m?m+" 分钟":"不提前")).join("")}</div>`)
       +setRow("下班后盯着要紧事","非工作时段仅处理 @你、私聊及催办消息，其余延至下次上班时处理",switchCtl(urgent,`saveRun({run_mode:'${urgent?"work":"urgent"}'})`)):"");
+  const T=r.tidy||{}, tidy=inGuide||!T.time?"":setRow("每天整理","复盘、学规矩、整理记忆不在白天做：每天到这个时间、小清空闲时集中做一轮，错过了下次开机后补做；第二天小清在对话里告诉你改了哪些",
+      `<div class="run-times"><input type="time" data-draft="tidy-at:${esc(T.time)}" value="${esc(T.time)}" onchange="saveRun({tidy_at:this.value})">${T.follows_end?`<span class="hint" style="margin:0">跟着下班时间</span>`:`<button class="lnk" onclick="saveRun({tidy_at:''})">改回跟着下班时间</button>`}</div>`)
+    +setRow("每周深度整理","这一天的整理顺带重新提炼各类交付的记忆模板",`<div class="chips">${"一二三四五六日".split("").map((c,i)=>chip(T.deep_day===i,`saveRun({tidy_deep_day:${i}})`,"周"+c)).join("")}</div>`);
   const err=S.runErr?`<p class="form-err" role="alert">${esc(S.runErr)}</p>`:"";
-  return setSec("run","","",rows)+err+`<p class="hint" style="margin:10px 2px 0">只要你主动发起对话或指派任务，非工作时段仍会即时响应。${inGuide?"后续可在「设置 → 运行时间」中随时调整。":""}</p>`;
+  return setSec("run","","",rows+tidy)+err+`<p class="hint" style="margin:10px 2px 0">只要你主动发起对话或指派任务，非工作时段仍会即时响应。${inGuide?"后续可在「设置 → 运行时间」中随时调整。":""}</p>`;
 }
 async function saveRun(body){
   if(!LIVE){ const r=D.settings.run||{}; D.settings.run={...r,chosen:true,mode:body.run_mode||r.mode,start:body.run_start||r.start,end:body.run_end||r.end,lead:body.run_lead??r.lead,days:body.run_days||r.days}; return render(); }

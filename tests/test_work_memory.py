@@ -19,6 +19,8 @@ class WorkMemory(unittest.TestCase):
         self.root = Path(temp.name)
         (self.root / "state").mkdir()
         aidrivers.hello(self.root, "Antigravity")
+        from agent_matrix import tidytime
+        tidytime.ask(self.root)   # 立即整理: learning is taken now, whatever the time of day (tidytime)
 
     def test_verdicts_are_kept_with_their_kind_and_project(self):
         pid = projects.create(self.root, "示例 App")
@@ -31,7 +33,9 @@ class WorkMemory(unittest.TestCase):
         self.assertEqual([(o["verdict"], o["template"], o["project"]) for o in got], [("退回", "方案", "示例 App"), ("通过", "方案", "示例 App")])
 
     def test_the_learning_job_reads_verdicts_and_only_drafts(self):
+        from agent_matrix import tidytime
         memory.record_outcome(self.root, "r1", "退回", "太长了")
+        tidytime.start(self.root)   # the round of sorting (立即整理, asked in setUp)
         with patch("agent_matrix.snapshot._snapshot", return_value={"rows": ROWS}):
             job = drive._prepare_learn(self.root, None, "Antigravity")
         self.assertIn("1 次评审", job["title"])

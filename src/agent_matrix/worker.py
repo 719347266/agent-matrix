@@ -423,11 +423,14 @@ def run_loop(root, config, *, max_jobs=200):
     from . import aistatus
     from .engines import engine_name
     from . import worktime
+    from . import tidytime
     run = worktime.state(root)
-    if not run["on"] and not run.get("urgent"):   # outside the hours the owner chose: wait, quietly
+    evening = not run["on"] and drive._evening(root)   # the day's round of sorting (tidytime) runs after hours too
+    if not run["on"] and not run.get("urgent") and not evening:   # outside the hours the owner chose: wait, quietly
         activity.beat(root, "AI 员工", run["text"])
         return {"ok": True, "jobs": 0, "paused": run["text"]}
-    only_chats = not run["on"]   # 下班后只盯急事: only the chat extraction (it runs for urgent lines only then)
+    # after hours: 下班后只盯急事 — only the chat extraction (it runs for urgent lines only then); the day's round of sorting
+    after = None if run["on"] else {*(("chat",) if run.get("urgent") else ()), *(tidytime.QUIET if evening else ())}
     used = {engine_name(engine(root)), engine_name(engine(root, "sort"))} - {""}
     used.update("api:" + pid for pid in (conversation.setting(root, "provider:for", {}) or {}).values()
                 if pid in config.worker_api_profiles)
@@ -451,8 +454,8 @@ def run_loop(root, config, *, max_jobs=200):
                 try:
                     # items go to Cindy when the owner chose it (设置 → AI 执行); this driver then only sorts
                     kinds = drive.local_kinds(root)   # what was handed to Cindy is Cindy's
-                    if only_chats:
-                        kinds = [k for k in kinds if k == "chat"]
+                    if after is not None:
+                        kinds = [k for k in kinds if k in after]
                     job = drive.next_job(root, config, name, skip=set(failed), kinds=kinds, builtin=True) if kinds else None
                 except (MatrixError, MatrixBusy, OSError) as exc:
                     activity.log(root, "error", f"{name}领活出错", detail=str(exc)[:300], status="failed")

@@ -116,16 +116,16 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(tidy.save(self.root, [d("## 交付用中文写\n名字、命令以外都翻成中文")]), 0)   # item work said it again
         self.assertEqual(tidy.save(self.root, [d("## 切分支先核基点\n用 ls-remote")]), 1)
 
-    def test_feedback_is_learned_at_most_once_a_day(self):
+    def test_feedback_is_learned_in_the_days_round_not_as_it_comes(self):
         from datetime import datetime, timedelta
-        from agent_matrix import drive, thread as conversation
+        from agent_matrix import drive, tidytime, thread as conversation
         from agent_matrix.timeutil import TZ
         conversation.add(self.root, "r1", "me", "feedback", "不行，私聊发给他")
-        today = datetime.now(TZ)
-        conversation.set_setting(self.root, "learned_at", today.isoformat(timespec="seconds"))
+        conversation.set_setting(self.root, "learned_at", (datetime.now(TZ) - timedelta(days=1)).isoformat(timespec="seconds"))
         with patch("agent_matrix.snapshot._snapshot", return_value={"rows": []}):
-            self.assertIsNone(drive._prepare_learn(self.root, None, "本机 GPT"))
-            conversation.set_setting(self.root, "learned_at", (today - timedelta(days=1)).isoformat(timespec="seconds"))
+            self.assertIsNone(drive._prepare_learn(self.root, None, "本机 GPT"), "new feedback waits for the round")
+            tidytime.ask(self.root)
+            tidytime.start(self.root)
             self.assertEqual(drive._prepare_learn(self.root, None, "本机 GPT")["kind"], "learn")
 
     def test_a_bad_draft_is_sent_back_with_what_to_fix(self):

@@ -193,7 +193,11 @@ if __name__ == "__main__":
 
 
 def take(root):
-    """The tidy job alone (in next_job it waits behind any other work: see TidyWaitsForRealWork)."""
+    """The tidy job alone (in next_job it waits behind any other work: see TidyWaitsForRealWork), in a round of sorting
+    started by 立即整理 (tidytime)."""
+    from agent_matrix import tidytime
+    tidytime.ask(root)
+    tidytime.start(root)
     job = drive._prepare_tidy(root, None, "Antigravity")
     return drive._open(root, job, "Antigravity") if job else None
 

@@ -410,9 +410,11 @@ def review_request(p):
 CATALOG_EVERY, CATALOG_RETRY = timedelta(days=7), timedelta(hours=6)   # new documents of the owner's come in weekly
 
 
-def catalog_due(root, now=None):
+def catalog_due(root, now=None, since=None):
     """Distill the owner's memory templates from what they wrote and said: once 关于你 exists (or the owner asks), again
-    a week later (new documents and corrections come in); a round that did not come back waits a few hours."""
+    a week later (new documents and corrections come in); a round that did not come back waits a few hours.
+    since: the weekly deep round of the day's sorting (tidytime) — again when not done since it began, instead of a week
+    after the last one."""
     from .thread import setting
     from . import memory
     now = now or _now()
@@ -425,7 +427,16 @@ def catalog_due(root, now=None):
     if not memory.profile(root)["text"].strip():
         return False
     d = _when(done)
+    if since is not None:
+        return not d or d < since
     return not d or now - d >= CATALOG_EVERY
+
+
+def catalog_asked(root):
+    """The owner asked for it again (「重新整理」/「立即整理」 on the templates) and it has not been done since."""
+    from .thread import setting
+    asked, done = (setting(Path(root), k, "") for k in ("catalog:asked", "catalog:at"))
+    return bool(asked) and (not done or asked > done)
 
 
 def catalog_mark(root, key, now=None):

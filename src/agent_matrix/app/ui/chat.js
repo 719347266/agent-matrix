@@ -512,13 +512,14 @@ function planMessageCard(m,item,v,latest,actionable){
   return `<article class="xc-plan${old?" past":""}" ${wait?`id="plan-${item.n}"`:""}><header><strong>执行计划</strong><span class="plan-version">v${v}</span>${m.plan_round&&m.model!=="小清"?`<span class="xc-who">${esc(m.model)}</span>`:""}<time datetime="${esc(m.at)}">${esc(time)}</time><span class="pill ${wait?"amber":old?"":"blue"}">${state}</span></header><div class="xc-plan-body">${chatText(text,item)}</div>${wait?routeView(item)+planActions(item):""}</article>`;
 }
 function xbHim(m,newest,item=null){
-  const undoBtn=u=>u&&u.round?`<button class="lnk" onclick="xbFolderUndo(${esc(JSON.stringify(u.rid))},${esc(JSON.stringify(u.round))})">撤销这一轮的改动</button>`   // what a run changed in a git folder
-    :u&&u.kind&&u.v?`<button class="lnk" onclick="specUndo(${esc(JSON.stringify(u.kind))},${Number(u.v)})">撤销</button>`:"";   // a memory template changed: take it back here
+  const undoBtn=(u,undone)=>u&&u.round?`<button class="lnk" onclick="xbFolderUndo(${esc(JSON.stringify(u.rid))},${esc(JSON.stringify(u.round))})">撤销这一轮的改动</button>`   // what a run changed in a git folder
+    :u&&u.kind&&u.v?`<button class="lnk" onclick="specUndo(${esc(JSON.stringify(u.kind))},${Number(u.v)})">撤销</button>`   // a memory template changed: take it back here
+    :u&&u.memory?(undone?`<span class="hint" style="margin:0">已撤销</span>`:`<button class="lnk" onclick="xbMemUndo(${Number(u.memory)})">撤销</button>`):"";   // what the day's round changed in the memory
   if(m.sender==="system"||m.kind==="thread"&&m.model==="系统") return `<div class="xc-notice">${chatText(cleanStep(m.text),item)}${m.undo?" "+undoBtn(m.undo):""}</div>`;
   const rows=m.steps||[];
   const work=m.run?finishedWork(m.run):rows.length?`<details class="xc-work"><summary class="xc-wh">${xbWorkHead(rows,m.seconds||0,false)}</summary><div class="xc-wl">${xbWorkRows(rows,false)}</div></details>`:"";
   const shown=(m.actions||[]).filter(a=>!a.focus);
-  const acts=shown.length?`<ul class="xc-acts">${shown.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}${undoBtn(a.undo)}</li>`).join("")}</ul>`:"";
+  const acts=shown.length?`<ul class="xc-acts">${shown.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}${undoBtn(a.undo,a.undone)}</li>`).join("")}</ul>`:"";
   const body=m.failed?`<div class="xc-err"><span>!</span><div>${chatText(m.text||"")}</div></div>`:m.text?`<div class="xc-text">${chatText(cleanStep(m.text),item)}${m.undo?" "+undoBtn(m.undo):""}</div>`:"";
   const link=m.url?`<div class="xc-link"><a class="btn${m.v?" pri":""}" href="${esc(m.url)}" target="_blank" rel="noopener">${m.v?`打开文档 v${m.v}`:"查看原文"} ↗</a>${m.confirm?`<span class="hint" style="margin:0">待你确认：${esc(m.confirm)}</span>`:""}</div>`:"";
   const ok=shown.length&&shown.every(a=>a.ok);
@@ -800,6 +801,11 @@ async function xbOp(body,fail){
   const epoch=xbEpoch;
   try{ const r=await api("/api/xiaobo",body); if(epoch===xbEpoch){ xbRead++; xbTake(r); return true; } }catch(e){ toast(e.message||fail); }
 }
+async function xbMemUndo(id){   // one change the day's round of sorting made in the memory (the same as 记忆 → 近期自动记录)
+  if(!LIVE) return toast("演示模式下暂不支持修改");
+  try{ await api("/api/memory/undo",{id}); toast("已撤销，记忆已恢复原状"); loadChat(); }
+  catch(e){ toast(e.message||"撤销失败"); }
+}
 async function xbFolderUndo(rid,round){   // only the files this run changed; the owner's own uncommitted changes stay
   if(!LIVE) return toast("演示模式下暂不支持修改");
   try{ const r=await api("/api/folder/undo",{record_id:rid,round}); toast(r.reply||"已撤销"); loadChat(); }
@@ -861,7 +867,7 @@ export const chatActions = {
   outgoingAct, outgoingMail,
   chooseProjectFolder, clearProjectFolder, findProjectFolder, itemXbOpen, loadProjectFolder,
   quickNewProject, xbDocument, xbAddFiles, xbBlank, xbCopy, xbDrag, xbDrop, xbDropFiles, xbEditCancel,
-  xbEditStart, xbFolderUndo, xbInput, xbKey, xbMenuKey, xbMenuList, xbMenuToggle, xbNew, xbOpenWork, xbPaste,
+  xbEditStart, xbFolderUndo, xbMemUndo, xbInput, xbKey, xbMenuKey, xbMenuList, xbMenuToggle, xbNew, xbOpenWork, xbPaste,
   xbPick, xbPrimary, xbResume, xbItemModel, xbSetModel, xbStop, xbSwapPref, xbSwitch, xbTry, xbWithdraw,
   xbWorkReply,
 };

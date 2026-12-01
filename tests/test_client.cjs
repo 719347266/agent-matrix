@@ -1333,6 +1333,23 @@ function reset(item) {
   evaluate("S.xbModel=false");
   assert.match(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",at:"2026-11-27T15:01",model:"Claude · Opus",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /Claude · Opus · 11-27 15:01/);
   assert.doesNotMatch(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /xc-acts/, "the project shows on top, not as a done line");
+  { // 整理时段：第二天小清在对话里说昨晚改了哪些记忆，每条能撤销；已撤销的不再给按钮
+    const said=evaluate(`xbHim({id:"s1",from:"xiaobo",model:"整理记忆",kind:"tidy_summary",text:"昨晚整理记忆，改了 2 条",actions:[{ok:true,text:"经验库：先给两版",undo:{memory:7}},{ok:true,text:"关于你：在做会员",undo:{memory:8},undone:true}]},false)`);
+    assert.match(said,/经验库：先给两版<button class="lnk" onclick="xbMemUndo\(7\)">撤销<\/button>/);
+    assert.match(said,/关于你：在做会员<span class="hint"[^>]*>已撤销<\/span>/);
+    assert.doesNotMatch(said,/xbMemUndo\(8\)/);
+    const run={chosen:true,mode:"work",days:[0,1,2,3,4],start:"09:00",end:"18:30",lead:30,state:{on:true,text:"运行中"},tidy:{time:"18:30",follows_end:true,deep_day:4}};
+    const rc=evaluate(`runChooser(${JSON.stringify({run})},false)`);
+    assert.match(rc,/每天整理[\s\S]*value="18:30" onchange="saveRun\(\{tidy_at:this.value\}\)"[\s\S]*跟着下班时间/);
+    assert.match(rc,/每周深度整理[\s\S]*<button class="chip on" onclick="saveRun\(\{tidy_deep_day:4\}\)">周五<\/button>/);
+    assert.doesNotMatch(evaluate(`runChooser(${JSON.stringify({run})},true)`),/每天整理/,"the guide keeps to the run time");
+    evaluate('D.memory={...(D.memory||{}),round:{time:"18:30",text:"每天 18:30（下班后）整理一次，周五深度整理",last:"2026-11-30T18:42:00+08:00",running:false,asked:false}}; S.memTab="about"');
+    assert.match(evaluate("memPage()"),/每天 18:30（下班后）整理一次，周五深度整理；上次 11-30 18:42<\/span><button class="btn" onclick="tidyNow\(\)">立即整理<\/button>/);
+    evaluate('D.memory.round.running=true');
+    assert.match(evaluate("memPage()"),/正在整理记忆，做完后小清会在对话里告诉你改了哪些/);
+    assert.doesNotMatch(evaluate("memPage()"),/tidyNow\(\)/);
+    evaluate('delete D.memory.round; S.memTab=null');
+  }
   // the owner's words on the item go to the working AI; a note or what the owner did by hand (挂起、换链接) is only on record
   assert.match(evaluate(`xbMe({id:"t1",from:"me",kind:"thread",text:"退回：少了定价"},false)`), /class="xc-row me"[\s\S]*>给执行 AI<[\s\S]*退回：少了定价/);
   const kept = evaluate(`xbMe({id:"t2",from:"me",kind:"thread",note:true,text:"挂起：等法务确认第 3 条"},false)`);
