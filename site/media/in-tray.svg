@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="430" viewBox="0 0 560 430">
+<style>
+:root{--ink:#484136;--paper:#fffdf6;--shade:#ede6d6;--sun:#eed1b7;--clay:#d98061;--deep:#b56046}
+@media(prefers-color-scheme:dark){:root{--ink:#e0d4bf;--paper:#383630;--shade:#48433a;--sun:#553e33;--clay:#9d5a44;--deep:#754a3b}}
+</style>
+<defs><pattern id="grain" width="5" height="5" patternUnits="userSpaceOnUse"><path d="m0 5 5-5" fill="none" stroke="var(--ink)" stroke-width=".7" opacity=".35"/></pattern></defs>
+<g stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="313" cy="201" r="144" fill="var(--sun)" stroke="none"/>
+<path d="M58 341q77-15 164-8m168 1 101-8m-389 21 54-5m208 9 61-4" fill="none" opacity=".55"/>
+<!-- Folded envelope in flight -->
+<g transform="rotate(-17 130 130)"><path d="m74 96 100 8-3 67-100-8z" fill="var(--paper)"/><path d="m75 98 46 44 52-36m-99 54 33-28m33 4 29 32" fill="none"/></g>
+<path d="M81 179c-41 25-40 62-4 57 32-6 33-41 10-32-20 9-6 37 37 36" stroke-dasharray="4 7" fill="none"/>
+<!-- Tall checklist tipped into the file -->
+<g transform="rotate(12 328 170)"><path d="m248 52 144-4 4 218-147 2z" fill="var(--paper)"/><path d="m264 78 66-2" stroke-width="4"/><path d="m267 99 91-3m-92 9 62-2" opacity=".52"/>
+<g fill="none"><path d="m266 131 11-1v12h-12zm1 33 12-1v12h-12z"/><path d="m265 133 6 6 13-18m-16 45 5 5 13-18" stroke="var(--deep)" stroke-width="3"/><path d="m292 136 67-2m-65 35 59-3m-82 34 11-1v12h-11zm25 5 63-3"/></g></g>
+<!-- Pencil -->
+<g transform="rotate(33 425 167)"><path d="m421 85 10 1-2 126-6 16-5-16z" fill="var(--clay)"/><path d="m419 211 10 1-6 16z" fill="var(--paper)"/><path d="m424 96-2 115m1 16 2-5m-4-130 10 1"/></g>
+<!-- Rear and front panels of the inbox -->
+<path d="m127 241 77-65 218 18 22 89-78 57-221-17z" fill="var(--deep)"/>
+<path d="m139 241 68-52 202 17 15 64-62 47z" fill="var(--shade)"/>
+<path d="m155 246 50-39 176 9 21 48-45 39z" fill="var(--paper)"/>
+<path d="m160 250 48-34 168 11m-208 29 43-30 147 12" fill="none"/>
+<path d="m118 239 74 6 13 20 76 6 24-19 73 5-15 85-228-20z" fill="var(--clay)"/>
+<path d="m378 257 64-64 1 85-80 64z" fill="var(--deep)"/><path d="m378 257 64-64 1 85-80 64z" fill="url(#grain)"/>
+<path d="m138 313 218 20m19-64-11 60" fill="none" opacity=".64"/>
+<path d="m203 281 62 6-2 18-62-5z" fill="var(--paper)"/><path d="m214 291 38 4" fill="none"/>
+<g fill="none"><path d="m444 84 8-13m3 22 14-6m-30-10 2-11"/><path d="m113 66 4 4m-4 0 4-4m350 223 4 4m-4 0 4-4" opacity=".7"/></g>
+</g></svg>
