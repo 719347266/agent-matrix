@@ -1257,6 +1257,10 @@ function reset(item) {
   evaluate("S.xbModel=false");
   assert.match(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",at:"2026-11-27T15:01",model:"Claude · Opus",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /Claude · Opus · 11-27 15:01/);
   assert.doesNotMatch(evaluate(`xbHim({id:"m1",from:"xiaobo",text:"好",actions:[{ok:true,text:"按「观己 App」来",focus:true}]},true)`), /xc-acts/, "the project shows on top, not as a done line");
+  // the owner's words on the item go to the working AI; a note or what the owner did by hand (挂起、换链接) is only on record
+  assert.match(evaluate(`xbMe({id:"t1",from:"me",kind:"thread",text:"退回：少了定价"},false)`), /class="xc-row me"[\s\S]*>给执行 AI<[\s\S]*退回：少了定价/);
+  const kept = evaluate(`xbMe({id:"t2",from:"me",kind:"thread",note:true,text:"挂起：等法务确认第 3 条"},false)`);
+  assert.match(kept, /class="xc-row me"[\s\S]*>记录<[\s\S]*挂起：等法务确认第 3 条/); assert.doesNotMatch(kept, /给执行 AI/);
   evaluate('XB_CHAT={messages:[],thinking:false,loaded:true}');
   let xc = evaluate("xiaoboPage()");
   for (const label of ["你好，我是小清","今天有哪些待处理事项？","以后给管理层看的文档","向小清提问或下达指令",'class="xc-send"','title="更多操作"','id="xbfile"']) assert.ok(xc.includes(label), label);
