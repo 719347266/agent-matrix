@@ -517,7 +517,7 @@ function metaChips(i){
 function toggleChip(n,kind){ S.chip=S.chip&&S.chip.n===n&&S.chip.kind===kind?null:{n,kind}; render(); }
 function chipMenu(i){
   if(!S.chip||S.chip.n!==i.n) return "";
-  const n=i.n, opt=(label,call,cur=false)=>`<button class="cm-opt${cur?" on":""}" onclick="S.chip=null;${call}">${label}</button>`;
+  const n=i.n, opt=(label,call,cur=false)=>`<button class="cm-opt${cur?" on":""}" onclick="S.chip=null;${esc(call)}">${label}</button>`;   // the call may hold quotes: escape it for the attribute
   if(S.chip.kind==="who") return `<div class="chip-menu" role="menu">${opt("我负责",`apply(${n},'me')`,i.status!=="待确认"&&i.who==="我")}${opt("交给 AI",`apply(${n},'ai')`,i.who==="AI")}${opt("交给别人…",`delegateTo(${n})`,i.who==="别人")}</div>`;
   if(S.chip.kind==="add"){
     const live=!["完成","取消"].includes(i.status), said=String(i.next||"").trim(), p=participantsOf(i);

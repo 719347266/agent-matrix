@@ -1196,6 +1196,13 @@ function reset(item) {
   assert.match(chipMenuView, /type="date" value="2026-12-04"/);
   evaluate("toggleChip(130,'who')"); chipMenuView = evaluate("itemView(byN(130))");
   assert.match(chipMenuView, /class="cm-opt on"[^>]*>我负责<\/button>/); assert.match(chipMenuView, /交给 AI/); assert.match(chipMenuView, /交给别人…/);
+  // ＋ menu: calls carrying quotes (key:"background", => …) stay inside the attribute; no code leaks into the label
+  evaluate("toggleChip(130,'add')"); chipMenuView = evaluate("itemView(byN(130))");
+  const addMenu = chipMenuView.slice(chipMenuView.indexOf('class="chip-menu add-menu"'));
+  const addLabels = [...addMenu.matchAll(/<button class="cm-opt[^"]*" onclick="[^"]*">([^<]*)<\/button>/g)].map(m => m[1]);
+  assert.ok(addLabels.includes("关联其他事项") && addLabels.some(t => /人物$/.test(t)), addLabels.join("|"));
+  assert.ok(addLabels.every(t => !/[()$'=;]/.test(t)), "菜单文字里混进了代码：" + addLabels.join("|"));
+  assert.match(addMenu, /onclick="S\.chip=null;S\.detailInfo=\{n:130,key:&quot;background&quot;\};S\.linking=130;render\(\);setTimeout\(\(\)=&gt;\$\('#link-pick'\)\?\.focus\(\),30\)">关联其他事项</);
   evaluate("S.chip=null");
   // 小清's plan: one to look at first waits for the owner, shows what it will make, for whom, and when it is done
   const PLAN='{state:"waiting",tier:"先给你看",project:{name:"人生模拟器",kind:"项目",sure:"中"},goal:"定下第三阶段玩法",reader:"本人和设计同事",'
