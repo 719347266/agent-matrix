@@ -1375,7 +1375,7 @@ def floor_problems(text, task_title=""):
     marks = [m.group(0) for m in CITATION_MARK.finditer(text)
              if not LINE_START.match(text[text.rfind("\n", 0, m.start()) + 1:m.start()])]
     if marks:
-        out.append(f"正文里有引用编号（如 {marks[0]}），共 {len(marks)} 处：删掉，依据改成「依据」列或文末参考")
+        out.append(f"正文里有引用编号（如 {marks[0]}），共 {len(marks)} 处：删掉，依据写在对应段落里，用文档名加链接")
     title = doc_title(text)
     heads = [l for l in text.splitlines() if re.match(r"^#{1,3}\s", l)]
     if not title:
@@ -1392,12 +1392,25 @@ def floor_problems(text, task_title=""):
     process = PROCESS.findall(text)
     if process:
         out.append(f"正文写了做的过程（如「{process[0]}」），这些写进结果.json，正文只留成品内容")
-    links = [re.sub(r"[#?].*$", "", u).rstrip("/") for u in re.findall(r"https?://[^\s)\]>」，。；（）、`|*]+", text)]
+    links = [_page(u) for u in LINK.findall(text)]
     repeated = sorted({u for u in links if links.count(u) > 1}, key=links.index)
     if repeated:
-        out.append(f"同一个网页列了不止一次（如 {repeated[0]} 出现 {links.count(repeated[0])} 次，共 {len(repeated)} 个）："
-                   "正文需要时只写一句依据，链接放到文末参考，同一页只列一次")
+        out.append(f"同一个网页链了不止一次（如 {repeated[0]} 出现 {links.count(repeated[0])} 次，共 {len(repeated)} 个）："
+                   "同一个网页只链一次，后面再提只写名字")
+    crowded = [l for l in text.splitlines() if len({_page(u) for u in LINK.findall(l)}) >= CROWDED_LINKS]
+    if crowded:
+        out.append(f"有 {len(crowded)} 段一段里放了 {CROWDED_LINKS} 个以上链接（如「{_clip(LINK.sub('', crowded[0]).strip(' -|'), 24)}」）："
+                   "每段只链最关键的一两个，其余写名字")
     return out
+
+
+LINK = re.compile(r"https?://[^\s)\]>」，。；（）、`|*]+")
+CROWDED_LINKS = 3   # links in one paragraph (a line, a list item, a table row) from which it reads as a pile of links
+
+
+def _page(url):
+    """The page a link points at: without its #anchor or ?query, without a trailing /."""
+    return re.sub(r"[#?].*$", "", url).rstrip("/")
 
 
 IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")

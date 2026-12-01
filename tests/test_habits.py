@@ -534,9 +534,14 @@ class Publishing(unittest.TestCase):
         doc = ("# 观己｜记录看见｜小组件｜需求\n## 规则\n尺寸按苹果规范（https://developer.apple.com/design/human-interface-guidelines/widgets#Specifications）。\n"
                "点击区域也按它（https://developer.apple.com/design/human-interface-guidelines/widgets）。\n## 参考\n- https://developer.android.com/develop/ui/views/appwidgets\n")
         said = habits.floor_problems(doc)
-        self.assertTrue(any("同一个网页列了不止一次" in x and "出现 2 次" in x for x in said), said)
+        self.assertTrue(any("同一个网页链了不止一次" in x and "出现 2 次" in x and "后面再提只写名字" in x for x in said), said)
+        self.assertFalse(any("文末" in x for x in said), "a link in its paragraph is fine: no moving links to the end")
         once = doc.replace("点击区域也按它（https://developer.apple.com/design/human-interface-guidelines/widgets）。", "点击区域同上。")
-        self.assertFalse(any("同一个网页" in x for x in habits.floor_problems(once)))
+        self.assertEqual(habits.floor_problems(once), [], "one link in the paragraph where it is used: fine")
+        pile = once + "依据见 https://a.example/1 、https://b.example/2 和 https://c.example/3。\n| 规格 | https://d.example/4 | https://e.example/5 |\n"
+        said = habits.floor_problems(pile)
+        self.assertTrue(any("有 1 段一段里放了 3 个以上链接" in x and "依据见" in x for x in said), said)
+        self.assertTrue(any("引用编号" in x and "文档名加链接" in x for x in habits.floor_problems(once + "规格见官方文档[1]。\n")))
 
 
 class Wireframe(unittest.TestCase):
