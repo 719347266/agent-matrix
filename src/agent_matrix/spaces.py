@@ -157,6 +157,18 @@ def resolve_config(path):
     return resolve(path.parent) / path.name
 
 
+def command_config(parser, path):
+    """An unbound command follows the account. A previous account's callback must stop instead."""
+    from .instance_command import check_config
+    bound = os.environ.get("XINXIANG_BOUND_ROOT")
+    check_config(parser, path)
+    folder = Path(path).resolve().parent
+    active = resolve(folder)
+    if (bound or base_of(folder) != folder) and folder != active:
+        parser.error("这个账号已经切换，请在当前账号重新打开操作。")
+    return active / Path(path).name
+
+
 def token_path(root):
     """The token the page and the background share: one per computer (the Windows client checks it at start)."""
     return base_of(root) / "state" / "app-token"

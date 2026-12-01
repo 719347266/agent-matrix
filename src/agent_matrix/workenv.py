@@ -339,6 +339,7 @@ def kick(root, config=None, force=False):
         kwargs["creationflags"] = 0x00000008 | 0x08000000  # DETACHED_PROCESS | CREATE_NO_WINDOW
     else:
         kwargs["start_new_session"] = True
+    kwargs["env"] = dict(os.environ, XINXIANG_BOUND_ROOT=str(root.resolve()))
     log = root / "logs/worker.log"
     log.parent.mkdir(exist_ok=True)
     with log.open("a", encoding="utf-8") as output:

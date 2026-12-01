@@ -701,6 +701,7 @@ class Listener:
             self.fixed_done[key] = True
             def go(job=job):
                 done = subprocess.run([sys.executable, "-m", "agent_matrix.scheduled", job], cwd=self.root, capture_output=True,
+                                      env=dict(os.environ, XINXIANG_BOUND_ROOT=str(self.root.resolve())),
                                       text=True, encoding="utf-8", timeout=600)
                 log("fixed", job, "→", (done.stdout or done.stderr or "").strip()[-160:])
             threading.Thread(target=go, daemon=True).start()

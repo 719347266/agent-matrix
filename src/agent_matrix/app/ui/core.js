@@ -72,7 +72,8 @@ async function dropPromptDriver(){
 async function api(path, body, ms=12000){
   const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),ms);
   try {
-    const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Xinxiang-Token":TOKEN},
+    const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Xinxiang-Token":TOKEN,
+      ...(body && D?.gate?.user ? {"X-Xinxiang-Space":D.gate.user} : {})},
       ...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
     const data=await r.json();
     if(!r.ok&&data.upgrade&&LIVE&&!isWin()) setTimeout(()=>{ S.cloudDlg={kind:"plans"}; render(); },0);   // 免费版的来源上限 / 微信仅 Pro：直接带去升级说明

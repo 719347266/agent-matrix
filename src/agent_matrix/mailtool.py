@@ -265,8 +265,8 @@ def main(argv=None, root=None):
     t.add_argument("--limit", type=int, default=8)
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     args = p.parse_args(argv)
-    from .instance_command import check_config
-    check_config(p, args.config)
+    from .spaces import command_config
+    args.config = command_config(p, args.config)
     if args.command == "search":
         given = {"query": args.query, "peer": args.peer, "days": args.days, "limit": args.limit}
     elif args.command == "thread":

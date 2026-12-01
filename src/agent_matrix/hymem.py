@@ -208,11 +208,11 @@ def search_via_app(root, query, limit=8, timeout=40):
     import urllib.request
     try:
         info = json.loads((Path(root) / "state" / "app.json").read_text(encoding="utf-8"))
-        from .spaces import token_path
+        from .spaces import owner_of, token_path
         token = token_path(root).read_text(encoding="utf-8").strip()
         req = urllib.request.Request(f"http://127.0.0.1:{info['port']}/api/hymem", method="POST",
                                      data=json.dumps({"search": query, "limit": limit}).encode("utf-8"),
-                                     headers={"Content-Type": "application/json", "X-Xinxiang-Token": token,
+                                     headers={"Content-Type": "application/json", "X-Xinxiang-Space": owner_of(root) or "", "X-Xinxiang-Token": token,
                                               "Host": f"127.0.0.1:{info['port']}"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8")).get("lines") or []

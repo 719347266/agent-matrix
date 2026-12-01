@@ -232,6 +232,17 @@ class Spaces(unittest.TestCase):
         self.assertEqual(spaces.token_path(dev), spaces.token_path(self.base), "one page token per computer")
         self.assertEqual(app.token(dev), app.token(self.base))
 
+    def test_callbacks_do_not_cross_spaces_but_new_commands_follow_the_account(self):
+        import argparse
+        self.legacy(signed=OWNER)
+        spaces.migrate(self.base)
+        target, _ = spaces.for_login(self.base, SERVER, DEV)
+        parser = argparse.ArgumentParser(exit_on_error=False)
+        path = self.base / "config.yaml"
+        self.assertEqual(spaces.command_config(parser, path), target / path.name)
+        with patch.dict(os.environ, XINXIANG_BOUND_ROOT=str(self.base)), self.assertRaises(SystemExit):
+            spaces.command_config(parser, path)
+
     def test_only_one_background_program_for_the_whole_data_folder(self):
         from agent_matrix.listen import Listener
         self.legacy(signed=OWNER)

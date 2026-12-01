@@ -24,8 +24,10 @@ def main(argv=None):
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     p.add_argument("--preview", action="store_true")
     args = p.parse_args(argv)
+    from .spaces import command_config
+    args.config = command_config(p, args.config)
     try:
-        config = load(args.config.resolve())
+        config = load(args.config)
         if not config.scheduling_enabled:
             complete("定时运行总开关已关闭，本轮未执行。")
             return 0

@@ -1575,6 +1575,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
+        scope = self.headers.get("X-Xinxiang-Space")
+        if scope:
+            from .spaces import owner_of
+            if scope != owner_of(self.server.root):
+                return self._send(409, {"ok": False, "reply": "账号已经切换，请刷新后重试"})
         if urlparse(self.path).path not in {"/api/cloud", "/api/client-error"}:   # a page error is reported even before sign-in
             from .account_gate import status as account_status
             gate=account_status(self.server.root)
@@ -2907,7 +2912,8 @@ def main(argv=None):
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     p.add_argument("--open", action="store_true")
     args = p.parse_args(argv)
-    path = args.config.resolve()
+    from .spaces import command_config
+    path = command_config(p, args.config)
     config = load(path)
     from . import inbox, thread
     thread.backfill(path.parent)

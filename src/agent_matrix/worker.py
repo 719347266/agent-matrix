@@ -493,7 +493,8 @@ def main(argv=None):
     parser.add_argument("command", choices=["run", "kick", "status"])
     parser.add_argument("--config", type=Path, default=Path("config.yaml"))
     args = parser.parse_args(argv)
-    path = args.config.resolve()
+    from .spaces import command_config
+    path = command_config(parser, args.config)
     config = load(path)
     if args.command == "status":
         print(json.dumps({**read_status(path.parent), "alive": is_running(path.parent)}, ensure_ascii=False))

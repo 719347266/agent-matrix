@@ -2388,8 +2388,8 @@ def main(argv=None):
     p.add_argument("--session", default=os.environ.get("XINXIANG_SESSION"), help="你这段对话的编号或能打开它的链接")
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     args = p.parse_args(argv)
-    from .instance_command import check_config
-    check_config(p, args.config)
+    from .spaces import command_config
+    args.config = command_config(p, args.config)
     path = args.config.resolve()
     root = path.parent
     os.environ["XINXIANG_DRIVER"] = args.driver

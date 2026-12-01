@@ -262,10 +262,10 @@ def text(rep):
 def _post(root, path, body, timeout=200):
     from .config import load
     port = load(Path(root) / "config.yaml").app_port
-    from .spaces import token_path
+    from .spaces import owner_of, token_path
     token = token_path(root).read_text(encoding="utf-8").strip()
     request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode("utf-8"),
-                                     headers={"Content-Type": "application/json", "X-Xinxiang-Token": token})
+                                     headers={"Content-Type": "application/json", "X-Xinxiang-Space": owner_of(root) or "", "X-Xinxiang-Token": token})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -304,8 +304,8 @@ def main(argv=None):
     p.add_argument("--config", type=Path, default=Path("config.yaml"))
     p.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
-    from .instance_command import check_config
-    check_config(p, a.config)
+    from .spaces import command_config
+    a.config = command_config(p, a.config)
     root = a.config.resolve().parent
     if a.command == "prompt":
         print(prompt(root))
