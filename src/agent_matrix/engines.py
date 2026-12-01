@@ -101,8 +101,9 @@ class CodexRun:
                  "-c", "sandbox_workspace_write.network_access=true", "-o", str(self.workdir / ".last.txt")]
         if not self.thread:
             argv += ["-C", str(self.folder)]
-        if self.folder != self.workdir:
-            argv += ["--add-dir", str(self.workdir)]
+        if self.folder != self.workdir:   # the item's own folder writable too; `exec resume` takes no --add-dir
+            argv += ["-c", f"sandbox_workspace_write.writable_roots=[{json.dumps(str(self.workdir), ensure_ascii=False)}]"] if self.thread \
+                else ["--add-dir", str(self.workdir)]
         if self.ephemeral:
             argv.append("--ephemeral")
         return [*argv, "-"]

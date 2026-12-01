@@ -110,6 +110,14 @@ class NativeWork(unittest.TestCase):
         self.assertEqual(argv[argv.index("-o") + 1], str(self.root / "item/.last.txt"))
         self.assertEqual(env["CODEX_HOME"], str(self.home / ".codex"), "the owner's own GPT folder: the session is in their history")
         self.assertEqual(run.folder, self.home / "Documents/🐮项目")
+        with mock.patch("agent_matrix.engines.codex_binary", lambda c: "codex-bin"):
+            run.thread = "01a23188-c3d6-77b1-b5e2-045ab04cb0de"   # a fix round goes on in the same conversation
+            again = run.argv()
+        self.assertEqual(again[1:4], ["exec", "resume", run.thread])
+        self.assertNotIn("--add-dir", again, "`codex exec resume` refuses --add-dir: the round would end at once")
+        self.assertNotIn("-C", again)
+        self.assertIn(f'sandbox_workspace_write.writable_roots=[{json.dumps(str(self.root / "item"), ensure_ascii=False)}]', again,
+                      "the item's own folder stays writable in the resumed round")
 
     def test_claude_runs_in_the_owners_folder_with_its_project_memory(self):
         from agent_matrix.engines import ClaudeRun

@@ -114,6 +114,9 @@ def check_result(workdir, row, root=None):
             picture = habits.prototype_problem(doc, workdir, habits.prototype_wanted(root, kind) and habits.has_screens(doc))
             if picture:
                 problems.append(picture)
+            too_long = habits.length_problem(root, kind, doc)
+            if too_long:
+                problems.append(too_long)
             if problems:
                 return result, "交付的底线没守住，改好再交：" + "；".join(problems) + "。"
         from . import xiaobo   # 小清's plan: each of its 「做到这些才算完」 answered, with where in the deliverable

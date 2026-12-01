@@ -1401,6 +1401,40 @@ def floor_problems(text, task_title=""):
 
 
 IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
+# a length the owner asked for in their template: 「正文目标 1 万字左右」「控制在 8000 字以内」「keep it under 1,500 words」
+TARGET_LENGTH = re.compile(r"(\d+(?:\.\d+)?)\s*(万)?\s*字(?:左右|以内|内)|(?:目标|控制在|不超过)\D{0,4}(\d+(?:\.\d+)?)\s*(万)?\s*字"
+                           r"|(?i:(?:under|about|around|at most)\s+([\d,]+)\s+words)")
+
+
+def target_length(root, kind):
+    """(number, "字" | "words") the owner wants a document of this kind to stay around, from their template; or None."""
+    kind = resolve(root, kind)
+    if not kind:
+        return None
+    lines = [l.get("text") or "" for l in (load(root, kind).get("sections") or {}).get("语气篇幅") or []]
+    for line in lines:
+        m = TARGET_LENGTH.search(FROM.sub("", line))
+        if m:
+            if m.group(5):
+                return int(m.group(5).replace(",", "")), "words"
+            n, wan = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+            return int(float(n) * (10000 if wan else 1)), "字"
+    return None
+
+
+def length_problem(root, kind, text):
+    """A document well over the length the owner asked for (the text itself: not its code, charts, pictures or links)."""
+    target = target_length(root, kind)
+    if not target:
+        return ""
+    body = re.sub(r"```.*?```", "", str(text or ""), flags=re.S)
+    body = re.sub(r"!\[[^\]]*\]\([^)]*\)|https?://\S+", "", body)
+    n, unit = target
+    size = len(re.findall(r"[A-Za-z']+", body)) if unit == "words" else len(re.sub(r"\s", "", body))
+    if size <= n * 1.3:
+        return ""
+    return (f"正文约 {size} {unit}，本人要的是 {n} {unit}左右：先删重复、背景和平台通用说明，已有能力只写一句"
+            if unit == "字" else f"about {size} words; the owner wants about {n}: cut repetition, background and general platform notes")
 
 
 def prototype_problem(text, workdir, needed):

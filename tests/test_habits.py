@@ -512,6 +512,24 @@ class Publishing(unittest.TestCase):
             self.assertEqual(habits.prototype_problem("# 需求\n![默认](原型/01.png)", tmp, True), "")
             self.assertFalse(wireframe.crop(png), "already tight")
 
+    def test_a_document_well_over_the_owners_length_is_sent_back_to_cut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "state").mkdir()
+            habits._write(root, "需求文档", {"like": "需求文档", "sources": {}, "examples": [], "history": [], "sections": {
+                "语气篇幅": [{"text": "完整又精简：正文目标 1 万字左右，超了先删重复（来自本人 12-01 的纠正）", "from": []}]}}, by="habits")
+            self.assertEqual(habits.target_length(root, "需求文档"), (10000, "字"))
+            long = "# 观己｜小组件｜需求\n" + "用户点抽卡后看到今天的牌。" * 1100 + "\n```mermaid\n" + "A-->B\n" * 3000 + "```\n"
+            said = habits.length_problem(root, "需求文档", long)
+            self.assertIn("正文约 14310 字", said, "the text only: not the chart code")
+            self.assertIn("本人要的是 10000 字左右", said)
+            self.assertEqual(habits.length_problem(root, "需求文档", "# 短\n" + "一句。" * 3000), "", "within it")
+            self.assertEqual(habits.length_problem(root, "方案", long), "", "no length asked for this kind")
+            habits._write(root, "Proposal", {"like": "Proposal", "lang": "en", "sources": {}, "examples": [], "history": [], "sections": {
+                "语气篇幅": [{"text": "Keep it under 1,500 words", "from": []}]}}, by="habits")
+            self.assertEqual(habits.target_length(root, "Proposal"), (1500, "words"))
+            self.assertIn("about 2400 words", habits.length_problem(root, "Proposal", "word " * 2400))
+
     def test_the_same_page_linked_twice_is_flagged(self):
         doc = ("# 观己｜记录看见｜小组件｜需求\n## 规则\n尺寸按苹果规范（https://developer.apple.com/design/human-interface-guidelines/widgets#Specifications）。\n"
                "点击区域也按它（https://developer.apple.com/design/human-interface-guidelines/widgets）。\n## 参考\n- https://developer.android.com/develop/ui/views/appwidgets\n")
