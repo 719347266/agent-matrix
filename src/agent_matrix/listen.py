@@ -893,6 +893,8 @@ class Listener:
         threading.Thread(target=context_loop, args=(self.root, self.path), daemon=True, name="xinxiang-context").start()
         threading.Thread(target=hymem_loop, args=(self.root, self.path), daemon=True, name="xinxiang-hymem").start()
         threading.Thread(target=cloud_loop, args=(self.root,), daemon=True, name="xinxiang-cloud").start()
+        from . import mcp_link   # 允许 AI 访问：开着时主动连到服务器，转来外部 AI 的只读查询
+        threading.Thread(target=mcp_link.loop, args=(self.root, threading.Event()), daemon=True, name="xinxiang-mcp").start()
         from .approval_push import slack_loop
         threading.Thread(target=slack_loop, args=(self.root, self.path, log, lambda p: self.inbox.put(("slack.item", p)),
                                                      lambda e: self.inbox.put(("slack.text", e))), daemon=True, name="xinxiang-slack-approval").start()

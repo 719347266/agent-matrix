@@ -225,6 +225,10 @@ def callback_result(provider, request, db, state, code=None, error=None):
         user_id=identity_account(db,provider,identity["tenant"],identity["subject"])
         if user_id:
             verified_account(db,request,user_id)
+    from .mcp_oauth import apple_return
+    back = apple_return(request, db, state)   # 远程 MCP 授权页发起的 Apple 登录：回到授权页继续
+    if back is not None:
+        return back
     message="授权已取消或未完成，请回到超级清单重试。" if flow.error else "授权已完成，请回到超级清单继续。"
     return HTMLResponse("<!doctype html><meta charset=utf-8><meta name=referrer content=no-referrer><title>Apple 授权</title><p>"+message+"</p>",headers={"Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"})
 

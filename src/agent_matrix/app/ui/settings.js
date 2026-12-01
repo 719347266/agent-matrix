@@ -1460,6 +1460,53 @@ async function contextAction(kind,op){
   }catch(e){toast(e.message||"连接失败，请重试。");}
   finally{S.ctxBusy=false;}
 }
+/* ---------- 允许 AI 访问（远程 MCP）：ChatGPT、Claude、豆包等通过一个网址只读查本人的超级清单 ---------- */
+async function mcpLoad(){
+  if(!LIVE){ S.mcp={ok:true,enabled:false,link:{connected:false}}; return render(); }
+  if(S.mcpBusy) return;
+  S.mcpBusy="status";
+  try{ S.mcp=await api("/api/mcp",{action:"status"},20000); }catch(e){ S.mcp={ok:false,reply:e.message||"读取失败"}; }
+  S.mcpBusy=false; render();
+}
+async function mcpAct(action,extra){
+  if(S.mcpBusy) return;
+  if(action==="off"&&!S.mcpConfirmOff){ S.mcpConfirmOff=true; return render(); }
+  S.mcpConfirmOff=false; S.mcpBusy=action; if(action!=="token") S.mcpToken=null; render();
+  try{
+    const r=await api("/api/mcp",{action,...(extra||{})},20000);
+    S.mcp={...(S.mcp||{}),...r};
+    if(r.token) S.mcpToken=r.token;
+    toast(r.reply||{on:"已打开，把连接提示词发给你的 AI 即可",off:"已关闭，所有授权已失效",revoke:"已撤销",token:"已生成，只显示这一次"}[action]||"已完成");
+  }catch(e){ toast(e.message||"操作没有成功，请稍后再试"); }
+  S.mcpBusy=false; render();
+}
+function mcpCancelOff(){ S.mcpConfirmOff=false; render(); }
+const mcpCopy=(text,label,said)=>`<div class="cmd"><code>${esc(text)}</code><button class="btn" data-text="${esc(text)}" onclick="copyText(this.dataset.text,'${said}')">${label}</button></div>`;
+function mcpSection(){
+  if(S.mcp===undefined&&!S.mcpBusy) setTimeout(mcpLoad,0);
+  const m=S.mcp||{}, on=!!m.enabled, busy=S.mcpBusy, link=m.link||{};
+  if(m.unavailable) return "";   // 账号服务还没开放远程 MCP
+  const head=setRow("允许 AI 访问","打开后，ChatGPT、Claude、豆包等 AI 可以只读查你的事项、联系人和会议。数据从这台电脑经服务器转发，服务器不保存；这台电脑要开着。",
+    busy==="on"||busy==="off"?`<span class="eng-state busy">${busy==="on"?"正在打开…":"正在关闭…"}</span>`:switchCtl(on,`mcpAct('${on?"off":"on"}')`),
+    S.mcpConfirmOff?`<div class="vendor-actions"><span>关闭后立刻断开，已授权的 AI 全部失效，以后要用需重新授权。</span><button class="btn pri" onclick="mcpAct('off')">确认关闭</button><button class="btn" onclick="mcpCancelOff()">取消</button></div>`
+      :(m.ok===false&&m.reply?`<p class="hint">${esc(m.reply)}</p>`:m.hint&&!on?`<p class="hint">${esc(m.hint)}</p>`:""));
+  if(!on) return setSec("mcp","外部 AI","",head);
+  const state=(m.online||link.connected)?`<span class="eng-state ok">这台电脑已连上</span>`:`<span class="eng-state bad">这台电脑还没连上${link.error?`：${esc(link.error)}`:""}</span>`;
+  const prompt=m.prompt?setRow("发给 AI 的连接提示词","复制后发给你的 AI，它会带你登录超级清单并确认授权。","",mcpCopy(m.prompt,"复制","已复制，发给你的 AI 即可")):"";
+  const grants=(m.grants||[]).filter(g=>g.kind!=="pat"), tokens=(m.grants||[]).filter(g=>g.kind==="pat");
+  const day=v=>{ const d=new Date(v); return isNaN(d)?String(v||"").slice(0,10):`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };   // 服务器给的是带时区的时间，按本地日期显示
+  const when=g=>`授权于 ${esc(day(g.created_at))} · ${g.last_used_at?`最近使用 ${esc(ago(g.last_used_at)||day(g.last_used_at))}`:"还没用过"}`;
+  const revokeBtn=g=>`<button class="btn" ${busy?"disabled":""} onclick="mcpAct('revoke',{id:'${esc(g.id)}'})">撤销</button>`;
+  const list=grants.length?grants.map(g=>setRow(esc(g.label||"AI 客户端"),when(g),revokeBtn(g))).join(""):setRow("有效授权","还没有 AI 连上。把上面的提示词发给 AI，按它的指引授权后会出现在这里。","");
+  const adv=`<details class="wx-how" ${S.mcpAdv?"open":""} ontoggle="S.mcpAdv=this.open"><summary>高级</summary><div style="padding:8px 0 4px">
+    ${m.resource?`<p class="hint">远程地址（AI 应用要求填写 MCP 服务器地址时用）</p>${mcpCopy(m.resource,"复制","已复制")}`:""}
+    <p class="hint" style="margin-top:12px">个人访问令牌：给不支持网页授权的工具用，填在请求头 Authorization: Bearer 后面。令牌只显示一次，请妥善保管。</p>
+    ${S.mcpToken?mcpCopy(S.mcpToken,"复制","已复制，请妥善保管"):""}
+    ${tokens.map(g=>setRow(esc(g.label||"个人访问令牌"),when(g),revokeBtn(g))).join("")}
+    <div class="vendor-actions"><button class="btn" ${busy?"disabled":""} onclick="mcpAct('token',{label:'个人访问令牌'})">${busy==="token"?"正在生成…":"生成个人访问令牌"}</button></div>
+  </div></details>`;
+  return setSec("mcp","外部 AI","",head+setRow("连接状态","",state)+prompt+`<div class="sec-h" style="margin-top:14px">有效授权</div>`+list+adv);
+}
 function toolPage(st,s){
   const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s)||tgOn(s);
   const feishu=!fs?connectRow("feishu","飞书","开完会、私聊和群里别人找你的事、分给你的飞书任务，自动收进来。")
@@ -1483,6 +1530,7 @@ function toolPage(st,s){
    +(manual&&any?`<p class="hint" style="margin:2px 2px 12px">当前已暂停自动接入，以下来源暂不自动同步。</p>`:"")
    +connBlock+availBlock
    +(Object.keys(st.context_sources||{}).length?setSec("source-context","日历、客户与笔记","",backgroundSourceRows(st)):"")
+   +mcpSection()
    +(any?setSec("filter","过滤与频率","",filterRow(r)
       +setRow("多久整理一次待办",every?`每 ${every} 分钟把新消息整理成待办；@你或紧急消息会优先处理（22:00 后仅处理紧急消息）。`:`每天 ${esc((r.review_times||[]).join("、"))} 定时把新消息整理成待办；@你或紧急消息会优先处理。`,
         `<div class="chips">${[[5,"5 分钟"],[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[0,"固定时间"]].map(([m,l])=>`<button class="chip ${every===m?"on":""}" onclick="setSetting('chat_review_every_minutes',${m})">${l}</button>`).join("")}</div>`)
@@ -1614,7 +1662,7 @@ export const settingsActions = {
   checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo,
   feedbackMailto, fetchProviderModels, fixTab, jiraOff, jiraOn, jiraOther, jiraProjects, jiraSync,
   jiraTitle, loadUsage, mailAdd, mailApi, mailOauth, mailOauthStop, mailPick, mailProbe,
-  mailRemove, mailTest, notionOn, openSub, pickApiModel, pickStore, providerAction, providerEdit,
+  mailRemove, mailTest, mcpAct, mcpCancelOff, mcpLoad, notionOn, openSub, pickApiModel, pickStore, providerAction, providerEdit,
   providerInput, providerPick, providerSave, queueModelLookup, refreshSubs, retryBackup,
   retryTaskPlan, runlogScroll, saveApi, saveFilters, saveGeminiKey, saveModel, saveTaskModel,
   saveUsagePrice, saveWakeUrl, setSyncInterval, setupAsk, slackApprovalsOff, slackApprovalsOn,

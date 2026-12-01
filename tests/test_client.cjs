@@ -1465,5 +1465,27 @@ function reset(item) {
   assert.doesNotMatch(sourceRows,/通过账号授权/);
   evaluate('S._authUser="new"; S.ctxData={tab:"people",owner:"old",rows:[{name:"other-account"}]}');
   assert.doesNotMatch(evaluate('contextMemory("people")'),/other-account/);
+  // 允许 AI 访问：关着时只有开关；开着时有连接提示词（无密钥）、逐个撤销的授权、收起的高级；关之前先确认
+  evaluate('S.mcp={ok:true,enabled:false,link:{connected:false}}; S.mcpConfirmOff=false; S.mcpToken=null');
+  let mcpOff=evaluate("mcpSection()");
+  assert.match(mcpOff,/允许 AI 访问[\s\S]*role="switch" aria-checked="false"[\s\S]*mcpAct\('on'\)/);
+  assert.doesNotMatch(mcpOff,/有效授权|连接提示词/);
+  evaluate(`S.mcp={ok:true,enabled:true,online:true,link:{connected:true},resource:"https://mcp.example/mcp",prompt:"请帮我把「超级清单」连接为远程 MCP。地址：https://mcp.example/mcp",
+    grants:[{id:"g1",kind:"oauth",label:"Claude",created_at:"2026-12-01T08:00:00",last_used_at:null},{id:"g2",kind:"pat",label:"个人访问令牌",created_at:"2026-12-01T09:00:00",last_used_at:null}]}`);
+  let mcpOn=evaluate("mcpSection()");
+  assert.match(mcpOn,/这台电脑已连上/);
+  assert.match(mcpOn,/发给 AI 的连接提示词[\s\S]*地址：https:\/\/mcp.example\/mcp[\s\S]*复制/);
+  assert.match(mcpOn,/Claude[\s\S]*还没用过[\s\S]*mcpAct\('revoke',\{id:'g1'\}\)/);
+  evaluate(`S.mcp.grants[0].last_used_at=new Date(Date.now()-5*60000).toISOString().replace("Z","+00:00")`);
+  assert.match(evaluate("mcpSection()"),/最近使用 5 分钟前/, "the server's UTC time is read with its zone");
+  assert.match(mcpOn,/<details class="wx-how"\s+ontoggle="S.mcpAdv=this.open"><summary>高级<\/summary>[\s\S]*远程地址[\s\S]*个人访问令牌[\s\S]*mcpAct\('revoke',\{id:'g2'\}\)/);
+  assert.ok(mcpOn.indexOf("Claude") < mcpOn.indexOf("<summary>高级"), "oauth clients are listed before the collapsed advanced part");
+  await evaluate("mcpAct('off')");
+  assert.match(evaluate("mcpSection()"),/关闭后立刻断开，已授权的 AI 全部失效[\s\S]*确认关闭/);
+  evaluate("mcpCancelOff()");
+  assert.doesNotMatch(evaluate("mcpSection()"),/确认关闭/);
+  assert.match(evaluate('S.setTab="tool"; sysPage()'),/id="set-mcp"/, "the switch lives in 数据接入");
+  evaluate('S.mcp={ok:true,unavailable:true,enabled:false,link:{}}');
+  assert.equal(evaluate("mcpSection()"),"", "not shown until the account service offers it");
   console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox.");
 })().catch(e => { console.error(e); process.exitCode=1; });

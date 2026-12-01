@@ -1578,6 +1578,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/commands/dismiss":
                 self.server.commands.dismiss(str(body.get("id") or ""))
                 return self._send(200, {"ok": True})
+            if path == "/api/mcp":   # 允许 AI 访问（远程 MCP）：开关、连接提示词、有效授权、个人访问令牌
+                from . import mcp_link
+                return self._send(200, mcp_link.handle(root, body))
             if path == "/api/hymem":  # 检索增强: save the owner's endpoint and key, test them, or search (for AI jobs)
                 from . import hymem
                 from .config import load as load_config, save as save_config

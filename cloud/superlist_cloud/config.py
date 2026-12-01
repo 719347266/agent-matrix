@@ -73,6 +73,16 @@ class Settings(BaseSettings):
     internal_api_key: str = ""
     billing_timezone: str = "UTC"
     plans_file: Path = Path(__file__).with_name("plans.json")
+    # 远程 MCP（外部 AI 只读查本人的超级清单）。地址留空即不开放
+    mcp_public_url: str = ""
+    mcp_access_minutes: int = Field(default=60, ge=5, le=1440)
+    mcp_refresh_days: int = Field(default=30, ge=1, le=365)
+    mcp_pat_days: int = Field(default=365, ge=1, le=730)
+    mcp_call_seconds: float = Field(default=25, gt=0, le=60)
+    mcp_result_bytes: int = Field(default=80000, ge=4096, le=85000)   # 须小于服务端 WebSocket 单帧上限 90000
+    mcp_calls_per_minute: int = Field(default=60, ge=1)
+    mcp_inflight: int = Field(default=4, ge=1, le=16)
+    mcp_register_hour_limit: int = Field(default=30, ge=1)
 
     @model_validator(mode="after")
     def production_guard(self):
@@ -118,6 +128,8 @@ class Settings(BaseSettings):
                 "https://"
             ):
                 raise ValueError("正式环境须设置权益签名私钥和 HTTPS 公网地址")
+            if self.mcp_public_url and not self.mcp_public_url.startswith("https://"):
+                raise ValueError("正式环境的远程 MCP 地址须为 HTTPS")
             if not self.database_url.startswith("postgresql"):
                 raise ValueError("正式环境请使用 PostgreSQL")
         return self

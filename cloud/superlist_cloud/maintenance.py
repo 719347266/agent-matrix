@@ -14,6 +14,11 @@ from .models import (
     RelayEnvelope,
     RelayReceipt,
     RelayPair,
+    McpClient,
+    McpCode,
+    McpGrant,
+    McpRequest,
+    McpToken,
     now,
 )
 from .common import digest
@@ -45,6 +50,12 @@ def maintain(sessions, apple=None):
         db.execute(
             delete(RateBucket).where(RateBucket.last_at < current - timedelta(days=2))
         )
+        # 远程 MCP：过期的授权页、授权码和令牌；撤销满 30 天的授权；30 天没有任何授权的注册客户端。
+        for model in (McpRequest, McpCode, McpToken):
+            db.execute(delete(model).where(model.expires_at <= current))
+        db.execute(delete(McpGrant).where(McpGrant.revoked_at < current - timedelta(days=30)))
+        used = select(McpGrant.client_id).where(McpGrant.client_id.is_not(None))
+        db.execute(delete(McpClient).where(McpClient.created_at < current - timedelta(days=30), McpClient.id.not_in(used)))
     with sessions.begin() as db:
         users = list(
             db.scalars(select(User).where(User.deletion_at <= now()).with_for_update())
