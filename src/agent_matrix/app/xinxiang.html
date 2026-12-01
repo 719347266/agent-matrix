@@ -972,6 +972,7 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-ask .xc-text{border-left:2px solid var(--red-dot);padding-left:10px}
 /* AI 工作记录 in the narrow detail: tag · what, its buttons on the next line under the words */
 .sess .row.flat.ev{grid-template-columns:8px auto minmax(0,1fr);align-items:start}.sess .row.flat.ev>.acts{grid-column:3;justify-content:flex-start;flex-wrap:wrap}
+.xc-link{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .xc-job.ask{flex-wrap:wrap}.xc-job.red{border-color:var(--red-soft,var(--line))}.xc-job-dot.ask{background:var(--red-dot);animation:none}.xc-job-dot.ask+b{color:var(--red)}
 .xc-job-q{flex-basis:100%;white-space:normal;color:var(--ink);font-size:13.5px;line-height:1.55}.xc-job-acts{display:flex;gap:6px;flex-basis:100%}.xc-job .inline{flex-basis:100%;margin:0}
 .xc-job.here{cursor:default}.xc-job.here .xc-job-w{margin-left:0}.composer .xc-jobs{margin:0 0 8px;max-width:none}
@@ -1960,6 +1961,19 @@ async function api(path, body, ms=12000){
 let failing = false, failWhy = null, loadSequence=0, refreshTimer, newestSeen=null;
 /* never reload under the owner's hands: something typed and not yet sent, or the first-run guide is open */
 function midEdit(){ return !!S.emailLogin||!!S.cloudDlg||!!S.providerEdit||!!S.aiDetail||!!S.sourceDialog||!!S.dlg||!!S.ob||!!S.bugging||!!S.adding||!!S.moving||!!S.picking||!!S.newProj||!!S.dvEdit||[...document.querySelectorAll("input,textarea")].some(f=>f.id!=="q"&&f.type!=="password"&&f.value&&f.value!==f.defaultValue); }
+/* what happened on an item (a report, an answer, a delivery) shows in its conversation without reloading the page:
+   when the page's state says the open item has news, its conversation (drawer, or 小清's page on that item) is read again */
+const ITEM_SIG={};
+function itemNews(){
+  const ns=new Set([S.item,((D.items||[]).find(i=>i.rid===(XB_CHAT.conv||{}).item)||{}).n].filter(Boolean));
+  for(const n of ns){
+    const th=D.threads[n]||[], dv=D.deliverables[n]||[], i=byN(n);
+    const sig=th.length+"|"+(th[th.length-1]||{}).at+"|"+dv.length+"|"+(i&&i.status)+"|"+(i&&i.plan&&i.plan.revision);
+    if(ITEM_SIG[n]!==undefined&&ITEM_SIG[n]!==sig) itemSaidSync(n);
+    ITEM_SIG[n]=sig;
+  }
+}
+const itemBusy=()=>{ const i=S.item&&byN(S.item); return !!i&&(isWorking(i)||xbKicked(i)||((D.worker&&D.worker.doing)||[]).some(d=>d.n===i.n)); };   // AI on the open item: look every 4 s
 async function load(){
   const seq=++loadSequence;
   let data;
@@ -1981,8 +1995,9 @@ async function load(){
     catch{ failing=true; failWhy="response"; }
   }
   if(failing || LIVE&&!D?.gate?.allowed || !openFromHash()) render();  // a notification or the menu may ask for one item or the inbox
+  if(data) itemNews();
   clearTimeout(refreshTimer);
-  if(!document.hidden) refreshTimer=setTimeout(load,commands().some(waiting)?1500:S.ob&&OB[S.ob.step]?.key==="ai"||(D&&setupBusy())?2500:15000);   // waiting for the AI to say hello: look often
+  if(!document.hidden) refreshTimer=setTimeout(load,commands().some(waiting)?1500:itemBusy()?4000:S.ob&&OB[S.ob.step]?.key==="ai"||(D&&setupBusy())?2500:15000);   // waiting for the AI to say hello: look often
 }
 /* while the window is open, new things say so instead of waiting to be found */
 function announce(){
@@ -2307,8 +2322,16 @@ const isWorking = i => !["完成","取消","待确认"].includes(i.status) && !!
 const stepIndex = c => { const m=String(c&&c.step||"").match(/(\d)\s*\/\s*4/); return m ? Math.min(4,+m[1]) : 1; };
 const parked = i => i.status==="卡住" && i.progress==="本人挂起";   // the owner set it by hand (reply.PARKED)
 const blockedAI = i => i.who==="AI" && i.status==="卡住" && !parked(i);
+/* parked by the owner, and someone else (Jira, a colleague) said something after it was parked and after the owner last
+   spoke: the status stays, the item says 「对方已回复」 until the owner answers, goes on, or says to keep waiting */
+const heardBack = i => {
+  if(!parked(i)) return null;
+  const th=D.threads[i.n]||[]; let other=-1, mine=-1, park=-1;
+  th.forEach((m,k)=>{ if(m.from==="me") mine=k; else if(!["ai","system"].includes(m.from)) other=k; else if(m.from==="ai"&&/^本人挂起/.test(m.text||"")) park=k; });
+  return other>mine&&other>park?th[other]:null;
+};
 const planWaits = i => !!(i.plan&&i.plan.state==="waiting") && !["完成","取消","待确认"].includes(i.status);
-const needsYou = i => live(i) && (blockedAI(i) || planWaits(i) || (i.status==="待验收"&&!isWorking(i)) || (i.status==="待确认"&&i.who!=="别人"));
+const needsYou = i => live(i) && (blockedAI(i) || !!heardBack(i) || planWaits(i) || (i.status==="待验收"&&!isWorking(i)) || (i.status==="待确认"&&i.who!=="别人"));
 function addDays(d,k){ const x=new Date(d); x.setDate(x.getDate()+k); return x.toISOString().slice(0,10); }
 
 /* ---------- what is new: unread inbox messages, per item ---------- */
@@ -2330,7 +2353,7 @@ function statusOf(i){
   const T=TERM.status;
   if(isWorking(i)) return [T.doing,"blue",true]; if(blockedAI(i)) return [T.reply,"red"];
   if(i.status==="待验收") return [T.review,"amber"]; if(i.status==="待确认") return [T.assign,"violet"];
-  if(i.status==="完成") return [T.done,"green"]; if(i.status==="取消") return [T.cancel,""]; if(i.status==="卡住") return [T.blocked,"red"];
+  if(i.status==="完成") return [T.done,"green"]; if(i.status==="取消") return [T.cancel,""]; if(heardBack(i)) return [T.blocked+" · 对方已回复","red"]; if(i.status==="卡住") return [T.blocked,"red"];
   if(i.status==="进行中") return [T.doing,""]; return [T.todo,""];
 }
 const pill = i => { const [l,c,livePulse]=statusOf(i); return `<span class="pill ${c}">${livePulse?'<span class="live"></span>':""}${l}</span>`; };
@@ -2561,6 +2584,8 @@ function sub(i,showOrigin=true){
   if(isWorking(i)){ const c=jobOf(i), pct=Math.max(15,Math.min(100,stepIndex(c)*25)), dash=28.27, off=(dash*(1-pct/100)).toFixed(1);
     return `<div class="s work-row"><svg class="ring" viewBox="0 0 12 12" aria-hidden="true"><circle class="rt" cx="6" cy="6" r="4.5"/><circle class="rp" cx="6" cy="6" r="4.5" stroke-dasharray="${dash}" stroke-dashoffset="${off}"/></svg><span><b>${esc(c.driver||"AI")}</b> 处理中：${esc(String(c.step||"").replace(/^\d\/4\s*/,""))}，已耗时 ${c.minutes} 分钟</span></div>`; }
   if(blockedAI(i)) return `<div class="s wrap"><b>${TERM.status.reply}：</b>${esc(i.blocker)}</div>`;
+  const heard=heardBack(i);
+  if(heard) return `<div class="s wrap"><b style="color:var(--red)">对方已回复</b>（${esc(heard.driver||"")}）：${esc(String(heard.text||"").slice(0,80))}</div>`+kidLine(i);
   if(i.status==="卡住"&&i.blocker) return `<div class="s wrap"><b>${TERM.status.blocked}：</b>${esc(i.blocker)}</div>`+kidLine(i);
   if(planWaits(i)) return `<div class="judge"><b>计划已生成，待确认</b>　${esc(i.plan.question?"待决策："+i.plan.question:i.plan.goal||"")}</div>`;
   const j = D.judgments && D.judgments[i.n];
@@ -3785,6 +3810,10 @@ async function setSetting(key, on){
   if(key==="intake_mode"){ if(on!=="manual") D.settings.prework_enabled=true; if(on==="all") D.settings.auto_assign=true; }
   render();
   if(LIVE){ try{ await api("/api/settings",{[key]:on}); toast("已保存"); }catch(e){ toast("保存失败，无法连接本地服务"); } load(); }
+}
+async function keepWaiting(n){   // seen what they said, still waiting: said in the conversation, the mark goes
+  if(!LIVE) return toast("演示模式下暂不支持");
+  itemSaid(n,"看过对方的回复，继续等"); await submitCommand({kind:"note",n,text:"看过对方的回复，继续等"},[n]); itemSaidSync(n);
 }
 async function setSandbox(on){   // turning it off says plainly what that lets the AI do, and asks first
   if(!on&&!(await openConfirm({title:"关闭沙盒模式",body:"关闭后，本机 Claude 执行事项时不再询问，可读写这台电脑上的任何文件、连接本机端口，并使用你命令行里的凭证（git、AWS、kubectl、ArgoCD 等）操作对应环境。仅 MCP 与飞书的发送类操作仍被拦截。建议同时开启「开发模式」，让高风险命令先等你批准。",confirmText:"关闭沙盒",danger:true}))) return render();
@@ -6283,7 +6312,7 @@ function itemXbGap(){   // how far the end of the latest words is below what can
   const lim=box?box.getBoundingClientRect().top:Math.min(window.innerHeight,sc?sc.getBoundingClientRect().bottom:window.innerHeight);
   return {sc,gap:last.getBoundingClientRect().bottom+16-lim};
 }
-function itemXbJump(n){ if(S.xbJump!==n||S.item!==n) return; const g=itemXbGap(); if(g&&g.sc) g.sc.scrollTop+=g.gap; if(ITEM_XB[n]?.loaded) S.xbJump=null; }
+function itemXbJump(n){ if(S.xbJump!==n||S.item!==n) return; const g=itemXbGap(); if(g&&g.sc&&g.gap>0) g.sc.scrollTop+=g.gap; if(ITEM_XB[n]?.loaded) S.xbJump=null; }   // only down to the latest words: already past them (the records below), it stays put
 function closeItem(){ S.item=null; S.inline=null; render(); }
 function pastOf(i){
   const past=(D.history||{})[i.n]||[];
@@ -6820,10 +6849,11 @@ function xbHim(m,newest){
   const shown=(m.actions||[]).filter(a=>!a.focus);
   const acts=shown.length?`<ul class="xc-acts">${shown.map(a=>`<li class="${a.ok?"":"bad"}">${a.ok?"✓":"!"} ${chatText(a.text)}</li>`).join("")}</ul>`:"";
   const body=m.failed?`<div class="xc-err"><span>!</span><div>${chatText(m.text||"")}</div></div>`:m.text?`<div class="xc-text">${chatText(m.text)}</div>`:"";
+  const link=m.url?`<div class="xc-link"><a class="btn${m.v?" pri":""}" href="${esc(m.url)}" target="_blank" rel="noopener">${m.v?`打开文档 v${m.v}`:"查看原文"} ↗</a>${m.confirm?`<span class="hint" style="margin:0">待你确认：${esc(m.confirm)}</span>`:""}</div>`:"";
   const ok=shown.length&&shown.every(a=>a.ok);
   const own=m.kind==="thread";   // said on the item itself (the working AI, system, Jira), woven in by the server
   const face=own||!newest?`<span class="xb-face"></span>`:m.failed?xbAv("oops"):ok?xbOnce("happy"):xbLive("xb-av");
-  return `<div class="xc-row xb${own?" xc-th":""}${m.ask?" xc-ask":""}">${face}<div class="xc-turn">${own?`<div class="xc-who">${esc(m.model||"")}</div>`:""}${work}${body}${acts}
+  return `<div class="xc-row xb${own?" xc-th":""}${m.ask?" xc-ask":""}">${face}<div class="xc-turn">${own?`<div class="xc-who">${esc(m.model||"")}</div>`:""}${work}${body}${link}${acts}
     <div class="xc-bar">${m.text&&!m.failed?`<button onclick="xbCopy('${esc(m.id||"")}')" title="复制">${XI.copy}</button>`:""}<span>${m.stopped?"已停止 · ":""}${m.model?esc(m.model)+" · ":""}${esc(String(m.at||"").slice(5,16).replace("T"," "))}</span></div></div></div>`;
 }
 function xbMenuItems(){
@@ -6845,18 +6875,24 @@ function xbMenuList(){
 function xbJobRow(i,named){   // one item's AI progress (step, how long), its question for you, or its plan waiting; "" when none. named: with its number and title
   const c=isWorking(i)&&jobOf(i), step=c&&String(c.step||""), ph=step&&step.match(/^(\d+\s*\/\s*\d+)\s*(.*)$/), ask=!c&&blockedAI(i);
   const pj=!c&&LIVE&&((D.worker&&D.worker.doing)||[]).find(d=>d.kind==="plan"&&d.n===i.n);
+  const heard=!c&&!pj&&heardBack(i);
+  const dvs=D.deliverables[i.n]||[], review=!c&&!pj&&i.status==="待验收"&&dvs[dvs.length-1];
   if(c||pj) delete XB_KICK[i.n];   // the real state is here   // 小清 (re)writing its plan: new words from the owner make the old one stale
   const what=c?`<span class="xc-job-dot"></span><b>${esc(c.driver||"AI")} 执行中</b>${ph?`<span class="xc-job-ph">第 ${esc(ph[1].replace(/\s/g,""))} 步</span>${esc(ph[2])}`:esc(step||"开工了")}${c.minutes?`<span class="xc-job-t">· ${c.minutes} 分钟</span>`:""}`
     :xbKicked(i)?`<span class="xc-job-dot"></span><b>已收到</b>${planWaits(i)||(i.plan&&i.plan.state!=="ok")?"小清马上按你的话重写计划":"AI 马上开始"}`
     :pj?`<span class="xc-job-dot"></span><b>${esc(pj.driver||"小清")} 在写计划</b>${esc(pj.step&&pj.step!=="领到了"?pj.step:"写好后完整计划会出现在对话里")}${pj.minutes?`<span class="xc-job-t">· ${pj.minutes} 分钟</span>`:""}`
+    :heard?`<span class="xc-job-dot ask"></span><b>对方已回复</b>${esc(heard.driver||"")}　状态没动，看完决定`
     :ask?`<span class="xc-job-dot ask"></span><b>AI 在等你答复</b>`
+    :review?`<span class="xc-job-dot wait"></span><b>AI 已交付，待你验收</b>${esc(String(review.summary||"").slice(0,40))}`
     :planWaits(i)?`<span class="xc-job-dot wait"></span><b>计划等你确认</b>完整计划在对话里`:"";
   if(!what) return "";
   // the same 答复… / 不用等，继续 as the list row; its answer box opens here (at "xbc" in 小清's chat, "xbi" in the item's), not in the row
-  const acts=(ask||planWaits(i))&&!c&&!pj&&!xbKicked(i)?`<div class="xc-job-acts">${stepButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i,named?"xbc":"xbi")}`:"";
-  const q=(ask?`<div class="xc-job-q">${esc(i.blocker||"")}</div>`:"")+acts;
+  const doc=review&&review.url?`<a class="btn pri" href="${esc(review.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">打开文档 v${review.v} ↗</a>`:"";
+  const acts=(ask||planWaits(i)||review)&&!c&&!pj&&!xbKicked(i)?`<div class="xc-job-acts">${doc}${stepButtons(i).map(b=>btn(i,b)).join("")}</div>${inlineForm(i,named?"xbc":"xbi")}`:"";
+  const kept=heard&&!c&&!pj?`<div class="xc-job-q">${esc(String(heard.text||"").slice(0,160))}</div><div class="xc-job-acts">${btn(i,["接着做","cont","pri"])}<button class="btn" onclick="event.stopPropagation();keepWaiting(${i.n})">继续等</button></div>`:"";
+  const q=(ask?`<div class="xc-job-q">${esc(i.blocker||"")}</div>`:"")+acts+kept;
   const head=named?`<span class="xc-job-n">#${i.n}</span><span class="xc-job-ti">${esc(String(i.title||"").slice(0,24))}</span>`:"";
-  return `<div class="xc-job${named?"":" here"}${acts?" ask":""}${ask?" red":""}" data-msg="${named?"xbc":"xbi"}"${named?` role="button" tabindex="0" onclick="openItem(${i.n},true)" onkeydown="if(event.key==='Enter'&&event.target===this)openItem(${i.n},true)"`:""}>${head}<span class="xc-job-w">${what}</span>${q}</div>`;
+  return `<div class="xc-job${named?"":" here"}${acts||kept?" ask":""}${ask||heard?" red":""}" data-msg="${named?"xbc":"xbi"}"${named?` role="button" tabindex="0" onclick="openItem(${i.n},true)" onkeydown="if(event.key==='Enter'&&event.target===this)openItem(${i.n},true)"`:""}>${head}<span class="xc-job-w">${what}</span>${q}</div>`;
 }
 /* above the box: the items this conversation is about, while AI works on them (step, how long) or their plan waits for you */
 function xbJobs(ms){

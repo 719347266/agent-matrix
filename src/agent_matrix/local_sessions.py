@@ -379,7 +379,18 @@ def open_local(root,config,key):
     if src=="cindy":
         return open_native("cindy://session/" + sid)
     if src=="claude":
-        return open_claude(sid, rec.get("host"))
+        try:
+            return open_claude(sid, rec.get("host"))
+        except MatrixError:
+            # no Claude desktop app to take claude:// links: resume it with the command line in its own folder
+            from . import sessions
+            from .workenv import claude_binary
+            binary = claude_binary(config)
+            if not binary or not UUID.fullmatch(sid):
+                raise MatrixError("没装 Claude 桌面版，也没找到 claude 命令行，无法打开这段对话。")
+            folder = rec.get("cwd") if rec.get("cwd") and Path(rec["cwd"]).is_dir() else root
+            sessions.resume_cli(binary, ["--resume", sid], folder)
+            return {"opened": "terminal"}
     return open_native("codex://threads/" + sid)
 
 

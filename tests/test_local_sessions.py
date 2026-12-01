@@ -138,6 +138,17 @@ class LocalSessions(unittest.TestCase):
             with self.assertRaises(MatrixError):
                 ls.open_claude("not-an-id")
 
+    def test_without_the_claude_app_a_conversation_resumes_in_terminal(self):
+        sid = "11111111-2222-4333-8444-555555555555"
+        r = ls._record("claude", sid, "本机 Claude", self.now, cwd=str(self.home))
+        with closing(ls._db(self.home)) as db, db:
+            db.execute("INSERT INTO local_session_items VALUES(?,?,?)", (r["key"], "r1", json.dumps(r)))
+        config = type("C", (), {"worker_claude": "/bin/claude"})()
+        with patch.object(ls, "open_native", side_effect=MatrixError("no app")), \
+             patch("agent_matrix.sessions.resume_cli") as resume:
+            self.assertEqual(ls.open_local(self.home, config, r["key"]), {"opened": "terminal"})
+        resume.assert_called_once_with("/bin/claude", ["--resume", sid], str(self.home))
+
     def test_windows_uses_registered_original_protocol(self):
         with patch.object(ls.sys, "platform", "win32"), patch.object(os, "startfile", create=True) as launch:
             ls.open_native("cindy://session/finished-session")

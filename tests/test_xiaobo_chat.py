@@ -518,4 +518,9 @@ class ItemThreadWovenIn(unittest.TestCase):
             self.assertEqual([m["text"] for m in shown], ["怎么样了", "等你答复：能改测试店数据吗？", "可以，测完恢复"])
             self.assertEqual(shown[1]["model"], "本机 Claude")
             self.assertEqual([m["text"] for m in xiaobo_chat.unanswered(root, cid)], ["怎么样了"])
+            thread.add_deliverable(root, "r118", summary="四种情况都通过", url="http://x/doc/1", at="2026-11-30T15:04:00+08:00")
+            shown = xiaobo_chat.with_thread(root, xiaobo_chat.messages(root, cid=cid), cid)
+            dv = [m for m in shown if m.get("v")]
+            self.assertEqual((dv[0]["text"], dv[0]["url"]), ("交付 v1：四种情况都通过", "http://x/doc/1"))
+            self.assertEqual(shown[-1], dv[0], "a delivery sits in time order, with its link")
             self.assertEqual(xiaobo_chat.with_thread(root, [], None), [])   # 小清's own conversation: nothing woven in

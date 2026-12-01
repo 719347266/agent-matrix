@@ -185,7 +185,7 @@ def history(root, record_ids=None):
         for rid, version, at, summary, url, confirm, assumptions, sources in db.execute(
                 "SELECT record_id, version, at, summary, url, confirm, assumptions, sources FROM deliverables" + q + " ORDER BY version", args):
             out.setdefault(rid, {"messages": [], "deliverables": []})["deliverables"].append(
-                {"v": version, "at": at[5:16].replace("T", " "), "summary": summary, "url": url, "confirm": confirm,
+                {"v": version, "at": at[5:16].replace("T", " "), "iso_at": at, "summary": summary, "url": url, "confirm": confirm,
                  "assumptions": json.loads(assumptions or "[]"), "sources": json.loads(sources or "[]")})
         return out
     finally:

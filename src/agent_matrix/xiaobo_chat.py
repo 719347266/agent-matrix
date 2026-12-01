@@ -333,14 +333,19 @@ def with_thread(root, msgs, cid=None):
         return msgs
     try:
         from . import thread
-        said = (thread.history(root, [rid]).get(rid) or {}).get("messages") or []
+        record = thread.history(root, [rid]).get(rid) or {}
+        said, delivered = record.get("messages") or [], record.get("deliverables") or []
     except Exception:   # the conversation still opens
         return msgs
     who = {"ai": "执行 AI", "system": "系统", "jira": "Jira"}
     extra = [{"id": f"t{k}", "at": m["iso_at"], "from": "me" if m["from"] == "me" else "xiaobo", "kind": "thread",
               "ask": m["kind"] == "ask", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
-              "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"]}
+              "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"], "url": m.get("url") or None}
              for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
+    extra += [{"id": f"d{d['v']}", "at": d["iso_at"], "from": "xiaobo", "kind": "thread", "model": "交付",
+               "text": f"交付 v{d['v']}：{d.get('summary') or '交付'}", "url": d.get("url") or None, "v": d["v"],
+               **({"confirm": d["confirm"]} if d.get("confirm") else {})}
+              for d in delivered]
     key = lambda m: str(m.get("at") or "")[:19]   # same clock, same format (isoformat, seconds)
     return sorted([*msgs, *extra], key=key)
 
