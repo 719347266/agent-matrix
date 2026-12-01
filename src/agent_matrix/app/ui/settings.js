@@ -1605,7 +1605,7 @@ function dataSection(s){
   const say={feishu:"数据保存在本地，操作即时生效；后台备份至飞书多维表格，可在飞书中查看。",notion:"数据保存在本地，后台同步至 Notion「小清事项」数据库（Notion 端修改将在下次同步时被覆盖）。",device:"数据仅保存在本地，不备份至外部平台，更换设备后无法从外部恢复。"}[mode];
   const form=(S.pickNotion||(mode==="notion"&&!r.notion))?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><input id="notiontok" data-draft="notiontok" type="password" autocomplete="off" placeholder="Integration Secret（ntn_…）" style="height:28px;padding:3px 8px"><input id="notionpage" data-draft="notionpage" autocomplete="off" placeholder="共享给它的页面链接" style="height:28px;padding:3px 8px;flex:1;min-width:200px" onkeydown="if(event.key==='Enter')notionOn()"><button class="btn pri" onclick="notionOn()">连接 Notion</button></div>
     <div class="hint" style="margin:6px 0 0">在 <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noopener">notion.so/profile/integrations</a> 新建 Internal integration，复制 Secret；再打开一个页面，··· → Connections 加上它，Share → Copy link 粘过来。</div>`:"";
-  const stores=Object.entries(STORE_NAME).filter(([k])=>k!=="feishu"||r.feishu_ready!==false||mode==="feishu");
+  const stores=Object.entries(STORE_NAME).filter(([k])=>k!=="feishu"||(r.feishu_table??r.feishu_ready)!==false||mode==="feishu");
   return setSec("data","","",
     setRow("存储与同步",`${say}${mode==="notion"&&r.notion_url?` <a href="${esc(r.notion_url)}" target="_blank" rel="noopener">打开 Notion 数据库</a>`:""}`,
       `<div class="chips">${stores.map(([k,l])=>`<button class="chip ${mode===k?"on":""}" onclick="pickStore('${k}')">${brandIcon(k,16)}<span>${l}</span></button>`).join("")}</div>`,form)
