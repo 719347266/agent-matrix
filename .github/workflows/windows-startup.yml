@@ -31,8 +31,31 @@ jobs:
           $p=Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/MERGETASKS="!desktopicon,!autostart"' -PassThru -Wait
           if ($p.ExitCode) { throw "Baseline install: $($p.ExitCode)" }
           python -m pip install playwright psutil pillow
-      - name: Measure the original launcher
-        run: python windows/startup_check.py baseline
+      - name: Record the public release startup
+        run: python windows/startup_check.py public
+      - uses: actions/checkout@v4
+        with:
+          ref: 8c2b9b4
+          path: original
+      - name: Supply the validated Python runtime and measure the previous source revision
+        shell: pwsh
+        run: |
+          $app="$env:LOCALAPPDATA/Programs/Xinxiang"
+          $site="$app/python/Lib/site-packages"
+          $version = & "$app/python/python.exe" -c "import sys;print('.'.join(map(str,sys.version_info[:3])))"
+          $zip="$env:RUNNER_TEMP/python-original.zip"
+          Invoke-WebRequest "https://www.python.org/ftp/python/$version/python-$version-embed-amd64.zip" -OutFile $zip
+          Expand-Archive $zip "$env:RUNNER_TEMP/python-clean" -Force
+          foreach($file in @('_ssl.pyd','_ctypes.pyd','libcrypto-3.dll','libssl-3.dll','libffi-8.dll')) {
+            Copy-Item "$env:RUNNER_TEMP/python-clean/$file" "$app/python/$file" -Force
+          }
+          Remove-Item "$site/agent_matrix" -Recurse -Force
+          Copy-Item original/src/agent_matrix "$site/agent_matrix" -Recurse
+          & "$app/python/python.exe" original/tools/protect.py build "$site/agent_matrix"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          dotnet build original/windows/window/XinxiangWindow.csproj -c Release -o "$app/python/window"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          python windows/startup_check.py baseline
       - name: Apply the candidate to the private test installation
         shell: pwsh
         run: |

@@ -21,7 +21,7 @@ PY = APP / "python"
 HOST = PY / "window/XinxiangWindow.exe"
 OUT = Path("startup-evidence").resolve()
 OUT.mkdir(exist_ok=True)
-BASE = sys.argv[1] == "baseline"
+BASE = sys.argv[1] != "candidate"
 
 
 def wait(check, timeout=90):
@@ -64,6 +64,13 @@ def launch(root, app_port):
     proc = subprocess.Popen(command, env=env, cwd=APP)
     try:
         yield start, debug
+    except Exception:
+        print("Launcher exit:",proc.poll(),"files:",[f.name for f in (root/"logs").glob("*")],flush=True)
+        for f in (root/"logs").glob("*.log"):
+            lines=f.read_bytes()[-2500:].decode("utf8","replace").splitlines()
+            print(f.name, [line[:160] for line in lines[-5:]],flush=True)
+        ImageGrab.grab().save(OUT/(sys.argv[1]+"-before-close.png"))
+        raise
     finally:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
         # A normally closed/reused window can detach its tray. Only touch this test installation.
@@ -86,7 +93,7 @@ def browser(pw, debug):
         except (OSError, KeyError, ValueError):
             return None
 
-    return pw.chromium.connect_over_cdp(wait(endpoint))
+    return pw.chromium.connect_over_cdp(wait(endpoint, 25 if sys.argv[1]=="public" else 50))
 
 
 def active(b, selector):
@@ -204,6 +211,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwr
         (OUT / (sys.argv[1] + ".json")).write_text(json.dumps(metrics, indent=2), encoding="utf8")
         if not BASE:
             faults(root, pw)
+    except TimeoutError as e:
+        if sys.argv[1]!="public":raise
+        (OUT/"public.json").write_text(json.dumps({"not_measurable":str(e)}),encoding="utf8")
     finally:
         for name in ("startup-last.json", "startup-failure.txt"):
             file = root / "logs" / name

@@ -17,7 +17,7 @@ class WinclientFailure(unittest.TestCase):
         proc.wait()
         state, tail = w.failure_text(root, proc)
         self.assertIn("退出码 3", state)
-        self.assertIn("ImportError: boom", tail)
+        self.assertEqual("ImportError", tail)
 
     def test_port_taken_by_another_program_is_named(self):
         root = Path(tempfile.mkdtemp())

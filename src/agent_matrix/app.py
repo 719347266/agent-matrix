@@ -1426,9 +1426,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, sha256(("startup:" + self.server.token).encode()).hexdigest().encode(), "text/plain")
         if path in {"/", "/index.html"}:
             page = uiassets.snapshot(PAGE)
+            self.server.ui_page = page  # immutable assets pinned by this shell
             return self._send(200, page.html(self.server.token).encode(), "text/html; charset=utf-8")
         if path.startswith("/ui/"):
-            asset = uiassets.snapshot(PAGE).asset(path)
+            page = getattr(self.server, "ui_page", None)
+            asset = page.asset(path) if page else None
+            if asset is None:
+                asset = uiassets.snapshot(PAGE).asset(path)
             if asset is None:
                 return self._send(404, {"error": "not found"})
             return self._send(200, *asset, cache=True)

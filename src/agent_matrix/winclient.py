@@ -103,15 +103,8 @@ def failure_text(root, proc, url=None):
         )
     if proc is not None and proc.poll() is not None and "占用" not in state:
         state = f"启动后立即退出（退出码 {proc.returncode}）"
-    try:
-        tail = (
-            (Path(root) / "logs/listen.log")
-            .read_text(encoding="utf-8", errors="ignore")
-            .strip()
-            .splitlines()[-12:]
-        )
-    except OSError:
-        tail = []
+    from .winstartup import safe_tail
+    tail = safe_tail(root)
     return state, "\n".join(tail)
 
 
