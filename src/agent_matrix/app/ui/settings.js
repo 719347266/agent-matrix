@@ -2,7 +2,7 @@ import {
   accountPage, cloudCall, cloudQrPoll, cloudView, devicesPage, isWin, mbOf, memberPage,
 } from "./account.js";
 import {
-  $, D, LIVE, S, TODAY, api, byN, clock, drafts, esc, load, openConfirm, savedTheme, toast,
+  $, D, LIVE, S, TODAY, api, byN, clock, drafts, esc, load, openConfirm, savedTheme, scrollInPane, toast,
 } from "./core.js";
 import {
   go, render,
@@ -1370,7 +1370,7 @@ function srcIsOpen(id,st,s){
   if(id in o) return o[id];
   return srcStatus(id,st,s)[0]==="bad";
 }
-function toggleSrc(id,cur){ (S.srcOpen||(S.srcOpen={}))[id]=!cur; render(); if(!cur){ const el=document.querySelector(`.src-card[data-src="${id}"]`); if(el) el.scrollIntoView({block:"nearest"}); } }
+function toggleSrc(id,cur){ (S.srcOpen||(S.srcOpen={}))[id]=!cur; render(); if(!cur){ const el=document.querySelector(`.src-card[data-src="${id}"]`); if(el) scrollInPane(el,"nearest"); } }   // 只滚设置页这一栏
 const srcChip=(state,text)=>`<span class="eng-state ${state}">${text}</span>`;   // state: ok / bad / warn / ""
 function srcStatus(id,st,s){
   const r=s.record||{};

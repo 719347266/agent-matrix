@@ -263,6 +263,11 @@ function alignRows(){ /* flat borderless Superlist×Linear rows use natural flex
 /* 页面分区各自兜住：一个区出错只影响这个区（主区换成一张说明卡，其他区留空或保持原样），错误报给后台；
    render() 返回这一轮是否全部画好，加载流程据此决定要不要换新版本页面 */
 let renderOk=true;
+/* 顶栏在窄栏里会折成两行：吸顶的设置菜单、设置页标题按顶栏的实际高度停在它下面 */
+function syncTopbarHeight(){
+  const tb=document.querySelector(".topbar"), main=document.querySelector(".main");
+  const h=tb?.offsetHeight; if(main?.style&&h&&main.style.getPropertyValue?.("--topbar-h")!==h+"px") main.style.setProperty("--topbar-h",h+"px");
+}
 function region(name,build,fallback=""){
   try{ return build(); }
   catch(e){ renderOk=false; reportClientError(e,"render:"+name); return typeof fallback==="function"?fallback(e):fallback; }
@@ -329,6 +334,7 @@ function draw(){
   putHTML("#health",region("health",()=>healthDot()+aiAccessPill()));   // 顶部状态区：要本人处理的事，和「AI 访问已开启」的小标记
   putHTML("#duty",region("duty",offHoursBar));
   const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
+  const chatBox=document.querySelector(".xc-scroll"), chatTop=chatBox?.scrollTop||0, chatAtEnd=!!chatBox&&chatBox.scrollHeight-chatBox.scrollTop-chatBox.clientHeight<4;   // 小清页的对话区：整块重画后放回原处
   const notes=[["health-panel",healthPanel],["outage",outageCard],["quota",quotaCard],["approvals",approvalView]].map(([k,f])=>region(k,f)).join("");
   let changed=putHTML("#main",notes+(solo?region("item",()=>`<div class="solo">${itemView(item)}</div>`,pageErrorCard):region("page:"+(S.q&&S.view!=="all"?"search":S.view),page,pageErrorCard)));
   if(navigationKey) [...document.querySelectorAll("[data-nav-key]")].find(e=>e.dataset.navKey===navigationKey)?.focus?.({preventScroll:true});
@@ -346,7 +352,10 @@ function draw(){
   changed=putHTML("#onboard",region("onboard",()=>S.ob?obView():S.news?newsView():""))||changed;
   changed=putHTML("#adder",region("dialog",()=>(S.providerEdit?providerDialog():S.aiDetail?subDialog(S.aiDetail):S.sourceDialog?sourceDialog():S.cloudDlg?cloudDialog():"")
     || (S.logView||S.relView?itemInfoModal():S.folderPanel?projectFolderPanel():S.adding?addView():S.moving?moveView():S.bugging?bugView():"")))||changed;
+  syncTopbarHeight();
   if(changed&&scroller&&S._where===where&&scroller.scrollTop!==keepTop) scroller.scrollTop=keepTop;   // a refresh does not move the page
+  const chatNow=document.querySelector(".xc-scroll");
+  if(chatBox&&chatNow&&chatNow!==chatBox&&S._where===where) chatNow.scrollTop=chatAtEnd?chatNow.scrollHeight:chatTop;   // 原本在底部就继续贴底，翻上去了就留在原处
   S._where=where;
   if(changed) alignRows();
   const freshKey=$("#provider-key");

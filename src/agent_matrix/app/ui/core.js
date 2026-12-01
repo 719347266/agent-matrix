@@ -244,6 +244,27 @@ async function dismissCommand(id){
 }
 
 const drafts=new Map(), htmlCache=new Map();
+/* 滚动只发生在元素所在的那一栏（主区、详情、侧栏列表、对话区）；外层（整个文档、.app）永远不动。
+   用它代替 scrollIntoView：scrollIntoView 会把所有能滚的祖先一起滚，包括整个窗口。
+   block："nearest" 只在看不全时滚到刚好露出；"start" 滚到本栏顶部（让出吸顶的标题栏） */
+function paneOf(el){
+  for(let p=el?.parentElement; p&&p!==document.body&&p!==document.documentElement; p=p.parentElement){
+    if(p.classList?.contains("app")) return null;
+    const oy=getComputedStyle(p).overflowY;
+    if((oy==="auto"||oy==="scroll")&&p.scrollHeight>p.clientHeight) return p;
+  }
+  return null;
+}
+function scrollInPane(el,block="nearest",smooth=false){
+  const pane=paneOf(el); if(!pane||!el.getBoundingClientRect) return null;
+  const pr=pane.getBoundingClientRect(), er=el.getBoundingClientRect();
+  let cover=0;   // 本栏吸顶的标题栏（主区顶栏、设置页标题、事项详情头部）挡住的那一截
+  for(const h of pane.querySelectorAll(".topbar,.set-title,.d-head")) if(h!==el&&!h.contains(el)&&getComputedStyle(h).position==="sticky") cover=Math.max(cover,h.getBoundingClientRect().bottom-pr.top);
+  const top=er.top-pr.top-cover, below=er.bottom-pr.bottom;
+  const delta=block==="start"||top<0?top:below>0?Math.min(below,top):0;
+  if(Math.abs(delta)>=1){ if(pane.scrollTo) pane.scrollTo({top:pane.scrollTop+delta,behavior:smooth?"smooth":"auto"}); else pane.scrollTop+=delta; }
+  return pane;
+}
 function putHTML(selector,html){
   if(htmlCache.get(selector)===html)return false;
   $(selector).innerHTML=html; htmlCache.set(selector,html); return true;
@@ -513,7 +534,7 @@ export {
   $, CLIENT_ERRORS, D, DEMO_N, DEMO_STEPS, LIVE, PAGE, S, TODAY, TOKEN, active, addClose, addOpen, addView, ago,
   announce, api, byN, calendarPage, clock, commandView, commands, dialogCancel, drafts, due, esc,
   failWhy, failing, htmlCache, inlineForm, itemDates, late, live, load, localCommands, openConfirm,
-  openPrompt, pendingFor, putHTML, refreshTimer, renderDialog, reportClientError, rowDate, savedTheme, submitCommand,
+  openPrompt, pendingFor, putHTML, refreshTimer, renderDialog, reportClientError, rowDate, savedTheme, scrollInPane, submitCommand,
   toast, windowsFrame,
 };
 

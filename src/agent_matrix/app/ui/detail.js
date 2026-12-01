@@ -3,7 +3,7 @@ import {
 } from "./chat.js";
 import {
   $, D, LIVE, S, TODAY, api, byN, clock, drafts, due, esc, inlineForm, late, load, openConfirm,
-  openPrompt, pendingFor, submitCommand, toast,
+  openPrompt, pendingFor, scrollInPane, submitCommand, toast,
 } from "./core.js";
 import {
   appPicker, engineTag, openTranscript, pickupName, render, wide,
@@ -249,7 +249,7 @@ function viewPlan(n){
   S.viewingPlan=n;
   if(S.item!==n) openItem(n);
   S.detailInfo={n,key:"ai"}; render();
-  setTimeout(()=>{ const el=$("#plan-"+n); if(el&&el.scrollIntoView) el.scrollIntoView({block:"start",behavior:"smooth"}); },80);
+  setTimeout(()=>{ const el=$("#plan-"+n); if(el) scrollInPane(el,"start",true); },80);   // 只滚详情这一栏
 }
 /* 等本人确认的计划：作为对话里最新的一条，完整写出来，按钮紧跟在计划下面 */
 function planPending(i){

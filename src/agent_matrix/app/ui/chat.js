@@ -279,7 +279,7 @@ async function xbSetModel(engine,model,effort){
   await xbOp({op:"model",engine,model,...(effort!==undefined?{effort}:{}),...xbReq()},"切换模型失败"); render(); if(effort===undefined) $("#xbbox")?.focus();
 }
 const xbScroller=()=>document.querySelector(".solo .d-chat")?document.querySelector(".main"):document.querySelector("#detail .d-chat")?$("#detail"):document.querySelector(".xc-scroll")||document.querySelector(".main");
-function xbNearEnd(){ const m=xbScroller(); return !m||m.scrollHeight-m.scrollTop-m.clientHeight<140; }
+function xbNearEnd(){ const m=xbScroller(); return !m||m.scrollHeight-m.scrollTop-m.clientHeight<48; }   // 本来就在底部才跟随输出；往上翻过就不拽回去
 function xbToEnd(){ const m=xbScroller(); if(m) m.scrollTop=m.scrollHeight; }
 function chatText(t){   // plain words, with the bits of Markdown an AI writes: `code`, **bold**; #118 opens that item
   return linkify(t).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")

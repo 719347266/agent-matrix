@@ -1896,3 +1896,16 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .contact-group-body{padding-left:26px}
 .contact-entry{flex-direction:row!important;align-items:center;gap:8px!important;font-size:13px;font-weight:420}.contact-entry .lab{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-entry .contact-role{font-size:11px;color:var(--ink3);flex:none}.contact-entry .c{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums;flex:none}
 .contact-entry{width:100%;padding:8px 9px;border:0;border-radius:8px;background:none;text-align:left;color:var(--ink2);display:flex;flex-direction:column;gap:4px}.contact-entry:hover{background:var(--hover)}.contact-entry.on{background:var(--navsel);color:var(--ink)}.contact-entry-top{display:flex;gap:8px;align-items:center;width:100%;font-size:13px}.contact-entry-top .lab{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-entry-top .c{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}.contact-entry-meta{display:flex;gap:5px;flex-wrap:wrap;align-items:center;font-size:10.5px;color:var(--ink3)}.contact-channel{display:inline-flex;align-items:center;gap:3px}.contact-role{padding-right:3px}.contact-entry:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+
+/* ========== 滚动只发生在各栏自己的内容区：外层（整个文档、.app）永远不动 ==========
+   外层一旦能滚（比如某个隐藏元素把文档撑高），触控板滚到底、聚焦输入框、展开卡片都会把整个界面往上推，
+   侧栏钻到红绿灯底下、底部留出一大块空白。宽窗口下外层直接裁掉、不可滚；窄窗口本来就是整页滚动，不动 */
+@media (min-width:821px){
+  html,body{overflow:hidden;overflow:clip;overscroll-behavior:none}
+  .app{position:relative;overflow:hidden;overflow:clip}
+  .side{overflow:hidden;overflow:clip}
+  .app[data-view="sys"] .set-title{position:sticky;top:var(--topbar-h,68px);z-index:6;background:var(--sheet);margin:0;padding:4px 0 5px}   /* 设置页标题跟着顶栏留在上面 */
+  .set-menu{top:var(--topbar-h,68px)}
+}
+.main,.detail,.side-scroll,.xc-scroll,.contact-nav,.waiting-scroll,.health-panel,.xc-menu,.xh-pop{overscroll-behavior:contain}   /* 滚到头不带着外层一起滚 */
+.xc-work.live{position:relative}   /* 读屏用的「正在工作…」以对话行为准定位，不再按整个页面定位、把文档撑高 */

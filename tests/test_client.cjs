@@ -1574,5 +1574,53 @@ function reset(item) {
     run('S.adding=false; allPage=globalThis.__allPage; globalThis.__cmds=commands; commands=()=>{ throw new Error("boom in timer"); }'); statePage="v1"; timers.length=0;
     await run("load()"); assert.equal(timers.at(-1)[1],15000, "even when working out the next delay fails"); run("commands=globalThis.__cmds");
   }
-  console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox, a region that fails to draw.");
+  // 滚动只发生在各栏自己的内容区：展开来源卡、打开计划、对话追加消息之后，整个文档和 .app 的 scrollTop 始终为 0。
+  // 这里的假页面有层级和尺寸；它的 scrollIntoView 像真浏览器一样把所有祖先（连同 .app 和整个文档）一起滚，谁再用它就会被抓到
+  {
+    const rects=new Map(); let intoViews=0;
+    const make=(cls,{parent=null,offset=0,height=40,scrollHeight=0,clientHeight=0,overflowY="visible",position="static"}={})=>{
+      const e={className:cls,parentElement:parent,offset,height,scrollHeight,clientHeight,_st:0,__oy:overflowY,__pos:position,innerHTML:"",value:"",dataset:{},textContent:"",
+        classList:{contains:c=>cls.split(" ").includes(c),add(){},remove(){},toggle(){}},style:{setProperty(){},getPropertyValue(){return ""}},
+        get scrollTop(){return this._st;}, set scrollTop(v){ this._st=Math.max(0,Math.min(Number(v)||0,Math.max(0,(this.scrollHeight||0)-(this.clientHeight||0)))); },
+        scrollTo(o){ this.scrollTop=o.top; },
+        scrollIntoView(){ intoViews++; for(let p=this.parentElement;p;p=p.parentElement) p._st+=500; },   // 真浏览器：所有能滚的祖先都会动
+        getBoundingClientRect(){ const top=rectTop(this); return {top,bottom:top+this.height,height:this.height,left:0,right:100,width:100}; },
+        querySelectorAll:()=>[], querySelector:()=>null, contains:x=>{ for(let n=x;n;n=n.parentElement) if(n===e) return true; return false; }, focus(){}};
+      return e;
+    };
+    const rectTop=e=>!e.parentElement?-e._st:e.__pos==="sticky"?rectTop(e.parentElement):rectTop(e.parentElement)+e.offset-e.parentElement._st;
+    const docEl=make("html",{height:832}), body=make("body",{parent:docEl,height:832}), app=make("app",{parent:body,height:832,scrollHeight:832,clientHeight:832,overflowY:"clip"});
+    const main=make("main",{parent:app,offset:28,height:796,scrollHeight:3000,clientHeight:796,overflowY:"auto"});
+    const detail=make("detail",{parent:app,offset:28,height:796,scrollHeight:4000,clientHeight:796,overflowY:"auto"});
+    const card=make("src-card",{parent:main,offset:2500,height:120}), head=make("d-head",{parent:detail,offset:0,height:150,position:"sticky"});
+    const plan=make("plan-pending",{parent:detail,offset:2000,height:300}), dchat=make("d-chat",{parent:detail,offset:900,height:2000});
+    detail.querySelectorAll=sel=>sel.includes(".d-head")?[head]:[];
+    const known={".app":app,".main":main,"#detail":detail,'.src-card[data-src="siyuan"]':card,"#plan-15":plan,"#detail .d-chat":dchat,".solo .d-chat":null,".xc-scroll":null};
+    const generic=new Map();
+    const fdoc={documentElement:docEl,scrollingElement:docEl,body,activeElement:null,hidden:false,addEventListener(){},querySelectorAll:()=>[],
+      querySelector:q=>q in known?known[q]:(generic.get(q)||(generic.set(q,make("x "+q)),generic.get(q)))};
+    const timers=[];
+    const ctx=vm.createContext({console,Date,URL,AbortController,crypto:require("node:crypto").webcrypto,document:fdoc,location:{hash:"",search:""},
+      window:{innerWidth:1311,innerHeight:832,scrollTo(){},addEventListener(){}},getComputedStyle:e=>({overflowY:e.__oy||"visible",position:e.__pos||"static"}),
+      sessionStorage:{getItem(){},setItem(){}},setTimeout:(fn,ms)=>{timers.push([fn,ms]);return timers.length;},clearTimeout(){},setInterval:()=>1,clearInterval(){},
+      matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:()=>1});
+    await loadClient(ctx,{...fixture,items:[{n:15,rid:"r15",title:"想活动玩法",status:"进行中",who:"AI"}],settings:{context_sources:{siyuan:{name:"思源笔记"}}}},{start:false});
+    const run=x=>vm.runInContext(x,ctx), outer=()=>[docEl.scrollTop,app.scrollTop];
+    run('S.ob=null; S.news=false; S.view="sys"; S.setTab="tool"');
+    run("toggleSrc('siyuan',false)");
+    assert.deepEqual(outer(),[0,0], "展开来源卡：整个文档和 .app 不动");
+    assert.ok(main.scrollTop>0&&rectTop(card)+card.height<=rectTop(main)+main.height+1, "只滚设置这一栏，卡片露出来");
+    timers.length=0; run("viewPlan(15)"); for(const [fn,ms] of timers.splice(0)) if(ms===80) fn();
+    assert.deepEqual(outer(),[0,0], "打开计划：整个文档和 .app 不动");
+    assert.equal(rectTop(plan),rectTop(detail)+head.height, "只滚详情这一栏，计划停在详情头部下面");
+    run('XB_CHAT={...XB_CHAT,conv:{item:"r15"},messages:[]}; S.item=15'); run('itemSaid(15,"这个事情完成了")');
+    assert.deepEqual(outer(),[0,0], "对话追加消息：整个文档和 .app 不动");
+    assert.equal(detail.scrollTop,detail.scrollHeight-detail.clientHeight, "对话跟到详情这一栏的底部");
+    assert.equal(intoViews,0, "没有任何地方再用会连带滚动外层的 scrollIntoView");
+    assert.match(html,/@media \(min-width:821px\)\{\s*html,body\{overflow:hidden;overflow:clip;overscroll-behavior:none\}\s*\.app\{position:relative;overflow:hidden;overflow:clip\}/, "外层在宽窗口下裁掉、不可滚");
+    assert.match(html,/\.xc-work\.live\{position:relative\}/, "读屏用的「正在工作…」以对话行为准定位，不撑高整个页面");
+    assert.match(html,/\.main,\.detail,\.side-scroll,\.xc-scroll[^{]*\{overscroll-behavior:contain\}/, "滚到头不带着外层一起滚");
+    assert.doesNotMatch(html,/\.scrollIntoView\(/, "界面代码里不再直接调用 scrollIntoView");
+  }
+  console.log("Client checks passed: new, running, cancel, restore, complete, closed-item conversation, stale status, concurrency copy, briefs opened in the inbox, a region that fails to draw, scrolling stays inside each pane.");
 })().catch(e => { console.error(e); process.exitCode=1; });
