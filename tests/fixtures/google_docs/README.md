@@ -1,0 +1,1 @@
+Google Drive v3 responses for tests (files.list with owners, revisions.list with lastModifyingUser.me, files.export as Markdown), shaped after Google's documented responses: no real account was available to record from. Check against a real account before relying on them.

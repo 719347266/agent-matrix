@@ -1421,7 +1421,7 @@ function srcCard(id,name,st,s,rows){
     ${open?`<div class="src-body"><div class="list">${bodyRows}</div></div>`:""}</div>`;
 }
 const CONTEXT_DESC={
-  google_workspace:"读取 Google 日历和通讯录，用于会前准备和了解参会人。",
+  google_workspace:"读取 Google 日历和通讯录，用于会前准备和了解参会人；读取你自己写的 Google 文档（只读），用来学你的写法。",
   microsoft_workspace:"读取 Outlook 日历和联系人。",
   notion_pages:"读取你选择的联系人或项目页面。",
   obsidian:"从本机或 iCloud 笔记库读取人物和项目资料。",

@@ -457,3 +457,85 @@ def read(kind, credentials, *, get_json=exchange, now=None):
         if len(result) > MAX_RECORDS:
             raise MatrixError("来源记录过多，请缩小授权范围。")
     return result
+
+
+# ---- the owner's own Google Docs (habits learns how they write from them) ---------------------------------------------
+# Needs the read-only Drive scope of the Google Workspace connection (context_auth.protocol). A connection made before it
+# was asked for is refused (403): the page says to connect again. Read-only; nothing is changed or shared.
+
+DOCS_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+DOCS_HOSTS = {"www.googleapis.com"}
+GOOGLE_DOC = "application/vnd.google-apps.document"
+AUTHOR_SHARE = 0.5   # the owner made the first version and at least this share of its revisions: they wrote it
+
+
+def fetch_text(url, *, headers=None, limit=2_000_000):
+    """A document's text from a Google export address (not JSON), with the same guards as exchange."""
+    u = parse.urlsplit(url)
+    if u.scheme != "https" or u.hostname not in DOCS_HOSTS or u.port not in (None, 443) or u.username or u.password:
+        raise MatrixError("来源返回了未授权的地址。")
+    req = request.Request(url, headers={"Accept": "text/plain, text/markdown", **(headers or {})})
+    try:
+        with request.build_opener(NoRedirect()).open(req, timeout=30) as reply:
+            raw = reply.read(limit + 1)
+    except error.HTTPError as exc:
+        exc.close()
+        if exc.code in (401, 403):
+            raise MatrixError("来源拒绝访问，请核对只读权限或重新授权。") from None
+        raise MatrixError(f"来源暂时无法读取（HTTP {exc.code}）。") from None
+    except OSError:
+        raise MatrixError("未能读取来源，请检查网络后重试。") from None
+    return raw[:limit].decode("utf-8", errors="replace")
+
+
+def doc_author(revisions, owners=()):
+    """(the owner wrote it, how it was told): they made its first version and most of its revisions; with no revisions
+    to read, owning it and having changed it last counts. Someone else's document they only edited is not theirs."""
+    mine = [bool((r.get("lastModifyingUser") or {}).get("me")) for r in revisions or []]
+    owned = any(o.get("me") for o in owners or [])
+    if mine:
+        share = sum(mine) / len(mine)
+        ok = mine[0] and share >= AUTHOR_SHARE
+        return ok, f"第一版{'是' if mine[0] else '不是'}本人，{sum(mine)}/{len(mine)} 次修改是本人"
+    return owned, "本人是所有者（没有修改记录可看）" if owned else "不是本人的文档"
+
+
+def google_docs(credentials, *, since, limit=10, kind_of=None, get_json=exchange, get_text=fetch_text):
+    """The owner's own Google Docs changed since `since` (ISO day), newest first: those whose title names a kind of
+    deliverable (kind_of), that they own and wrote (doc_author), with their text. [{id, title, url, created, updated,
+    kind, author, text}]. Raises MatrixError when Drive refuses (the connection lacks the read-only Drive scope)."""
+    headers = {"Authorization": "Bearer " + credentials["access_token"]}
+    get = lambda url: get_json(url, headers=headers)
+    base = "https://www.googleapis.com/drive/v3/files"
+    q = f"mimeType='{GOOGLE_DOC}' and 'me' in owners and trashed=false and modifiedTime > '{since}T00:00:00'"
+    first = query(base, q=q, orderBy="modifiedTime desc", pageSize=100,
+                  fields="nextPageToken,files(id,name,createdTime,modifiedTime,webViewLink,owners(me,displayName))")
+    out = []
+    for f in each(get, first, "files", lambda d: first + "&pageToken=" + parse.quote(d["nextPageToken"], safe="") if d.get("nextPageToken") else ""):
+        kind = kind_of(f.get("name") or "") if kind_of else ""
+        if kind_of and not kind:
+            continue
+        fid = str(f.get("id") or "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{10,200}", fid):
+            continue
+        try:
+            revisions = get(query(f"{base}/{fid}/revisions", pageSize=200,
+                                  fields="revisions(id,modifiedTime,lastModifyingUser(me,displayName))")).get("revisions") or []
+        except MatrixError:
+            revisions = []
+        mine, why = doc_author(revisions, f.get("owners"))
+        if not mine:
+            continue
+        text = ""
+        for mime in ("text/markdown", "text/plain"):   # Markdown keeps the headings (how the owner structures it)
+            try:
+                text = get_text(query(f"{base}/{fid}/export", mimeType=mime), headers=headers)
+                break
+            except MatrixError:
+                continue
+        out.append({"id": fid, "title": str(f.get("name") or ""), "url": f.get("webViewLink") or f"https://docs.google.com/document/d/{fid}",
+                    "created": str(f.get("createdTime") or ""), "updated": str(f.get("modifiedTime") or ""), "kind": kind,
+                    "author": why, "text": text})
+        if len(out) >= limit:
+            break
+    return out

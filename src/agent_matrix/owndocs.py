@@ -1,8 +1,9 @@
 """The owner's own documents, wherever they keep them: the material their writing habits are learnt from (habits).
 
 One provider per place: Feishu (habits.feishu_docs, handed in), the document services connected in 数据接入 whose
-pages are already read into this computer (Notion, 语雀, 思源, Obsidian), the ones with no document reader yet (Google
-Docs, Microsoft 365, 钉钉, 企业微信: they say 「未接入」 and give nothing), and files on this computer in the folders the
+pages are already read into this computer (Notion, 语雀, 思源, Obsidian), Google Docs through the Google Workspace
+connection in 数据接入 (its read-only Drive scope: the documents the owner owns and wrote, told by their revisions), the
+ones with no document reader yet (Microsoft 365, 钉钉, 企业微信: they say 「未接入」 and give nothing), and files on this computer in the folders the
 owner allowed (Word, PowerPoint, Excel, PDF, Pages/Keynote/Numbers; Markdown only when it names the owner as author).
 A file counts only when it says the owner wrote it. Read-only; nothing leaves the computer.
 
@@ -37,7 +38,7 @@ ENGLISH = {   # an English title says its kind too
     "会议材料": r"\b(?:deck|agenda|review deck|minutes)\b", "数据汇总": r"\b(?:metrics|dashboard|data report)\b",
 }
 SYNCED = {"notion": ("notion_pages", "Notion"), "yuque": ("yuque", "语雀"), "siyuan": ("siyuan", "思源笔记"), "obsidian": ("obsidian", "Obsidian")}
-NOT_CONNECTED = {"google": "Google 文档", "microsoft": "Microsoft 365", "dingtalk": "钉钉文档", "wecom": "企业微信文档"}
+NOT_CONNECTED = {"microsoft": "Microsoft 365", "dingtalk": "钉钉文档", "wecom": "企业微信文档"}
 
 
 class Ask:
@@ -141,6 +142,53 @@ def _synced(name, source, label):
                 break
         return out
     return read
+
+
+# ---- Google Docs, through the Google Workspace connection in 数据接入 ---------------------------------------------------
+
+def google_credentials(root):
+    """The current account's Google Workspace connection ({access_token, refresh_token, expires, scope?}), or None."""
+    from .sources import context_auth
+    try:
+        from . import account_gate, cloudaccount
+        account = cloudaccount.account(root)
+        entry = (context_auth.load_store(root).get(account_gate.owner_key(account), {}) if account else {}).get("google_workspace") or {}
+    except Exception:
+        return None
+    creds = entry.get("credentials") if entry.get("enabled", True) else None
+    return creds if isinstance(creds, dict) and creds.get("access_token") else None
+
+
+def _google(ask):
+    from .sources import context_auth, context_readers as readers
+    creds = google_credentials(ask.root)
+    if not creds:
+        ask.status["google"] = "未接入（Google 文档：在「数据接入」连接 Google Workspace）"
+        return []
+    if creds.get("scope") and readers.DOCS_SCOPE not in creds["scope"]:
+        ask.status["google"] = "要重新连接 Google Workspace：读文档需要新的只读权限"
+        return []
+    from .models import MatrixError
+    try:
+        creds = context_auth.refresh(ask.config, "google_workspace", creds)
+        since = datetime.fromtimestamp(time.time() - DAYS * 86400, TZ).date().isoformat()
+        found = readers.google_docs(creds, since=since, limit=ask.limit * 3, kind_of=ask.kind)
+    except MatrixError as exc:
+        ask.status["google"] = ("要重新连接 Google Workspace：读文档需要新的只读权限" if "拒绝访问" in str(exc) else f"读取失败：{str(exc)[:60]}")
+        return []
+    out = []
+    for d in found:
+        at = d["created"][:10]
+        text = re.sub(r"\n{3,}", "\n\n", d["text"]).strip()
+        if len(text) < MIN_CHARS or ask.ai_made(d["title"], d["id"], at):
+            continue
+        out.append({"type": "doc", "title": d["title"], "url": d["url"], "path": "", "token": d["id"], "at": at,
+                    "updated": d["updated"][:10], "kind": d["kind"], "era": ask.era(at) if at else "用 AI 之后",
+                    "text": text[:TEXT_CHARS], "images": len(re.findall(r"!\[[^\]]*\]\(", text)), "where": "Google 文档",
+                    "author": d["author"]})
+        if len(out) >= ask.limit:
+            break
+    return out
 
 
 def _not_connected(name, label):
@@ -319,5 +367,5 @@ def _local(ask):
     return out
 
 
-PROVIDERS = {"feishu": _feishu, **{name: _synced(name, *v) for name, v in SYNCED.items()},
+PROVIDERS = {"feishu": _feishu, **{name: _synced(name, *v) for name, v in SYNCED.items()}, "google": _google,
              **{name: _not_connected(name, label) for name, label in NOT_CONNECTED.items()}, "local": _local}

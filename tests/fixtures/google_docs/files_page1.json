@@ -1,0 +1,44 @@
+{
+ "files": [
+  {
+   "id": "1AbcDEFghiJKLmnoPQRstu_own",
+   "name": "Acme quote v2",
+   "createdTime": "2025-02-01T09:12:00.000Z",
+   "modifiedTime": "2025-02-03T10:00:00.000Z",
+   "webViewLink": "https://docs.google.com/document/d/1AbcDEFghiJKLmnoPQRstu_own/edit",
+   "owners": [
+    {
+     "me": true,
+     "displayName": "Dana Lee"
+    }
+   ]
+  },
+  {
+   "id": "1ZyxWVUtsrQPOnmLKJihgf_edit",
+   "name": "Beta quote (Sam's draft)",
+   "createdTime": "2025-01-10T09:00:00.000Z",
+   "modifiedTime": "2025-02-02T08:00:00.000Z",
+   "webViewLink": "https://docs.google.com/document/d/1ZyxWVUtsrQPOnmLKJihgf_edit/edit",
+   "owners": [
+    {
+     "me": true,
+     "displayName": "Dana Lee"
+    }
+   ]
+  },
+  {
+   "id": "1QwErTyUiOpAsDfGhJkLzx_trip",
+   "name": "Trip notes",
+   "createdTime": "2025-01-05T09:00:00.000Z",
+   "modifiedTime": "2025-02-01T08:00:00.000Z",
+   "webViewLink": "https://docs.google.com/document/d/1QwErTyUiOpAsDfGhJkLzx_trip/edit",
+   "owners": [
+    {
+     "me": true,
+     "displayName": "Dana Lee"
+    }
+   ]
+  }
+ ],
+ "nextPageToken": "page-2"
+}

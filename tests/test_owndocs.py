@@ -55,7 +55,7 @@ class Base(unittest.TestCase):
 class Places(Base):
     def test_a_service_with_no_reader_says_so_and_a_connected_one_plugs_in(self):
         _, status = self.docs(consent=())
-        self.assertEqual(status["google"], "未接入（Google 文档）")
+        self.assertTrue(status["google"].startswith("未接入（Google 文档"), status["google"])
         self.assertEqual(status["microsoft"], "未接入（Microsoft 365）")
         self.assertEqual(status["local"], "未授权读本机文件")
         owndocs.PROVIDERS["google"] = lambda ask: [{"type": "doc", "title": "Acme quote v2", "url": "https://docs.google.com/d/1",
@@ -161,6 +161,80 @@ class Collect(Base):
             index = habits.collect(self.root, self.config, self.root / "run", consent=(), home=self.home)
         self.assertEqual([(v["type"], v["title"], v["source"]) for v in index.values()], [("doc", "Onboarding PRD", "notion")])
         self.assertIn("Background", (self.root / "run/素材/D1.md").read_text(encoding="utf-8"))
+
+
+FIXTURES = Path(__file__).parent / "fixtures" / "google_docs"
+
+
+class GoogleDocs(Base):
+    """Recorded Drive v3 answers (tests/fixtures/google_docs): the owner's own documents, told by their revisions."""
+
+    def drive(self, refuse=False):
+        calls = []
+
+        def get_json(url, headers=None):
+            calls.append(url)
+            self.assertEqual(headers, {"Authorization": "Bearer tok"})
+            if refuse:
+                from agent_matrix.models import MatrixError
+                raise MatrixError("来源拒绝访问，请核对只读权限或重新授权。")
+            if "/revisions" in url:
+                return json.loads((FIXTURES / ("revisions_edit.json" if "_edit" in url else "revisions_own.json")).read_text())
+            return json.loads((FIXTURES / ("files_page2.json" if "pageToken=page-2" in url else "files_page1.json")).read_text())
+
+        def get_text(url, headers=None):
+            calls.append(url)
+            return (FIXTURES / "export_own.md").read_text() if "_own" in url else "Globex proposal. " * 30
+        return calls, get_json, get_text
+
+    def test_their_own_documents_with_the_text_and_whether_they_wrote_them(self):
+        from agent_matrix.sources import context_readers as readers
+        calls, get_json, get_text = self.drive()
+        kind = lambda t: "报价单" if "quote" in t.lower() else "方案" if "proposal" in t.lower() else ""
+        got = readers.google_docs({"access_token": "tok"}, since="2024-01-01", kind_of=kind, get_json=get_json, get_text=get_text)
+        self.assertEqual([(d["title"], d["kind"]) for d in got], [("Acme quote v2", "报价单"), ("Globex proposal", "方案")],
+                         "a document they only touched after someone else wrote it is not theirs; one naming no kind is not read")
+        self.assertIn("2/3 次修改是本人", got[0]["author"])
+        self.assertIn("## Line items", got[0]["text"], "exported as Markdown: the headings stay")
+        self.assertIn("'me' in owners", calls[0].replace("%27", "'").replace("+", " ").replace("%20", " "))
+        self.assertTrue(any("mimeType=text%2Fmarkdown" in c for c in calls))
+        self.assertFalse(any("Trip" in c for c in calls))
+
+    def test_the_author_rule(self):
+        from agent_matrix.sources.context_readers import doc_author
+        me, other = {"lastModifyingUser": {"me": True}}, {"lastModifyingUser": {"me": False}}
+        self.assertTrue(doc_author([me, other, me])[0])
+        self.assertFalse(doc_author([other, me, me])[0], "someone else made the first version")
+        self.assertFalse(doc_author([me, other, other])[0], "most of it is someone else's")
+        self.assertTrue(doc_author([], [{"me": True}])[0], "no revisions to read: owning it counts")
+
+    def test_through_the_google_workspace_connection(self):
+        from agent_matrix.sources import context_readers as readers
+        calls, get_json, get_text = self.drive()
+        creds = {"access_token": "tok", "refresh_token": "r", "expires": 9e12, "scope": readers.DOCS_SCOPE}
+        real = readers.google_docs
+        with mock.patch.object(owndocs, "google_credentials", return_value=creds), \
+                mock.patch.object(readers, "google_docs", lambda c, **k: real(c, **{**k, "get_json": get_json, "get_text": get_text})):
+            got, status = self.docs(consent=())
+        google = [d for d in got if d["source"] == "google"]
+        self.assertEqual([(d["title"], d["kind"], d["era"], d["where"]) for d in google],
+                         [("Acme quote v2", "报价单", "用 AI 之前", "Google 文档"), ("Globex proposal", "方案", "用 AI 之前", "Google 文档")])
+        self.assertEqual(google[0]["url"], "https://docs.google.com/document/d/1AbcDEFghiJKLmnoPQRstu_own/edit")
+        self.assertEqual(status["google"], "2 份")
+
+    def test_a_connection_without_the_documents_scope_says_to_connect_again(self):
+        old = {"access_token": "tok", "refresh_token": "r", "expires": 9e12, "scope": "https://www.googleapis.com/auth/calendar.events.readonly"}
+        with mock.patch.object(owndocs, "google_credentials", return_value=old):
+            _, status = self.docs(consent=())
+        self.assertIn("重新连接", status["google"])
+        from agent_matrix.sources import context_readers as readers
+        _, get_json, get_text = self.drive(refuse=True)
+        real = readers.google_docs
+        unknown = {"access_token": "tok", "refresh_token": "r", "expires": 9e12}   # connected before the scope was recorded
+        with mock.patch.object(owndocs, "google_credentials", return_value=unknown), \
+                mock.patch.object(readers, "google_docs", lambda c, **k: real(c, **{**k, "get_json": get_json, "get_text": get_text})):
+            _, status = self.docs(consent=())
+        self.assertIn("重新连接", status["google"])
 
 
 if __name__ == "__main__":

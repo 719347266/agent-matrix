@@ -54,7 +54,8 @@ def protocol(kind, dc):
         return (
             "https://accounts.google.com/o/oauth2/v2/auth",
             "https://oauth2.googleapis.com/token",
-            "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/contacts.readonly",
+            "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/contacts.readonly "
+            "https://www.googleapis.com/auth/drive.readonly",   # the owner's own Google Docs, read for how they write (owndocs)
             {"access_type": "offline", "prompt": "consent"},
         )
     if kind == "microsoft_workspace":
@@ -150,6 +151,7 @@ def finish(root, owner, cfg, state, code):
             "refresh_token": data["refresh_token"],
             "expires": time.time() + int(data.get("expires_in", 3600)) - 60,
             "instance": data.get("instance_url", ""),
+            "scope": str(data.get("scope") or ""),   # what the owner granted (a Google connection may lack Drive: connect again)
             **({"redirect_uri":p["redirect"]} if kind == "xiaoshouyi" else {}),
         },
         p["revision"],
