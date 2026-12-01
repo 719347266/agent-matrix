@@ -63,6 +63,19 @@ class PackTests(unittest.TestCase):
         self.assertIn("风险没写具体负责人", part)
         self.assertNotIn("太散了", part)  # a rejected one is not shown as an example
 
+    def test_a_planned_round_is_filed_under_the_kind_decided_before_it_started(self):
+        # 小清's planned rounds leave 结果.json at 其他: the kind kept in .plan.json is what the verdict is filed under
+        rows = [{"record_id": "b1", "编号": 1, "标题": "LPB-1 排查"}, {"record_id": "new", "编号": 2, "标题": "LPB-2 排查"}]
+        self.deliver("b1", "## 结论\n标签被外部删除", template="其他")
+        (self.root / "state/work/b1/.plan.json").write_text(json.dumps({"planned": True, "kind": "Bug 排查结论"}, ensure_ascii=False), encoding="utf-8")
+        memory.record_outcome(self.root, "b1", "通过")
+        self.assertEqual(memory.outcomes(self.root)[-1]["template"], "Bug 排查结论")
+        (self.root / "state/work/new").mkdir(parents=True)
+        (self.root / "state/work/new/.plan.json").write_text(json.dumps({"planned": True, "kind": "Bug 排查结论"}, ensure_ascii=False), encoding="utf-8")
+        text = background.build(self.root, None, rows, rows[1], NOW)
+        self.assertIn("同为「Bug 排查结论」", text)
+        self.assertIn("标签被外部删除", text)
+
     def test_long_examples_are_cut_to_their_opening(self):
         rows = [{"record_id": "w1", "编号": 1, "标题": "第45周周报"}, {"record_id": "new", "编号": 2, "标题": "第47周周报"}]
         self.deliver("w1", "\n\n".join(f"第{i}段" + "字" * 300 for i in range(20)), template="周报")

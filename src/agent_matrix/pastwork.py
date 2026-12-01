@@ -32,13 +32,11 @@ def _local(root, record_id):
 
 
 def kind_of(root, row):
-    """The kind of deliverable this item makes: what an earlier round said in 结果.json, else guessed from its words."""
-    try:
-        kind = json.loads((_local(root, row.get("record_id")).parent / "结果.json").read_text(encoding="utf-8")).get("template")
-        if kind and kind != "其他":
-            return str(kind)
-    except (OSError, ValueError, AttributeError):
-        pass
+    """The kind of deliverable this item makes: what an earlier round said or was decided (memory.item_kind), else
+    guessed from its words."""
+    kind = memory.item_kind(root, row.get("record_id"))
+    if kind:
+        return kind
     text = " ".join(_one(row.get(k)) for k in ("标题", "下一步动作", "完成标准"))
     return next((kind for kind, words in KIND_WORDS if re.search(words, text)), None)
 

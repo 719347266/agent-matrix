@@ -245,16 +245,30 @@ def credit(root, rule_id, won):
 
 # ---- 评审结果: every verdict on a deliverable is kept, so the AI learns what passes -----------------------------
 
+def item_kind(root, record_id):
+    """Which kind of deliverable an item made: what the AI put in 结果.json, else what was decided before it started
+    (.plan.json; a round 小清 planned does not ask the AI for one). "" when neither says; 其他 counts as not saying."""
+    work = Path(root) / "state" / "work" / str(record_id)
+    for name, key in (("结果.json", "template"), (".plan.json", "kind")):
+        try:
+            kind = str(json.loads((work / name).read_text(encoding="utf-8")).get(key) or "")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if kind and kind != "其他":
+            return kind
+    return ""
+
+
 def record_outcome(root, record_id, verdict, reason=""):
     """verdict: "通过" / "退回" / "要改". Kept with the deliverable version, its kind, its project and the memories
     (经验库) the AI said it read and followed, so a later round can see which ones helped and which were missed."""
     work = Path(root) / "state" / "work" / record_id
+    template = item_kind(root, record_id)
     try:
         result = json.loads((work / "结果.json").read_text(encoding="utf-8"))
-        template = result.get("template") or ""
         used = [str(x)[:80] for x in result.get("memory") or [] if isinstance(x, str)][:20]
     except (OSError, ValueError, AttributeError, TypeError):
-        template, used = "", []
+        used = []
     db = _db(root)
     try:
         version = (db.execute("SELECT max(version) FROM deliverables WHERE record_id=?", (record_id,)).fetchone() or [None])[0]

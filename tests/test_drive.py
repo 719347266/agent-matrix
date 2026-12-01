@@ -36,6 +36,18 @@ class DriveTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_the_kind_of_an_item_is_judged_then_kept(self):
+        # one rule for planned and unplanned rounds: an earlier round's kind, then the one judged with the new item
+        from types import SimpleNamespace
+        from agent_matrix import drive, specs
+        item = SimpleNamespace(rid="r1", workdir=self.root / "state/work/r1")
+        item.workdir.mkdir(parents=True)
+        row = {"record_id": "r1", "标题": "LPB-272 标签没同步"}
+        with patch("agent_matrix.thread.judgments", return_value={"r1": {"deliverable": "Bug 排查结论"}}):
+            self.assertEqual(drive._kind(self.root, item, [row], row), "Bug 排查结论")
+            specs.keep_plan(item.workdir, {"planned": True, "kind": "回复草稿"})
+            self.assertEqual(drive._kind(self.root, item, [row], row), "回复草稿")
+
     def open_job(self, kind, **extra):
         from agent_matrix import drive
         folder = self.root / "work" / kind

@@ -488,7 +488,9 @@ def _prepare_catalog(root, config, driver):
                           "ORDER BY o.id DESC LIMIT 1) FROM deliverables d ORDER BY d.id DESC LIMIT 40").fetchall()
     finally:
         db.close()
-    (folder / "past.json").write_text(json.dumps([{"summary": s, "url": u, "verdict": v or ""} for _, s, u, v in past], ensure_ascii=False, indent=1), encoding="utf-8")
+    work = Path(root) / "state" / "work"   # the local copy is what an example can point at (the url is this computer's app)
+    (folder / "past.json").write_text(json.dumps([{"summary": s, "url": u, "verdict": v or ""} | ({"path": str(work / rid / "交付.md")} if (work / rid / "交付.md").is_file() else {})
+                                                  for rid, s, u, v in past], ensure_ascii=False, indent=1), encoding="utf-8")
     specs.catalog_mark(root, "tried", now())
     text = promptfile.read(root, "catalog.md").replace("{sources}", "、".join({"feishu": "飞书文档", "folders": "本机文件夹"}[s] for s in picked)).replace(
         "{steps}", "\n\n".join(CATALOG_STEPS[s] for s in picked))
@@ -1348,7 +1350,8 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     planned = bool(plan and plan.get("state") == "ok" and isinstance(plan.get("plan"), dict))
     if planned:   # 小清 thought it through: its brief and plan are what the AI reads; no fixed kind of document, no template
         from . import specs
-        specs.keep_plan(item.workdir, {"planned": True, "workdir": str(item.workdir)})
+        # the kind is still kept: the owner's verdicts are filed under it, and later items of that kind find them
+        specs.keep_plan(item.workdir, {"planned": True, "kind": _kind(root, item, rows, row), "workdir": str(item.workdir)})
         stage = ""
         base = planned_prompt(root, row, xiaobo.render(plan["plan"], xiaobo.installed_skills()), item.workdir)
     else:
@@ -1371,17 +1374,24 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
             "builtin_prompt": (resume_prompt(changes, (item.workdir / ".timed_out").is_file()) + ("\n\n" + stage if stage else "")) if any((item.workdir / f).is_file() for f in (".thread", ".claude-session")) else base}
 
 
+def _kind(root, item, rows, row):
+    """Which of the owner's kinds of deliverable this item makes: kept from an earlier round, judged with the new item,
+    named in its words, or guessed from them; "" when none fits."""
+    from . import specs
+    from .background import _one, parent_of
+    from .thread import judgments
+    old = specs.read_plan(item.workdir) or {}
+    parent = parent_of(row, rows)
+    words = (_one(row.get("标题")), _one(row.get("下一步动作")), _one(parent.get("标题")) if parent else "")
+    judged = (judgments(root).get(item.rid) or {}).get("deliverable") or ""
+    return old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words)
+
+
 def _stage(root, item, rows, row):
     """Which kind of deliverable this is, how settled its spec is, and what this round does (specs.plan), kept in the
     folder for the check after it and for the page."""
     from . import specs
-    from .background import _one, parent_of
-    old = specs.read_plan(item.workdir) or {}
-    parent = parent_of(row, rows)
-    words = (_one(row.get("标题")), _one(row.get("下一步动作")), _one(parent.get("标题")) if parent else "")
-    from .thread import judgments
-    judged = (judgments(root).get(item.rid) or {}).get("deliverable") or ""   # which of the owner's kinds, judged with the new item
-    kind = old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words)
+    kind = _kind(root, item, rows, row)
     p = specs.plan(root, item.rid, kind, outline_done=(item.workdir / "提纲.md").is_file())
     p["workdir"] = str(item.workdir)
     p["checklist"] = specs.checklist(specs.text(root, kind)) if kind else []

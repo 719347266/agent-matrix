@@ -36,6 +36,18 @@ class Catalog(unittest.TestCase):
         set_setting(self.root, "catalog:asked", (now + timedelta(days=8)).isoformat())
         self.assertTrue(specs.catalog_due(self.root, now + timedelta(days=8, minutes=1)), "at once when the owner asks")
 
+    def test_past_work_points_at_its_local_copy_so_it_can_be_an_example(self):
+        from agent_matrix import thread
+        memory.set_profile(self.root, "## 岗位\n研发")
+        (self.root / "state/work/r1").mkdir(parents=True)
+        (self.root / "state/work/r1/交付.md").write_text("## 结论\n不是我方缺陷", encoding="utf-8")
+        thread.add_deliverable(self.root, "r1", summary="排查结论", url="http://127.0.0.1:8765/doc/r1/x")
+        thread.add_deliverable(self.root, "r2", summary="没留本机副本", url="http://127.0.0.1:8765/doc/r2/x")
+        job = drive._prepare_catalog(self.root, None, "本机 GPT")
+        past = {p["summary"]: p for p in json.loads((Path(job["folder"]) / "past.json").read_text(encoding="utf-8"))}
+        self.assertEqual(past["排查结论"]["path"], str(self.root / "state/work/r1/交付.md"))
+        self.assertNotIn("path", past["没留本机副本"])
+
     def test_the_job_reads_the_history_and_what_it_finds_is_in_effect_and_undoable(self):
         memory.set_profile(self.root, "## 岗位\n运营")
         set_setting(self.root, "profile_checked_sources", {"feishu": "x", "wechat": "y"})
@@ -44,6 +56,8 @@ class Catalog(unittest.TestCase):
         self.assertIn("近 3 个月", job["instructions"]); self.assertNotIn("{steps}", job["instructions"])
         kinds = json.loads((Path(job["folder"]) / "kinds.json").read_text(encoding="utf-8"))
         self.assertIn({"name": "需求文档", "by": "", "builtin": True}, kinds)
+        self.assertIn("past.json", job["instructions"])
+        self.assertIn("排查结论", job["instructions"], "work the AI did for the owner counts as theirs")
         job = drive._open(self.root, job, "本机 GPT")
         (Path(job["folder"]) / "catalog.json").write_text(json.dumps({"kinds": [GOOD, {"name": "没范例", "spec": GOOD["spec"], "examples": []}]}, ensure_ascii=False), encoding="utf-8")
         out = drive.submit(self.root, None, job["id"])
