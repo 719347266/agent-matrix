@@ -2148,7 +2148,9 @@ class Handler(BaseHTTPRequestHandler):
                 from . import habits
                 if body.get("off") and hasattr(habits, "forget"):   # what it taught the memory templates goes too
                     habits.forget(root, key)
-                return self._send(200, {"ok": True, "reply": "已关掉，读到的内容已从本机索引里删掉" if body.get("off") else "已打开，下次同步时读取"})
+                if not body.get("off"):   # switched on by the owner: read now, not in the evening round (tidytime)
+                    _aisources_module().start(root)
+                return self._send(200, {"ok": True, "reply": "已关掉，读到的内容已从本机索引里删掉" if body.get("off") else "已打开，正在读取"})
             if path == "/api/spec":  # the owner edits a spec, or takes / drops a proposed revision
                 from . import specs
                 kind = str(body.get("kind") or "").strip()

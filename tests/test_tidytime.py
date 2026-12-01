@@ -419,6 +419,9 @@ class PageAndSettings(Base):
             self.assertTrue(post("/api/settings", {"tidy_at": "21:00", "tidy_deep_day": 6})["ok"])
             self.assertEqual((tidytime.get(self.root)["time"], tidytime.get(self.root)["deep_day"]), ("21:00", 6))
             self.assertFalse(post("/api/settings", {"tidy_at": "9点"})["ok"])
+            with patch("agent_matrix.aisources.start") as index:
+                self.assertEqual(post("/api/aisources", {"key": "ai:claude", "off": False})["reply"], "已打开，正在读取")
+            index.assert_called_once()   # switched on by the owner: read now, not in the evening
             with patch("agent_matrix.workenv.kick") as kick:
                 got = post("/api/memory/tidy", {})
             self.assertTrue(got["ok"] and got["round"]["running"])
@@ -426,6 +429,9 @@ class PageAndSettings(Base):
         with snap():
             view = app.memory_view(self.root, [])["memory"]
         self.assertEqual(view["round"]["time"], "21:00")
+        self.assertEqual(view["round"]["last"], "", "never finished yet: no 「上次」")
+        tidytime.finish(self.root)
+        self.assertTrue(tidytime.view(self.root)["last"], "the time the round really ended")
 
 
 if __name__ == "__main__":

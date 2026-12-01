@@ -43,7 +43,7 @@ SHOWN = 12                                         # 小清在对话里最多列
 MORNING = 5                                        # 「第二天」从早上 5 点算起
 DAY = "一二三四五六日"
 
-STARTED, DONE, DEEP_DONE, LAST = "tidy:started", "tidy:done", "tidy:deep_done", "tidy:last_round"
+STARTED, DONE, DEEP_DONE, LAST, LAST_AT = "tidy:started", "tidy:done", "tidy:deep_done", "tidy:last_round", "tidy:last_at"
 ASKED, ASKED_DONE, SUMMARY, HOOKS = "tidy:asked", "tidy:asked_done", "tidy:summary", "tidy:hooks"
 
 
@@ -193,7 +193,7 @@ def finish(root, now=None):
     if not st:
         return 0
     now = _now(now)
-    values = {STARTED: None, LAST: st.get("id") or st["slot"], DONE: max(st["slot"], _get(root, DONE, "") or "", key=lambda v: _when(v) or datetime.min.replace(tzinfo=TZ))}
+    values = {STARTED: None, LAST: st.get("id") or st["slot"], LAST_AT: _iso(now), DONE: max(st["slot"], _get(root, DONE, "") or "", key=lambda v: _when(v) or datetime.min.replace(tzinfo=TZ))}
     if st.get("deep"):
         values[DEEP_DONE] = st["deep_slot"]
     if st.get("manual"):
@@ -391,7 +391,6 @@ def view(root, now=None):
     """设置和记忆页要的：整理时间、上次什么时候做的、下一次什么时候、是不是正在做。"""
     now = _now(now)
     out = get(root)
-    done = _when(_get(root, DONE, ""))
-    out.update(running=bool(started(root, now)), asked=asked(root), last=_iso(done) if done else "",
+    out.update(running=bool(started(root, now)), asked=asked(root), last=_get(root, LAST_AT, "") or "",
                next=_iso(next_slot(root, now) if not due(root, now) else slot(root, now)))
     return out
