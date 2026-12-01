@@ -304,7 +304,7 @@ function statusGlyph(i){
 }
 function sub(i,showOrigin=true){
   if(isWorking(i)){ const c=jobOf(i), pct=Math.max(15,Math.min(100,stepIndex(c)*25)), dash=28.27, off=(dash*(1-pct/100)).toFixed(1);
-    return `<div class="s work-row"><svg class="ring" viewBox="0 0 12 12" aria-hidden="true"><circle class="rt" cx="6" cy="6" r="4.5"/><circle class="rp" cx="6" cy="6" r="4.5" stroke-dasharray="${dash}" stroke-dashoffset="${off}"/></svg><span><b>${esc(c.driver||"AI")}</b> 处理中：${esc(String(c.step||"").replace(/^\d\/4\s*/,""))}，已耗时 ${c.minutes} 分钟</span></div>`; }
+    return `<div class="s work-row"><svg class="ring" viewBox="0 0 12 12" aria-hidden="true"><circle class="rt" cx="6" cy="6" r="4.5"/><circle class="rp" cx="6" cy="6" r="4.5" stroke-dasharray="${dash}" stroke-dashoffset="${off}"/></svg><span><b>${esc(c.driver||"AI")}</b> 处理中：${esc(String(c.step||"").replace(/^\d\/4\s*/,""))}${Number.isFinite(c.minutes)?`，已耗时 ${c.minutes} 分钟`:""}</span></div>`; }   // a job without a start time says nothing rather than "undefined"
   if(blockedAI(i)) return `<div class="s wrap"><b>${TERM.status.reply}：</b>${esc(i.blocker)}</div>`;
   const heard=heardBack(i);
   if(heard) return `<div class="s wrap"><b style="color:var(--red)">对方已回复</b>（${esc(heard.driver||"")}）：${esc(String(heard.text||"").slice(0,80))}</div>`;
