@@ -72,10 +72,11 @@ internal sealed partial class XinxiangWindow
         web.Settings.AreHostObjectsAllowed=false;
         web.Settings.IsStatusBarEnabled=false;
         web.Settings.AreDefaultContextMenusEnabled=false;
-        web.NavigationStarting+=(s,e)=>{ if(e.Uri!="about:blank") e.Cancel=true; };
+        const string local="https://startup.hyperlist.invalid/";
+        web.NavigationStarting+=(s,e)=>{ if(e.Uri!=local) e.Cancel=true; };
         web.NewWindowRequested+=(s,e)=>e.Handled=true;
         web.WebMessageReceived+=(s,e)=>{
-            if(e.Source!="about:blank") return;
+            if(e.Source!=local) return;
             var op=e.TryGetWebMessageAsString();
             if(op=="visible") {localVisible=true; splash.BringToFront(); if(!marks.ContainsKey("splash")) marks["splash"]=Now; Draw();}
             else Act(op);
@@ -84,7 +85,15 @@ internal sealed partial class XinxiangWindow
         using(var page=new StreamReader(assembly.GetManifestResourceStream("startup.html")))
         using(var face=assembly.GetManifestResourceStream("face.png"))
         using(var bytes=new MemoryStream()) {
-            face.CopyTo(bytes); web.NavigateToString(page.ReadToEnd().Replace("__FACE__", Convert.ToBase64String(bytes.ToArray())));
+            face.CopyTo(bytes);
+            byte[] html=Encoding.UTF8.GetBytes(page.ReadToEnd().Replace("__FACE__",Convert.ToBase64String(bytes.ToArray())));
+            // A stable local origin for both navigation and its message bridge. No DNS or listener.
+            web.AddWebResourceRequestedFilter(local,CoreWebView2WebResourceContext.Document);
+            web.WebResourceRequested+=(s,e)=>{
+                if(e.Request.Uri==local)
+                    e.Response=env.CreateWebResourceResponse(new MemoryStream(html,false),200,"OK","Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");
+            };
+            web.Navigate(local);
         }
     }
 
