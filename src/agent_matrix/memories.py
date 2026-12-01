@@ -82,6 +82,12 @@ def ways(root, *, topic="", actions="", words=(), kind="", limit=WAYS_MAX):
     """[(memory name, section title, section text)]: every section of the general rules, then at most `limit` sections
     of the other memories that are for this action or about this topic. A section kept for one kind of deliverable
     （只在做「需求文档」时） comes only for that kind."""
+    general, scored = ranked(root, topic=topic, actions=actions, words=words, kind=kind)
+    return general + [x for _, x in scored[:limit]]
+
+
+def ranked(root, *, topic="", actions="", words=(), kind=""):
+    """(general sections, [(score, section)] best first): what `ways` picks from, with the scores (tools/memory_cases.py)."""
     from . import library
     general, scored = [], []
     for e in library.entries(Path(root)):
@@ -97,7 +103,7 @@ def ways(root, *, topic="", actions="", words=(), kind="", limit=WAYS_MAX):
                 score = max(score, MATCH)
             if score >= MATCH:
                 scored.append((score, (e["name"], title, text)))
-    return general + [x for _, x in sorted(scored, key=lambda s: -s[0])[:limit]]
+    return general, sorted(scored, key=lambda s: -s[0])
 
 
 def ways_lines(picked, cap=WAYS_CAP):
