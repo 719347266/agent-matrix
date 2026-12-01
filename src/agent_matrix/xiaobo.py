@@ -714,11 +714,7 @@ def scores(root, days=30):
 
 # ---- 档案 -----------------------------------------------------------------------------------------------------
 
-def _dossier_path(root, name):
-    name = re.sub(r'[\\/:*?"<>|\n]', "", str(name or "")).strip()[:30]
-    if not name:
-        raise ValueError("档案名不能为空。")
-    return home(root) / "档案" / f"{name}.md"
+from .project_memory import dossier_path as _dossier_path
 
 
 def dossiers(root):
@@ -752,6 +748,13 @@ def dossiers(root):
             if p.get("folder"):
                 entry["folder"] = p["folder"]
             out.append(entry)
+    from . import project_memory
+    known = {c["name"]: c for c in project_memory.cards(root)}
+    for entry in out:
+        facts = known.get(entry["name"])
+        if facts and entry["kind"] == "项目":
+            entry["project_memory"] = project_memory.as_text(facts)
+            entry["summary"] = facts["summary"]
     return out
 
 

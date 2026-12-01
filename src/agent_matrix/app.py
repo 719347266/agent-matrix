@@ -29,6 +29,7 @@ import webbrowser
 from contextlib import closing
 from . import activity
 from . import db as database
+from . import prep_cleanup
 from .models import intake as _intake
 from .timeutil import TZ
 
@@ -464,6 +465,7 @@ def _ready_state(root, gate, recent_commands):
                 "summary": r.get("预做结果摘要"), "quote": _clean(r.get("原话引用")), "source": r.get("来源"),
                 "source_url": _url(r.get("来源链接")), "criterion": r.get("完成标准"), "extra": r.get("补充材料"),
                 "rejected": r.get("退回意见"), "parent": n_of.get(parent), "next": r.get("下一步动作"),
+                "prep": prep_cleanup.is_prep(r),   # an old 备材料 left over: never a row of its own (prep_cleanup folds it in)
                 "finished": _day(r.get("完成时间")), "hidden": bool(r.get("排除本人提醒")),
                 "updated": str(r.get("更新时间") or "")[:19], "created": str(r.get("创建时间") or "")[:19],
                 "finished_at": str(r.get("完成时间") or "")[:16].replace("T", " "),
@@ -535,7 +537,8 @@ def _ready_state(root, gate, recent_commands):
             return max(0, int((datetime.now(TZ) - datetime.fromisoformat(at)).total_seconds() // 60))
         except (TypeError, ValueError):
             return 0
-    doing = [{"n": j.get("n"), "kind": j["kind"], "title": j.get("title") or "", "driver": j.get("driver") or "AI",
+    doing = [{"n": j.get("n"), "kind": j["kind"], "title": j.get("title") or "", "driver": j.get("driver_label") or j.get("driver") or "AI",
+              "job": j["id"], "since": j.get("created"), "steps": (j.get("ref") or {}).get("steps") or [],
               "step": j.get("step") or "", "minutes": minutes(j.get("created"))} for j in jobs]
     current = next((d for d in doing if d["kind"] == "item"), doing[0] if doing else None)
     last = ws.get("last") or None
@@ -572,8 +575,7 @@ def _ready_state(root, gate, recent_commands):
     settings["positioning"] = part("你主要做什么", lambda: positioning.get(root), {})
     settings["xiaobo"] = part("小清", lambda: _xiaobo_view(root), {})
     settings["catalog"] = part("我的交付物整理到哪了", lambda: {k: thread.setting(root, f"catalog:{k}", "") for k in ("asked", "at", "tried")}, {})
-    settings["specs"] = part("交付规格", lambda: [{**s, "text": _specs_module().text(root, s["kind"]), "proposal": _specs_module().proposed(root, s["kind"])}
-                                              for s in _specs_module().overview(root)], [])
+    settings["specs"] = part("交付规格", lambda: _spec_cards(root), [])
     waiting = [{**a, "n": n_of.get(a.get("record_id"))} for a in approvals.pending(root)]
     try:
         from . import local_sessions
@@ -697,6 +699,14 @@ def _xiaobo_view(root):
 def _specs_module():
     from . import specs
     return specs
+
+
+def _spec_cards(root):
+    """The 记忆模板 page: each kind with its text and pending revision, and for a template its sources and versions."""
+    from . import habits
+    specs = _specs_module()
+    return [{**s, "text": specs.text(root, s["kind"]), "proposal": specs.proposed(root, s["kind"]),
+             "template": habits.overview(root, s["kind"]) if s.get("template") else None} for s in specs.overview(root)]
 
 
 def _contacts_view(root, items):
@@ -909,9 +919,8 @@ def memory_view(root, items):
         scanning = next(({"by": j.get("driver"), "step": j.get("step") or ""} for j in jobs if j["kind"] == "profile"), None)
         from . import tidy, versions
         tidy.quiet_once(root)   # before most changes became quiet: make the quiet ones still waiting
-        n_of = {i["rid"]: i for i in items}
-        archive = [{**v, "items": [{"n": n_of[x["rid"]]["n"], "title": n_of[x["rid"]]["title"], "status": n_of[x["rid"]]["status"], "by": x["by"]}
-                                   for x in v["items"] if x["rid"] in n_of]} for v in versions.all(root)]
+        from . import project_memory
+        cards = project_memory.cards(root)
         organizing = next(({"by": j.get("driver"), "step": j.get("step") or ""} for j in jobs if j["kind"] == "organize"), None)
         since = (datetime.now(TZ) - timedelta(days=30)).isoformat(timespec="seconds")
         verdicts = memory.outcomes(root, since=since)
@@ -920,7 +929,7 @@ def memory_view(root, items):
                for e in library.entries(root)]
         return {"memory": {"library": lib, "library_problems": library.problems(root), "waiting": waiting, "recent": recent,
                            "profile": {**memory.profile(root), "draft": memory.draft(root), "asked": memory.scan_asked(root), "scanning": scanning},
-                           "versions": archive, "organize": {"asked": versions.organize_asked(root), "doing": organizing},
+                           "project_cards": cards, "project_suggestions": versions.suggestions(root), "version_count": sum(len(c["versions"]) for c in cards), "organize": {"asked": versions.organize_asked(root), "doing": organizing},
                            "verdicts": {k: sum(1 for o in verdicts if o["verdict"] == k) for k in ("通过", "退回", "要改")},
                            "effect": _effect(root),
                            "updates": [{k: u[k] for k in ("id", "type", "label", "content", "why", "created")} | {"old": u["data"].get("old") or ""}
@@ -1647,8 +1656,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, **setup_view(root)["driver"]})
                 if body.get("cancel"):
                     versions.organize_done(root)
-                if body.get("expected") and body.get("status"):
-                    versions.set_expected(root, body["expected"], body["status"])
+                from .models import MatrixError
+                from . import project_memory
+                try:
+                    if "project_memory" in body:
+                        value = project_memory.save(root, int(body["project_memory"]), body.get("revision"), body.get("fields", {}), body.get("versions", []))
+                        return self._send(200, {"ok": True, "card": value})
+                    if "expected" in body:
+                        from .manual import add
+                        versions.decide_expected(root, int(body["expected"]), body.get("action"), add)
+                        return self._send(200, {"ok": True})
+                except (ValueError, MatrixError) as exc:
+                    return self._send(400, {"ok": False, "reply": str(exc)})
                 if body.get("n") is not None and "version" in body:   # the owner moves one item (0 = out of any version)
                     rid = next((r["record_id"] for r in _snapshot(root).get("rows") or [] if str(r.get("编号")) == str(body["n"])), None)
                     if not rid:
@@ -1942,12 +1961,13 @@ class Handler(BaseHTTPRequestHandler):
                                 return self._send(200, {"ok": True, "cid": None, "messages": xiaobo_chat.with_thread(root, [], rid=str(item)),
                                                         "thinking": False, "live": None, "queued": [], "paused": False,
                                                         "convs": xiaobo_chat.conversations(root), "conv": {"item": str(item), "n": body.get("n"), "engine": xiaobo_chat.meta(root).get("engine", "")},
-                                                        "using": xiaobo_chat.model_label(root, config), "choices": xiaobo_chat.available(config, root)})
+                                                        "using": xiaobo_chat.model_label(root, config, rid=str(item)), "choices": xiaobo_chat.available(config, root)})
                         else:
                             cid = xiaobo_chat._cid(root, None if op in ("new", "switch") else body.get("cid"))
                         if op == "model":
                             xiaobo_chat.set_model(root, cid, body.get("engine"), body.get("model"), config=config,
-                                                  effort=body.get("effort") if isinstance(body.get("effort"), str) else None)
+                                                  effort=body.get("effort") if isinstance(body.get("effort"), str) else None,
+                                                  account=str(body.get("account") or ""))
                         elif op == "say":
                             xiaobo_chat.ask(root, config, body.get("text"), n=body.get("n"), submit=self.server.commands.submit,
                                             files=body.get("files") if isinstance(body.get("files"), list) else None, cid=cid)
@@ -2017,12 +2037,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True})
                 if not specs.valid(kind):
                     return self._send(400, {"ok": False, "reply": "类型名 1–20 个字，不能有符号。"})
+                if body.get("undo") is not None:   # take back one change of a memory template (from the page or a conversation)
+                    from . import habits
+                    v = habits.undo(root, kind, int(body["undo"]))
+                    if v is None:
+                        return self._send(400, {"ok": False, "reply": "这次修改已经撤销过了，或者找不到。"})
+                    return self._send(200, {"ok": True, "version": v, "reply": f"撤销了，「{kind}」的模板改回去了"})
                 if body.get("proposal") == "accept":
                     specs.accept(root, kind)
                 elif body.get("proposal") == "drop":
                     specs.drop(root, kind)
                 else:
-                    specs.save(root, kind, str(body.get("text") or ""))
+                    from . import habits
+                    text = str(body.get("text") or "")
+                    if text.strip() and habits.load(root, kind).get("sections") and not habits.parse(text):
+                        return self._send(400, {"ok": False, "reply": "记忆模板要按小节写（## 结构、## 必有内容……），每句一行。"})
+                    if not habits.owner_edit(root, kind, text):   # a memory template takes the edit sentence by sentence
+                        specs.save(root, kind, text)
                 return self._send(200, {"ok": True})
             if path == "/api/person":  # the owner says who this is (客户 / 同事, "" = back to the guess), writes about them, or asks 小清 to (re)write its understanding
                 from . import contacts, people
@@ -2090,6 +2121,13 @@ class Handler(BaseHTTPRequestHandler):
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 return self._send(200, {"ok": True, "id": made, "projects": projects.all(root)})
+            if path == "/api/item/document":
+                from .localdoc import work_document
+                from .workenv import work_base
+                text = work_document((work_base(root), Path(root) / "state/work"), str(body.get("rid") or ""), str(body.get("name") or ""))
+                if text is None:
+                    return self._send(404, {"error": "这份事项文档尚未生成或已移走。"})
+                return self._send(200, {"ok": True, "text": text})
             if path == "/api/item/prompt":  # the words the AI got for this item, as they were sent
                 from .drive import prompt_path
                 rid = str(body.get("rid") or "")
@@ -2744,6 +2782,11 @@ def make_server(root, port):
     from .instance_command import install
     install(root)
     api_profiles.migrate_gemini(root)
+    try:   # old 备材料 items folded into their items, then deleted (backed up first); nothing to do once done
+        prep_cleanup.run(root)
+    except Exception as exc:   # the page still opens; the next start tries again
+        from . import activity
+        activity.swallowed(root, "prep_cleanup", exc)
     server = _Server(("127.0.0.1", port), Handler)
     server.root, server.token = Path(root), token(root)
     server.daemon_threads = True

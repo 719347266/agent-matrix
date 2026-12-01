@@ -191,3 +191,22 @@ def efforts(engine, model=""):
     if engine == "codex":
         return CODEX_EFFORTS.get(str(model or "").lower(), EFFORTS["codex"])
     return list(EFFORTS.get(engine, []))
+
+
+ENGINE_NAMES = {"codex": "Codex", "claude": "Claude", "gemini": "Gemini", "api": "API"}
+LEGACY_DRIVERS = {"本机 GPT": "codex", "本机 Claude": "claude", "本机 Gemini": "gemini", "API Key": "api"}
+
+
+def driver_label(driver):
+    return ENGINE_NAMES.get(LEGACY_DRIVERS.get(driver, driver), driver)
+
+
+def legacy_text(text):
+    for old, key in LEGACY_DRIVERS.items():
+        if old.startswith("本机 "):
+            text = text.replace(old, ENGINE_NAMES[key])
+    return text
+
+
+def run_label(engine, model="", provider=""):
+    return " · ".join(filter(None, [provider or ENGINE_NAMES.get(engine, engine), display(model)]))

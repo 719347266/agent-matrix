@@ -258,7 +258,7 @@ class ConversationTests(unittest.TestCase):
             self.assertEqual(ClaudeRun(Config(), work).env()["ENABLE_CLAUDEAI_MCP_SERVERS"], "false")
             self.assertNotIn("ENABLE_CLAUDEAI_MCP_SERVERS", ClaudeRun(Config(worker_claudeai_mcp=True), work).env())
             root = Path(tmp) / "root"
-            self.assertEqual(engine(root).NAME, "本机 GPT")           # default stays GPT
+            self.assertEqual(engine(root).NAME, "Codex")           # default stays GPT
             conversation.set_setting(root, "engine", "claude")
             self.assertIs(engine(root), ClaudeRun)
 

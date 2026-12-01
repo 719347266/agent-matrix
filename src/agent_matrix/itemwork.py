@@ -21,7 +21,6 @@ from .models import MatrixBusy, MatrixError
 from .state import State, exclusive_lock
 from .timeutil import TZ
 from . import jobstore
-from .engines import engine
 from .workenv import _check, now, project, read_status, scratch, write_status
 
 MAX_FIX_ROUNDS = 2
@@ -107,6 +106,15 @@ def check_result(workdir, row, root=None):
             problem = open_style_problem(doc)
             if problem:
                 return result, problem
+        elif str(result.get("form") or "") == "文档":   # a document: the floor, and the owner's prototypes when this kind has them
+            from . import habits
+            problems = habits.floor_problems(doc, _item_title(root, Path(workdir).name))
+            kind = plan.get("kind") or ""
+            picture = habits.prototype_problem(doc, workdir, habits.prototype_wanted(root, kind) and habits.has_screens(doc))
+            if picture:
+                problems.append(picture)
+            if problems:
+                return result, "交付的底线没守住，改好再交：" + "；".join(problems) + "。"
         from . import xiaobo   # 小清's plan: each of its 「做到这些才算完」 answered, with where in the deliverable
         planned = xiaobo.plan_of(root, Path(workdir).name) or {}
         if planned.get("state") == "ok" and isinstance(planned.get("plan"), dict):
@@ -123,6 +131,12 @@ def check_result(workdir, row, root=None):
                 "交之前对照检查清单逐条自查，结论写进 自审.md（## 自审，每条一行：「✓」或改了什么），再交。"
     _tidy(workdir, result, doc, root)
     return result, None
+
+
+def _item_title(root, record_id):
+    from .snapshot import _snapshot
+    row = next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == record_id), {})
+    return str(row.get("标题") or "")
 
 
 def _tidy(workdir, result, doc, root):
@@ -450,7 +464,7 @@ class Item:
             return
         if text:
             from . import thread as conversation
-            conversation.add(self.root, self.rid, "ai", "say", text[:3000], driver=engine(self.root).NAME)
+            conversation.add(self.root, self.rid, "ai", "say", text[:3000], driver=getattr(self, "run_label", None) or "执行 AI")
         (self.workdir / ".last.txt").unlink(missing_ok=True)
 
     def defer(self, reason, tokens, *, retry_minutes=30):
@@ -540,7 +554,7 @@ class Item:
         self.done_status(HANDED, nxt[:28], tokens)
         return {"record_id": self.rid, "result": "handed"}
 
-    KEPT = ("交付.md", "结果.json", "事件.md", "任务单.md", "背景.md", "提纲.md", "自审.md", "规格.md", ".plan.json",
+    KEPT = ("交付.md", "结果.json", "事件.md", "任务单.md", "背景.md", "提纲.md", "自审.md", "规格.md", "习惯.md", ".plan.json",
             ".thread", ".claude-session", ".gemini-session", ".seen.json")
 
     def keep_files(self):
@@ -550,6 +564,12 @@ class Item:
             # On a plain-ASCII project path the AI works in the project's own copy: nothing to copy then.
             if (self.workdir / name).is_file() and (self.workdir / name).resolve() != (keep / name).resolve():
                 shutil.copyfile(self.workdir / name, keep / name)
+        drawn = self.workdir / "原型"   # the prototypes the delivery shows: published with it, looked at by 小清
+        if drawn.is_dir() and drawn.resolve() != (keep / "原型").resolve():
+            (keep / "原型").mkdir(exist_ok=True)
+            for f in drawn.iterdir():
+                if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".html", ".svg") and f.is_file():
+                    shutil.copyfile(f, keep / "原型" / f.name)
         return keep
 
     def publish(self, result, tokens):

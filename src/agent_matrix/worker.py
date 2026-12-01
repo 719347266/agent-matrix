@@ -170,26 +170,45 @@ def run_item_job(root, config, job):
     mode = approvals.mode(root)
     if mode != "off" and Run is not ClaudeRun:
         # codex exec cannot stop mid-turn to ask, so in 开发模式 GPT does not touch items at all
-        return item.defer("开发模式开着：只有本机 Claude 能每步等你批准。到「设置 → AI 执行」把做事换成本机 Claude，或关掉开发模式", 0)
+        return item.defer("开发模式开着：只有Claude 能每步等你批准。到「设置 → AI 执行」把做事换成Claude，或关掉开发模式", 0)
     guard = {"root": Path(root), "mode": mode, "record_id": item.rid} if mode != "off" else None
     thread_file, timed = item.workdir / Run.THREAD_FILE, item.workdir / ".timed_out"
     thread = thread_file.read_text().strip() if thread_file.is_file() else None
-    if hasattr(config, "task_account"):
+    from .engines import run_info
+    from .jobstore import record_run, actor
+    profile = getattr(Run, "PROFILE_ID", None)
+    if isinstance(profile, str) and profile:
+        from .api_profiles import profile_config
+        from .engines import ApiRun
+        config, Run = profile_config(config, profile), ApiRun
+    info = run_info(Run, config)
+    if info["engine"]:
         import json
-        from . import modelcheck
-        from .engines import engine_name
-        field = modelcheck.FIELD[engine_name(Run)]
-        route = json.dumps([engine_name(Run), config.task_account, getattr(config, field)])
+        route = json.dumps([info["engine"], info["account"], info["model"]])
         marker = item.workdir / ".task-model"
         if not marker.is_file() or marker.read_text() != route:
             thread = None
             thread_file.unlink(missing_ok=True)
             marker.write_text(route)
+    record_run(root, job, info)
+    label = actor(job, info) if info["engine"] else "执行 AI"
+    item.run_label = label
+    if info["engine"]:
+        from .prework import add_note
+        add_note(root, item.rid, f"{label} 开始处理")
     prompt, seen, result = (job["builtin_prompt"] if thread else job["instructions"]), {}, {}
     stop = lambda: drive.get(root, job["id"])["status"] != "open"
     from .sessions import bind, ENGINES
-    session_engine = ENGINES.get(Run.NAME)
+    session_engine = ENGINES.get(info["engine"])
     def remember(event):
+        nonlocal label
+        from .engines import reported_model
+        from .modelnames import display
+        actual = reported_model(event)
+        if actual and actual != info["model"]:
+            info.update(model=actual, label=display(actual))
+            record_run(root, job, info)
+            label = item.run_label = actor(job, info)
         kind = event.get("type")
         if kind == "thread.started":
             sid = event.get("thread_id")
@@ -207,7 +226,7 @@ def run_item_job(root, config, job):
 
     def relayed(r):   # the AI's 「xinxiang mail …」 goes through its own folder: it cannot reach the mailbox from its sandbox
         r.usage_context={"root":str(root),"feature":"事项执行","task":job.get("n") or job.get("id")}
-        r.extra_env = {mailtool.RELAY_ENV: str(relay)}
+        r.extra_env = {mailtool.RELAY_ENV: str(relay), "XINXIANG_DRIVER": label}
         return r
 
     for _ in range(ITEM_FIX_ROUNDS + 1):
@@ -300,10 +319,15 @@ def run_job(root, config, job):
             raise MatrixError("规划模型暂不可用，请在设置中重新选择。") from exc
         feature = "事项规划"
     task = job.get("n") or job["id"]
-    run = attach(Run(config, folder, effort=config.extract_effort, timeout_minutes=15),root,feature,task=task).run(job["instructions"])
+    from .engines import run_info
+    from .jobstore import record_run
+    runner = Run(config, folder, effort=config.extract_effort, timeout_minutes=15)
+    info = run_info(Run, getattr(runner, "config", config), config.extract_effort)
+    record_run(root, job, info)
+    run = attach(runner, root, feature, task=task).run(job["instructions"])
     if run.thread:
         from .sessions import ENGINES as AI_OF, bind
-        bind(root, job["id"], run.thread, engine=AI_OF.get(Run.NAME))
+        bind(root, job["id"], run.thread, engine=AI_OF.get(info["engine"]))
     _check_ai(root, Run, run)
     if job["kind"] in {"chat", "meeting"}:
         drive._recover_review(folder, job)
@@ -333,7 +357,7 @@ def run_job(root, config, job):
 
 
 def run_loop(root, config, *, max_jobs=200):
-    """The built-in driver (本机 GPT): up to `worker_concurrency` jobs at the same time (default 10).
+    """The built-in driver (Codex): up to `worker_concurrency` jobs at the same time (default 10).
 
     Taking a job is serialised (so no job is taken twice); the work itself runs in parallel. A lane that
     finds nothing keeps looking while other lanes are busy, so new work never waits for the whole batch."""
@@ -344,7 +368,7 @@ def run_loop(root, config, *, max_jobs=200):
         return {"ok": True, "jobs": 0, "builtin": "off"}
     if os.name != "nt":
         signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(143)))
-    name = engine(root).NAME
+    name = engine(root).KEY
     os.environ["XINXIANG_DRIVER"] = name
     from . import aistatus
     from .engines import engine_name

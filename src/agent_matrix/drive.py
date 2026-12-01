@@ -14,7 +14,7 @@ instructions and an output file; code does everything else (checks, Feishu docum
 
 The conversation of every item lives in 小清 (thread.py), not in the AI that did the work, so any
 driver picks up where the previous one stopped: `next` hands over the history and the owner's latest
-words. The built-in driver (本机 GPT, worker.py) uses exactly these functions.
+words. The built-in driver (Codex, worker.py) uses exactly these functions.
 """
 import argparse
 from datetime import datetime, timedelta
@@ -209,7 +209,7 @@ def _submit_donecheck(root, job):
                 continue
             conversation.add(root, item["record_id"], "ai", "say", f"看起来已经办完了：{hint['evidence']}"
                              + (f"\n出处：{hint['where']}" if hint["where"] else "") + (f"\n{hint['url']}" if hint["url"] else "")
-                             + "\n点「完成」关掉；没办完就点「没办完」。", driver=job.get("driver"))
+                             + "\n点「完成」关掉；没办完就点「没办完」。", driver=job.get("driver_label") or job.get("driver"))
             found.append(item["n"])
     donecheck.mark_checked(root, [i["record_id"] for i in job["ref"]["items"]], now())
     activity.log(root, "detect", f"看了你的 {len(by_n)} 件事办完没有" + (f"：#{'、#'.join(map(str, found))} 已经办完" if found else "：都还没办完"))
@@ -350,8 +350,8 @@ def _triage_relations(root, job, item, verdict):
     for e in (proposed if isinstance(proposed, list) else [])[:5]:
         e = {"title": e} if isinstance(e, str) else e
         if version and isinstance(e, dict) and str(e.get("title") or "").strip():
-            versions.expect(root, version["id"], e["title"], e.get("why", ""), e.get("due", ""))
-            expected += 1
+            expected += versions.expect(root, version["id"], e["title"], e.get("why"), e.get("due"),
+                                        ref=e.get("url"), row=e.get("row"), owner=e.get("for_owner"))
     return links, expected
 
 
@@ -411,17 +411,6 @@ SCAN_STEPS = {
 }
 
 
-CATALOG_STEPS = {
-    "feishu": """### 飞书文档（全部用 `--as user`，只读）
-- 用 `profile.md` 里的产品名、项目名，加上常见的交付词（需求、方案、周报、复盘、总结、报告、清单、计划）搜：`lark-cli docs +search --query "<词>" --page-size 30 --as user --format json`。
-- 只留他是作者或主要编辑、近 3 个月的；按标题归堆。每一类挑 1–2 份用 `lark-cli docs +fetch --doc <链接> --as user` 读结构（小标题、顺序、篇幅），不用读完。表格类的看表头和列。
-- 不清楚某个命令怎么用就加 `--help`。""",
-    "folders": """### 本机文件夹（只看结构，不抄内容）
-- 在 桌面、文稿、下载 和 ~/Projects、~/code、~/work 这类目录下，找近 3 个月改过的 .docx / .xlsx / .pptx / .md / .pdf，按文件名归堆。
-- 每一类打开 1–2 份看小标题和表头。个人照片、证件、财务文件不打开。""",
-}
-
-
 def _scan_steps(root, sources):
     """Where to look, item by item: the fixed places, then each AI tool and project the owner picked."""
     from . import memory
@@ -448,56 +437,58 @@ def _scan_steps(root, sources):
 
 
 def _prepare_catalog(root, config, driver):
-    """我的交付物: look through what the owner wrote in the last 3 months for the kinds of things they produce,
-    each with how it is written and real examples (specs.from_history)."""
-    from . import memory, specs
+    """记忆模板: the owner's own documents, corrections, words to other AIs and in meetings, gathered by the program
+    (habits.collect: only what is theirs), for the AI to distill how each kind of thing is written, every sentence sourced."""
+    from . import habits, memory, specs
     from .workenv import scratch
     if _busy(root, "catalog") or not specs.catalog_due(root, now()):
         return None
     from .thread import setting
-    picked = [s for s in (setting(root, "profile_checked_sources", {}) or {}) if s in CATALOG_STEPS] or ["feishu", "folders"]
+    consent = list((setting(root, "profile_checked_sources", {}) or {}).keys()) or ["feishu"]
     stamp = now().strftime("%Y%m%d%H%M%S")
     folder = scratch(root, "catalog", stamp)
-    (folder / "profile.md").write_text(memory.profile(root)["text"] or "（还没有）", encoding="utf-8")
-    (folder / "kinds.json").write_text(json.dumps([{"name": s["kind"], "by": s["by"] or "", "builtin": s["kind"] in specs.TYPES and not s["by"]}
-                                                   for s in specs.overview(root)], ensure_ascii=False, indent=1), encoding="utf-8")
-    db = _db(root)
-    try:
-        past = db.execute("SELECT d.record_id, d.summary, d.url, (SELECT verdict||'：'||coalesce(reason,'') FROM outcomes o WHERE o.record_id=d.record_id "
-                          "ORDER BY o.id DESC LIMIT 1) FROM deliverables d ORDER BY d.id DESC LIMIT 40").fetchall()
-    finally:
-        db.close()
-    work = Path(root) / "state" / "work"   # the local copy is what an example can point at (the url is this computer's app)
-    (folder / "past.json").write_text(json.dumps([{"summary": s, "url": u, "verdict": v or ""} | ({"path": str(work / rid / "交付.md")} if (work / rid / "交付.md").is_file() else {})
-                                                  for rid, s, u, v in past], ensure_ascii=False, indent=1), encoding="utf-8")
     specs.catalog_mark(root, "tried", now())
-    text = promptfile.read(root, "catalog.md").replace("{sources}", "、".join({"feishu": "飞书文档", "folders": "本机文件夹"}[s] for s in picked)).replace(
-        "{steps}", "\n\n".join(CATALOG_STEPS[s] for s in picked))
+    client = None
+    try:
+        from .feishu import Feishu
+        from .itemstore import reads_feishu
+        client = Feishu(config, root) if reads_feishu(config) else None
+    except Exception as exc:
+        from . import activity
+        activity.swallowed(root, "drive.catalog_client", exc)
+    index = habits.collect(root, config, folder, client=client, consent=consent)
+    if not any(v["type"] in ("doc", "file") for v in index.values()):
+        specs.catalog_mark(root, "at", now())   # nothing of the owner's own to learn from yet: looked again next time
+        return None
+    (folder / "profile.md").write_text(memory.profile(root)["text"] or "（还没有）", encoding="utf-8")
     return {"id": f"catalog-{stamp}", "kind": "catalog", "title": "整理你平时写的几类东西", "folder": str(folder),
-            "ref": {"sources": picked}, "output": ["catalog.json"], "lease_until": _lease(ITEM_LEASE_MINUTES), "instructions": text}
+            "ref": {"sources": consent}, "output": ["habits.json"], "lease_until": _lease(ITEM_LEASE_MINUTES),
+            "instructions": promptfile.read(root, "habits.md")}
 
 
 def _submit_catalog(root, job):
-    from . import activity, specs
+    from . import activity, habits, specs
+    folder = Path(job["folder"])
     try:
-        data = json.loads((Path(job["folder"]) / "catalog.json").read_text(encoding="utf-8"))
-        entries = data["kinds"] if isinstance(data, dict) else None
-        assert isinstance(entries, list)
-    except (OSError, ValueError, KeyError, AssertionError):
+        data = json.loads((folder / "habits.json").read_text(encoding="utf-8"))
+        index = json.loads((folder / "素材.json").read_text(encoding="utf-8"))
+        assert isinstance(data, dict) and isinstance(data.get("kinds"), list)
+    except (OSError, ValueError, AssertionError):
         job["rounds"] += 1
         _save(root, job)
-        return {"ok": False, "status": "fix", "problem": '没有找到有效的 catalog.json，格式是 {"kinds": [...]}，见说明里的例子。'}
-    kept, problems = specs.from_history(root, entries, write=False)   # nothing is written while something is sent back
+        return {"ok": False, "status": "fix", "problem": '没有找到有效的 habits.json，格式是 {"kinds": [...]}，见说明里的例子。'}
+    clean, problems = habits.check(data, index, habits.explicit(index, folder), habits.old_specs(root))
     if problems and job["rounds"] < MAX_FIX_ROUNDS:
         job["rounds"] += 1
         _save(root, job)
         return {"ok": False, "status": "fix", "problem": "这几类要改：" + "；".join(problems) + "。改好再交；拿不准的那类直接删掉。"}
-    kept, _ = specs.from_history(root, entries)
-    if isinstance(data, dict) and data.get("role"):
+    done = habits.apply(root, clean, index, folder)
+    if data.get("role"):
         from . import positioning
         positioning.set(root, str(data["role"]), by="AI")   # a guess: what the owner wrote stays
     specs.catalog_mark(root, "at", now())
-    activity.log(root, "learn", f"整理出你平时写的 {len(kept)} 类东西：{'、'.join(kept)}" if kept else "看了你过去写的东西，还没找出反复写的类型")
+    kept = [k for k, _ in done]
+    activity.log(root, "learn", f"从你自己写的东西里整理出 {len(clean)} 类记忆模板：{'、'.join(e['name'] for e in clean)}" if clean else "看了你写过的东西，还没整理出能照着写的类型")
     _close(root, job, "done")
     return {"ok": True, "status": "done", "kinds": kept}
 
@@ -664,14 +655,14 @@ def _submit_organize(root, job):
                 activity.swallowed(root, "drive._submit_organize", exc)
     for e in plan.get("expected") or []:
         if isinstance(e, dict) and e.get("title") and version_id(e.get("project"), e.get("version")):
-            versions.expect(root, version_id(e.get("project"), e.get("version")), e["title"], e.get("why", ""), e.get("due", ""))
-            counts["expected"] += 1
+            counts["expected"] += versions.expect(root, vid[(e["project"], str(e["version"]))], e["title"], e.get("why"), e.get("due"),
+                                                  ref=e.get("url"), row=e.get("row"), owner=e.get("for_owner"))
     versions.organize_done(root)
     _close(root, job, "done")
-    said = f"{counts['versions']} 个版本、{counts['items']} 件事归好了，补了 {counts['links']} 条前后关系、{counts['expected']} 件预计会遇到的事"
+    said = f"{counts['versions']} 个版本、{counts['items']} 件事归好了，补了 {counts['links']} 条前后关系、{counts['expected']} 条有来源的待选建议"
     activity.log(root, "learn", "整理项目和版本：" + said, detail=job.get("driver") or "")
     try:
-        inbox.add(root, f"organize:{job['id']}", f"✓ {job.get('driver') or 'AI'} 整理好了项目和版本：{said}。到「记忆 → 项目与版本」里看看。", kind="system")
+        inbox.add(root, f"organize:{job['id']}", f"✓ {job.get('driver') or 'AI'} 整理好了项目和版本：{said}。到「记忆 → 关于事情」查看。", kind="system")
     except Exception as exc:
         activity.swallowed(root, "drive._submit_organize", exc)
     return {"ok": True, "status": "done", **counts}
@@ -760,7 +751,11 @@ def _prepare_learn(root, config, driver):
         row = snap.get(o["record_id"]) or {}
         verdicts.append({**{k: v for k, v in o.items() if k != "record_id"}, "n": row.get("编号"), "item": str(row.get("标题") or "")})
     # At most once a calendar day, so the day's lessons come as one batch (the first tick of the day, i.e. morning).
-    if since and datetime.fromisoformat(since).date() >= now().date():
+    # A correction to how a kind of document is written is not kept waiting: its template changes within the half hour.
+    from . import habits
+    about_writing = any(habits.DOC_WORDS.search(t or "") for _, _, t in messages) or any(o.get("reason") and habits.DOC_WORDS.search(o["reason"]) for o in outcomes)
+    if since and datetime.fromisoformat(since).date() >= now().date() and not (
+            about_writing and habits.kinds(root) and now() - datetime.fromisoformat(since) >= timedelta(minutes=30)):
         return None
     stamp = now().strftime("%Y%m%d%H%M%S")
     folder = scratch(root, "learn", stamp)
@@ -768,6 +763,9 @@ def _prepare_learn(root, config, driver):
     (folder / "outcomes.json").write_text(json.dumps(verdicts[-80:], ensure_ascii=False, indent=1), encoding="utf-8")
     from . import library
     library.snapshot(root, folder)
+    (folder / "模板").mkdir(exist_ok=True)
+    for k in habits.kinds(root):   # the memory templates: a correction about how a kind is written changes one sentence of one
+        (folder / "模板" / f"{k}.md").write_text(habits.render(habits.load(root, k)) + "\n", encoding="utf-8")
     what = "、".join(x for x in (f"{len(verdicts)} 次评审" if verdicts else "", f"{len(feedback)} 条反馈" if feedback else "") if x)
     return {"id": f"learn-{stamp}", "kind": "learn", "title": f"从你最近 {what}里学规矩", "folder": str(folder),
             "ref": {"count": len(feedback), "checked_at": checked_at}, "output": ["learned.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
@@ -801,7 +799,13 @@ def _submit_learn(root, job):
     bad = []
     for i, d in enumerate(learned["drafts"][:3], 1):
         try:
-            library.check_draft(root, d)
+            if isinstance(d, dict) and d.get("mode") == "template":   # one sentence of a memory template
+                from . import habits
+                problem = habits.draft_problem(d)
+                if problem:
+                    raise ValueError(problem)
+            else:
+                library.check_draft(root, d)
         except ValueError as exc:
             bad.append(f"第 {i} 份：{exc}")
     if bad and job["rounds"] < MAX_FIX_ROUNDS:
@@ -1121,6 +1125,14 @@ def _prepare_plan(root, config, driver):
             (folder / "本人新的要求.md").write_text("\n".join(f"- {c}" for c in changes), encoding="utf-8")
     from .background import _one
     from .pastwork import is_open
+    if not owner and not is_open(row):   # the owner's way of writing this kind, for the plan to follow (习惯.md)
+        from . import specs
+        from .thread import judgments
+        words = (_one(row.get("标题")), _one(row.get("下一步动作")))
+        judged = (judgments(root).get(rid) or {}).get("deliverable") or ""
+        deliverable = (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words)
+        if deliverable:
+            habits_text(root, deliverable, folder)
     n = row.get("编号")
     what = "看进度" if owner else "写简报和计划"
     must = [] if owner else xiaobo.handoff_reasons(root, row)   # the owner has to make up their mind: the plan stops part way
@@ -1152,7 +1164,7 @@ def _submit_plan(root, config, job):
             return {"ok": False, "status": "fix", "problem": "计划.json 要改：" + "；".join(problems)}
         xiaobo.skip(root, rid, version, "；".join(problems))
         conversation.add(root, rid, "ai", "say", "小清这次没看明白，过一阵再看。" if owner else "计划尚未生成，可在 AI 计划里重试。",
-                         driver=xiaobo.NAME)
+                         driver=job.get("driver_label") if (job.get("ref") or {}).get("ai_run") else xiaobo.NAME)
         _close(root, job, "done")
         return {"ok": True, "status": "done", "skipped": True}
     saved = xiaobo.save(root, rid, version, plan)
@@ -1175,12 +1187,12 @@ def _submit_plan(root, config, job):
     n = job.get("n")
     if owner:
         return _submit_owner_brief(root, job, plan)
-    if saved["state"] == "waiting":
+    waiting = saved["state"] == "waiting"
+    conversation.add(root, rid, "ai", "say", xiaobo.plan_said(plan, waiting), driver=job.get("driver_label") if (job.get("ref") or {}).get("ai_run") else xiaobo.NAME,
+                     at=saved["at"], dedupe=f"plan:{saved['rounds']}:{xiaobo.plan_revision(saved)}")
+    if waiting:
         ask = f"\n要你定：{plan['question']}" if plan.get("question") else ""
-        conversation.add(root, rid, "ai", "say", xiaobo.plan_said(plan, True), driver=xiaobo.NAME)
         inbox.add(root, f"plan-{rid}-{str(version)[:8]}", f"小清 · #{n} 的计划写好了，等你看一眼\n{plan['goal']}{ask}", kind="plan")
-    else:
-        conversation.add(root, rid, "ai", "say", xiaobo.plan_said(plan, False), driver=xiaobo.NAME)
     hand = "，做到一步交给你" if xiaobo.route_of(plan) == xiaobo.HANDOFF[1] else "，后台做完"
     activity.log(root, "detect", f"小清给 #{n} 写了计划（{plan['tier']}{hand}，归到{plan['project']['kind']}「{plan['project']['name']}」）")
     _close(root, job, "done")
@@ -1210,7 +1222,7 @@ def _submit_owner_brief(root, job, plan):
     gaps = "；".join(g.rstrip("。；") for g in b.get("gaps") or [])
     text = f"小清看过进度：{b['status'].rstrip('。')}。" + (f"\n还缺：{gaps}。" if gaps else "\n不缺什么了。") + \
         (f"\n交付链接换成了你要交的那份：{m.get('title') or m['url']}" if swapped else "")
-    conversation.add(root, rid, "ai", "say", text, driver=xiaobo.NAME)
+    conversation.add(root, rid, "ai", "say", text, driver=job.get("driver_label") if (job.get("ref") or {}).get("ai_run") else xiaobo.NAME)
     if gaps:
         inbox.add(root, f"brief-{rid}-{str(job['ref']['version'])[:8]}", f"小清 · #{n} 还缺：{gaps}", kind="plan")
     activity.log(root, "detect", f"小清看了 #{n} 的进度" + (f"，还缺 {len(b.get('gaps') or [])} 处" if gaps else ""))
@@ -1239,6 +1251,16 @@ def _prepare_check(root, config, driver):
     for name in ("交付.md", "自审.md", "事件.md"):
         if (keep / name).is_file():
             shutil.copyfile(keep / name, folder / name)
+    from . import memory as work_memory
+    from .specs import read_plan
+    deliverable = (read_plan(keep) or {}).get("kind") or work_memory.item_kind(root, rid) or ""
+    if deliverable:   # the owner's way of writing this kind and the floor: 小清 reads the delivery against them too
+        habits_text(root, deliverable, folder)
+    elif (keep / "习惯.md").is_file():
+        shutil.copyfile(keep / "习惯.md", folder / "习惯.md")
+    for image in (keep / "原型").glob("*.png") if (keep / "原型").is_dir() else []:   # the prototypes it drew, to look at
+        (folder / "原型").mkdir(exist_ok=True)
+        shutil.copyfile(image, folder / "原型" / image.name)
     (folder / "结果.json").write_text(json.dumps((plan.get("check") or {}).get("result") or {}, ensure_ascii=False, indent=1), encoding="utf-8")
     from .snapshot import _snapshot
     row = next((r for r in _snapshot(root).get("rows") or [] if r.get("record_id") == rid), {})
@@ -1278,7 +1300,7 @@ def _submit_check(root, config, job):
         xiaobo.check_done(root, rid, "rework", summary, problems)
         with project(root, config, client=False, wait=30) as (_, state):
             WorkQueue(state).release(rid, version)   # back to the AI that did it, in the same conversation
-        conversation.add(root, rid, "ai", "say", "核对没过，发回去改：\n" + "\n".join(f"- {x}" for x in problems), driver=xiaobo.NAME)
+        conversation.add(root, rid, "ai", "say", "核对没过，发回去改：\n" + "\n".join(f"- {x}" for x in problems), driver=job.get("driver_label") if (job.get("ref") or {}).get("ai_run") else xiaobo.NAME)
         _close(root, job, "done")
         try:
             from .workenv import kick
@@ -1301,7 +1323,7 @@ def _submit_check(root, config, job):
         _close(root, job, "done")
         return {"ok": False, "status": "done", "problem": str(exc)}
     said = f"核对过了：{summary}" if data["pass"] else "核对两轮还有问题，先交你验收，请重点看：\n" + "\n".join(f"- {x}" for x in problems)
-    conversation.add(root, rid, "ai", "say", said, driver=xiaobo.NAME)
+    conversation.add(root, rid, "ai", "say", said, driver=job.get("driver_label") if (job.get("ref") or {}).get("ai_run") else xiaobo.NAME)
     _close(root, job, "done")
     return {"ok": True, "status": "done", "passed": bool(data["pass"])}
 
@@ -1332,7 +1354,8 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     from . import xiaobo
     from .workenv import project
     from .prework import add_note
-    add_note(root, item.rid, f"{driver} 开始处理")
+    if driver not in ("claude", "codex", "gemini", "api"):
+        add_note(root, item.rid, f"{driver} 开始处理")
     item.prepare_folder(client, rows, row, notes)
     with project(root, config, client=False, wait=60) as (_, state):
         first = state.get("work:first", [])
@@ -1360,11 +1383,14 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
     if planned:   # 小清 thought it through: its brief and plan are what the AI reads; no fixed kind of document, no template
         from . import specs
         # the kind is still kept: the owner's verdicts are filed under it, and later items of that kind find them
-        specs.keep_plan(item.workdir, {"planned": True, "kind": _kind(root, item, rows, row), "workdir": str(item.workdir)})
+        deliverable = _kind(root, item, rows, row)
+        specs.keep_plan(item.workdir, {"planned": True, "kind": deliverable, "workdir": str(item.workdir)})
         stage = ""
         shown = {**plan["plan"], "returned": returned} if returned else plan["plan"]
         kind = "想法" if plan["plan"].get("open") else plan["plan"].get("kind") if plan["plan"].get("kind") in WORK_KINDS else work_kind(row)
         base = planned_prompt(root, row, xiaobo.render(shown, xiaobo.installed_skills()), item.workdir, kind)
+        if kind not in ("想法", "回复", "代码"):   # a document of the owner's kind: their way of writing it, and the floor
+            base += "\n\n" + habits_text(root, deliverable, item.workdir)
     else:
         stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
         write_guides(root, item.workdir)
@@ -1403,7 +1429,22 @@ def _kind(root, item, rows, row):
     parent = parent_of(row, rows)
     words = (_one(row.get("标题")), _one(row.get("下一步动作")), _one(parent.get("标题")) if parent else "")
     judged = (judgments(root).get(item.rid) or {}).get("deliverable") or ""
-    return old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words)
+    from . import habits
+    return habits.resolve(root, old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words))
+
+
+def habits_text(root, kind, folder):
+    """How the owner writes this kind (their template with sources and their own examples, or the starter for the role),
+    the floor every delivery keeps, and how to draw a prototype when this kind carries one. Also kept as 习惯.md in the
+    folder, for the round after and for 小清's check."""
+    from . import habits
+    text = "\n\n".join(x for x in (habits.block(root, kind), habits.FLOOR,
+                                     habits.WIREFRAME_HOWTO.format(cmd=_cmd(root)) if habits.prototype_wanted(root, kind) else "") if x)
+    try:
+        (Path(folder) / "习惯.md").write_text(text + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    return text
 
 
 def _stage(root, item, rows, row):
@@ -1415,7 +1456,7 @@ def _stage(root, item, rows, row):
     p["workdir"] = str(item.workdir)
     p["checklist"] = specs.checklist(specs.text(root, kind)) if kind else []
     specs.keep_plan(item.workdir, p)
-    return specs.work_text(root, p)
+    return specs.work_text(root, p) + "\n\n" + habits_text(root, kind, item.workdir)
 
 
 SORTING = ("triage", "plan", "check", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
@@ -1536,7 +1577,9 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         kinds, allow = ["item"], (lambda rid: rid == only)
     elif builtin:
         allow = item_filter(root, driver, builtin=True)
-        name_for = lambda rid: aidrivers.LOCAL.get(aidrivers.owner_of(root, rid), driver)
+        def name_for(rid):
+            owner = aidrivers.owner_of(root, rid)
+            return owner if owner in aidrivers.LOCAL else driver
     elif "cindy" in str(driver).lower() or aidrivers.is_known(root, driver):
         # Cindy's schedule and every AI that said hello take what was handed to them, whatever their prompt asks for
         kinds, allow = kinds_for(root, driver), item_filter(root, driver)
@@ -1546,15 +1589,15 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
     if "setup" in wanted:   # the owner is waiting on this one: it goes before anything else
         job = _prepare_setup(root, config, driver)
         if job:
-            return _open(root, job, driver)
+            return _open(root, job, driver, builtin=builtin)
     if "profile" in wanted:
         job = _prepare_profile(root, config, driver)
         if job:
-            return _open(root, job, driver)
+            return _open(root, job, driver, builtin=builtin)
     if "organize" in wanted:
         job = _prepare_organize(root, config, driver)
         if job:
-            return _open(root, job, driver)
+            return _open(root, job, driver, builtin=builtin)
     for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_plan, _prepare_check, _prepare_meeting, _prepare_chat, _prepare_learn,
                                        _prepare_donecheck, None, None)):
         if kind not in wanted or prepare is None:
@@ -1565,19 +1608,19 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
                 with exclusive_lock(root / "state" / (kind + "-claim"), wait=0):
                     job = prepare(root, config, driver)
                     if job:
-                        return _open(root, job, driver)
+                        return _open(root, job, driver, builtin=builtin)
             except MatrixBusy:
                 pass
             continue
         job = prepare(root, config, driver)
         if job:
-            return _open(root, job, driver)
+            return _open(root, job, driver, builtin=builtin)
     def tidy_now():   # idle work: getting to know people, tidying the memory; after the owner's own work, never before it
         if "catalog" in wanted and (job := _prepare_catalog(root, config, driver)):   # what the owner produces comes first
-            return _open(root, job, driver)
+            return _open(root, job, driver, builtin=builtin)
         if "people" in wanted and (job := _prepare_people(root, config, driver)):
-            return _open(root, job, driver)
-        return _open(root, job, driver) if "tidy" in wanted and (job := _prepare_tidy(root, config, driver)) else None
+            return _open(root, job, driver, builtin=builtin)
+        return _open(root, job, driver, builtin=builtin) if "tidy" in wanted and (job := _prepare_tidy(root, config, driver)) else None
     if "item" not in wanted:
         return tidy_now()   # tidying the memory is for idle time: after the owner's own work, never before it
     tried = set(skip)
@@ -1596,11 +1639,12 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         from .workenv import project
         with project(root, config) as (client, state):
             current(config, client, state, job["ref"]["record_id"], job["ref"]["version"])
-            return _open(root, job, job.pop("driver_name", None) or driver)
+            return _open(root, job, job.pop("driver_name", None) or driver, builtin=builtin)
     return None
 
 
-def _open(root, job, driver):
+def _open(root, job, driver, *, builtin=False):
+    job.setdefault("ref", {})["driver_kind"] = "builtin" if builtin else "external"
     # A restored/retried item gets a fresh lease identity. Old callbacks cannot target the new run.
     db = _db(root)
     try:
@@ -1735,13 +1779,14 @@ def step(root, config, job_id, text, driver=None):
     job = get(root, job_id)
     if closed := _closed(job):
         return closed
-    text = re.sub(r"\s+", " ", str(text or "")).strip()[:15]
+    reported = re.sub(r"\s+", " ", str(text or "")).strip()[:300]
+    text = reported[:15]
     job.update(step=text, lease_until=_lease(ITEM_LEASE_MINUTES if job["kind"] == "item" else OTHER_LEASE_MINUTES))
     progress_at = job.get("progress_at")
     write = job["kind"] == "item" and (not progress_at or now() - datetime.fromisoformat(progress_at) > timedelta(seconds=60))
     if write:
         job["progress_at"] = now().isoformat(timespec="seconds")
-    if not _save(root, job):
+    if not _save(root, job, reported_step=reported):
         return _closed(get(root, job_id))
     if write:
         try:
@@ -1767,7 +1812,7 @@ def say(root, job_id, text, driver=None):
     if job["kind"] != "item":
         return {"ok": False, "error": "只有事项有对话。"}
     from . import thread as conversation
-    conversation.add(root, job["ref"]["record_id"], "ai", "say", str(text)[:3000], driver=driver or job.get("driver"))
+    conversation.add(root, job["ref"]["record_id"], "ai", "say", str(text)[:3000], driver=job.get("driver_label") or driver or job.get("driver"))
     return {"ok": True}
 
 
@@ -1842,7 +1887,7 @@ def submit(root, config, job_id, driver=None):
         return _closed(job)
     if job["status"] != "open":
         return {"ok": True, "status": job["status"], "note": "这件活已经结束了。"}
-    os.environ.setdefault("XINXIANG_DRIVER", job.get("driver") or driver or "AI")
+    # Each runner supplies its own driver in the child environment; worker threads share os.environ.
     kind = job["kind"]
     if kind == "item":
         return _submit_item(root, config, job)
@@ -1943,7 +1988,7 @@ def _submit_item(root, config, job):
         with project(root, config, client=False, wait=30) as (_, state):
             WorkQueue(state).extend(item.rid, item.version, now(), ITEM_LEASE_MINUTES)
         from . import thread as conversation
-        conversation.add(root, item.rid, "ai", "say", "做完了，先交给小清核对，过了再给你验收。", driver=job.get("driver"))
+        conversation.add(root, item.rid, "ai", "say", "做完了，先交给小清核对，过了再给你验收。", driver=job.get("driver_label") or job.get("driver"))
         _close(root, job, "done")
         return {"ok": True, "status": "done", "note": "交给小清核对了：这一轮可以结束。有问题它会发回来，你接着改。"}
     published = item.publish(result, 0)
@@ -2022,7 +2067,7 @@ def _handled(root, item, job, result):
     if ok:
         conversation.judge(root, item.rid, "skip" if skip else "done", reason)
     conversation.add(root, item.rid, "ai", "say", f"动手前核对：{reason}\n依据：{evidence}" +
-                     ("" if ok else "\n（没能自动关掉，你看一眼：确实办完了就点完成）"), driver=job.get("driver"))
+                     ("" if ok else "\n（没能自动关掉，你看一眼：确实办完了就点完成）"), driver=job.get("driver_label") or job.get("driver"))
     item.done_status("已有人办完" if ok else "待你确认", reason, 0)
     return {"ok": True, "status": "handled", "closed": ok}
 
@@ -2100,7 +2145,7 @@ def _submit_triage(root, job):
         if merge_to and str(merge_to) in job["ref"].get("numbers", {}):
             if _reply_command(root, f"{n} 合并到 {merge_to}"):
                 conversation.judge(root, item["record_id"], "skip", reason or f"与 #{merge_to} 同一件事，已合并")
-                conversation.add(root, item["record_id"], "ai", "say", f"判断：与 #{merge_to} 是同一件事，已自动合并。{reason}", driver=job.get("driver"))
+                conversation.add(root, item["record_id"], "ai", "say", f"判断：与 #{merge_to} 是同一件事，已自动合并。{reason}", driver=job.get("driver_label") or job.get("driver"))
                 applied.append({"n": n, "decision": "skip", "merged_into": merge_to})
                 continue
         # from a meeting: talk, not a handoff. The AI only suggests; the item stays 待确认 until the owner says 「AI做」.
@@ -2139,7 +2184,7 @@ def _submit_triage(root, job):
         label = (f"建议 AI 做，{why}，等你点「交给 AI」才开工" if decision == "ai" else
                  f"建议你来做、小清帮你看进度，{why}，等你点「小清看进度」才开始") if held else TRIAGE_LABEL[decision]
         conversation.add(root, item["record_id"], "ai", "say", f"判断：{label}。{reason}" +
-                         (f"\n依据：{evidence}" if evidence else "") + (f"\n{extra}。" if extra else ""), driver=job.get("driver"))
+                         (f"\n依据：{evidence}" if evidence else "") + (f"\n{extra}。" if extra else ""), driver=job.get("driver_label") or job.get("driver"))
         applied.append({"n": item["n"], "decision": decision, **({"held": True} if held else {}), **({"links": links} if links else {}), **({"expected": expected} if expected else {})})
     if applied:
         activity.log(root, "detect", "AI 判断新进来的事：" + "、".join(f"#{a['n']} {'等你点：建议' + a['decision'] if a.get('held') else TRIAGE_LABEL[a['decision']][:6]}" for a in applied))
@@ -2261,7 +2306,7 @@ def handoff(root, config, job_id, to, why, driver):
     if job["kind"] != "item":
         return {"ok": False, "error": "只有事项能交给别的 AI；整理类的活做不了就 release。"}
     if not str(to or "").strip():
-        return {"ok": False, "error": "要写交给谁：--to \"它的名字\"（比如 Claude Code、本机 Gemini、Cindy）。"}
+        return {"ok": False, "error": "要写交给谁：--to \"它的名字\"（比如 Claude Code、Gemini、Cindy）。"}
     value = aidrivers.resolve(root, to)
     me = job.get("driver") or driver
     os.environ["XINXIANG_DRIVER"] = me   # the note says who handed it on
@@ -2306,6 +2351,9 @@ def main(argv=None):
     if argv and argv[0] == "mail":   # 查邮件（只读）：xinxiang mail search / read / thread
         from . import mailtool
         return mailtool.main(argv[1:])
+    if argv and argv[0] == "wireframe":   # 原型图：HTML / SVG 线框 → PNG（本机浏览器无头截图）
+        from . import wireframe
+        return wireframe.main(argv[1:])
     p = argparse.ArgumentParser(prog="xinxiang", description="小清驱动协议：任何 AI 都能领活、交活")
     p.add_argument("command", choices=["hello", "next", "step", "say", "submit", "ask", "release", "handoff", "guide", "status", "gate",
                                         "wake-hook", "context", "back"])

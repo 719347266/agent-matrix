@@ -173,7 +173,7 @@ def overview(root):
     for k in kinds(root):
         m = _meta(root, k)
         out.append({**state(root, k), "by": m.get("by", ""), "like": like(root, k), "examples": m.get("examples") or [],
-                    "where": m.get("where", ""), "audience": m.get("audience", "")})
+                    "where": m.get("where", ""), "audience": m.get("audience", ""), "template": bool(m.get("template"))})
     return out
 
 
@@ -285,45 +285,12 @@ def propose(root, kind, body):
     """A revision for a spec due for review: made at once (no waiting for the owner), and 撤销 brings the old one back.
     A spec the owner wrote by hand is not rewritten by the AI."""
     body = str(body or "").strip()
-    if not valid(kind) or len(body) < 60 or not text(root, kind) or body == text(root, kind) or _meta(root, kind).get("by") == "本人":
+    if not valid(kind) or len(body) < 60 or not text(root, kind) or body == text(root, kind) or _meta(root, kind).get("by") == "本人" \
+            or _meta(root, kind).get("template"):   # a memory template changes only by the owner's own things (habits)
         return False
     _write(root, kind, body, "这一类最近被退回或到了复核的时候", f"我的交付物：「{kind}」的写法改了一版")
     _set_meta(root, kind, reviewed=_now().isoformat(timespec="seconds"))
     return True
-
-
-def from_history(root, entries, write=True):
-    """What the AI found in the owner's history (the 我的交付物 job): each kind with its spec, examples, where it lives
-    and who reads it. Written at once; a kind the owner wrote by hand is left alone; write=False only checks.
-    Returns (kept names, problems)."""
-    kept, problems = [], []
-    for e in entries if isinstance(entries, list) else []:
-        if not isinstance(e, dict):
-            continue
-        name = " ".join(str(e.get("name") or "").split())
-        body = str(e.get("spec") or "").strip()
-        examples = [x for x in e.get("examples") or [] if isinstance(x, dict) and str(x.get("title") or "").strip() and
-                    (str(x.get("url") or "").startswith("http") or str(x.get("path") or "").strip())]
-        if not valid(name):
-            problems.append(f"「{name}」：类型名 1–20 个字，不能有符号")
-            continue
-        if len(body) < 60 or "## 结构" not in body:
-            problems.append(f"「{name}」：spec 要有「## 结构」，写清这一类怎么写")
-            continue
-        if not examples:
-            problems.append(f"「{name}」：要至少一份真实范例（标题 + 链接或本机路径）")
-            continue
-        if _meta(root, name).get("by") == "本人":
-            continue
-        kept.append(name)
-        if not write or text(root, name) == body:
-            continue
-        base = str(e.get("like") or "")
-        _write(root, name, body, f"从你过去的 {len(examples)} 份同类东西里整理的", f"我的交付物：整理出「{name}」（照你 {len(examples)} 份范例）")
-        _set_meta(root, name, formed=_now().isoformat(timespec="seconds"), by="history", like=base if base in TYPES else "",
-                  examples=[{"title": str(x["title"]).strip()[:80], "url": str(x.get("url") or ""), "path": str(x.get("path") or "")} for x in examples[:5]],
-                  where=" ".join(str(e.get("where") or "").split())[:80], audience=" ".join(str(e.get("audience") or "").split())[:60])
-    return kept, problems
 
 
 def accept(root, kind):
@@ -347,11 +314,15 @@ def drop(root, kind):
 
 
 def save(root, kind, body):
-    """The owner's own edit: saved as is, and the spec counts as reviewed now."""
+    """The owner's own edit: saved as is, and the spec counts as reviewed now. (A memory template takes an edit sentence by
+    sentence: habits.owner_edit, which the page goes through first.) Empty: the spec, and its template, are gone."""
     body = str(body or "").strip()
     folder(root).mkdir(parents=True, exist_ok=True)
     if not body:
         _path(root, kind).unlink(missing_ok=True)
+        _path(root, kind, ".json").unlink(missing_ok=True)
+        if _meta(root, kind).get("template"):
+            _set_meta(root, kind, template=False)
         return
     _path(root, kind).write_text(body + "\n", encoding="utf-8")
     now = _now().isoformat(timespec="seconds")
@@ -386,13 +357,14 @@ def work_text(root, p):
     head = (f"## 这件事怎么做（做事方式：{p['mode_label']}；类型：{kind}；这一类的交付规格：{p['state_label']}）" if kind else
             f"## 这件事怎么做（做事方式：{p['mode_label']}；类型：程序没认出来，按完成标准写，结果里 template 写最贴近的一类或「其他」）")
     out = [head]
-    spec = text(root, kind) if kind else ""
+    templated = bool(kind and _meta(root, kind).get("template"))   # the template comes in full right below (habits.block)
+    spec = text(root, kind) if kind and not templated else ""
     if spec:
         out += ["", "### 本人这一类交付的规格（写法和要求，照着做）", spec]
     sent_back = lessons(root, kind)
     if sent_back:
         out += ["", "### 这一类最近被本人退回的原因（这次别再犯）", *[f"- {x}" for x in sent_back]]
-    m = _meta(root, kind) if kind else {}
+    m = _meta(root, kind) if kind and not templated else {}
     if m.get("examples"):
         out += ["", "### 本人写过的同类（先打开一两份看结构和语气，照着写）",
                 *[f"- {x['title']}　{x.get('url') or x.get('path')}" for x in m["examples"]]]
@@ -435,12 +407,12 @@ def review_request(p):
 
 # ---- 我的交付物 from the history: when the background job looks again ---------------------------------------------
 
-CATALOG_EVERY, CATALOG_RETRY = timedelta(days=30), timedelta(hours=6)
+CATALOG_EVERY, CATALOG_RETRY = timedelta(days=7), timedelta(hours=6)   # new documents of the owner's come in weekly
 
 
 def catalog_due(root, now=None):
-    """Look through the owner's history for the kinds of things they produce: once 关于你 exists (or the owner asks),
-    again a month later; a round that did not come back waits a few hours."""
+    """Distill the owner's memory templates from what they wrote and said: once 关于你 exists (or the owner asks), again
+    a week later (new documents and corrections come in); a round that did not come back waits a few hours."""
     from .thread import setting
     from . import memory
     now = now or _now()

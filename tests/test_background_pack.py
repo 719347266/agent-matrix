@@ -56,7 +56,7 @@ class PackTests(unittest.TestCase):
         text = background.build(self.root, None, rows, rows[3], NOW)
         self.assertIn("## 被通过的同类交付（范例）", text)
         part = text.split("## 被通过的同类交付（范例）", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("这是本人通过过的写法，照它的结构和语气，不要照抄内容", part)
+        self.assertIn("AI 写的，本人还没有这一类的记忆模板）。只看它的结构和语气作参考，不要照抄内容", part)
         self.assertIn("#1 第45周周报", part)
         self.assertIn("> - 上线标签", part)
         self.assertNotIn("方案 A", part)  # another kind

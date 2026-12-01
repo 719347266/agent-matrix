@@ -178,9 +178,9 @@ function setupSteps(){
   const known=!P.asked&&!P.scanning&&!!(P.text||P.draft);
   if(P.asked||P.scanning||(P.draft&&!P.text)||(S.ob&&S.ob.started&&known)) out.push({k:"know",name:"生成画像",state:known?"ok":P.scanning?"doing":"wait",
     text:known?"「关于你」已生成，可在「记忆」中查看与编辑":P.scanning?(P.scanning.step||"正在分析"):"排队中",go:known?"mem":""});
-  const O=(D.memory||{}).organize||{}, V=(D.memory||{}).versions||[];
+  const O=(D.memory||{}).organize||{}, versionCount=D.memory?.version_count??D.memory?.versions?.length??0;
   if(O.asked||O.doing||S.organizedNow) out.push({k:"organize",name:"整理项目与版本",state:O.doing?"doing":O.asked?"wait":"ok",
-    text:O.doing?(O.doing.step||"正在整理"):O.asked?"排队中":`已整理 ${V.length} 个版本，前往「记忆」查看`,go:!O.doing&&!O.asked?"mem":""});
+    text:O.doing?(O.doing.step||"正在整理"):O.asked?"排队中":`已整理 ${versionCount} 个版本，前往「记忆」查看`,go:!O.doing&&!O.asked?"mem":""});
   if(O.asked||O.doing) S.organizedNow=true;   // keep the finished step on the board while the guide is open
   return out;
 }

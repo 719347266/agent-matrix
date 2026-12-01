@@ -124,7 +124,7 @@ def prepare(root, folder):
     write("versions.json", {"projects": [p["name"] for p in projects.all(root)],
                             "versions": [{"project": v["project"], "version": v["name"], "status": v["status_label"], "period": v["period"],
                                           "note": v["note"], "items": [n_of[x["rid"]] for x in v["items"] if x["rid"] in n_of],
-                                          "expected": [{k: e[k] for k in ("title", "why", "status")} for e in v["expected"]]}
+                                          "expected": [{k: e[k] for k in ("title", "why", "status")} for e in v["expected"] if e["status"] == "open"]}
                                          for v in versions.all(root)]})
     (folder / "profile.md").write_text(memory.profile(root)["text"] or "（还没有）", encoding="utf-8")
     by_rid = {r["record_id"]: r for r in rows}

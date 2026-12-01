@@ -352,6 +352,23 @@ class Feishu:
                 raise
         return self._exec(argv)
 
+    def delete_item(self, record_id):
+        """One record of the item table deleted: only the local store's backup asks for this, after the item was
+        deleted here. Only that table, one record id, checked with --dry-run first (lark-cli asks --yes for any delete).
+        Already gone from the table counts as done."""
+        rid = str(record_id or "")
+        if not re.fullmatch(r"rec[A-Za-z0-9]{6,40}", rid) or rid.startswith("recL"):
+            raise MatrixError("只能删飞书事项表里的记录。")
+        argv = ["base", "+record-delete", "--base-token", self.config.base_token, "--table-id", self.config.tables["事项表"],
+                "--record-id", rid, "--as", "user", "--format", "json"]
+        try:
+            self._exec([*argv, "--dry-run"])
+            return self._exec([*argv, "--yes"])
+        except FeishuError as exc:
+            if re.search(r"not.?found|NotFound|不存在|RecordIdNotFound|1254043", str(exc), re.I):
+                return {"gone": rid}
+            raise
+
     def send_card(self, card, key, channel=None):
         """Send an interactive card (display + open-url buttons only) to the owner."""
         if not self.can_message_self:

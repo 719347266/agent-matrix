@@ -21,7 +21,10 @@ from urllib.parse import urlsplit
 from .models import MatrixError
 from .timeutil import TZ
 
-ENGINES = {"本机 GPT": "gpt", "本机 Claude": "claude", "本机 Gemini": "gemini"}
+from .modelnames import LEGACY_DRIVERS
+
+ENGINES = {"codex": "gpt", "claude": "claude", "gemini": "gemini", "api": "api"}
+ENGINES.update({old: ENGINES[key] for old, key in LEGACY_DRIVERS.items()})
 FILES = {"gpt": ".thread", "claude": ".claude-session", "gemini": ".gemini-session"}
 SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{3,120}")
 
@@ -102,7 +105,9 @@ def _jobs(root, where="1=1", args=()):
 
 
 def _engine(job):
-    return job.get("session_engine") or ENGINES.get(job.get("driver") or "", "other")
+    from .jobstore import run_of
+    info = run_of(job)
+    return ENGINES.get(info.get("engine")) or job.get("session_engine") or ENGINES.get(job.get("driver") or "", "other")
 
 
 def _session_of(job):
@@ -138,8 +143,9 @@ def _minutes(since):
 def _public(job):
     engine, session, link = _session_of(job)
     ref = json.loads(job.get("ref") or "{}") if isinstance(job.get("ref"), str) else (job.get("ref") or {})
+    from .jobstore import actor
     return {"job": job["id"], "kind": job["kind"], "title": job.get("title") or "", "n": job.get("n"),
-            "record_id": ref.get("record_id"), "driver": job.get("driver") or "AI", "engine": engine,
+            "record_id": ref.get("record_id"), "driver": actor(job), "engine": engine,
             "session": session, "link": link, "status": ("expired" if job["status"] == "open" and (job.get("lease_until") or "") <= datetime.now(TZ).isoformat(timespec="seconds") else job["status"]), "step": job.get("step") or "",
             "started": str(job.get("created") or "")[:16].replace("T", " "), "minutes": _minutes(job.get("created")),
             "can_open": bool(link or (session and engine in FILES and SAFE_ID.fullmatch(session or ""))),
@@ -250,7 +256,7 @@ def command(root, config, job_id):
         if not binary:
             raise MatrixError("找不到 claude 命令。")
         return f"cd {folder} && {shlex.quote(binary)} --resume {shlex.quote(session)}"
-    raise MatrixError("这段会话不是本机的 GPT 或 Claude，用它自己的链接打开。")
+    raise MatrixError("请使用这个 AI 提供的链接打开原对话。")
 
 
 
@@ -498,7 +504,8 @@ def transcript(root, config, job_id):
     # 3) Standard job rows in xinxiang.db
     job = _job(root, jid)
     engine, session, _ = _session_of(job)
-    driver = job.get("driver") or "AI"
+    from .jobstore import actor
+    driver = actor(job)
     running = job["status"] == "open"
     entries = []
     if engine == "gpt" and session and SAFE_ID.fullmatch(session):

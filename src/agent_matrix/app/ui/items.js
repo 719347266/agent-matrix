@@ -152,13 +152,13 @@ function workPage(){
   const st=wsNow(), s=D.settings||{}, dev=isDev(), paused=s.prework_enabled===false;
   const modeCard=(k,title,lead,lines)=>`<button class="ws-card ${(k==="dev")===dev?"on":""}" aria-pressed="${(k==="dev")===dev}" onclick="setDevMode(${k==="dev"?"'risky'":"'off'"})"><b>${title}</b><span class="lead">${lead}</span>${lines.map(l=>`<span class="ln">${l}</span>`).join("")}</button>`;
   const modes=`<div class="ws-cards two">${modeCard("normal","普通模式","文档撰写、材料整理与消息草拟",["AI 自动执行命令与文件读写，无需逐步确认","按下方「开工 / 撰写前 / 完成后」策略执行"])}
-    ${modeCard("dev","开发模式","代码修改、版本发布与线上操作",["对外操作前自动暂停，等待你在小清中批准","仅对本机 Claude 生效"])}</div>`;
+    ${modeCard("dev","开发模式","代码修改、版本发布与线上操作",["对外操作前自动暂停，等待你在小清中批准","仅对Claude 生效"])}</div>`;
   const card=k=>{ const p=WS_PRESETS[k]; return `<button class="ws-card ${st.preset===k?"on":""}" aria-pressed="${st.preset===k}" onclick="setGlobalMode('${k}')"><b>${modeName(k)}</b><span class="lead">${WS_LEAD[k]}</span>${WS.map(([d,l])=>`<span class="ln"><em>${l}</em>${wsOpt(d,p[d])}</span>`).join("")}</button>`; };
   const custom=st.preset==="custom"?`<div class="ws-card on custom"><b>自定义</b><span class="lead">当前自定义组合</span>${WS.map(([d,l])=>`<span class="ln"><em>${l}</em>${wsOpt(d,st[d])}</span>`).join("")}</div>`:"";
   const dim=([d,label,what,opts])=>`<div class="ws-dim"><div class="ws-dh"><b>${label}</b><span>${what}</span></div><div class="ws-opts">${opts.map(([v,l,desc])=>`<button class="ws-opt ${st[d]===v?"on":""}" aria-pressed="${st[d]===v}" onclick="setStyle('${d}','${v}')"><b>${l}</b><span>${desc}</span></button>`).join("")}</div></div>`;
   const [start,...docs]=WS;
   const devPart=`<div class="ws-dim"><div class="ws-dh"><b>操作审批</b><span>设置 AI 在哪些步骤前暂停，等待你在小清或移动端批准</span></div><div class="ws-opts">${DEV_MODES.map(([v,l,desc])=>`<button class="ws-opt ${s.dev_mode===v?"on":""}" aria-pressed="${s.dev_mode===v}" onclick="setDevMode('${v}')"><b>${l}</b><span>${desc}</span></button>`).join("")}</div>
-      ${s.engine&&s.engine!=="claude"?`<p class="hint" style="margin:8px 2px 0;color:var(--red)">当前执行引擎非本机 Claude：开发模式下交给 AI 的事项将暂缓执行。请前往「AI 引擎」将执行引擎切换为本机 Claude。</p>`:""}
+      ${s.engine&&s.engine!=="claude"?`<p class="hint" style="margin:8px 2px 0;color:var(--red)">当前执行引擎非Claude：开发模式下交给 AI 的事项将暂缓执行。请前往「AI 引擎」将执行引擎切换为Claude。</p>`:""}
       <p class="hint" style="margin:8px 2px 0">支持移动端审批：在「数据接入」中绑定 Slack 后，待批准操作将通过私信推送。</p></div>`;
   const body=dev
     ?`<div class="set-sec"><div class="sec-h">开发模式</div><div class="ws-panel">${devPart}${dim(start)}</div>
@@ -229,7 +229,7 @@ function act(n,k,ph,el){
   if(ph){ S.inline={n,k,ph,at:el?.closest?.("[data-msg]")?.dataset?.msg??null};render();$("#inline-"+n)?.focus();return; }
   apply(n,k,null);
 }
-function say(n, from, kind, text){ (D.threads[n] ||= []).push({at:TODAY.slice(5)+" "+clock(), from, kind, text, driver: from==="ai"?"本机 GPT":""}); }
+function say(n, from, kind, text){ (D.threads[n] ||= []).push({at:TODAY.slice(5)+" "+clock(), from, kind, text, driver: from==="ai"?"Codex":""}); }
 const actWords=(k,arg)=>({rename:"标题改为："+arg,describe:"说明改为："+arg,undate:"清除截止日",delegate:"交给 "+arg,usable:"直接采用",elsewhere:"已自行处理",restore:"恢复",approve:"验收通过",reject:"退回："+arg,revise:"修改："+arg,add:"补充："+arg,answer:arg,me:"我负责",ai:"交给 AI",cancel:"取消",done:"标为完成",date:"截止日调整为 "+arg,link:"交付链接更新为 "+arg,first:"优先处理",cont:"按现有资料继续",block:"挂起等待："+arg})[k]||"";
 const XB_KICK={};   // n → when the owner just acted on it: said at once, until the worker's own state shows (at most 3 min)
 const xbKick=n=>{ XB_KICK[n]={at:Date.now(),plan:(byN(n)?.plan||{}).revision}; };
@@ -304,7 +304,7 @@ function statusGlyph(i){
 }
 function sub(i,showOrigin=true){
   if(isWorking(i)){ const c=jobOf(i), pct=Math.max(15,Math.min(100,stepIndex(c)*25)), dash=28.27, off=(dash*(1-pct/100)).toFixed(1);
-    return `<div class="s work-row"><svg class="ring" viewBox="0 0 12 12" aria-hidden="true"><circle class="rt" cx="6" cy="6" r="4.5"/><circle class="rp" cx="6" cy="6" r="4.5" stroke-dasharray="${dash}" stroke-dashoffset="${off}"/></svg><span><b>${esc(c.driver||"AI")}</b> 处理中：${esc(String(c.step||"").replace(/^\d\/4\s*/,""))}，已耗时 ${c.minutes} 分钟</span></div>`; }
+    return `<div class="s work-row"><svg class="ring" viewBox="0 0 12 12" aria-hidden="true"><circle class="rt" cx="6" cy="6" r="4.5"/><circle class="rp" cx="6" cy="6" r="4.5" stroke-dasharray="${dash}" stroke-dashoffset="${off}"/></svg><span><b>${esc(c.driver||"AI")}</b> 处理中：${esc(String(c.step||"").replace(/^\d\/4\s*/,""))}${Number.isFinite(c.minutes)?`，已耗时 ${c.minutes} 分钟`:""}</span></div>`; }   // a job without a start time says nothing rather than "undefined"
   if(blockedAI(i)) return `<div class="s wrap"><b>${TERM.status.reply}：</b>${esc(i.blocker)}</div>`;
   const heard=heardBack(i);
   if(heard) return `<div class="s wrap"><b style="color:var(--red)">对方已回复</b>（${esc(heard.driver||"")}）：${esc(String(heard.text||"").slice(0,80))}</div>`;
@@ -330,7 +330,7 @@ function why(i){
 /* ---------- 备材料：AI 给一件事备的材料，并在那件事里，不单独占一行 ---------- */
 const kidsOf = i => D.items.filter(k=>k.parent===i.n&&live(k));
 const childOf = i => { const p=i.parent&&byN(i.parent); return p&&live(p)&&!p.archived&&!["完成","取消"].includes(p.status)?p:null; };
-const topLevel = i => !childOf(i);
+const topLevel = i => !i.prep&&!childOf(i);   // an old 备材料 is never a row of its own, whatever became of its item
 function kidLine(i){
   const k=kidsOf(i)[0]; if(!k) return "";
   const s=blockedAI(k)?`AI 准备材料：${TERM.status.reply}`:k.status==="待验收"?`AI 已备好材料，${TERM.status.review}`:k.status==="完成"?"AI 已备好材料":isWorking(k)?"AI 准备材料中":"AI 待准备材料";
@@ -555,7 +555,7 @@ function freshGroups(list){
   return groups.map((g,k)=>{
     const shown=open.has(g.key)!==(auto||k===0), ns=g.items.map(i=>i.n);
     return `<div class="grp"><div class="grp-h" onclick="toggleGroup(${k})" role="button" aria-expanded="${shown}">
-      <span class="fold">${shown?"▾":"▸"}</span><div style="min-width:0"><div class="t">${channelIcons(g,1)}${g.tag?`<span class="pill ${g.tag==="客户"?"amber":g.tag==="会议"?"blue":""}">${esc(g.tag)}</span> `:""}${esc(g.label)}</div>
+      <span class="fold">${shown?"↓":"›"}</span><div style="min-width:0"><div class="t">${channelIcons(g,1)}${g.tag?`<span class="pill ${g.tag==="客户"?"amber":g.tag==="会议"?"blue":""}">${esc(g.tag)}</span> `:""}${esc(g.label)}</div>
       <div class="s">${g.items.length} 项${g.when?` · ${esc(g.when)}`:""}</div></div>
       <div class="acts" onclick="event.stopPropagation()"><button class="btn" onclick="groupDo([${ns}],'me')">${TERM.act.allMe}</button><button class="btn" onclick="groupDo([${ns}],'ai')">${TERM.act.allAi}</button><button class="btn ghost" onclick="groupDo([${ns}],'cancel')">${TERM.act.allCancel}</button></div></div>
       ${shown?`<div class="list">${g.items.map(i=>row(i)).join("")}</div>`:""}</div>`;
@@ -659,7 +659,7 @@ function healthIssues(){
     out.push({at:e.last,text:`${stepName(e.what)}：执行失败`,why:e.why,count:e.count});
   }
   for(const m of D.inbox||[]){
-    const title=String(m.title||"");   // only trouble: not 「✓ 回来了」, not 「已并入」, not 「本机 GPT 先替…做了」
+    const title=String(m.title||"");   // only trouble: not 「✓ 回来了」, not 「已并入」, not 「Codex 先替…做了」
     if(!(title.startsWith("⚠")||NOTICE.test(title))||/已并入/.test(title)||String(m.at||"").slice(0,10)<since) continue;
     if(/没做成/.test(title)&&!youNotice(m)) continue;   // already listed above, from the log, with its reason
     const text=String(m.title).replace(/^⚠\s*/,"").replace(/^[^】]*】/,s=>s.replace("】","：")), key=text.replace(/\d+/g,"#").slice(0,18);
@@ -885,7 +885,7 @@ function filterContactNav(value){
 }
 function listDisplay(){
   const key=listSplit(), def=LIST_SPLITS.find(([k])=>k===key)[2], cur=listGroup();
-  return `<div class="list-display"><button type="button" class="btn" id="list-display" aria-expanded="${!!S.listMenu}" aria-controls="list-display-options" onclick="S.listMenu=!S.listMenu;render();document.querySelector('#list-display')?.focus()">显示 ▾</button>${S.listMenu?`<div class="list-menu" id="list-display-options"><div class="list-menu-title">分组方式</div>${LIST_GROUPS.map(([k,l])=>`<button type="button" id="list-group-${k}" aria-pressed="${cur===k}" onclick="setListGroup('${k}')"><span class="list-menu-check">${cur===k?"✓":""}</span>${l}${def===k?'<small>默认</small>':""}</button>`).join("")}<label class="list-menu-toggle"><input id="list-hide-empty" type="checkbox" ${listPrefs().hideEmpty?"checked":""} onchange="listPrefs().hideEmpty=this.checked;saveListPrefs();render()">隐藏空分栏</label><button type="button" onclick="S.picking=!S.picking;S.pick=new Set();S.listMenu=false;render()">${S.picking?"结束多选":"多选事项"}</button></div>`:""}</div>`;
+  return `<div class="list-display"><button type="button" class="btn" id="list-display" aria-expanded="${!!S.listMenu}" aria-controls="list-display-options" onclick="S.listMenu=!S.listMenu;render();document.querySelector('#list-display')?.focus()">显示 ↓</button>${S.listMenu?`<div class="list-menu" id="list-display-options"><div class="list-menu-title">分组方式</div>${LIST_GROUPS.map(([k,l])=>`<button type="button" id="list-group-${k}" aria-pressed="${cur===k}" onclick="setListGroup('${k}')"><span class="list-menu-check">${cur===k?"✓":""}</span>${l}${def===k?'<small>默认</small>':""}</button>`).join("")}<label class="list-menu-toggle"><input id="list-hide-empty" type="checkbox" ${listPrefs().hideEmpty?"checked":""} onchange="listPrefs().hideEmpty=this.checked;saveListPrefs();render()">隐藏空分栏</label><button type="button" onclick="S.picking=!S.picking;S.pick=new Set();S.listMenu=false;render()">${S.picking?"结束多选":"多选事项"}</button></div>`:""}</div>`;
 }
 function listBar(items){
   const key=listSplit();
@@ -893,7 +893,7 @@ function listBar(items){
     const xs=items.filter(i=>listMatches(i,k));
     if(listPrefs().hideEmpty&&!xs.length&&k!==key&&k!=="need"&&k!=="new"&&k!=="all") return "";
     return `<button type="button" class="list-split ${key===k?"on":""} ${k==="done"?"ended":""}" aria-pressed="${key===k}" data-list-split="${k}" ${k==="new"?'title="最近三天收进的未结束事项"':""} onkeydown="listSplitKey(event,this)" onclick="pickListSplit('${k}')">${l}<span class="n">${xs.length}</span></button>`;
-  }).join("")}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>${S.listContext||S.view==="person"?"":suggestionList()}`;
+  }).join("")}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>${S.listContext||S.view==="person"?"":suggestionList()}${missedProjectWork()}`;
 }
 function listGroups(items,group=listGroup()){
   const buckets=new Map(), order=[];
@@ -1064,6 +1064,23 @@ function scopedWaits(){
   const ctx=S.listContext;if(!ctx)return all;
   const ids=new Set(contextItems(ctx,listItems()).map(i=>i.n));
   return all.filter(r=>{const item=r.n&&byN(r.n),parent=item&&childOf(item);return (r.n&&ids.has(r.n))||(parent&&ids.has(parent.n))||(["person","client"].includes(ctx.kind)&&r.person===ctx.name);});
+}
+const projectMemoryItems=id=>contextItems({kind:"project",id},listItems()).filter(isOpen);
+function openMemoryItems(id){
+  S.q="";S.listSplit="all";openListContext({kind:"project",id});
+}
+function missedProjectWork(){
+  const ctx=S.listContext;
+  if(S.view!=="all"||S.listDirectory&&S.listDirectory!=="projects"||ctx&&ctx.kind!=="project")return "";
+  const rows=(D.memory?.project_suggestions||[]).filter(x=>!ctx||x.project_id===ctx.id);
+  if(!rows.length)return "";
+  return `<details class="intake-suggestions" ${S.pmSuggestions?"open":""} ontoggle="S.pmSuggestions=this.open"><summary>可能漏掉的事 · ${rows.length}</summary>${rows.map(x=>`<div class="row"><div><b>${esc(x.title)}</b><div class="s">${esc(x.project)} · ${esc(x.version)} · ${esc(x.why)} <a href="${esc(x.url)}" target="_blank" rel="noopener">查看来源 ↗</a></div></div><div class="acts"><button class="btn" onclick="decideMissed(this,${x.id},'accept')">加为事项</button><button class="btn ghost" onclick="decideMissed(this,${x.id},'ignore')">忽略</button></div></div>`).join("")}</details>`;
+}
+async function decideMissed(button,id,action){
+  button.disabled=true;
+  try{await api("/api/organize",{expected:id,action});await load();toast(action==="accept"?"已加为事项":"已忽略");}
+  catch(err){toast(err.message||"处理失败，请重试");}
+  finally{button.disabled=false;}
 }
 function suggestionList(){
   if(!D.suggestions?.length) return "";
@@ -1500,7 +1517,7 @@ async function setSetting(key, on){
   if(LIVE){ try{ await api("/api/settings",{[key]:on}); toast("已保存"); }catch(e){ toast("保存失败，无法连接本地服务"); } load(); }
 }
 async function setSandbox(on){   // turning it off says plainly what that lets the AI do, and asks first
-  if(!on&&!(await openConfirm({title:"关闭沙盒模式",body:"关闭后，本机 Claude 执行事项时不再询问，可读写这台电脑上的任何文件、连接本机端口，并使用你命令行里的凭证（git、AWS、kubectl、ArgoCD 等）操作对应环境。仅 MCP 与飞书的发送类操作仍被拦截。建议同时开启「开发模式」，让高风险命令先等你批准。",confirmText:"关闭沙盒",danger:true}))) return render();
+  if(!on&&!(await openConfirm({title:"关闭沙盒模式",body:"关闭后，Claude 执行事项时不再询问，可读写这台电脑上的任何文件、连接本机端口，并使用你命令行里的凭证（git、AWS、kubectl、ArgoCD 等）操作对应环境。仅 MCP 与飞书的发送类操作仍被拦截。建议同时开启「开发模式」，让高风险命令先等你批准。",confirmText:"关闭沙盒",danger:true}))) return render();
   setSetting("worker_sandbox",on);
 }
 
@@ -1515,7 +1532,7 @@ export {
   eventTitle, handedOver, healthDot, healthPanel, heardBack, homeLabel, homeOf, inboxPage, isDev, isNotice,
   isWorking, itemModeSeg, itemOf, itemSaidSync, jobOf, listNav, listPerspective, markItemRead,
   modeName, moveView, needCount, needsYou, noteLine, offHoursBar, oneLine, openMsg, originOf,
-  outageCard, participantEditor, participantsOf, pill, planWaits, projDot, projOf, projectTopMenu,
+  projectMemoryItems, outageCard, participantEditor, participantsOf, pill, planWaits, projDot, projOf, projectTopMenu,
   removeProject, richText, runChooser, runLine, runSummary, say, searchPage, setSetting, statusOf,
   stepButtons, subStateText, unreadCount, whoText, workPage, wsNow, xbKick, xbKicked,
 };
@@ -1523,7 +1540,7 @@ export {
 // Entry points used by inline controls and the native window.
 export const itemsActions = {
   act, apply, approvePlan, askDates, askPerson, backToList, btn, closeWaiting, dateOn, dateRemove,
-  decideSuggestion, dismissNotice, doMergePerson, filterCells, filterContactNav, flushSettling,
+  openMemoryItems, decideMissed, decideSuggestion, dismissNotice, doMergePerson, filterCells, filterContactNav, flushSettling,
   foldContactGroup, foldKind, foldListNav, foldProjectBlock, followToItem, groupDo, groupRestore, keepWaiting,
   listPrefs, listSplitKey, moveItems, newProject, openClient, openListAll, openListContext,
   openListDirectory, openListHome, openMeeting, openMsg, openPerson, openWorkSettings,

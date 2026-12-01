@@ -127,7 +127,7 @@ class Config(BaseModel):
     worker_timeout_minutes: int = Field(default=30, ge=5, le=120)
     worker_claude: str = ""          # path to the claude command; empty = find it on PATH (used when 系统 → 本机 AI is Claude)
     worker_claude_model: str = ""    # e.g. opus / sonnet; empty = the claude account's default
-    worker_gemini: str = ""          # path to the gemini command; empty = find it on PATH (本机 Gemini)
+    worker_gemini: str = ""          # path to the gemini command; empty = find it on PATH (Gemini)
     worker_gemini_model: str = ""    # e.g. gemini-2.5-pro; empty = the Gemini CLI's default
     worker_gemini_api_key: str = ""  # optional Gemini API key (GEMINI_API_KEY); empty = however the gemini command is signed in
     # 模型接口: no subscription needed, the owner's own key for a provider with a Claude-compatible endpoint (DeepSeek, Kimi,

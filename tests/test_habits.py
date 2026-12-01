@@ -1,0 +1,432 @@
+"""记忆模板: the owner's way of writing each kind of thing, learnt from what they wrote and said (every sentence with
+where it came from), given to the AI that does the work, checked on what it hands in, and changed one sentence at a
+time by what the owner says later (each change said in the conversation, with 撤销)."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from agent_matrix import habits, specs, thread
+
+INDEX = {
+    "D1": {"type": "doc", "title": "观己｜社区｜树洞 2.1｜需求", "url": "https://x.feishu.cn/docx/a1", "era": "用 AI 之前", "kind": "需求文档", "file": "素材/D1.md"},
+    "D2": {"type": "doc", "title": "观己｜工具｜小组件 2.2｜需求", "url": "https://x.feishu.cn/docx/a2", "era": "用 AI 之后", "kind": "需求文档", "file": "素材/D2.md"},
+    "A1": {"type": "ai_chat", "app": "Cindy", "title": "需求文档要按框架写", "at": "2026-11-30", "file": "素材/A1.md"},
+    "F1": {"type": "feedback", "verdict": "退回", "item": "#176", "at": "2026-11-30", "file": "素材/F1.md"},
+}
+SAID = "我要的是背景、目标、需求、验收 这个框架来写需求的"
+
+
+def kind_from_run(**over):
+    k = {"name": "需求文档", "like": "需求文档", "aliases": ["PRD"], "needs_prototype": True,
+         "sections": {"结构": [{"text": "整份按「背景、目标、需求、验收」四块写", "from": ["A1", "D1"]}],
+                      "必有内容": [{"text": "有界面就画原型，每个状态一张", "from": ["F1", "D2"]},
+                                   {"text": "验收逐条可测", "from": ["D1"]}],
+                      "依据怎么标": [{"text": "不写【1】这类编号引用", "from": ["A1"]}]},
+         "examples": ["D1", "D2"]}
+    k.update(over)
+    return k
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "state").mkdir()
+        self.run_dir = self.root / "run"
+        (self.run_dir / "素材").mkdir(parents=True)
+        said = {"A1": f"- {SAID}\n- 你搜一下我之前需求怎么写的", "F1": "退回：玩法没写，原型没画"}
+        for sid, src in INDEX.items():
+            (self.run_dir / f"素材/{sid}.md").write_text(said.get(sid) or f"# {src['title']}\n## 背景\n正文", encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def learnt(self):
+        clean, problems = habits.check({"kinds": [kind_from_run()]}, INDEX, habits.explicit(INDEX, self.run_dir))
+        self.assertEqual(problems, [])
+        habits.apply(self.root, clean, INDEX, self.run_dir)
+        return habits.load(self.root, "需求文档")
+
+
+class Learning(Base):
+    def test_every_sentence_needs_a_source_and_examples_are_the_owners_own(self):
+        k = kind_from_run(examples=["A1"])
+        k["sections"]["标题"] = [{"text": "标题写成品名", "from": []}]
+        k["sections"]["结构"].append({"text": "每块写现在、改成、规则（团队范例 T8 同此写法）", "from": ["D2"]})
+        clean, _ = habits.check({"kinds": [kind_from_run(sections={**k["sections"], "标题": [{"text": "x", "from": ["D1"]}]})]}, INDEX)
+        self.assertEqual(clean[0]["sections"]["结构"][-1]["text"], "每块写现在、改成、规则", "a material number is not part of the sentence")
+        _, problems = habits.check({"kinds": [k]}, INDEX)
+        self.assertIn("没写出处", problems[0])
+        self.assertIn("examples 要写 1–2 份本人自己写的文档", problems[0])
+
+    def test_what_the_owner_said_outright_has_to_be_in_the_template(self):
+        said = habits.explicit(INDEX, self.run_dir)
+        self.assertTrue(any(s["id"] == "A1" and "背景、目标、需求、验收" in s["text"] for s in said), said)
+        k = kind_from_run()
+        k["sections"]["结构"] = [{"text": "现在、改成、规则", "from": ["D2"]}]
+        k["sections"]["依据怎么标"] = [{"text": "依据放在依据列", "from": ["D1"]}]
+        _, problems = habits.check({"kinds": [k]}, INDEX, said)
+        self.assertIn("本人明确说过、却没写进模板：A1", problems[0])
+        _, problems = habits.check({"kinds": [k], "skipped": [{"id": "A1", "why": "说的是另一类"}]}, INDEX, said)
+        self.assertEqual(problems, [], "skipped with a reason is fine")
+        k["sections"]["依据怎么标"] = [{"text": "依据放在依据列", "from": ["A1"]}]   # cited, but not where it belongs
+        _, problems = habits.check({"kinds": [k]}, INDEX, said)
+        self.assertIn("说的是「结构」，要写进「结构」那一节", problems[0])
+
+    def test_a_pre_ai_document_has_to_be_among_the_examples(self):
+        _, problems = habits.check({"kinds": [kind_from_run(examples=["D2"])]}, INDEX)
+        self.assertIn("范例至少要有一份是那时的", problems[0])
+
+    def test_the_template_is_stored_readable_with_sources_and_a_version(self):
+        data = self.learnt()
+        md = (self.root / "state/specs/需求文档.md").read_text(encoding="utf-8")
+        self.assertIn("## 结构", md)
+        self.assertIn("整份按「背景、目标、需求、验收」四块写（来自", md)
+        self.assertIn("观己｜社区｜树洞 2.1｜需求", md)
+        self.assertEqual(data["history"][-1]["by"], "提炼")
+        self.assertTrue(specs._meta(self.root, "需求文档").get("template"))
+        self.assertTrue(Path(data["examples"][0]["path"]).is_file(), "an example is kept beside the templates")
+        card = next(s for s in specs.overview(self.root) if s["kind"] == "需求文档")
+        self.assertTrue(card["template"])
+        view = habits.overview(self.root, "需求文档")
+        self.assertTrue(any(s["type"] == "ai_chat" for s in view["sources"]))
+
+    def test_another_extraction_keeps_what_the_owner_wrote(self):
+        self.learnt()
+        md = habits.render(habits.load(self.root, "需求文档")) + "\n"
+        md = md.replace("## 标题", "## 标题")   # no-op guard: the readable form round-trips
+        edited = habits.parse(md)
+        edited["标题"] = ["标题照「观己｜模块｜主题」"]
+        text = "\n".join(f"## {s}\n" + "\n".join(f"- {l}" for l in lines) for s, lines in edited.items())
+        self.assertTrue(habits.owner_edit(self.root, "需求文档", text))
+        self.assertEqual(habits.load(self.root, "需求文档")["history"][-1]["by"], "本人")
+        clean, _ = habits.check({"kinds": [kind_from_run()]}, INDEX)
+        habits.apply(self.root, clean, INDEX, self.run_dir)
+        titles = [l["text"] for l in habits.load(self.root, "需求文档")["sections"]["标题"]]
+        self.assertEqual(titles, ["标题照「观己｜模块｜主题」"], "the owner's sentence stays")
+
+    def test_what_was_distilled_can_be_taken_back(self):
+        self.learnt()
+        change = habits.amend(self.root, "需求文档", "读者", "写给研发和设计开工用", why="读者")
+        habits.undo(self.root, "需求文档", 1)   # the distillation, under a later change of the owner's
+        data = habits.load(self.root, "需求文档")
+        self.assertEqual(list(data["sections"]), ["读者"], "what the owner changed since stays")
+        self.assertEqual(data["history"][-1]["undoes"], 1)
+        self.assertIsNone(habits.undo(self.root, "需求文档", data["history"][-1]["v"]), "an undo is not itself undone")
+        habits.undo(self.root, "需求文档", change["v"])
+        self.assertEqual(habits.load(self.root, "需求文档"), {}, "nothing left: no template for this kind")
+        self.assertFalse(specs._meta(self.root, "需求文档").get("template"))
+        self.assertIn("起步写法", habits.block(self.root, "需求文档"))
+
+    def test_the_old_spec_of_the_same_kind_is_folded_in_and_comes_back_on_undo(self):
+        specs.save(self.root, "产品需求", "## 结构\n1. 背景")
+        specs._set_meta(self.root, "产品需求", by="history", like="需求文档")
+        specs.save(self.root, "我的需求", "## 结构\n本人自己写的")   # by 本人: never folded away
+        old = habits.old_specs(self.root)
+        self.assertIn("产品需求", old)
+        self.assertNotIn("我的需求", old)
+        clean, _ = habits.check({"kinds": [kind_from_run(replaces=["产品需求", "我的需求", "不存在"])]}, INDEX, old=old)
+        self.assertEqual(clean[0]["replaces"], ["产品需求"])
+        habits.apply(self.root, clean, INDEX, self.run_dir)
+        self.assertNotIn("产品需求", specs.kinds(self.root), "one memory for one kind, not two")
+        self.assertEqual(habits.resolve(self.root, "产品需求"), "需求文档")
+        self.assertIn("并入了原来的「产品需求」规格", habits.load(self.root, "需求文档")["history"][-1]["why"])
+        habits.undo(self.root, "需求文档", 1)
+        self.assertEqual(specs.text(self.root, "产品需求"), "## 结构\n1. 背景", "taken back: the old spec is there again")
+        self.assertEqual(specs._meta(self.root, "产品需求").get("by"), "history")
+
+    def test_a_kind_named_differently_finds_the_owners_template(self):
+        self.learnt()
+        self.assertEqual(habits.resolve(self.root, "PRD"), "需求文档")
+        self.assertEqual(habits.resolve(self.root, "产品需求"), "需求文档")
+
+
+class Feedback(Base):
+    def test_feedback_changes_one_sentence_of_one_section_and_can_be_undone(self):
+        before = self.learnt()
+        change = habits.amend(self.root, "需求文档", "必有内容", "有界面就画原型：默认、加载失败、无内容三种状态各一张",
+                              why="原型只画了一张", source={"type": "feedback", "verdict": "要改", "at": "2026-12-01", "text": "原型只画了一张"})
+        self.assertEqual(change["section"], "必有内容")
+        self.assertEqual(change["before"], "有界面就画原型，每个状态一张")
+        after = habits.load(self.root, "需求文档")
+        for sec in habits.SECTIONS:
+            if sec != "必有内容":
+                self.assertEqual(after["sections"].get(sec), before["sections"].get(sec), sec)
+        self.assertEqual([l["text"] for l in after["sections"]["必有内容"]][1], "验收逐条可测", "the other sentence stays")
+        entry = after["history"][-1]
+        self.assertEqual((entry["by"], entry["why"], entry["v"]), ("反馈", "原型只画了一张", change["v"]))
+        self.assertIsNone(habits.amend(self.root, "需求文档", "必有内容", "有界面就画原型：默认、加载失败、无内容三种状态各一张"),
+                          "said already")
+        habits.undo(self.root, "需求文档", change["v"])
+        self.assertEqual([l["text"] for l in habits.load(self.root, "需求文档")["sections"]["必有内容"]],
+                         ["有界面就画原型，每个状态一张", "验收逐条可测"])
+        self.assertIsNone(habits.undo(self.root, "需求文档", change["v"]), "once")
+
+    def test_a_change_is_said_in_the_items_conversation_with_undo(self):
+        self.learnt()
+        change = habits.amend(self.root, "需求文档", "标题", "标题写成「观己｜模块｜主题 版本｜需求」", why="标题不对")
+        habits.tell(self.root, change, record_id="rec1")
+        said = [e for e in thread.history(self.root, ["rec1"])["rec1"]["messages"] if (e.get("url") or "").startswith(habits.UNDO)]
+        self.assertEqual(len(said), 1)
+        self.assertIn("改了「需求文档」记忆模板的「标题」", said[0]["text"])
+        self.assertEqual(habits.undo_link(said[0]["url"]), {"kind": "需求文档", "v": change["v"]})
+
+    def test_with_no_item_xiaoqing_says_it_in_its_own_chat_once(self):
+        from agent_matrix import xiaobo_chat
+        self.learnt()
+        change = habits.amend(self.root, "需求文档", "读者", "写给研发和设计开工用", why="读者")
+        habits.tell(self.root, change)
+        shown = [m for m in xiaobo_chat.messages(self.root) if m.get("undo")]
+        self.assertEqual(len(shown), 1)
+        self.assertEqual(shown[0]["undo"], {"kind": "需求文档", "v": change["v"]})
+        self.assertEqual(len([m for m in xiaobo_chat.messages(self.root) if m.get("undo")]), 1, "said once")
+
+    def test_a_learning_draft_lands_in_the_named_section(self):
+        from agent_matrix import memories
+        self.learnt()
+        got = memories.learn(self.root, [{"mode": "template", "kind": "PRD", "section": "依据怎么标",
+                                          "replace": "不写【1】这类编号引用", "with": "依据写在表格的「依据」列，不写编号引用",
+                                          "why": "这种【1】【5】的引用没人看"}], "learn-1", record_id="rec9")
+        self.assertEqual(got["added"], 1)
+        self.assertEqual([l["text"] for l in habits.load(self.root, "需求文档")["sections"]["依据怎么标"]],
+                         ["依据写在表格的「依据」列，不写编号引用"])
+        self.assertTrue(any((e.get("url") or "").startswith(habits.UNDO) for e in thread.history(self.root, ["rec9"])["rec9"]["messages"]))
+
+    def test_the_working_ais_own_notes_never_go_into_the_owners_template(self):
+        from agent_matrix import memories
+        self.learnt()
+        before = habits.load(self.root, "需求文档")["sections"]
+        memories.learn(self.root, [{"mode": "append", "kind": "需求文档", "body": "## 要求\n- 先写结论", "why": "我觉得"}], "item-rec1")
+        self.assertEqual(habits.load(self.root, "需求文档")["sections"], before)
+
+
+class TeamFeishu:
+    """The team's spec links to an example a search does not find; the search also finds an AI's draft and a spec of
+    the owner's that is already among their own documents."""
+    def __init__(self):
+        self.fetched = []
+
+    def _exec(self, argv):
+        if argv[:2] == ["docs", "+search"]:
+            hit = lambda t, token: {"title_highlighted": t, "result_meta": {"token": token, "doc_types": "DOCX", "owner_name": "同事",
+                                                                         "url": f"https://x.feishu.cn/wiki/{token}", "update_time_iso": "2026-11-20"}}
+            return {"results": [hit("观己｜统一命名与产品文档规范", "S" * 20), hit("AI 写的模板草稿", "M" * 20), hit("周会纪要", "W" * 20)]}
+        if argv[:2] == ["docs", "+fetch"]:
+            self.fetched.append(argv[3])
+            if argv[3].endswith("S" * 20):
+                return {"document": {"content": "## 正文最小模板\n背景、目标、需求、验收\n范例：[观己｜洞察卡｜保存分享 2.2｜需求](https://x.feishu.cn/wiki/" + "E" * 20 + ")"}}
+            return {"document": {"content": "## 用户现在卡在哪\n" + "现在、改成、规则。" * 40}}
+        raise AssertionError(argv)
+
+
+class Team(Base):
+    def test_the_teams_specs_are_found_and_their_examples_followed(self):
+        client = TeamFeishu()
+        got = habits.team_docs(self.root, client, kinds_=["需求文档"], made=({"M" * 20}, set()))
+        titles = {d["title"]: d for d in got}
+        self.assertEqual(set(titles), {"观己｜统一命名与产品文档规范", "观己｜洞察卡｜保存分享 2.2｜需求"})
+        self.assertEqual(titles["观己｜洞察卡｜保存分享 2.2｜需求"]["via"], "观己｜统一命名与产品文档规范", "found from the spec, not by a search")
+        self.assertEqual(titles["观己｜洞察卡｜保存分享 2.2｜需求"]["kind"], "需求文档")
+        self.assertEqual(habits.source_label(titles["观己｜洞察卡｜保存分享 2.2｜需求"]), "团队范例《观己｜洞察卡｜保存分享 2.2｜需求》")
+
+    def test_the_team_spec_is_given_in_its_own_words_after_the_owners_way(self):
+        index = {**INDEX, "T1": {"type": "team", "title": "观己｜统一命名与产品文档规范", "url": "https://x.feishu.cn/wiki/S", "by": "同事", "file": "素材/T1.md"}}
+        (self.run_dir / "素材/T1.md").write_text("## 正文最小模板\n不做事项、边界与异常、数据与埋点", encoding="utf-8")
+        k = kind_from_run(team=["T1", "D1"])
+        k["sections"]["必有内容"].append({"text": "需求里写不做事项、边界与异常（团队规范写的是单独成节，以本人为准）", "from": ["T1"]})
+        clean, problems = habits.check({"kinds": [k]}, index, habits.explicit(index, self.run_dir))
+        self.assertEqual(problems, [])
+        self.assertEqual(clean[0]["team"], ["T1"], "only the team's documents")
+        habits.apply(self.root, clean, index, self.run_dir)
+        md = habits.render(habits.load(self.root, "需求文档"))
+        self.assertIn("（来自团队规范《观己｜统一命名与产品文档规范》）", md)
+        self.assertIn("## " + habits.TEAM_HEAD, md)
+        text = habits.block(self.root, "需求文档")
+        self.assertIn("### 团队规范原文：《观己｜统一命名与产品文档规范》（补充：和上面本人的写法冲突时以本人为准", text)
+        self.assertIn("> 不做事项、边界与异常、数据与埋点", text)
+        self.assertLess(text.index("## 结构"), text.index("团队规范原文"), "the owner's way first")
+
+
+class OtherAIs(Base):
+    def test_a_document_another_ai_created_is_its_draft_not_the_owners_writing(self):
+        chat = self.root / ".claude/projects/-Users-me-Angles"
+        chat.mkdir(parents=True)
+        rows = [
+            {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_create01", "input": {
+                "command": "lark-cli docs +create --title 小组件需求 --content @prd.md --as user"}}]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_create01", "content":
+                '{"document": {"document_id": "' + "U" * 22 + '", "url": "https://x.feishu.cn/docx/' + "U" * 22 + '"}}'}]}},
+            {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_update02", "input": {
+                "command": "lark-cli docs +update --doc https://x.feishu.cn/wiki/" + "K" * 22 + " --command append"}}]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_update02", "content":
+                "https://x.feishu.cn/wiki/" + "K" * 22}]}},
+        ]
+        (chat / "s1.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+        self.assertEqual(habits.ai_created(["ai:claude"], home=self.root), {"U" * 22}, "an edit of the owner's page is not a draft")
+        self.assertEqual(habits.ai_created([], home=self.root), set(), "only where the owner agreed to be read")
+        self.assertEqual(habits._doc_token({"icon_info": json.dumps({"token": "U" * 22})}), "U" * 22)
+
+
+class LongConversations(Base):
+    def test_what_was_said_early_in_a_long_conversation_stays(self):
+        import sqlite3
+        from datetime import datetime, timedelta
+        base = self.root / "Library/Application Support/Cindy"
+        base.mkdir(parents=True)
+        db = sqlite3.connect(base / "cindy-test.db")
+        db.execute("CREATE TABLE sessions (id TEXT, title TEXT, source TEXT, orca_role TEXT)")
+        db.execute("CREATE TABLE messages (session_id TEXT, role TEXT, content TEXT, created_at INTEGER)")
+        db.execute("INSERT INTO sessions VALUES ('lead', '会议与待办自动化', 'desktop', 'lead')")
+        day1 = datetime.now() - timedelta(days=2)
+        ms = lambda d: int(d.timestamp() * 1000)
+        db.execute("INSERT INTO messages VALUES ('lead', 'user', ?, ?)", (json.dumps({"text": SAID}), ms(day1)))
+        for i in range(12):   # a busy day after it
+            db.execute("INSERT INTO messages VALUES ('lead', 'user', ?, ?)", (json.dumps({"text": f"周报要写成表格，第 {i} 条"}), ms(day1 + timedelta(days=1, minutes=i))))
+        db.execute("INSERT INTO messages VALUES ('lead', 'user', ?, ?)",
+                   (json.dumps({"orcaSource": "worker", "content": "需求文档我按背景写成了表格"}), ms(day1 + timedelta(days=1, hours=2))))
+        db.commit()
+        db.close()
+        got = habits.ai_chats(self.root, ["ai:cindy"], home=self.root)
+        self.assertEqual(len(got), 2, "one per conversation and day")
+        self.assertTrue(any(SAID in g["text"] for g in got), "the early words are not pushed out by later ones")
+        self.assertFalse(any("我按背景写成了表格" in g["text"] for g in got), "what a worker reported is not the owner's")
+        self.assertEqual(habits.ai_chats(self.root, ["ai:claude"], home=self.root), [], "Cindy only when the owner agreed to it")
+
+
+class Giving(Base):
+    def test_the_ai_gets_the_owners_way_with_sources_and_an_example(self):
+        self.learnt()
+        text = habits.block(self.root, "PRD")
+        self.assertIn("## 本人的「需求文档」写法（照这个写）", text)
+        self.assertIn("《观己｜社区｜树洞 2.1｜需求》", text)
+        self.assertIn("本人自己写的范例", text)
+        self.assertTrue(habits.prototype_wanted(self.root, "需求文档"))
+
+    def test_with_no_history_the_starter_says_it_is_only_that(self):
+        text = habits.block(self.root, "需求文档")
+        self.assertIn("起步写法", text)
+        self.assertIn("背景", text)
+        self.assertTrue(habits.prototype_wanted(self.root, "需求文档"), "a requirements document shows screens")
+
+
+OLD_176 = """# 五、2.4 首批需求：桌面小组件
+
+本稿已按本人要求改写，回填到 2.4 文档。
+
+## 五、2.4 首批需求
+小组件尺寸遵循苹果规范【1】【5】，点击小组件进入 App[3]。
+"""
+
+GOOD = """# 观己｜工具｜桌面小组件 2.4｜需求
+
+## 背景
+用户每天打开 App 才能看到今日运势。
+
+## 目标
+不打开 App 也能看到。
+
+## 需求
+需求一：小组件，点击进入今日运势页面。
+
+![默认状态](原型/01-默认.png)
+
+## 验收
+1. 添加小组件后显示今日运势。
+"""
+
+
+class Checking(Base):
+    def test_the_old_176_draft_fails_the_floor(self):
+        problems = habits.floor_problems(OLD_176, "撰写桌面小组件需求文档")
+        joined = "；".join(problems)
+        self.assertIn("引用编号", joined)
+        self.assertIn("章节编号", joined)
+        self.assertIn("做的过程", joined)
+        self.assertEqual(habits.floor_problems(GOOD, "撰写桌面小组件需求文档"), [])
+        self.assertIn("标题「撰写桌面小组件需求文档」是任务名", "".join(habits.floor_problems("# 撰写桌面小组件需求文档\n正文")))
+
+    def test_what_a_normal_document_says_is_not_taken_for_a_breach(self):
+        normal = """# 观己｜工具｜打卡提醒 2.4｜需求
+
+## 背景
+上线日期见版本计划 [2026-12-07]，依据：[苹果小组件规范](https://developer.apple.com/design/widgets)。
+
+## 需求
+【1】首页入口：点开显示「我已经打卡了」。
+【2】这一轮抽卡结束后提醒；发布前实习生按清单自查。
+"""
+        self.assertEqual(habits.floor_problems(normal, "撰写打卡提醒需求"), [])
+        self.assertEqual(habits.floor_problems("白桦书店每天九点开门，请九点再来。"), [], "a short answer is not a document")
+        self.assertIn("引用编号", "".join(habits.floor_problems(normal + "\n留存会提升。[3]\n")))
+        self.assertIn("做的过程", "".join(habits.floor_problems(normal + "\n本稿由本人评审后交小清回填至会员方案。\n")))
+
+    def test_a_document_with_screens_needs_its_prototypes(self):
+        work = self.root / "w"
+        work.mkdir()
+        self.assertIn("原型图", habits.prototype_problem("# 标题\n点击按钮", work, True))
+        self.assertIn("不在文件夹里", habits.prototype_problem(GOOD, work, True))
+        (work / "原型").mkdir()
+        (work / "原型/01-默认.png").write_bytes(b"png")
+        self.assertEqual(habits.prototype_problem(GOOD, work, True), "")
+        self.assertEqual(habits.prototype_problem("# 标题", work, False), "")
+
+    def test_a_document_that_breaks_the_floor_is_sent_back(self):
+        from agent_matrix import itemwork
+        work = self.root / "state/work/rec1"
+        work.mkdir(parents=True)
+        (work / "交付.md").write_text(OLD_176, encoding="utf-8")
+        (work / "结果.json").write_text(json.dumps({"outcome": "done", "form": "文档", "summary": "写好了",
+                                                   "sources": ["https://x.feishu.cn/docx/a1"]}, ensure_ascii=False), encoding="utf-8")
+        _, problem = itemwork.check_result(work, {"record_id": "rec1"}, self.root)
+        self.assertIn("交付的底线没守住", problem or "")
+        self.assertIn("引用编号", problem)
+
+
+class Publishing(unittest.TestCase):
+    def test_a_document_is_cut_where_it_shows_its_prototypes(self):
+        from agent_matrix import prework
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "交付.md"
+            (Path(tmp) / "原型").mkdir()
+            (Path(tmp) / "原型/01-默认.png").write_bytes(b"png")
+            text = GOOD + "\n![不在的图](原型/02.png)\n![网图](https://x/y.png)\n尾巴"
+            parts = prework._parts(path, text)
+            self.assertEqual(len(parts), 2)
+            self.assertTrue(parts[0][0].endswith("点击进入今日运势页面。\n\n"))
+            self.assertEqual((parts[0][1].name, parts[0][2]), ("01-默认.png", "默认状态"))
+            self.assertIn("## 验收", parts[1][0])
+            self.assertIn("![不在的图](原型/02.png)", parts[1][0], "a picture that is not there stays as written")
+            self.assertIsNone(parts[1][1])
+            self.assertEqual(prework._parts(path, "# 无图\n正文"), [("# 无图\n正文", None, "")])
+
+
+class Wireframe(unittest.TestCase):
+    def test_a_page_is_drawn_at_its_width_by_the_browser(self):
+        from agent_matrix import wireframe
+        calls = []
+
+        def run(argv, **kw):
+            calls.append(argv)
+            Path(next(a for a in argv if a.startswith("--screenshot=")).split("=", 1)[1]).write_bytes(b"png")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "01-默认.html"
+            src.write_text('<html><head></head><body style="width:390px">x</body></html>', encoding="utf-8")
+            out = wireframe.render(src, run=run, chrome="/bin/chrome")
+            self.assertEqual(out, src.with_suffix(".png").resolve())
+            self.assertTrue(out.is_file())
+            self.assertIn("--force-device-scale-factor=2", calls[0])
+            self.assertTrue(any(a.startswith("--window-size=390,") for a in calls[0]), calls[0])
+
+    def test_no_browser_says_so(self):
+        from agent_matrix import wireframe
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "a.html"
+            src.write_text("<p>x</p>", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                wireframe.render(src, run=lambda *a, **k: None, chrome="/bin/chrome")
+
+
+if __name__ == "__main__":
+    unittest.main()

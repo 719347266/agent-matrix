@@ -849,11 +849,9 @@ class Listener:
         if self.every("approvals", 5):
             self.push_approvals(cfg, no_feishu)   # card taps arrive only where the Feishu events run
         if self.every("expected", 600):
-            try:  # 预计会遇到的事: told the day before and on the day (local only; once per day per thing)
+            try:
                 from . import versions
-                told = versions.expected_due(self.root)
-                if told:
-                    log("expected", "due", told)
+                versions.expire_expected(self.root)
             except Exception as exc:
                 log("expected failed", type(exc).__name__, str(exc)[:200])
         if self.every("keydates", 600):

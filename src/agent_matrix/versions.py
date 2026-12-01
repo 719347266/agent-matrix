@@ -5,6 +5,7 @@ Items sit in one version; each version also keeps what is expected to come up in
 drives 小清 proposes all of this from the owner's project table and items (drive: kind "organize"); the owner's own
 placing always wins over the AI's. Kept on this computer only (state/xinxiang.db).
 """
+from contextlib import closing
 from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
@@ -14,8 +15,9 @@ from . import db as database
 from . import projects as project_store
 from .timeutil import TZ
 
-STATUS = {"current": "当前", "next": "下一版", "planned": "规划中", "done": "已完成"}
-ORDER = ["current", "next", "planned", "done"]
+from .project_memory import STATUS
+
+ORDER = ["current", "review", "next", "planned", "done"]
 OWNER, AI = "本人", "AI"
 
 
@@ -33,7 +35,7 @@ def status_of(text):
     for key, label in STATUS.items():
         if text in (key, label):
             return key
-    return {"进行中": "current", "开发中": "current", "已上线": "done", "已发布": "done", "完成": "done", "下个版本": "next", "下一个": "next"}.get(text, "planned")
+    return {"提审中": "review", "审核中": "review", "已结束": "done", "进行中": "current", "开发中": "current", "已上线": "done", "已发布": "done", "完成": "done", "下个版本": "next", "下一个": "next"}.get(text, "planned")
 
 
 def upsert(root, project, name, status="planned", period="", note="", source=AI):
@@ -41,16 +43,23 @@ def upsert(root, project, name, status="planned", period="", note="", source=AI)
     name = " ".join(str(name or "").split())[:40]
     if not name:
         return None
+    if status_of(status) in ("current","next") and any(term in str(note) for term in ("目前提审中","目前审核中","已提交审核，等待")):
+        status = "review"
     pid = project if isinstance(project, int) else project_store.create(root, project)
     db = _db(root)
     try:
         with db:
+            db.execute("BEGIN IMMEDIATE")
+            locked = db.execute("SELECT id FROM versions WHERE project_id=? AND owner_edited=1 AND (name=? OR owner_name=?)",
+                                (pid, name, name)).fetchone()
+            if locked:
+                return locked[0]
             db.execute("INSERT INTO versions (project_id, name, status, period, note, source, created) VALUES (?,?,?,?,?,?,?) "
                        "ON CONFLICT(project_id, name) DO UPDATE SET status=excluded.status, "
                        "period=coalesce(nullif(excluded.period,''), period), note=coalesce(nullif(excluded.note,''), note)",
                        (pid, name, status_of(status), str(period or "")[:40], str(note or "")[:200], source, _now()))
             if status_of(status) == "current":   # one current version per project
-                db.execute("UPDATE versions SET status='done' WHERE project_id=? AND name<>? AND status='current'", (pid, name))
+                db.execute("UPDATE versions SET status='done' WHERE project_id=? AND name<>? AND status='current' AND owner_edited=0", (pid, name))
             return db.execute("SELECT id FROM versions WHERE project_id=? AND name=?", (pid, name)).fetchone()[0]
     finally:
         db.close()
@@ -93,60 +102,77 @@ def due_date(text, today=None):
     return None
 
 
-def expect(root, version_id, title, why="", due=""):
-    """Something expected to come up in a version. Said again: a new reason or date fills in what was missing
-    or out of date; whether it is still open is left alone."""
+def expect(root, version_id, title, why="", due="", *, ref="", row="", owner=False):
+    """One grounded, explicitly assigned action per source row and version, even if the wording changes."""
+    if owner is not True or not isinstance(ref, str) or not re.fullmatch(r"https?://[^\s<>]+", ref):
+        return False
     title = " ".join(str(title or "").split())[:80]
-    if not title or not version_id:
-        return
+    row = str(row or "").strip()[:160]
+    if not row or not title or not str(why or "").strip() or not version_id:
+        return False
     day = due_date(due)
-    due = day.isoformat() if day else str(due or "").strip()[:20]
-    db = _db(root)
-    try:
-        with db:
-            db.execute("INSERT INTO expected (version_id, title, why, due, created) VALUES (?,?,?,?,?) ON CONFLICT(version_id, title) "
-                       "DO UPDATE SET why=coalesce(nullif(excluded.why,''), why), due=coalesce(nullif(excluded.due,''), due)",
-                       (int(version_id), title, str(why or "")[:200], due, _now()))
-    finally:
-        db.close()
+    with closing(_db(root)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        ver = db.execute("SELECT status FROM versions WHERE id=?", (version_id,)).fetchone()
+        if not ver or ver[0] in ("done","review") or day and day < datetime.now(TZ).date():
+            return False
+        source = ref+"\n"+row
+        prior = db.execute("SELECT id,status FROM expected WHERE version_id=? AND source_ref=?", (version_id, source)).fetchone()
+        if prior:
+            if prior[1] == "open":
+                db.execute("UPDATE expected SET why=?,due=coalesce(nullif(?,''),due),created=? WHERE id=?",
+                           (str(why)[:500],day.isoformat() if day else "",_now(),prior[0]))
+            return False
+        if db.execute("UPDATE expected SET status='open',source_ref=?,why=?,due=?,created=? WHERE version_id=? AND title=? "
+                      "AND source_ref IS NULL AND status='archived'",
+                      (source,str(why)[:500],day.isoformat() if day else "",_now(),version_id,title)).rowcount:
+            return True
+        return bool(db.execute("INSERT OR IGNORE INTO expected (version_id,title,why,due,created,source_ref) VALUES(?,?,?,?,?,?)",
+                               (version_id,title,str(why)[:500],day.isoformat() if day else "",_now(),source)).rowcount)
 
 
-def expected_due(root, today=None):
-    """Open expected things whose date is tomorrow or today: one message in 小清 the day before and one on the day.
-    Each (thing, day) is noted in meta once told, so running this often still tells each only once a day."""
-    from . import inbox
+def expire_expected(root, today=None):
     today = today or datetime.now(TZ).date()
-    db = _db(root)
-    try:
-        rows = db.execute("SELECT e.id, e.title, e.why, e.due, v.name, p.name FROM expected e JOIN versions v ON v.id=e.version_id "
-                          "JOIN projects p ON p.id=v.project_id WHERE e.status='open' AND coalesce(e.due,'')<>''").fetchall()
-        told = []
-        for eid, title, why, due, version, project in rows:
-            day = due_date(due, today)
-            if day not in (today, today + timedelta(days=1)):
-                continue
-            key = f"expected-due:{eid}:{today.isoformat()}"
-            if db.execute("SELECT 1 FROM meta WHERE key=?", (key,)).fetchone():
-                continue
-            when = "今天" if day == today else "明天"
-            inbox.add(root, key,
-                      f"预计会遇到的事{when}到期：{title}\n{project} · {version}，{day.month} 月 {day.day} 日" + (f"\n为什么：{why}" if why else ""),
-                      kind="system")
-            with db:
-                db.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?,?)", (key, _now()))
-            told.append(eid)
-        return told
-    finally:
-        db.close()
+    with closing(_db(root)) as db, db:
+        db.execute("UPDATE expected SET status='archived' WHERE status='open' AND "
+                   "(source_ref IS NULL OR (due<>'' AND due<?) OR (due='' AND substr(created,1,10)<?) OR version_id IN "
+                   "(SELECT v.id FROM versions v JOIN projects p ON p.id=v.project_id WHERE v.status IN ('done','review') OR p.active=0))",
+                   (today.isoformat(), (today-timedelta(days=30)).isoformat()))
 
 
-def set_expected(root, expected_id, status):
-    db = _db(root)
-    try:
-        with db:
-            db.execute("UPDATE expected SET status=? WHERE id=?", (status if status in ("open", "done", "dropped") else "open", int(expected_id)))
-    finally:
-        db.close()
+def suggestions(root):
+    today = datetime.now(TZ).date()
+    with closing(_db(root)) as db:
+        rows = db.execute("SELECT e.id,e.title,e.why,e.source_ref,e.due,p.id,p.name,coalesce(v.owner_name,v.name) "
+                          "FROM expected e JOIN versions v ON v.id=e.version_id JOIN projects p ON p.id=v.project_id "
+                          "WHERE p.active=1 AND e.source_ref IS NOT NULL AND (e.status='accepting' OR (e.status='open' "
+                          "AND v.status NOT IN ('done','review') AND (e.due>=? OR (e.due='' AND substr(e.created,1,10)>=?)))) "
+                          "ORDER BY e.id DESC", (today.isoformat(), (today-timedelta(days=30)).isoformat()))
+        return [dict(id=i, title=t, why=w, url=ref.split("\n")[0], due=due, project_id=pid, project=p, version=v)
+                for i,t,w,ref,due,pid,p,v in rows]
+
+
+def decide_expected(root, eid, action, create_item):
+    from .models import MatrixError
+    if action not in ("accept","ignore"):
+        raise MatrixError("请选择加为事项或忽略。")
+    expire_expected(root)
+    with closing(_db(root)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        entry = db.execute("SELECT status,version_id,title,due,why,source_ref FROM expected WHERE id=?", (eid,)).fetchone()
+        if not entry:
+            raise MatrixError("找不到这条建议。")
+        status,vid,title,due,why,ref = entry
+        if (status,action) in (("done","accept"),("dropped","ignore")):
+            return
+        if status!="open" and (status,action)!=("accepting","accept"):
+            raise MatrixError("这条建议已处理或已过期，请刷新。")
+        db.execute("UPDATE expected SET status=? WHERE id=?", ("dropped" if action=="ignore" else "accepting",eid))
+    if action=="accept":
+        result = create_item(root,title,due=due,note=why+"\n"+ref.split("\n")[0],request_id=f"expected-{eid}")
+        place(root,result["record_id"],vid,by=OWNER)
+        with closing(_db(root)) as db, db:
+            db.execute("UPDATE expected SET status='done' WHERE id=?", (eid,))
 
 
 def all(root):
@@ -161,7 +187,7 @@ def all(root):
         for eid, vid, title, why, due, status in db.execute("SELECT id, version_id, title, why, due, status FROM expected ORDER BY id"):
             exp.setdefault(vid, []).append({"id": eid, "title": title, "why": why or "", "due": due or "", "status": status})
         out = []
-        for vid, pid, name, status, period, note in db.execute("SELECT id, project_id, name, status, period, note FROM versions ORDER BY id DESC"):
+        for vid, pid, name, status, period, note in db.execute("SELECT id, project_id, coalesce(owner_name,name), status, period, note FROM versions ORDER BY id DESC"):
             if pid not in names:
                 continue
             out.append({"id": vid, "project_id": pid, "project": names[pid][0], "color": names[pid][1], "name": name, "status": status,
@@ -176,7 +202,7 @@ def all(root):
 def of(root, record_id):
     db = _db(root)
     try:
-        row = db.execute("SELECT v.id, v.name, v.status, p.name FROM item_versions iv JOIN versions v ON v.id=iv.version_id "
+        row = db.execute("SELECT v.id, coalesce(v.owner_name,v.name), v.status, p.name FROM item_versions iv JOIN versions v ON v.id=iv.version_id "
                          "JOIN projects p ON p.id=v.project_id WHERE iv.record_id=?", (record_id,)).fetchone()
         return {"id": row[0], "name": row[1], "status": row[2], "project": row[3]} if row else None
     finally:
@@ -185,9 +211,18 @@ def of(root, record_id):
 
 def context_text(root, record_id, rows_by_rid=None, limit=12):
     """For the AI doing one item: which version it belongs to, what else is in that version and what is expected."""
+    from . import project_memory
     me = of(root, record_id)
-    if not me:
-        return ""
+    project = project_store.project_for_item(root, record_id, list((rows_by_rid or {}).values()))
+    background = ""
+    if project:
+        with closing(_db(root)) as db:
+            facts = project_memory.card(root, db, project["id"], project["name"])
+        background = project_memory.as_text(facts)
+        if background:
+            background = f"## 项目背景 · {project['name']}\n{background}\n\n"
+    if not me or not project or project["name"] != me["project"]:
+        return background
     version = next((v for v in all(root) if v["id"] == me["id"]), None)
     rows_by_rid = rows_by_rid or {}
     others = [x["rid"] for x in (version or {}).get("items", []) if x["rid"] != record_id][:limit]
@@ -203,11 +238,7 @@ def context_text(root, record_id, rows_by_rid=None, limit=12):
             state = row.get("状态") or ""
             state = state[0] if isinstance(state, list) and state else state
             lines.append(f"- {title}{'（' + state + '）' if state else ''}")
-    open_exp = [e for e in (version or {}).get("expected", []) if e["status"] == "open"]
-    if open_exp:
-        lines.append("这个版本预计还会遇到：")
-        lines += [f"- {e['title']}{'（' + e['why'] + '）' if e['why'] else ''}" for e in open_exp[:6]]
-    return "\n".join(lines) + "\n\n"
+    return background + "\n".join(lines) + "\n\n"
 
 
 # ---- asking the AI to sort it all out ------------------------------------------------------------------------

@@ -47,7 +47,7 @@ class Handoff(unittest.TestCase):
                              ("Cindy", "cindy"), ("Cursor", "driver:Cursor"), ("", aidrivers.HANDOFF)):
             self.assertEqual(aidrivers.resolve(self.root, typed), value, typed)
         self.assertEqual([aidrivers.label(v) for v in ("driver:Cursor", "claude", "cindy", aidrivers.HANDOFF)],
-                         ["Cursor", "本机 Claude", "Cindy", "等另一个 AI 来接"])
+                         ["Cursor", "Claude", "Cindy", "等另一个 AI 来接"])
 
     def test_handing_over_a_running_item_stops_that_run_and_writes_why(self):
         job = {"id": "item-r1-aaaa", "kind": "item", "title": "写周报", "n": 7, "folder": str(self.root), "status": "open",
@@ -75,7 +75,7 @@ class Handoff(unittest.TestCase):
         self.assertNotIn("message", out)                                    # a local AI needs no message
         said = drive.submit(self.root, None, job2["id"])
         self.assertEqual(said["status"], "cancelled")
-        self.assertIn("本人把这件事交给了 本机 Gemini", said["note"])
+        self.assertIn("本人把这件事交给了 Gemini", said["note"])
 
     def test_handing_it_to_the_usual_ai_makes_it_follow_the_settings_again(self):
         aidrivers.assign(self.root, "r1", "driver:Cursor")

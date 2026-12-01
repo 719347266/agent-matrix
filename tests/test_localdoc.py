@@ -24,6 +24,18 @@ DOC = """# 周会议程
 
 
 class LocalDocTest(unittest.TestCase):
+    def test_item_document_only_reads_owner_documents_for_the_selected_item(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            item = base / "r1"
+            item.mkdir()
+            (item / "交付.md").write_text("需求正文", encoding="utf-8")
+            (item / "自审.md").symlink_to(base / "other.md")
+            (base / "other.md").write_text("other", encoding="utf-8")
+            self.assertEqual(localdoc.work_document([base], "r1", "交付.md"), "需求正文")
+            for rid, name in [("r2", "交付.md"), ("r1", "自审.md"), ("r1", "../other.md"), ("..", "交付.md"), ("r1", "任务单.md")]:
+                self.assertIsNone(localdoc.work_document([base], rid, name))
+
     def test_saved_once_per_content_and_read_back(self):
         with tempfile.TemporaryDirectory() as d:
             url = localdoc.save(d, "recA", DOC.encode(), 47800)

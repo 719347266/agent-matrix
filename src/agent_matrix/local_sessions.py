@@ -454,7 +454,7 @@ def write_context(root, item, history="", *, buddy=False):
             lines += ["", "## 这件事之前的对话（小清记录）", history]
         said = _gpt_said(root, item["record_id"])
         if said:
-            lines += ["", "## 本机 GPT 之前做这件事时说的话", *said]
+            lines += ["", "## Codex 之前做这件事时说的话", *said]
         (folder / "事件.md").write_text(told, encoding="utf-8")
         (folder / "小清事项.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         guide = (f"这个文件夹是小清事项 #{item['n']}「{item.get('title') or ''}」的工作文件夹。下面是这件事的简报，照它接着做，不要从头来；"
@@ -485,7 +485,7 @@ def write_context(root, item, history="", *, buddy=False):
         lines += ["", "## 这件事之前的对话（小清记录）", history]
     said = _gpt_said(root, item["record_id"])
     if said:
-        lines += ["", "## 本机 GPT 之前做这件事时说的话", *said]
+        lines += ["", "## Codex 之前做这件事时说的话", *said]
     (folder / "小清事项.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     guide = (f"这个文件夹是小清事项 #{item['n']}「{item.get('title') or ''}」的工作文件夹。\n"
              "接手时先读 小清事项.md：里面有来龙去脉、之前的对话和已经做出的东西。接着往下做，不要从头来；"

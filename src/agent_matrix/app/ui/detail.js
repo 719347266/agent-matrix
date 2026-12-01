@@ -76,43 +76,17 @@ function closedText(i){
   if(c) return `${esc(String(c.at).slice(5,16).replace("T"," ").replace("-","/"))}，${esc(c.by)}${esc(c.how||"")}`;
   return i.finished_at?`${esc(i.finished_at.slice(5).replace("-","/"))}，未记录完成人`:"未记录完成人";
 }
-function durationLabel(seconds){
-  if(!Number.isFinite(seconds)||seconds<0) return "";
-  if(seconds<60) return "不到 1 分钟";
-  const minutes=Math.floor(seconds/60);
-  if(minutes<60) return minutes+" 分钟";
-  if(minutes<1440) return Math.floor(minutes/60)+" 小时"+(minutes%60?" "+minutes%60+" 分钟":"");
-  return Math.floor(minutes/1440)+" 天"+(Math.floor(minutes%1440/60)?" "+Math.floor(minutes%1440/60)+" 小时":"");
-}
-function replyTimingLine(t,done){
-  const sent=Date.parse(t.sent_at), taken=Date.parse(t.pickup_at), end=done?Date.parse(t.reply_at):Date.now();
-  const total=durationLabel((end-sent)/1000); if(!total) return "";
-  const parts=[done?"从留言到首次回复或交付："+total:"留言已等 "+total];
-  if(Number.isFinite(taken)&&sent<=taken&&taken<=end){
-    parts.push("首次处理记录距留言 "+durationLabel((taken-sent)/1000));
-  }
-  const summary=D.reply_timing_summary;
-  const ref=summary?.replies?`<details><summary>近 ${Number(summary.days)} 天的记录</summary>${Number(summary.replies)} 轮有回复，耗时中位数 ${(summary.median_reply_seconds/60).toFixed(1)} 分钟。${summary.pickups?`其中 ${Number(summary.pickups)} 轮有处理记录，首次处理距留言的中位数为 ${(summary.median_pickup_seconds/60).toFixed(1)} 分钟。`:""}</details>`:"";
-  return `<div class="${done?"reply-state":"reply-timing"}">${parts.join("；")}。${ref}</div>`;
-}
 function replyState(i){
-  const th=D.threads[i.n]||[]; let k=-1;
-  th.forEach((m,x)=>{ if(m.from==="me"&&m.kind!=="note") k=x; });
-  const t=i.reply_timing;
-  if(t?.reply_at) return replyTimingLine(t,true);
-  if(k<0||["完成","取消"].includes(i.status)) return "";
-  if(Object.hasOwn(i,"reply_timing")&&!t) return "";
-  if(th.slice(k+1).some(m=>m.kind==="deliver"||(m.from==="ai"&&["say","ask"].includes(m.kind)))) return "";
-  let text, tone="";
-  if(i.who!=="AI") text="已记为补充材料。这件事没有交给 AI，不会产生回复。";
-  else if(isWorking(i)){ const c=jobOf(i); text=esc(c.driver||"AI")+" 已接手："+esc(String(c.step||"处理中").replace(/^\d\/4\s*/,""))+"。完成本轮后回复。"; tone="blue"; }
-  else if(blockedAI(i)) {text="AI 遇到阻碍："+esc(i.blocker||"等待补充材料");tone="amber";}
-  else if(i.status==="待确认") text="执行方或任务信息还待确认，尚未开工。";
-  else if(D.settings && D.settings.prework_enabled===false) { text="AI 执行开关已关闭，请在「设置 → AI 执行」中开启。"; tone="amber"; }
-  else if(D.settings?.builtin_driver===false) { text="本机 AI 已关闭，等待外部 AI 领取。"; tone="amber"; }
-  else { const q=(D.worker&&D.worker.queue)||[], pos=q.indexOf(i.n); text=pos>=0?"已排队，前面有 "+pos+" 件。":"已记录，尚未收到 AI 接手回执。"; tone="amber"; }
-  const expects=i.who==="AI" && i.status!=="待确认";
-  return `<div class="reply-state ${tone}">${text}${expects&&t?replyTimingLine(t,false):""}</div>`;
+  if(!i || i.who!=="AI" || ["完成","取消","待确认"].includes(i.status) || planWaits(i) || isWorking(i)) return "";
+  let text="";
+  if(blockedAI(i)) text="AI 需要你的帮助："+(i.blocker||"请补充材料后继续");
+  else if(D.settings?.prework_enabled===false) text="AI 执行已关闭，可在设置中开启。";
+  else if(D.settings?.builtin_driver===false) text="本机 AI 已关闭，可在设置中开启。";
+  else{
+    const pos=(D.worker?.queue||[]).indexOf(i.n);
+    if(pos>=0) text=`已排队，前面有 ${pos} 件。`;
+  }
+  return text?`<div class="xc-notice" role="status">${esc(text)}</div>`:"";
 }
 function sessionControl(s, css, label, original=false){
   if(!s.can_open) return "";
@@ -126,7 +100,7 @@ function sessionControl(s, css, label, original=false){
 const CHAT_IN={chatgpt:"ChatGPT",codex:"ChatGPT",claude:"Claude",cindy:"Cindy",terminal:"终端"};
 function chatOnBtn(s,css="btn",compact=false){
   if(!s||!s.can_open||!s.open_with) return "";
-  const label=s.open_with==="link"?"打开原对话 ↗":compact?"接着聊 ↗":s.open_with==="terminal"?"在终端中接着聊 ↗":`在 ${CHAT_IN[s.open_with]} 中接着聊 ↗`;
+  const label=!compact&&s.driver?.includes(" · ")?`在 ${esc(s.driver)} 中接着聊 ↗`:s.open_with==="link"?"打开原对话 ↗":compact?"接着聊 ↗":s.open_with==="terminal"?"在终端中接着聊 ↗":`在 ${CHAT_IN[s.open_with]} 中接着聊 ↗`;
   return `<button type="button" class="${css}" data-job="${esc(s.native_job||s.job||s.id)}" onclick="event.stopPropagation();continueChat(this.dataset.job)">${label}</button>`;
 }
 async function continueChat(job){
@@ -137,7 +111,13 @@ async function continueChat(job){
     toast(r.opened==="terminal"?"已在终端中接上这段对话":`已在 ${CHAT_IN[r.opened]||"桌面端"} 中打开这段对话`);
   }catch(e){ toast(`${e.message||"打不开这段对话"} 下面是原文。`); openTranscript(job); }
 }
-const latestChat = i => (i.sessions||[]).find(s=>s.can_open&&s.open_with);   // newest first
+function latestChat(i){
+  const sessions=(i.sessions||[]).filter(s=>s.can_open&&s.open_with);
+  const active=isWorking(i)&&jobOf(i);
+  if(!active) return sessions[0];
+  if(active.job) return sessions.find(s=>s.job===active.job);
+  return sessions.find(s=>s.status==="open" && s.driver===active.driver);
+}   // newest first
 const handedChat = i => (i.sessions||[]).find(s=>s.job===i.handed?.job&&s.can_open&&s.open_with)||latestChat(i);
 /* 聊完了，接着做：本人在原对话里聊定了，交回给 AI；summary 是点选的方向（交接时列的那几个） */
 async function chatDone(n,summary=""){
@@ -251,35 +231,40 @@ function briefView(b,i){
 function viewPlan(n){
   S.viewingPlan=n;
   if(S.item!==n) openItem(n);
-  S.detailInfo={n,key:"ai"}; render();
+  render();
   setTimeout(()=>{ const el=$("#plan-"+n); if(el) scrollInPane(el,"start",true); },80);   // 只滚详情这一栏
 }
 /* 等本人确认的计划：作为对话里最新的一条，完整写出来，按钮紧跟在计划下面 */
 function planPending(i){
   if(!planWaits(i)) return "";
-  const keep=S.planOpen; S.planOpen=i.n; const plan=planCard(i); S.planOpen=keep;
-  const A=TERM.act;
-  const h=i.plan.handoff||{};
-  return `<div class="plan-pending" id="plan-${i.n}" data-msg="plan">${plan}${h.choices?.length?`<div class="pp-pick"><b>选一个方向开始</b>${choiceChips(i,h.choices,false)}</div>`:""}<div class="pp-acts">${btn(i,[A.planOk,"plan_ok","pri"])}${btn(i,[A.planEdit,"add","","说明调整意见，小清将重新生成计划"])}</div>${inlineForm(i,"plan")}</div>`;
+  const p=i.plan;
+  return `<article class="xc-plan plan-pending" id="plan-${i.n}" data-msg="plan"><header><strong>执行计划</strong><span class="plan-version">v${p.rounds||1}</span>${p.at?`<time>${esc(p.at)}</time>`:""}<span class="pill amber">待你确认</span></header>${planCard(i,true)}${planActions(i)}</article>`;
 }
-function planCard(i){
+function planActions(i){
+  const A=TERM.act, h=i.plan.handoff||{};
+  return `${h.choices?.length?`<div class="pp-pick"><b>选一个方向开始</b>${choiceChips(i,h.choices,false)}</div>`:""}<div class="pp-acts">${btn(i,[A.planOk,"plan_ok","pri"])}${btn(i,[A.planEdit,"add","","说明调整意见，小清将重新生成计划"])}</div>${inlineForm(i,"plan")}`;
+}
+function planCard(i,inline=false){
   const p=i.plan; if(!p||["完成","取消"].includes(i.status)) return "";
   if(p.state==="skipped") return `<div class="plan-card quiet">${XB()}<span class="hint" style="margin:0">${p.owner?"当前信息不足，小清稍后将重新评估。":`计划尚未生成。<button class="lnk" onclick="retryTaskPlan(${i.n})">重新规划</button>`}</span></div>`;
   const pj=p.project||{}, wait=p.state==="waiting", open=wait||S.planOpen===i.n, brief=briefView(p.brief,i);
   const list=(xs,f)=>(xs||[]).map(f).join("");
   const proj=pj.name?`<span class="pc-proj">${esc(pj.kind||"")}「${esc(pj.name)}」${pj.sure&&pj.sure!=="高"?`<i>把握${esc(pj.sure)}</i>`:""}</span>`:"";
+  if(inline&&p.owner) return brief;
   if(p.owner) return `<div class="plan-card">${`<div class="pc-h">${XB()}<span class="pc-t">已跟进进度</span>${proj}<span style="flex:1"></span><span class="src">${esc(p.at||"")}</span></div>`}${brief}</div>`;
   const head=`<div class="pc-h">${XB()}<span class="pill ${wait?"amber":""}">${esc(p.tier||"")}</span>${proj}<span style="flex:1"></span>${wait?"":`<button class="lnk" onclick="S.planOpen=S.planOpen===${i.n}?null:${i.n};render()">${open?"收起计划":"查看计划"}</button>`}</div>`;
-  const goal=brief?"":`<div class="pc-goal">${esc(p.goal||"")}</div><div class="pc-reader">给 ${esc(p.reader||"")}</div>`;
+  const target=`${p.goal?`<div class="pc-goal">${esc(p.goal)}</div>`:""}${p.reader?`<div class="pc-reader">给 ${esc(p.reader)}</div>`:""}`;
+  const goal=brief?"":target;
   if(!open) return `<div class="plan-card">${head}${brief||goal}</div>`;
-  const body=`${brief?`<div class="pc-sec"><div class="pc-k">目标交付</div><div class="pc-goal">${esc(p.goal||"")}</div><div class="pc-reader">给 ${esc(p.reader||"")}</div></div>`:""}
+  const body=`${brief?`<div class="pc-sec"><div class="pc-k">目标交付</div>${target}</div>`:""}
     ${routeView(i)}
-    <div class="pc-sec"><div class="pc-k">验收标准</div><ul class="pc-done">${list(p.done_when,x=>`<li>${esc(x)}</li>`)}</ul></div>
+    ${p.done_when?.length?`<div class="pc-sec"><div class="pc-k">验收标准</div><ul class="pc-done">${list(p.done_when,x=>`<li>${esc(x)}</li>`)}</ul></div>`:""}
     ${(p.basis||[]).length?`<div class="pc-sec"><div class="pc-k">依据</div><ul>${list(p.basis,b=>`<li>${esc(b.text)}<span class="src">　${esc(b.from)}</span></li>`)}</ul></div>`:""}
     ${(p.assumptions||[]).length?`<div class="pc-sec"><div class="pc-k">前提假设<span class="aside">如有偏差请点击「${TERM.act.planEdit}」</span></div><ul>${list(p.assumptions,x=>`<li>${esc(x)}</li>`)}</ul></div>`:""}
-    <details class="pc-sec"><summary class="pc-k">步骤（${(p.steps||[]).length}）${(p.skills||[]).length?`· 用技能 ${esc(p.skills.join("、"))}`:""}</summary><ol>${list(p.steps,x=>`<li>${esc(x)}</li>`)}</ol>
-      ${(p.folders||[]).length?`<div class="hint" style="margin:4px 0 0">先看：${list(p.folders,f=>`<code>${esc(f)}</code> `)}</div>`:""}</details>
+    ${p.steps?.length||p.skills?.length||p.folders?.length?`<section class="pc-sec"><div class="pc-k">步骤（${(p.steps||[]).length}）${(p.skills||[]).length?`· 用技能 ${esc(p.skills.join("、"))}`:""}</div><ol>${list(p.steps,x=>`<li>${esc(x)}</li>`)}</ol>
+      ${(p.folders||[]).length?`<div class="hint" style="margin:4px 0 0">先看：${list(p.folders,f=>`<code>${esc(f)}</code> `)}</div>`:""}</section>`:""}
     ${p.question?`<div class="nc-confirm"><b>待决策</b>${esc(p.question)}</div>`:""}`;
+  if(inline) return `<div class="xc-plan-body">${p.tier||proj?`<div class="pc-h">${p.tier?`<span class="src">${esc(p.tier)}</span>`:""}${proj}</div>`:""}${brief}${goal}${body}</div>`;
   return `<div class="plan-card ${wait?"wait":""}">${head}${brief}${goal}${body}</div>`;   // 照计划做 / 改计划 are in the panel above
 }
 /* 走哪条路：固定套路的事后台做完；其余做到交接点交给本人接着聊。小清写计划时定，本人在这里改 */
@@ -329,7 +314,7 @@ function itemView(i){
     S.tab=null;
   }
   return `<div class="d-head">${detailTop(i)}${titleView(i)}${metaChips(i)}${stageBar(i)}</div>
-    <div class="d-main">${itemDescription(i)}${decisionCard(i)}${xbJobRow(i,false)}${(i.work||{}).waiting_outline?outlineCard(i):""}${replyView(i)}${noticeView(i)}${itemInfo(i)}</div>
+    <div class="d-main">${itemDescription(i)}${decisionCard(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${replyView(i)}${noticeView(i)}${itemInfo(i)}</div>
     ${S.view==="xiaobo"&&wide()?`<div class="d-body"><div class="xc-item-foot"><button class="btn" onclick="itemXbOpen(${i.n})">在左边的对话里聊这件事</button></div></div>`
       :conversationPane(i)}`;
 }
@@ -350,7 +335,7 @@ function itemInfo(i){
   if(key==="ai"){
     const notes=(D.threads[i.n]||[]).filter(m=>m.from==="ai"&&/^判断：/.test(m.text));
     const judgment=notes.map(m=>`<p class="judgment-note">${linkify(m.text.slice(3))}</p>`).join("");
-    body=(planWaits(i)?planPending(i):planTab(i))+judgment+reachLine(i)+lessonLine(i)+dvKind(i)+aiPickView(i)+workTab(i);
+    body=(planWaits(i)?"":planTab(i))+judgment+reachLine(i)+lessonLine(i)+dvKind(i)+aiPickView(i)+workTab(i);
   }
   if(key==="result") body=(documentRow(i,false)||`<p class="hint">暂无交付结果</p>`)+dvReview(i)+checkView(i);
   if(key==="versions") body=dvVersions(i,list,true);
@@ -737,9 +722,8 @@ function sendSay(){
   if(LIVE) return submitCommand({kind:"say",n:S.item,text:t},[S.item]);
   const i=byN(S.item); apply(S.item, ["完成","待验收"].includes(i.status)?"revise":"add", t);
 }
-function sendNote(complete){
+function sendNote(complete,n=S.item){
   const box=$("#saybox")||$("#xbbox"), t=box?box.value.trim():""; if(!t){ toast("请先输入备注内容"); return box&&box.focus(); }
-  const n=S.item;
   if(LIVE) return submitCommand({kind:"note",n,text:t,complete:!!complete},[n]);
   say(n,"me","note",t); box.value=""; drafts.delete(box.dataset?.draft||"say-"+n);
   const i=byN(n); if(complete&&!["完成","取消"].includes(i.status)){ i.status="完成"; i.finished=TODAY; i.closed={by:"你",how:"标记完成",at:new Date().toISOString(),note:t}; }
@@ -748,8 +732,8 @@ function sendNote(complete){
 
 export {
   chatDone, chatOnBtn, choiceChips, closeItem, dvRemove, handedChat, hiddenRelated, itemInfoModal,
-  itemView, linkLabel, linkify, mdLite, openItem, planPending, replyState, sessionControl,
-  sourceAttribution, viewPlan, xbAv, xbOnce,
+  itemView, linkLabel, linkify, mdLite, openItem, planActions, planPending, replyState, routeView, sessionControl,
+  sendNote, sourceAttribution, viewPlan, xbAv, xbOnce,
 };
 
 // Entry points used by inline controls and the native window.

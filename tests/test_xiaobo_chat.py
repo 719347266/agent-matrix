@@ -328,7 +328,7 @@ class ChatTests(unittest.TestCase):
             self.assertIsNone(preview["cid"])
             self.assertEqual(preview["convs"], [])
             self.assertTrue(preview["messages"][0]["current_plan"])
-            chosen = post(op="model", engine="plan", **target)
+            chosen = post(op="model", engine="execute", **target)
             self.assertEqual(chosen["convs"], [])
             first = post(op="say", text="在事项里发送", **target)
             cid = first["cid"]
@@ -554,6 +554,33 @@ class ItemThreadWovenIn(unittest.TestCase):
     """An item's conversation shows what was said on the item itself (the working AI's question, the owner's answer)
     in time order; steps stay out, and the owner's answers there are not words for 小清 to answer."""
 
+    def test_item_turn_steps_and_plan_versions_survive_reopening(self):
+        from agent_matrix import jobstore, thread
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = {"tier": "先给你看", "goal": "核对需求", "steps": ["甲" * 4200]}
+            for v in (1, 2):
+                saved = xiaobo.save(root, "r1", str(v), plan)
+                thread.add(root, "r1", "ai", "say", xiaobo.plan_said(plan, True), driver=xiaobo.NAME,
+                           dedupe=f"plan:{v}:{xiaobo.plan_revision(saved)}")
+            xiaobo.approve(root, "r1")
+            job = {"id": "work-1", "kind": "item", "ref": {"record_id": "r1"}, "driver": "本机 Claude",
+                   "status": "open", "created": "2026-11-27T15:00:00+08:00"}
+            for step in ("读资料", "读资料", "整理正文"):
+                jobstore._save(root, job, reported_step=step)
+            self.assertEqual(jobstore.get(root, job["id"])["ref"]["steps"], ["读资料", "整理正文"])
+            with patch.object(jobstore, "now", return_value=jobstore.now().fromisoformat("2026-11-27T15:01:24+08:00")):
+                jobstore._save(root, dict(job, status="done"))
+            shown = xiaobo_chat.with_thread(root, [], rid="r1")
+            turn, = [m for m in shown if m["kind"] == "item_run"]
+            self.assertEqual((turn["seconds"], turn["steps"], turn["model"]), (84, ["读资料", "整理正文"], "Claude"))
+            versions = [m for m in shown if "plan_round" in m]
+            self.assertEqual([m["plan_round"] for m in versions], [1, 2])
+            self.assertFalse(versions[0].get("current_plan"))
+            self.assertTrue(versions[1]["current_plan"])
+            self.assertTrue(all("甲" * 4200 in m["text"] for m in versions))
+            self.assertEqual(xiaobo_chat.with_thread(root, [], rid="different"), [])
+
     def test_woven_in_by_time(self):
         from agent_matrix import thread
         with tempfile.TemporaryDirectory() as d:
@@ -565,7 +592,7 @@ class ItemThreadWovenIn(unittest.TestCase):
             thread.add(root, "r118", "me", "feedback", "可以，测完恢复", at="2026-11-30T15:03:00+08:00")
             shown = xiaobo_chat.with_thread(root, xiaobo_chat.messages(root, cid=cid), cid)
             self.assertEqual([m["text"] for m in shown], ["怎么样了", "等你答复：能改测试店数据吗？", "可以，测完恢复"])
-            self.assertEqual(shown[1]["model"], "本机 Claude")
+            self.assertEqual(shown[1]["model"], "Claude")
             self.assertEqual([m["text"] for m in xiaobo_chat.unanswered(root, cid)], ["怎么样了"])
             preview = xiaobo_chat.with_thread(root, [], rid="r118")
             self.assertEqual(preview, shown[1:])
