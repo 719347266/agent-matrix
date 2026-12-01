@@ -583,6 +583,7 @@ def _ready_state(root, gate, recent_commands):
                 "prework_enabled": bool(getattr(cfg, "prework_enabled", False)),
                 "worker_mcp": bool(getattr(cfg, "worker_mcp_tools", False)),
                 "worker_sandbox": bool(getattr(cfg, "worker_sandbox", False))}
+    settings["work_root"] = part("干活的文件夹", lambda: str(__import__("agent_matrix.ownerdir", fromlist=["x"]).work_root(root)), "")
     settings["engine_sort"] = thread.setting(root, "engine_sort", settings["engine"] if settings["engine"] != "cindy" else "codex")
     from . import context_sources
     settings["context_sources"] = part("资料来源", lambda: context_sources.view(root, cfg, gate.get("user")), {}) if cfg else {}
@@ -2276,6 +2277,12 @@ class Handler(BaseHTTPRequestHandler):
                     if isinstance(value, str) and (value in allowed or value.startswith("api:")):
                         roles = ("engine", "engine_sort") if key == "main_ai" else (key,)
                         api_profiles.select_roles(root, roles, value)
+                if "work_root" in body:   # where projects without a folder of their own are worked on
+                    from . import ownerdir
+                    try:
+                        ownerdir.set_work_root(root, body.get("work_root"))
+                    except ValueError as exc:
+                        return self._send(400, {"ok": False, "reply": str(exc)})
                 from . import approvals
                 if body.get("dev_mode") in approvals.MODES:
                     thread.set_setting(root, "dev_mode", body["dev_mode"])

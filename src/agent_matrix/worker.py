@@ -149,14 +149,18 @@ def _tick(root, config, job, item, seen):
         item.show("在做", text)
 
 
-def owner_folder_untouched(root, rid, folder, before):
-    """After a run: if anything in the owner's project folder changed while it ran, say so on the item (once per
-    change), so the owner can look."""
+ITEM_DIR_ENV = "XINXIANG_ITEM_DIR"   # the item's own folder (its brief, result, deliverable), for an AI running elsewhere
+
+
+def folder_changes(root, rid, folder, before):
+    """After a run in the owner's folder: the files it added, changed or removed there, said on the item (once per
+    change), as the owner would see them had they run it themselves. The AI may change them; the owner looks."""
     from . import ownerdir, thread
     touched = ownerdir.changed(before, folder)
     if touched:
-        thread.add(root, rid, "system", "say", f"执行期间你的项目文件夹（{folder}）里有文件变了，请核对："
-                   + "、".join(touched[:8]) + ("等" if len(touched) > 8 else ""), dedupe="ownerdir:" + "|".join(touched)[:200])
+        thread.add(root, rid, "system", "say", f"这一轮在项目文件夹（{folder}）里改了这些文件："
+                   + "、".join(touched[:12]) + (f"等 {len(touched)} 个" if len(touched) > 12 else ""),
+                   dedupe="ownerdir:" + "|".join(touched)[:200])
     return touched
 
 
@@ -234,17 +238,19 @@ def run_item_job(root, config, job):
 
     from . import mailtool, ownerdir
     relay = mailtool.relay_dir(item.workdir)
-    mounted = ownerdir.for_item(root, item.rid)   # the owner's project folder: what changed there is said after each run
-    before = ownerdir.snapshot(mounted)
+    folder = ownerdir.work_folder(root, item.rid)   # the owner's own folder for this work, as they would open it
+    before = ownerdir.snapshot(folder)
 
     def relayed(r):   # the AI's 「xinxiang mail …」 goes through its own folder: it cannot reach the mailbox from its sandbox
         r.usage_context={"root":str(root),"feature":"事项执行","task":job.get("n") or job.get("id")}
-        r.extra_env = {mailtool.RELAY_ENV: str(relay), "XINXIANG_DRIVER": label}
+        r.extra_env = {mailtool.RELAY_ENV: str(relay), "XINXIANG_DRIVER": label, ITEM_DIR_ENV: str(item.workdir)}
+        r.cwd, r.native = folder, True   # in their folder with their own setup; the item's files in item.workdir
         return r
 
     for _ in range(ITEM_FIX_ROUNDS + 1):
         run = relayed(Run(config, item.workdir, thread=thread, guard=guard)).run(prompt, on_event=remember, on_tick=lambda: _tick(root, config, job, item, seen), should_stop=stop)
-        owner_folder_untouched(root, item.rid, mounted, before)
+        folder_changes(root, item.rid, folder, before)
+        before = ownerdir.snapshot(folder)
         if not run.stopped and not stop() and thread and not run.messages and not run.timed_out and run.returncode:
             # the old conversation cannot be resumed: start a new one, the history comes with the instructions
             thread_file.unlink(missing_ok=True)
@@ -338,15 +344,15 @@ def run_job(root, config, job):
     runner = Run(config, folder, effort=config.extract_effort, timeout_minutes=15)
     info = run_info(Run, getattr(runner, "config", config), config.extract_effort)
     record_run(root, job, info)
-    rid = (job.get("ref") or {}).get("record_id") if job["kind"] in ("plan", "check") else None
-    mounted = None
-    if rid:   # the owner's project folder: what a plan or check run changed there is said on the item
+    rid = (job.get("ref") or {}).get("record_id") if job["kind"] == "plan" else None
+    if rid:   # planning looks around the owner's own folder with their own setup, as the work after it will
         from . import ownerdir
-        mounted = ownerdir.for_item(root, rid)
-        before = ownerdir.snapshot(mounted)
+        runner.cwd, runner.native = ownerdir.work_folder(root, rid), True
+        runner.extra_env = {**getattr(runner, "extra_env", {}), ITEM_DIR_ENV: str(folder)}
+        before = ownerdir.snapshot(runner.cwd)
     run = attach(runner, root, feature, task=task).run(job["instructions"])
-    if mounted:
-        owner_folder_untouched(root, rid, mounted, before)
+    if rid:
+        folder_changes(root, rid, runner.cwd, before)
     if run.thread:
         from .sessions import ENGINES as AI_OF, bind
         bind(root, job["id"], run.thread, engine=AI_OF.get(info["engine"]))

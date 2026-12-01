@@ -3,7 +3,7 @@ import {
   accountPage, cloudCall, cloudQrPoll, cloudView, devicesPage, isWin, mbOf, memberPage,
 } from "./account.js";
 import {
-  $, D, LIVE, S, TODAY, api, byN, clock, drafts, esc, load, openConfirm, savedTheme, scrollInPane, toast,
+  $, D, LIVE, S, TODAY, api, byN, clock, drafts, esc, load, openConfirm, openPrompt, savedTheme, scrollInPane, toast,
 } from "./core.js";
 import {
   go, render,
@@ -976,6 +976,8 @@ function advancedSection(st,s,w){
     +setRow("本机 AI 执行", builtin?`本机 AI 将自动处理队列中的任务${useCindy?"（执行已交由 Cindy，本机仅负责整理）":"（最多并行 10 项）"}。`:"已关闭：本机暂停执行，仅等待外部 AI 领取任务。",toggle("builtin_driver",builtin))
     +setRow("允许Claude 调用 MCP 插件", st.worker_mcp?"允许通过已安装的 Claude 插件查询资料；发送、发布、删除与修改类工具保持禁用。":"已关闭：AI 仅访问本机文件、命令与网页。",toggle("worker_mcp",st.worker_mcp))
     +setRow("Claude 沙盒模式", st.worker_sandbox!==false?"已开启：AI 只能写自己的工作文件夹，连不上本机端口（本机隧道、ArgoCD、本地服务）。":"已关闭：AI 可读写本机任何文件、连接本机端口、使用你命令行里的凭证（git、AWS、kubectl、ArgoCD）。仅拦截 MCP 与飞书的发送类操作；需要逐步审批请开启「开发模式」。",switchCtl(st.worker_sandbox!==false,"setSandbox("+(st.worker_sandbox===false)+")"))
+    +setRow("AI 干活的文件夹",`事项属于哪个项目，AI 就在那个项目的文件夹里做，和你直接用它时一样。没有关联文件夹的项目，在这里为它建一个固定文件夹（没归项目的放「收件箱」）：<b>${esc(st.work_root||"")}</b>`,
+      `<button class="btn" onclick="setWorkRoot()">更改</button>`)
     +setRow("后台服务","负责消息同步、事项整理、提醒与数据备份。",`<span class="eng-state ${s.listener==="运行中"?"ok":"bad"}">${esc(s.listener||"未知")}</span>`)
     +`</div>`;
 }
@@ -1705,7 +1707,18 @@ export {
 };
 
 // Entry points used by inline controls and the native window.
+async function setWorkRoot(){   // where projects without a folder of their own get one
+  const st=D.settings||{};
+  const value=await openPrompt({title:"AI 干活的文件夹",body:"没有关联文件夹的项目，会在这里各建一个固定文件夹（没归项目的放「收件箱」）。留空用默认的「文稿/超级清单」。",
+    defaultValue:st.work_root||"",confirmText:"保存"});
+  if(value==null) return;
+  if(!LIVE){ st.work_root=value; return render(); }
+  try{ await api("/api/settings",{work_root:value}); toast("已保存"); }catch(e){ toast(e.message||"保存失败"); }
+  await load(); render();
+}
+
 export const settingsActions = {
+  setWorkRoot,
   contextAction,
   addCodexApi, addSkipChat, bugClose, bugHandIn, bugOp, bugOpen, bugSave, checkCindy, checkModels,
   checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo,

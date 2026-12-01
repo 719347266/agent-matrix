@@ -21,6 +21,45 @@ def for_item(root, rid):
     return folder if folder and folder.is_dir() else None
 
 
+WORK_ROOT = "work:root"   # where items without a project folder of their own are worked on (设置 → 高级)
+INBOX = "收件箱"
+
+
+def work_root(root):
+    """The folder under which each project without a folder of its own gets one (default ~/Documents/超级清单)."""
+    from .thread import setting
+    chosen = str(setting(root, WORK_ROOT, "") or "").strip()
+    return Path(chosen).expanduser() if chosen else Path.home() / "Documents" / "超级清单"
+
+
+def set_work_root(root, path):
+    """The owner picks that folder: an absolute path of theirs, not inside this app's own folders. "" = the default."""
+    from .thread import set_setting
+    path = str(path or "").strip()
+    if path:
+        p = Path(path).expanduser()
+        if not p.is_absolute() or ".agent-matrix" in p.parts or (p.exists() and not p.is_dir()):
+            raise ValueError("请填一个本机文件夹的完整路径（不能是超级清单自己的工作文件夹）。")
+        path = str(p)
+    set_setting(root, WORK_ROOT, path)
+
+
+def work_folder(root, rid, *, create=True):
+    """Where the AI works on this item, as the owner would open it themselves: the project's own folder; for a project
+    without one, a fixed folder of its own under work_root (made the first time); for an item in no project, 收件箱.
+    Never a folder per item: that would split the owner's AI memory and conversations into islands."""
+    folder = for_item(root, rid)
+    if folder:
+        return folder
+    from . import projects
+    project = projects.project_for_item(root, rid) or {}
+    name = re.sub(r'[\\/:*?"<>|\n\r\t]+', " ", str(project.get("name") or "")).strip().strip(".")[:60] or INBOX
+    folder = work_root(root) / name
+    if create:
+        folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def snapshot(folder):
     """{relative path: (mtime, size)} of the files in the owner's folder (bounded), to tell afterwards whether a run
     changed anything there. {} when there is no folder."""

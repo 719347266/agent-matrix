@@ -1,6 +1,7 @@
 """The owner's project folder for an item is looked at before and after each run (what changed there is said on the
 item); what the owner's other AIs keep that bears on the item is found and handed over; the owner's project root (where
 their CLAUDE.md lives) is a candidate folder for the project."""
+import json
 import os
 from pathlib import Path
 import re
@@ -58,11 +59,78 @@ class OwnerFolder(unittest.TestCase):
         root = self.home / "data"
         (root / "state").mkdir(parents=True)
         before = ownerdir.snapshot(self.project)
-        self.assertEqual(worker.owner_folder_untouched(root, "rec1", self.project, before), [])
+        self.assertEqual(worker.folder_changes(root, "rec1", self.project, before), [])
         (self.project / "AGENTS.md").write_text("AI 改了", encoding="utf-8")
-        worker.owner_folder_untouched(root, "rec1", self.project, before)
+        worker.folder_changes(root, "rec1", self.project, before)
         said = thread.history(root, ["rec1"])["rec1"]["messages"]
-        self.assertTrue(any("你的项目文件夹" in m["text"] and "AGENTS.md" in m["text"] for m in said), said)
+        self.assertTrue(any("这一轮在项目文件夹" in m["text"] and "AGENTS.md" in m["text"] for m in said), said)
+
+
+class NativeWork(unittest.TestCase):
+    """An item's work runs in the owner's own folder with their own setup; the item's files stay in its own folder."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.root = self.home / "data"
+        (self.root / "state").mkdir(parents=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_the_folder_is_the_projects_own_or_a_fixed_one_never_one_per_item(self):
+        from agent_matrix import projects
+        bound = self.home / "Documents/纸月"
+        bound.mkdir(parents=True)
+        with mock.patch.object(Path, "home", lambda: self.home), \
+                mock.patch.object(projects, "project_for_item", lambda r, rid, rows=(): {"r1": {"id": 1, "name": "纸月 App"}, "r2": {"id": 2, "name": "晴川/官网"}}.get(rid)), \
+                mock.patch.object(projects, "folder_of", lambda r, pid: str(bound) if pid == 1 else ""):
+            self.assertEqual(ownerdir.work_folder(self.root, "r1"), bound)
+            self.assertEqual(ownerdir.work_folder(self.root, "r2"), self.home / "Documents/超级清单/晴川 官网")
+            self.assertTrue((self.home / "Documents/超级清单/晴川 官网").is_dir(), "made the first time, the same one every time")
+            self.assertEqual(ownerdir.work_folder(self.root, "r3"), self.home / "Documents/超级清单/收件箱")
+            ownerdir.set_work_root(self.root, str(self.home / "Work"))
+            self.assertEqual(ownerdir.work_folder(self.root, "r3"), self.home / "Work/收件箱")
+            with self.assertRaises(ValueError):
+                ownerdir.set_work_root(self.root, str(self.home / ".agent-matrix/w1"))
+            with self.assertRaises(ValueError):
+                ownerdir.set_work_root(self.root, "relative/path")
+
+    def test_codex_runs_in_the_owners_folder_with_their_own_setup(self):
+        from agent_matrix.engines import CodexRun
+        from agent_matrix.models import Config
+        with mock.patch("agent_matrix.engines.codex_binary", lambda c: "codex-bin"), mock.patch.object(Path, "home", lambda: self.home):
+            run = CodexRun(Config(), self.root / "item")
+            self.assertIn("--ignore-user-config", run.argv(), "a job of its own: not the owner's config")
+            run.cwd, run.native = self.home / "Documents/🐮项目", True
+            argv = run.argv()
+            env = run.env()
+        self.assertNotIn("--ignore-user-config", argv)
+        self.assertEqual(argv[argv.index("-C") + 1], str(self.home / "Documents/🐮项目"))
+        self.assertEqual(argv[argv.index("--add-dir") + 1], str(self.root / "item"), "its own files: a folder it may write")
+        self.assertEqual(argv[argv.index("-o") + 1], str(self.root / "item/.last.txt"))
+        self.assertEqual(env["CODEX_HOME"], str(self.home / ".codex"), "the owner's own GPT folder: the session is in their history")
+        self.assertEqual(run.folder, self.home / "Documents/🐮项目")
+
+    def test_claude_runs_in_the_owners_folder_with_its_project_memory(self):
+        from agent_matrix.engines import ClaudeRun
+        from agent_matrix.models import Config
+        with mock.patch("agent_matrix.engines.claude_binary", lambda c: "claude-bin"), \
+                mock.patch("agent_matrix.engines.owner_claude_memory", lambda: "/home-memory"):
+            run = ClaudeRun(Config(), self.root / "item")
+            self.assertEqual(json.loads(run.argv()[run.argv().index("--settings") + 1])["autoMemoryDirectory"], "/home-memory")
+            run.cwd, run.native = self.home / "proj", True
+            argv = run.argv()
+        settings = json.loads(argv[argv.index("--settings") + 1])
+        self.assertNotIn("autoMemoryDirectory", settings, "the project's own memory, by the folder it runs in")
+        self.assertEqual(argv[argv.index("--add-dir") + 1], str(self.root / "item"))
+
+    def test_the_ai_is_told_which_folder_is_which(self):
+        from agent_matrix import drive
+        with mock.patch.object(ownerdir, "work_folder", lambda r, rid: self.home / "proj"):
+            text = drive.folders_note(self.root, "r1", self.root / "item")
+        self.assertIn(f"当前目录是本人的文件夹 `{self.home / 'proj'}`", text)
+        self.assertIn(f"这件事自己的文件夹是 `{self.root / 'item'}`（环境变量 XINXIANG_ITEM_DIR）", text)
+        self.assertIn("不要写进本人的文件夹", text)
 
 
 if __name__ == "__main__":

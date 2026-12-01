@@ -55,6 +55,9 @@ class CodexRun:
         self.messages = 0
         self.tail = []   # the last lines the program printed: why it failed, when it does
         self.error = ""  # the program said the turn failed (limit used up, not signed in …), in its own words
+        # an item's work: the AI runs in the owner's own folder (cwd) with the owner's own setup (native), like when they
+        # open it there themselves; the job's files stay in workdir, given to it as a second folder it may write
+        self.cwd, self.native = None, False
 
     def argv(self):
         binary = codex_binary(self.config)
@@ -63,14 +66,22 @@ class CodexRun:
         argv = [binary, "exec"]
         if self.thread:
             argv += ["resume", self.thread]
-        argv += ["--json", "--skip-git-repo-check", "--ignore-user-config", *provider_overrides(getattr(self.config, "task_account", None)), "-m", self.config.worker_model,
+        own = [] if self.native else ["--ignore-user-config"]   # native: the owner's config, plugins and hooks, as theirs
+        argv += ["--json", "--skip-git-repo-check", *own, *provider_overrides(getattr(self.config, "task_account", None)), "-m", self.config.worker_model,
                  "-c", f"model_reasoning_effort={self.effort}", "-c", 'sandbox_mode="workspace-write"',
                  "-c", "sandbox_workspace_write.network_access=true", "-o", str(self.workdir / ".last.txt")]
         if not self.thread:
-            argv += ["-C", str(self.workdir)]
+            argv += ["-C", str(self.folder)]
+        if self.folder != self.workdir:
+            argv += ["--add-dir", str(self.workdir)]
         if self.ephemeral:
             argv.append("--ephemeral")
         return [*argv, "-"]
+
+    @property
+    def folder(self):
+        """Where it runs: the owner's folder for an item's work, else the job's own folder."""
+        return Path(self.cwd) if self.cwd else self.workdir
 
     def _kill_tree(self, proc):
         """Stop commands already started by this driver as well as the driver itself."""
@@ -108,7 +119,10 @@ class CodexRun:
             proc.kill()
 
     def env(self):
-        return _env(self.config)
+        env = _env(self.config)
+        if self.native:   # the owner's own GPT folder: its conversation shows in their Codex history, with their skills
+            env["CODEX_HOME"] = str(Path.home() / ".codex")
+        return env
 
     def run(self, prompt, on_event=None, on_tick=None, should_stop=None):
         from .usage import RunMeter
@@ -136,7 +150,7 @@ class CodexRun:
         with _runs_lock:
             if self.stopped:
                 return self
-            proc = subprocess.Popen(self.argv(), cwd=self.workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            proc = subprocess.Popen(self.argv(), cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                                     env={**self.env(), **getattr(self, "extra_env", {})}, creationflags=flags,
                                     start_new_session=os.name != "nt")
@@ -398,7 +412,8 @@ class ClaudeRun(CodexRun):
         if not self.config.worker_sandbox:   # the owner turned the sandbox off (设置 → 高级): no OS sandbox at all
             settings["sandbox"] = {"enabled": False}
         if self.OWNER_SETUP:
-            settings["autoMemoryDirectory"] = owner_claude_memory()
+            if not self.native:   # a job folder of its own: the owner's home memory, not a new island per folder
+                settings["autoMemoryDirectory"] = owner_claude_memory()
             send = [t for t in self.config.worker_mcp_send if t.startswith("mcp__")]
             # the server names are only needed to free a let-through send, or to pre-allow MCP in 开发模式
             servers = [p for p in mcp_servers(binary) if self.config.worker_claudeai_mcp or not p.startswith("claude_ai_")] \
@@ -425,6 +440,8 @@ class ClaudeRun(CodexRun):
         partial = ["--include-partial-messages"] if self.stream else []
         argv = [binary, "-p", *setup, "--output-format", "stream-json", "--verbose", *partial, *permission, *allowed,
                 "--settings", json.dumps(settings), "--disallowedTools", " ".join([LARK_DENY, mcp_deny(servers, send)])]
+        if self.folder != self.workdir:   # it works in the owner's folder; the job's files are in its own
+            argv += ["--add-dir", str(self.workdir)]
         if self.config.worker_claude_model:
             argv += ["--model", self.config.worker_claude_model]
         if self.effort in {"low", "medium", "high", "xhigh", "max"}:

@@ -1141,8 +1141,8 @@ def _prepare_plan(root, config, driver):
             "n": int(str(n)) if str(n or "").isdigit() else None, "folder": str(folder),
             "ref": {"record_id": rid, "version": version, **({"owner": True} if owner else {"must_hand_off": must, "open": is_open(row)})},
             "output": ["计划.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
-            "instructions": promptfile.read(root, "plan.md") + ("\n\n" + promptfile.read(root, "plan_owner.md") if owner else told)
-                            + owner_context(root, rid, _one(row.get("标题")))}
+            "instructions": folders_note(root, rid, folder) + promptfile.read(root, "plan.md")
+                            + ("\n\n" + promptfile.read(root, "plan_owner.md") if owner else told) + owner_context(root, rid, _one(row.get("标题")))}
 
 
 def _submit_plan(root, config, job):
@@ -1396,7 +1396,7 @@ def _item_job(root, config, driver, item, client, rows, row, notes):
         stage = _stage(root, item, rows, row)   # 交付规格 and 做事方式: what this round produces
         write_guides(root, item.workdir)
         base = (told + "\n---\n\n" if told else "") + first_prompt(root, row) + "\n\n" + stage   # the brief first: the AI need not dig for it
-    base += owner_context(root, item.rid, item.title)
+    base = folders_note(root, item.rid, item.workdir) + base + owner_context(root, item.rid, item.title)
     extra = []
     if history:
         extra += ["", "## 这件事之前的对话（小清保存；可能是别的 AI 做的，接着往下，不要从头来）", history]
@@ -1433,6 +1433,16 @@ def _kind(root, item, rows, row):
     judged = (judgments(root).get(item.rid) or {}).get("deliverable") or ""
     from . import habits
     return habits.resolve(root, old.get("kind") or (judged if specs.valid(judged) else "") or specs.own_kind(root, *words) or specs.guess(*words))
+
+
+def folders_note(root, rid, own):
+    """The AI runs in the owner's folder; the job's files are in its own (own): say which is which, first."""
+    from . import ownerdir
+    folder = ownerdir.work_folder(root, rid)
+    return ("## 两个文件夹（先看这段）\n"
+            f"- 当前目录是本人的文件夹 `{folder}`：和本人直接在这里用你时一样，里面的文件可以读，也可以按这件事的需要改（改了哪些会列给本人看）。\n"
+            f"- 这件事自己的文件夹是 `{own}`（环境变量 XINXIANG_ITEM_DIR）。下面说的「当前文件夹」「手边的东西」，要读的任务单、背景，"
+            "要交的 交付.md、结果.json、原型/ 等，都在这里，读写都用这个完整路径；这些文件不要写进本人的文件夹。\n\n")
 
 
 def owner_context(root, rid, title=""):
