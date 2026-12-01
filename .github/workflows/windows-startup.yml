@@ -35,7 +35,7 @@ jobs:
         run: python windows/startup_check.py public
       - uses: actions/checkout@v4
         with:
-          ref: 8c2b9b4
+          ref: 8c2b9b47f623c5dde8c96f2b3de319c0da7437ec
           path: original
       - name: Supply the validated Python runtime and measure the previous source revision
         shell: pwsh
