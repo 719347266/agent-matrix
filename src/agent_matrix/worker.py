@@ -475,6 +475,9 @@ def run_loop(root, config, *, max_jobs=200):
                 while t.is_alive():
                     t.join(timeout=1)
         finally:
+            stop_all.set()
+            from .engines import stop_active_runs
+            stop_active_runs()
             for job in list(active.values()):  # interrupted: give unfinished work back at once
                 try:
                     drive.release(root, config, job["id"])

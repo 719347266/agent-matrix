@@ -618,6 +618,15 @@ def stop(root, cid=None):
     return True
 
 
+def pause_space(root):
+    """Hold queued turns as well as the active model when this account signs out."""
+    prefix = str(Path(root).resolve()) + "#"
+    with _LOCK:
+        for key in _RUNNING:
+            if key.startswith(prefix):
+                _PAUSED[key] = _STOP[key] = True
+
+
 def paused(root, cid=None):
     """Stopped by the owner, with words still waiting."""
     key = _key(root, cid)

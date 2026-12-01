@@ -22,6 +22,20 @@ from .workenv import (PROXY_KEYS, _env, claude_binary, codex_binary, gemini_bina
                       scratch, system_proxy)
 
 
+_runs_lock = threading.Lock()
+_active_runs = set()
+
+
+def stop_active_runs():
+    """Stop even models launched in separate process groups before their owning space closes."""
+    with _runs_lock:
+        for run in _active_runs:
+            run.stopped = True
+            proc = getattr(run, "proc", None)
+            if proc and proc.poll() is None:
+                run._kill_tree(proc)
+
+
 class CodexRun:
     """One `codex exec` turn in a folder, streamed so the panel can follow it."""
     THREAD_FILE = ".thread"
@@ -103,9 +117,13 @@ class CodexRun:
         self.usage_account = (getattr(self.config, "task_account", accounts.chosen(name)) if name in accounts.NAMES else None)
         try:self._meter=RunMeter(self)
         except Exception:self._meter=None
+        with _runs_lock:
+            _active_runs.add(self)
         try:
             return self._run_metered(prompt,on_event,on_tick,should_stop)
         finally:
+            with _runs_lock:
+                _active_runs.discard(self)
             try:
                 if self._meter:self._meter.finish()
             except Exception:pass
@@ -115,10 +133,14 @@ class CodexRun:
             self.stopped = True
             return self
         flags = 0x08000000 if os.name == "nt" else 0  # no console window on Windows
-        proc = subprocess.Popen(self.argv(), cwd=self.workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                                env={**self.env(), **getattr(self, "extra_env", {})}, creationflags=flags,
-                                start_new_session=os.name != "nt")
+        with _runs_lock:
+            if self.stopped:
+                return self
+            proc = subprocess.Popen(self.argv(), cwd=self.workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                                    env={**self.env(), **getattr(self, "extra_env", {})}, creationflags=flags,
+                                    start_new_session=os.name != "nt")
+            self.proc = proc
         lines = queue_mod.Queue()
         done = threading.Event()
 
@@ -142,7 +164,6 @@ class CodexRun:
         reader.start()
         if watcher:
             watcher.start()
-        self.proc = proc
         try:
             try:
                 self._send_prompt(proc, prompt)

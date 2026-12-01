@@ -209,6 +209,27 @@ class Spaces(unittest.TestCase):
             app.cloud_action(self.base, {"op": "logout"})
         stop.assert_called_once_with(self.base)
 
+    def test_switch_stops_an_engine_that_has_its_own_process_group(self):
+        import threading
+        from agent_matrix import engines
+        run = engines.CodexRun(load_config(self.base / "config.yaml"), self.base)
+        with patch.object(run, "argv", return_value=[sys.executable, "-c", "import time; time.sleep(60)"]):
+            thread = threading.Thread(target=run.run, args=("example",))
+            thread.start()
+            try:
+                deadline = time.monotonic() + 5
+                while getattr(run, "proc", None) is None and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertIsNotNone(run.proc)
+                engines.stop_active_runs()
+                thread.join(8)
+                self.assertFalse(thread.is_alive())
+                self.assertIsNotNone(run.proc.poll())
+            finally:
+                if getattr(run, "proc", None) and run.proc.poll() is None:
+                    run.proc.kill()
+                thread.join(5)
+
     def test_stop_worker_ends_the_process_and_what_it_started(self):
         if os.name == "nt":
             self.skipTest("process groups are POSIX; Windows uses taskkill /T")

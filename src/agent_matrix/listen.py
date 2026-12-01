@@ -899,6 +899,9 @@ class Listener:
         from . import mcp_link
 
         def pause_sources():
+            from . import engines, xiaobo_chat
+            xiaobo_chat.pause_space(self.root)
+            engines.stop_active_runs()
             for consumer in tuple(self._consumers):
                 consumer.stop()
             self._consumers.clear()
