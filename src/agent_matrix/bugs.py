@@ -37,20 +37,26 @@ def scrub(text):
     return SECRET.sub("<已隐去>", text)
 
 
+@functools.cache
+def installed_version():
+    # An in-place Windows upgrade can leave old package records. Read only our own metadata.
+    from importlib.metadata import distributions
+    try:
+        versions = [d.version for d in distributions(name="agent-matrix")]
+        return max(versions, key=lambda v: tuple(int(x) for x in re.findall(r"\d+", v)[:3]), default="")
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
 def _version():
-    here = Path(__file__).resolve().parents[2] / "pyproject.toml"   # a checkout says its version itself
+    here = Path(__file__).resolve().parents[2] / "pyproject.toml"
     try:
         found = re.search(r'^version = "(.+)"', here.read_text(encoding="utf-8"), re.M) if (here.parent / ".git").exists() else None
         if found:
             return found.group(1)
     except OSError:
         pass
-    try:
-        from importlib.metadata import distributions
-        found = [d.version for d in distributions() if (d.metadata["Name"] or "").lower().replace("_", "-") == "agent-matrix"]
-        return max(found, key=lambda v: tuple(int(x) for x in re.findall(r"\d+", v)[:3])) if found else ""
-    except Exception:
-        return ""
+    return installed_version()
 
 
 @functools.lru_cache(maxsize=1)

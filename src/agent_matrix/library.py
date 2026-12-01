@@ -172,7 +172,7 @@ ITEM_MEMORY_REPORT = """
 
 ### 发现值得补的经验
 
-做的过程中发现一条以后别的事也用得上的经验（或者某份经验错了、过时了），写进结果的 `memory_drafts`，格式见结果说明。只能提草稿，本人点「用」才进库；不要直接改 `{where}` 里的文件，改了也不算数。
+做的过程中发现一条以后别的事也用得上的经验（或者某份经验错了、过时了），写进结果的 `memory_drafts`，格式见结果说明。写了就直接进库，本人不对会撤销；不要直接改 `{where}` 里的文件，改了也不算数。
 """
 
 
@@ -189,7 +189,7 @@ def memory_text(root, dest=None, *, report_usage=False):
 # ---- drafts: the only way an AI changes the library -----------------------------------------------------------
 
 MODES = {"create": "新建一份", "append": "追加小节", "revise": "修改", "remove": "删除一段", "describe": "改目录描述", "move": "挪一节"}
-DRAFT_KEYS = {"mode", "name", "description", "body", "old_text", "to", "why", "evidence"}
+DRAFT_KEYS = {"mode", "name", "description", "body", "old_text", "to", "why", "evidence", "kind"}   # kind: memories.learn
 
 
 def _unique(text, old, where):
@@ -213,7 +213,8 @@ def check_draft(root, d):
     _path(root, name)
     body, old = str(d.get("body") or "").strip(), str(d.get("old_text") or "")
     have = get(root, name)
-    data = {"mode": mode, "name": name, "why": why, **({"evidence": str(d["evidence"])[:300]} if d.get("evidence") else {})}
+    data = {"mode": mode, "name": name, "why": why, **({"evidence": str(d["evidence"])[:300]} if d.get("evidence") else {}),
+            **({"kind": " ".join(str(d["kind"]).split())[:20]} if d.get("kind") and mode in ("create", "append") else {})}
     if mode == "create":
         if have:
             raise ValueError(f"已经有一份叫「{name}」了，往里加用 append。")

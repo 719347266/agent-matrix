@@ -359,3 +359,77 @@ class DedicatedLogin(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     salt: Mapped[bytes] = mapped_column(LargeBinary)
     verifier: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
+# ---- 远程 MCP：只读授权给外部 AI。只存授权和令牌摘要，不存任何事项内容 ----------------------------------
+
+class McpAccess(Base):
+    """本人在电脑端打开「允许 AI 访问」才为真；关闭时所有授权一并撤销。"""
+    __tablename__ = "mcp_access"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class McpClient(Base):
+    """动态注册的 AI 客户端（RFC 7591）。客户端密钥只存摘要。"""
+    __tablename__ = "mcp_clients"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    secret_hash: Mapped[str | None] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(120))
+    redirect_uris: Mapped[list] = mapped_column(JSON)
+    auth_method: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class McpRequest(Base):
+    """一次网页授权：从打开授权页到本人允许或拒绝，最多 10 分钟。"""
+    __tablename__ = "mcp_requests"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(ForeignKey("mcp_clients.id", ondelete="CASCADE"))
+    params: Mapped[dict] = mapped_column(JSON)
+    csrf: Mapped[str] = mapped_column(String(64))
+    destination: Mapped[str | None] = mapped_column(String(254))
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    flow_state: Mapped[str | None] = mapped_column(String(64), index=True)
+    flow_proof: Mapped[str | None] = mapped_column(String(128))
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class McpGrant(Base):
+    """每个 AI 客户端（或每个个人访问令牌）一份授权，可单独撤销。"""
+    __tablename__ = "mcp_grants"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[str | None] = mapped_column(ForeignKey("mcp_clients.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(8))
+    label: Mapped[str] = mapped_column(String(120))
+    scope: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class McpCode(Base):
+    __tablename__ = "mcp_codes"
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    grant_id: Mapped[str] = mapped_column(ForeignKey("mcp_grants.id", ondelete="CASCADE"))
+    redirect_uri: Mapped[str] = mapped_column(Text)
+    code_challenge: Mapped[str] = mapped_column(String(128))
+    resource: Mapped[str | None] = mapped_column(Text)
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class McpToken(Base):
+    """访问令牌、刷新令牌和个人访问令牌，只存摘要。刷新令牌轮换后保留一段时间用来识别重放。"""
+    __tablename__ = "mcp_tokens"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    grant_id: Mapped[str] = mapped_column(ForeignKey("mcp_grants.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    rotated: Mapped[bool] = mapped_column(Boolean, default=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime)

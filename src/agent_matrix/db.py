@@ -74,6 +74,10 @@ SCHEMAS = {
         """CREATE TABLE IF NOT EXISTS chat_candidates (
             message_id TEXT PRIMARY KEY, chat_id TEXT, chat_name TEXT, chat_mode TEXT, sender_id TEXT,
             sender_name TEXT, sent_at TEXT, text TEXT, context TEXT, kind TEXT, status TEXT, batch TEXT)""",
+    ], [
+        """CREATE TABLE IF NOT EXISTS intake_suggestions (
+            id TEXT PRIMARY KEY, source_key TEXT NOT NULL, fields TEXT NOT NULL, source TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending')""",
     ]],
     "items": [[
         "CREATE TABLE IF NOT EXISTS items (record_id TEXT PRIMARY KEY, n INTEGER, fields TEXT NOT NULL, updated TEXT NOT NULL)",
@@ -161,6 +165,16 @@ SCHEMAS = {
         "CREATE TABLE IF NOT EXISTS item_organization (record_id TEXT PRIMARY KEY, ownership TEXT, participants TEXT, revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS organization_receipts (request_id TEXT PRIMARY KEY, payload TEXT NOT NULL, result TEXT NOT NULL, created TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS organization_history (id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT, record_id TEXT NOT NULL, previous TEXT NOT NULL, current TEXT NOT NULL, created TEXT NOT NULL)",
+    ], [
+        # how the owner opens that conversation (chatgpt / claude / cindy / terminal / link), written when the job starts
+        _add_columns("jobs", "open_with TEXT"),
+    ], [
+        """CREATE TABLE source_context (owner TEXT NOT NULL, source TEXT NOT NULL, id TEXT NOT NULL,
+            kind TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner, source, id))""",
+        "CREATE INDEX source_context_kind ON source_context(owner,kind,name)",
+        """CREATE TABLE source_refs (owner TEXT, source TEXT, id TEXT, target TEXT,
+            PRIMARY KEY(owner,source,id,target))""",
+        "CREATE INDEX source_refs_target ON source_refs(owner,source,target)",
     ]],
     "inbox": [[
         """CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,

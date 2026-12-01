@@ -65,7 +65,7 @@ def _safe_reason(reason):
     if text and len(text) <= 160 and re.fullmatch(r"[\u3400-\u9fff\s，。！？；：、（）《》“”‘’—…]+", text) and not any(word in text for word in ("密码", "密钥", "凭据")):
         return " ".join(text.split())
     categories = (
-        (("timeout", "timed out", "超时", "网络", "connection"), "连接或处理超时，稍后再试。"),
+        (("timeout", "timed out", "超时", "网络", "connection"), "连接或处理超时。"),
         (("token", "credential", "secret", "password", "authorization", "auth", "授权", "登录", "密码", "密钥"),
          "授权或凭据状态需核对；未保存原始错误详情。"),
         (("message_id", "receipt", "回执", "送达"), "消息送达结果待核对，避免重复发送。"),
@@ -274,7 +274,7 @@ class WorkQueue:
                 WHERE record_id=? AND input_version=?""", (_iso(_now()), record_id, version))
             return self.get(record_id, version)
 
-    def defer(self, record_id, version, now, reason):
+    def defer(self, record_id, version, now, reason, *, retry_minutes=30):
         stamp = _iso(now)
         with self._transaction():
             current = self._require(record_id, version)
@@ -286,8 +286,8 @@ class WorkQueue:
                 return current
             attempts = current["attempts"] + 1
             blocked = attempts >= 3
-            # Failure 1: 30 minutes; failure 2: 60; failure 3 requires human review.
-            following = None if blocked else _iso(_clock(now) + timedelta(minutes=30 * 2 ** (attempts - 1)))
+            # Back off once between retries; a third failure requires the owner.
+            following = None if blocked else _iso(_clock(now) + timedelta(minutes=retry_minutes * 2 ** (attempts - 1)))
             self.db.execute("""UPDATE prework_queue SET status=?,attempts=?,next_attempt_at=?,lease_until=NULL,
                 updated_at=?,reason=? WHERE record_id=? AND input_version=?""",
                             ("blocked" if blocked else "queued", attempts, following, stamp,

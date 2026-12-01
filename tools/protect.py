@@ -16,6 +16,7 @@ Mac 用包里自带的 python，Windows 用 dist\Xinxiang\python\python.exe（wi
 """
 import argparse
 import os
+import re
 import py_compile
 import secrets
 import sys
@@ -63,6 +64,29 @@ def build(package):
     print(f"已保护：{compiled} 个模块转为字节码，{sealed} 份提示词已加密（Python {sys.version.split()[0]}）")
 
 
+def ui_problems(package):
+    """Check every stylesheet and relative module import reachable from the installed shell."""
+    app = Path(package) / "app"
+    shell = app / "xinxiang.html"
+    if not shell.is_file():
+        return ["缺少页面外壳：" + str(shell)]
+    pending = re.findall(r'(?:src|href)="/ui/__VERSION__/([\w.-]+)"', shell.read_text(encoding="utf-8"))
+    if not {"main.js", "app.css"}.issubset(pending):
+        return ["页面缺少脚本或样式入口"]
+    seen, missing = set(), []
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        asset = app / "ui" / name
+        if not asset.is_file():
+            missing.append("缺少页面资源：" + name)
+        elif asset.suffix == ".js":
+            pending.extend(re.findall(r"""(?:from|import)\s+["']\./([\w.-]+)["']""", asset.read_text(encoding="utf-8")))
+    return missing
+
+
 def problems(root):
     """What still shows source or plain prompts under `root` (a package folder, an install folder or a .app)."""
     root = Path(root)
@@ -71,6 +95,8 @@ def problems(root):
         if not p.is_file():
             continue
         rel = p.relative_to(root).as_posix()
+        if p.name == "__init__.pyc" and p.parent.name == "agent_matrix":
+            bad.extend(ui_problems(p.parent))
         if "agent_matrix" in rel and p.suffix == ".py":
             bad.append("源码：" + rel)
         elif "agent_matrix/prompts/" in rel and p.suffix in (".md", ".json"):

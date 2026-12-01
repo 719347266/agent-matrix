@@ -40,14 +40,16 @@ def status(root,verify=True):
  key=owner_key(acc);cache_key=str(root.resolve())
  with _lock:
   cached=_cache.get(cache_key)
-  valid=bool(cached and cached['user']==key and cached['until']>time.time())
-  offline=False
-  if verify and not valid:
+  recent=bool(cached and cached['user']==key and cached['until']>time.monotonic())
+  offline=bool(recent and cached.get('offline'))
+  valid=bool(ca.entitlement(root,acc)) if offline else recent
+  if verify and not recent:
    try:
     profile=ca.call(root,'GET','/v1/account')
     if profile.get('id')!=acc['user_id']:raise ca.CloudError(401,'ACCOUNT_MISMATCH','账号校验失败')
-    _cache[cache_key]={'user':key,'until':time.time()+30};valid=True
+    _cache[cache_key]={'user':key,'until':time.monotonic()+30};valid=True
    except ca.Unreachable:
+    _cache[cache_key]={'user':key,'until':time.monotonic()+10,'offline':True}
     offline=True;valid=bool(ca.entitlement(root,acc))
    except ca.CloudError as e:
     if e.status in (400,401,403):

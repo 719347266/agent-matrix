@@ -992,6 +992,7 @@ QUOTA = re.compile(r"hit your (?:usage |session |weekly |5-hour )?limit|usage li
 RATE = re.compile(r"rate.?limit|too many requests|\b429\b|overloaded|\b529\b", re.I)
 LOGIN = re.compile(r"not logged in|please run /login|log ?in again|login required|unauthori[sz]ed|\b401\b|invalid api key|"
                    r"invalid x-api-key|authentication|token (?:has )?expired|oauth token", re.I)
+MODEL_NAMED = re.compile(r"\bmodel\s+[\"'“`]([^\"'”`\s]{1,60})[\"'”`]\s+(?:is\s+)?(?:not (?:available|found|supported)|unavailable|does not exist)", re.I)
 BALANCE = re.compile(r"\b402\b|insufficient (?:balance|quota|funds)|insufficient_quota|余额不足|arrears|payment required", re.I)
 from .aistatus import BLOCKING   # noqa: E402  nothing goes through this AI until it is over or fixed
 
@@ -1053,6 +1054,10 @@ def diagnose(name, lines, timed_out=False, limit=""):
         until = _until(whole)
         return {"kind": "quota", "until": until.isoformat(timespec="minutes") if until else "",
                 "text": f"{who} 的额度用完了" + (f"，{until.strftime('%m-%d %H:%M' if until.date() != now().date() else '%H:%M')} 恢复" if until else "，要等它的额度恢复")}
+    # 「Model "x" is not available」 names the model, so the model is the problem even behind a 404 from a responses URL
+    named = MODEL_NAMED.search(whole)
+    if named:
+        return {"kind": "model", "text": f"{who} 用不了模型「{named[1]}」：在「设置 → AI 引擎」里换一个能用的模型。"}
     if name == "api" and "responses" in low and any(w in low for w in ("404", "not found", "405")):
         return {"kind": "model", "text": "这个地址的接口格式暂时用不了。换成服务商提供的另一种格式地址（DeepSeek、Kimi、智谱都有 Anthropic 格式），或换一个供应商。"}
     if LOGIN.search(whole):
@@ -1063,7 +1068,7 @@ def diagnose(name, lines, timed_out=False, limit=""):
         until = _until(whole)
         return {"kind": "rate", "until": until.isoformat(timespec="minutes") if until else "",
                 "text": f"{who} 现在请求太多，被限流了" + (f"，{until.strftime('%H:%M')} 后再试" if until else "，过一会儿自动再试")}
-    if re.search(r"model .{0,40}(?:not found|does not exist|not supported|unknown)|invalid model", low):
+    if re.search(r"model .{0,40}(?:not found|does not exist|not supported|not available|unavailable|unknown)|invalid model", low):
         return {"kind": "model", "text": f"{who} 不认这个模型名：{problem}（在「设置 → AI 引擎」里换一个能用的模型）"}
     from .redact import debug, user_text, BUSY
     debug(f"engine {name} failed: {problem}")   # the program's own words stay in the debug log

@@ -131,7 +131,9 @@ class Applier:
         from .workflow import Gateway
         self.config, self.client, self.state = config, client, state
         from .snapshot import save_snapshot
-        self.gateway = Gateway(client, state, on_rows=(lambda rows: save_snapshot(client.root, rows)) if immediate else None, progress=progress)
+        from .itemstore import enabled
+        on_rows = (lambda rows: save_snapshot(client.root, rows)) if immediate and not enabled(config) else None
+        self.gateway = Gateway(client, state, on_rows=on_rows, progress=progress)
         self.immediate = immediate
         self.deferred = []
         self.source, self.ref = source, message_ref
@@ -350,8 +352,10 @@ class Applier:
                 patch["交付情况"] = ["有交付"]
             self.write(row, patch, op, n)
             if self.client is not None:  # kept as a new version, so the earlier link can still be found
-                from .thread import add_deliverable
-                add_deliverable(self.client.root, row["record_id"], summary="你换了交付链接", url=url)
+                from .thread import add, add_deliverable
+                v = add_deliverable(self.client.root, row["record_id"], summary="你换了交付链接", url=url)
+                add(self.client.root, row["record_id"], "system", "say", f"你换了交付链接（v{v}）", url=url,
+                    dedupe=f"deliver-own:{row['record_id']}:v{v}")   # said in the item's conversation too
             return f"#{n} {name} → 交付链接换好了 ✓"
         if op.verb == "material" and (st == "完成" or single(row.get("交付情况")) == "待补交付"):
             link = re.search(r"https?://\S+", op.arg)

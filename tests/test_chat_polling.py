@@ -103,6 +103,8 @@ class ChatPolling(unittest.TestCase):
         with self.assertRaises(FeishuError):
             self.poll()
         self.poll(30)
+        deferred = chats.poll(Config(), self.client, self.state, self.now + timedelta(minutes=31), force=True)
+        self.assertIn("deferred_until", deferred)
         self.assertEqual(self.client._exec.call_count, 1)
         with self.assertRaises(FeishuError):
             self.poll(60)

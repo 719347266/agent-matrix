@@ -7,6 +7,9 @@
     <ApplicationIcon Condition="Exists('$(WindowIcon)')">$(WindowIcon)</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Web.Extensions" />
+    <EmbeddedResource Include="../../native/startup/startup.html" LogicalName="startup.html" />
+    <EmbeddedResource Include="../../src/agent_matrix/app/xiaobo/curious.png" LogicalName="face.png" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
   </ItemGroup>
 </Project>

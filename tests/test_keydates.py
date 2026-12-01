@@ -112,8 +112,8 @@ class Understanding(Base):
         from agent_matrix import drive
         folder = self.root / "job"
         folder.mkdir()
-        text = ("## 是谁\n- 曼朗采购负责人，在谈明年续约（11-25 续约会）。\n\n## 接下来怎么跟进\n"
-                "- 12-05 前把报价单发给TA：11-25 会上TA说等报价再定（11-25 续约会）")
+        text = ("## 是谁\n- 曼朗采购负责人，在谈明年续约（11-25 续约会）。\n\n## 在意什么\n- 价格要等报价单出来才定（11-25 续约会）。\n\n"
+                "## 接下来怎么跟进\n- 12-05 前把报价单发给TA：11-25 会上TA说等报价再定（11-25 续约会）")
         (folder / "people.json").write_text(json.dumps([{"name": "王总", "text": text, "style": "偏商务",
                                                          "dates": [{"what": "合同到期", "date": "2027-01-31", "repeat": "一次", "source": "11-25 续约会"}]}],
                                                        ensure_ascii=False), encoding="utf-8")
@@ -126,7 +126,9 @@ class Understanding(Base):
         self.assertEqual(msg["kind"], "dates")
         self.assertIn("记下了王总的 1 个日子", msg["title"])
         self.assertIn("出处：11-25 续约会", json.dumps(msg["blocks"], ensure_ascii=False))
-        self.assertIsNone(contacts.check(text), "「接下来怎么跟进」 counts as a section")
+        self.assertNotIn("12-05 前把报价单", contacts.understanding(self.root, "王总"), "how to follow up is worked out when shown")
+        self.assertIsNotNone(contacts.check(text.split("## 在意什么")[0] + text.split("（11-25 续约会）。\n\n", 2)[-1]),
+                             "「接下来怎么跟进」 is not about the person: it does not count as a section")
         self.assertIsNotNone(contacts.accept(self.root, self.person(), text, NOW, style="一个很长很长的风格描述"))
 
     def test_what_others_said_about_a_client_is_read_too(self):

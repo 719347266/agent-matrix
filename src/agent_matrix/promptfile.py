@@ -9,7 +9,7 @@ from pathlib import Path
 BUILT_IN = Path(__file__).resolve().parent / "prompts"
 
 
-def read(root, name):
+def _raw(root, name):
     own = Path(root) / "prompts" / name
     if own.is_file():
         return own.read_text(encoding="utf-8")
@@ -24,6 +24,16 @@ def read(root, name):
             raise FileNotFoundError(name)
         return promptcrypt.decrypt(key, sealed.read_bytes()).decode("utf-8")
     raise FileNotFoundError(name)
+
+
+def read(root, name):
+    text = _raw(root, name)
+    # Older per-user prompt overrides can still contain the original literal command.
+    text = text.replace("~/.agent-matrix/bin/xinxiang ", "{xinxiang} ")
+    if "{xinxiang}" in text and name != "worker.md":   # worker.md is a template, filled by itemwork.work_text
+        from .instance_command import command
+        text = text.replace("{xinxiang}", command(root))
+    return text
 
 
 def names():

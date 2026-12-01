@@ -19,6 +19,10 @@ def pairs(text):
 def similarity(a, b):
     """Share of character pairs in common, relative to the shorter subject (0..1)."""
     pa, pb = pairs(subject(a)), pairs(subject(b))
+    return overlap(pa, pb)
+
+
+def overlap(pa, pb):
     if len(pa) < 2 or len(pb) < 2:
         return 0.0
     return len(pa & pb) / min(len(pa), len(pb))

@@ -6,6 +6,7 @@ const bootstrap=String.raw`
 window.previewErrors=[];window.addEventListener("error",e=>window.previewErrors.push({message:e.message,line:e.lineno}));
 window.addEventListener("unhandledrejection",e=>window.previewErrors.push({message:String(e.reason),stack:e.reason?.stack}));
 window.NAV_PREVIEW=__FIXTURE__;
+Object.assign(window.NAV_PREVIEW.settings,{onboarded:true,guide_version:7});
 window.previewFailNext=false;
 const previewClone=x=>JSON.parse(JSON.stringify(x));
 window.fetch=async(url,options={})=>{
@@ -13,7 +14,8 @@ window.fetch=async(url,options={})=>{
  let result={};
  if(url==='/api/state') result=previewClone(data);
  else if(url==='/api/commands'){
-  if(window.previewFailNext){window.previewFailNext=false;return {ok:false,status:400,json:async()=>({error:'模拟保存失败，请重试'})};}
+  if(window.previewFailNext){Object.assign(window.NAV_PREVIEW.settings,{onboarded:true,guide_version:7});
+window.previewFailNext=false;return {ok:false,status:400,json:async()=>({error:'模拟保存失败，请重试'})};}
   const old=data.commands.find(c=>c.id===body.request_id);if(old)return {ok:true,json:async()=>({command:previewClone(old)})};
   const n=body.n||Number(String(body.text).split(' ')[0]),it=data.items.find(i=>i.n===n),text=body.text||'';
   if(it){if(/ 不做$/.test(text))it.status='取消';else if(/ 完成$| 过$/.test(text)){it.status='完成';it.finished=data.today;}else if(/ 恢复$/.test(text)){it.status='待确认';it.finished=null;}else if(/ 我来$/.test(text)){it.who='我';it.status='未开始';}else if(/ AI做$/.test(text)){it.who='AI';it.status='未开始';}else {it.status='进行中';it.blocker=null;}}
@@ -39,11 +41,14 @@ const server=http.createServer((req,res)=>{
  if(route==='/'){
   let html=fs.readFileSync(path.join(root,'xinxiang.html'),'utf8');
   html=html.replace('<script>','<script>'+bootstrap.replace('__FIXTURE__',JSON.stringify(fixture))+'</script><script>');
-  html=html.replace('/*__DATA__*/null','window.NAV_PREVIEW').replace('const LIVE = !D;','const LIVE = true;');
-  html=html.replace('fitWindow();\nif(LIVE){','S.ob=null; S.news=false; fitWindow();\nif(LIVE){');
-  html=html.replace('const setupProblems = () => setupChecks().filter(x=>x.need&&x.state!=="ok"&&!x.out);','const setupProblems = () => [];');
+  html=html.replaceAll('__VERSION__','preview');
   html=html.replace('<title>超级清单</title>','<title>事项导航 · 虚构数据验收</title>');
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(html);
+ }
+ const asset=route.match(/^\/ui\/preview\/([a-z]+\.(js|css))$/);
+ if(asset){
+  const file=path.join(root,'ui',asset[1]);
+  if(fs.existsSync(file)){res.writeHead(200,{'Content-Type':asset[2]==='js'?'text/javascript':'text/css','Cache-Control':'no-store'});return res.end(fs.readFileSync(file));}
  }
  if(/^\/(xiaobo|brands)\/[a-zA-Z0-9_.-]+$/.test(route)){
   const file=path.join(root,route);if(fs.existsSync(file)){res.writeHead(200,{'Content-Type':route.endsWith('.svg')?'image/svg+xml':'image/png'});return res.end(fs.readFileSync(file));}

@@ -1,34 +1,13 @@
 """The command an AI calls to set 小清 up (`xinxiang-setup`), and the one message the owner pastes to that AI."""
-import os
-from pathlib import Path
-import sys
-
-
-def shim_path():
-    return Path.home() / ".agent-matrix" / "bin" / ("xinxiang-setup.cmd" if os.name == "nt" else "xinxiang-setup")
+from . import instance_command
 
 
 def install_shim(root):
-    """A command with a plain path that any AI can call, wherever 小清 is installed."""
-    path, python = shim_path(), sys.executable
-    if os.name == "nt":
-        python = python[:-len("pythonw.exe")] + "python.exe" if python.lower().endswith("pythonw.exe") else python
-        body = f'@echo off\r\nset PYTHONUTF8=1\r\ncd /d "{Path(root).resolve()}"\r\n"{python}" -m agent_matrix.setupcheck %*\r\n'
-    else:
-        body = f'#!/bin/sh\ncd "{Path(root).resolve()}" || exit 1\nexec "{python}" -m agent_matrix.setupcheck "$@"\n'
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.is_file() or path.read_text(encoding="utf-8") != body:
-            path.write_text(body, encoding="utf-8")
-            path.chmod(0o755)
-    except OSError:
-        return None
-    return path
+    return instance_command.install(root, "xinxiang-setup")
 
 
 def _cmd(root):
-    path = str(install_shim(root) or shim_path())
-    return f'"{path}"' if " " in path else path
+    return instance_command.invocation(install_shim(root))
 
 
 TALK = """跟本人说话的方式（很重要，他多半不懂技术）：
@@ -52,18 +31,17 @@ AI_RULES = """请遵守：
 5. 对外发送、审批、付款、删除、发布只准备材料，不要执行。"""   # the same rules in every message the owner pastes to an AI
 
 
-def work_cmd():
-    """The command an AI asks for work with (drive.py installs it; the same plain path on every system)."""
-    path = str(Path.home() / ".agent-matrix" / "bin" / ("xinxiang.cmd" if os.name == "nt" else "xinxiang"))
-    return f'"{path}"' if " " in path else path
+def work_cmd(root):
+    return instance_command.command(root)
 
 
-def rounds(xin, name='<你的名字>'):
+def rounds(root, name='<你的名字>'):
     """How an AI works for 小清: it comes by on a schedule, a check in code decides whether to wake it, it does what
     is there and ends the round. It never stays on the line waiting: a subscription chat cannot hold a conversation
     open for hours, and one that times out leaves nobody doing the work."""
+    xin = work_cmd(root)
     return f"""不要一直挂着等活：每隔一段时间来一趟，有活才做，做完这一轮就结束。
-- 你所在的客户端能建定时任务（比如 Cindy 的定时任务、Claude 的定时任务、Codex 的自动化）：建一个每 5 分钟一次的定时任务，叫「小清｜{name} 领活」。
+- 你所在的客户端能建定时任务（比如 Cindy 的定时任务、Claude 的定时任务、Codex 的自动化）：建一个每 5 分钟一次的定时任务，叫「小清｜{name} 领活 · {instance_command.instance_id(root)}」。
   · 能设前置检查（运行前先跑的命令）就设成：{xin} gate --driver "{name}"。退出码 0 = 有活，开始这一轮；2 = 没活，跳过这一轮，不叫醒你、不花 token。
   · 设不了前置检查：每一轮第一步先运行这条 gate，退出码是 2 就直接结束这一轮。
   · 领活时，把当前对话的真实链接通过 --session 一起交给小清，方便本人做完后继续聊。拿不到链接时，Cindy、Claude、Codex 可以传各自的当前会话编号；不要编造。
@@ -75,7 +53,7 @@ def rounds(xin, name='<你的名字>'):
 def prompt(root):
     """The one message the owner pastes to whichever AI they use. That AI says who it is, sets 小清 up, then does
     the work: 小清 never needs to be told in advance which AI it will be."""
-    cmd, xin = _cmd(root), work_cmd()
+    cmd, xin = _cmd(root), work_cmd(root)
     return f"""请你来当我电脑上「超级清单」的 AI，并先把它配好。超级清单是一个本机的待办工具（里面的 AI 助手叫小清）：把要做的事收进来，让 AI 先做，做完交给我验收。
 
 第一步，告诉小清你是谁（只做一次）。名字写你自己，比如 Antigravity、Gemini、Claude Code、Cursor、Cindy：
@@ -94,7 +72,7 @@ def prompt(root):
 - 返回 {{"idle": true}}：现在没活了。
 
 第四步，以后怎么来领活：
-{rounds(xin)}
+{rounds(root)}
 
 {AI_RULES}
 6. 配好后用一句话告诉我可以用了，并说清你建好了定时任务，还是要我有活时再叫你。
@@ -106,9 +84,9 @@ PARTS = {"work": ("做事", "交给 AI 的事项：找背景、写成果、按�
          "sort": ("整理", "从会议和聊天里找出我的待办、判断新进来的事")}
 
 
-def part_prompt(part):
+def part_prompt(root, part):
     """A message for a second AI that takes over one part of the work; the rest stays with the AI that has it."""
-    xin, (name, what) = work_cmd(), PARTS[part]
+    xin, (name, what) = work_cmd(root), PARTS[part]
     return f"""请你来接手我电脑上「超级清单」里的「{name}」：{what}。超级清单是本机的待办工具（里面的 AI 助手叫小清），已经配好了；别的部分还由原来的 AI 做，你只管这一块。
 
 1. 告诉小清你是谁，并接下「{name}」（名字写你自己，比如 Antigravity、Gemini、Claude Code、Cursor）：
@@ -116,7 +94,7 @@ def part_prompt(part):
 2. 现在先领一次活（名字和上面一样）：{xin} next --driver "<你的名字>"
 - 返回一件事（folder、instructions、job）：进入 folder，按 instructions 做，用里面写的命令报进度、交活，然后再领下一件；返回 {{"idle": true}} 就是现在没活了。
 3. 以后怎么来领活：
-{rounds(xin)}
+{rounds(root)}
 
 {AI_RULES}
 6. 做完后告诉我你建好了定时任务，还是要我有活时再叫你。"""

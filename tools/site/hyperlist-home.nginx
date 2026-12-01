@@ -1,0 +1,66 @@
+geoip2 /var/lib/hyperlist-geoip/country.mmdb {
+    auto_reload 10m;
+    $hl_country country iso_code;
+}
+js_import hl_language from /usr/local/lib/hyperlist-site/language.js;
+js_set $hl_browser_language hl_language.preferred;
+map $hl_country $hl_region_language {
+    CN zh;
+    # Hong Kong, Macao and Taiwan follow the browser language.
+    HK $hl_browser_language;
+    MO $hl_browser_language;
+    TW $hl_browser_language;
+    "" $hl_browser_language;
+    ZZ $hl_browser_language;
+    default en;
+}
+map $cookie_hl_language $hl_landing_language {
+    zh zh;
+    en en;
+    default $hl_region_language;
+}
+server {
+    listen 80;
+    server_name hyperlist.top www.hyperlist.top;
+    access_log off;  # the privacy policy promises no web access logs
+    location ^~ /.well-known/acme-challenge/ { root /var/lib/superlist-acme; }
+    location / { return 301 https://hyperlist.top$request_uri; }
+}
+server {
+    listen 443 ssl;
+    server_name www.hyperlist.top;
+    access_log off;  # the privacy policy promises no web access logs
+    ssl_certificate /etc/letsencrypt/live/hyperlist.top/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hyperlist.top/privkey.pem;
+    return 301 https://hyperlist.top$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name hyperlist.top;
+    access_log off;  # the privacy policy promises no web access logs
+    ssl_certificate /etc/letsencrypt/live/hyperlist.top/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hyperlist.top/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    root /var/www/hyperlist-home;
+    index index.html;
+    location = / {
+        add_header Cache-Control "private, no-store" always;
+        return 302 /$hl_landing_language/$is_args$args;
+    }
+    location ~ ^/language/(en|zh)$ {
+        add_header Set-Cookie "hl_language=$1; Max-Age=31536000; Path=/; Secure; HttpOnly; SameSite=Lax" always;
+        add_header Cache-Control "private, no-store" always;
+        return 303 /$1/;
+    }
+    # 宣传片和封面：不在 Git 里，单独放在 /var/www/hyperlist-media/video/，文件名带日期，可长期缓存；支持拖动进度（Range）
+    location ^~ /video/ {
+        alias /var/www/hyperlist-media/video/;
+        types { video/mp4 mp4; image/jpeg jpg; }
+        add_header Cache-Control "public, max-age=2592000, immutable" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+    location = /index.html { return 301 /; }
+    location = /privacy { try_files /privacy.html =404; }
+    location = /terms { try_files /terms.html =404; }
+    location / { try_files $uri $uri.html $uri/ =404; }
+}

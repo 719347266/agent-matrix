@@ -119,6 +119,29 @@ class ManualItemTests(unittest.TestCase):
         self.assertTrue(rows[1]["截止日"])
         self.assertEqual(rows[2]["执行方"], ["AI"])
 
+    def test_manual_save_after_background_releases_lock_is_not_rounded_to_a_second(self):
+        import threading
+        import time
+        from agent_matrix.state import exclusive_lock
+        manual.add(self.root, "预热")
+        holding = threading.Event()
+        def background():
+            with exclusive_lock(self.root / "state"):
+                holding.set()
+                time.sleep(.2)
+        worker = threading.Thread(target=background)
+        worker.start()
+        self.addCleanup(worker.join)
+        self.assertTrue(holding.wait(2))
+        started = time.monotonic()
+        made = manual.add(self.root, "测时", request_id="same-manual-request")
+        self.assertLess(time.monotonic() - started, .8)
+        self.assertEqual(made, manual.add(self.root, "测时", request_id="same-manual-request"))
+        with self.assertRaises(MatrixError):
+            manual.add(self.root, "换了内容", request_id="same-manual-request")
+        self.assertEqual(len(itemstore.rows(self.root)), 2)
+        self.assertFalse((self.root / "state/tasks.json").exists())
+
     def test_an_empty_title_or_an_unreadable_date_creates_nothing(self):
         for bad in (dict(title="  "), dict(title="写复盘", due="哪天有空"), dict(title="写复盘", who="别人")):
             with self.assertRaises(MatrixError):

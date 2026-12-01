@@ -395,7 +395,7 @@ def main(argv=None):
                             "meetings":[{"meeting_id":r["meeting_id"],"topic":r["metadata"].get("topic"),"status":r["status"],"attempts":r["attempts"]} for r in queue.list()]}
                 elif args.command=="defer":
                     result=defer(queue,args.meeting_id,now)
-                elif args.command=="prepare" and str(args.meeting_id or "").startswith(("wecom-","dingtalk-")):
+                elif args.command=="prepare" and str(args.meeting_id or "").startswith(("wecom-","dingtalk-","tencent_meeting-")):
                     # 企业微信 / 钉钉: the words are already here; Feishu is not needed (nor asked)
                     from types import SimpleNamespace
                     result=prepare(config,SimpleNamespace(root=path.parent),queue,args.meeting_id)

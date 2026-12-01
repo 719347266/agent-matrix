@@ -194,10 +194,10 @@ class CindyRunner(unittest.TestCase):
                 + [("c", None, "/Users/x/Library/Application Support/Cindy/owners/o/bots/b1/workspace", None)]
             db.executemany("INSERT INTO sessions VALUES (?,?,?,?)", rows)
             db.execute("CREATE TABLE schedules(id, name, status, cron_expr, working_dir, pre_run_hook_command, last_fired_at, last_finished_at, agent_kind, updated_at)")
-            db.execute("INSERT INTO schedules VALUES (?,?,?,?,?,?,?,?,?,?)", ("s1", ls.SCHEDULE_NAME, "active", "*/5 * * * *",
+            db.execute("INSERT INTO schedules VALUES (?,?,?,?,?,?,?,?,?,?)", ("s1", ls.schedule_name(self.root), "active", "*/5 * * * *",
                        "/Users/x/Documents/Studio", "node hook.mjs # runs xinxiang gate", int(time.time() * 1000), None, "codex", 1))
         self.assertEqual([p["name"] for p in ls.cindy_projects(home)], ["Studio", "Notes"])   # bots left out
-        sch = ls.cindy_schedule(home)
+        sch = ls.cindy_schedule(self.root, home)
         self.assertEqual((sch["status"], sch["hooked"], sch["folder"]), ("active", True, "/Users/x/Documents/Studio"))
 
     def test_a_hook_through_the_projects_own_check_script_is_known_by_the_gates_answer(self):
@@ -206,22 +206,22 @@ class CindyRunner(unittest.TestCase):
         base.mkdir(parents=True)
         with closing(sqlite3.connect(base / "cindy-test.db")) as db, db:
             db.execute("CREATE TABLE schedules(id, name, status, cron_expr, working_dir, pre_run_hook_command, last_fired_at, last_finished_at, agent_kind, updated_at)")
-            db.execute("INSERT INTO schedules VALUES (?,?,?,?,?,?,?,?,?,?)", ("s1", ls.SCHEDULE_NAME, "active", "*/5 * * * *",
+            db.execute("INSERT INTO schedules VALUES (?,?,?,?,?,?,?,?,?,?)", ("s1", ls.schedule_name(self.root), "active", "*/5 * * * *",
                        "/Users/x/Documents/Studio", "node '/Users/x/Documents/Studio/scripts/checks/check.mjs'", None, None, "codex", 1))
             db.execute("CREATE TABLE schedule_runs(id, schedule_id, fired_at, status, pre_run_hook_result)")
-        self.assertIsNone(ls.cindy_schedule(home)["hooked"])            # not run yet: not known
+        self.assertIsNone(ls.cindy_schedule(self.root, home)["hooked"])            # not run yet: not known
         with closing(sqlite3.connect(base / "cindy-test.db")) as db, db:
             out = '{"exitCode":2,"stdout":"{\\"ok\\": true, \\"work\\": null}\\n"}'
             db.execute("INSERT INTO schedule_runs VALUES (?,?,?,?,?)", ("r1", "s1", int(time.time() * 1000), "skipped", out))
-        sch = ls.cindy_schedule(home)
+        sch = ls.cindy_schedule(self.root, home)
         self.assertEqual((sch["hooked"], sch["last_check"]["result"]), (True, "没活，跳过"))
         with closing(sqlite3.connect(base / "cindy-test.db")) as db, db:   # a new round has just begun: its check has not answered yet
             db.execute("INSERT INTO schedule_runs VALUES (?,?,?,?,?)", ("r2", "s1", int(time.time() * 1000) + 5, "running", None))
-        sch = ls.cindy_schedule(home)
+        sch = ls.cindy_schedule(self.root, home)
         self.assertEqual((sch["hooked"], sch["last_check"]["result"]), (True, "正在做"))   # still set up; not "missing its check"
         with closing(sqlite3.connect(base / "cindy-test.db")) as db, db:
             db.execute("UPDATE schedules SET pre_run_hook_command=NULL")
-        self.assertFalse(ls.cindy_schedule(home)["hooked"])
+        self.assertFalse(ls.cindy_schedule(self.root, home)["hooked"])
 
 
 if __name__ == "__main__":

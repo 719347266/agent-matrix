@@ -13,13 +13,32 @@ _DELEGATION = re.compile(r"(?:你|您)(?:来|去|先|帮|负责|可以)|帮我|�
 _ASSENT = re.compile(r"^(?:好的?|可以|行|没问题|收到|没问题我来|ok(?:ay)?|yes|sure)[啦啊的。！!\s]*$", re.I)
 
 
+def named_recipient(text, names):
+    for name in names:
+        address = re.escape(name)
+        if re.search(rf"@{address}(?![A-Za-z0-9_])|(?:^|[，,。！!\s]){address}[，,：:、\s]|{address}(?:请|麻烦|你|负责|来|帮)", text):
+            return True
+    return False
+
+
+def possible_followup(text, phrase):
+    """Uncertain but concrete future work can be offered. Casual questions and finished work need no decision."""
+    if completion(text) or re.search(r"(?:我来)?(?:吐槽|提个建议|问个问题|举个例子)|不需要|不用了|算了", text):
+        return False
+    if request_to_recipient(text, phrase) or undertaking(text, phrase):
+        return True
+    if re.search(r"[？?]|建议|要不|请问", text):
+        return False
+    return bool(re.search(r"需要|也许|可能|待定|待确认|还缺|待补|下周|明天|待办|要准备|will need|might need|to be confirmed", text, re.I))
+
+
 def undertaking(text, phrase):
     """Only the clause carrying the quoted undertaking can establish its speaker's responsibility."""
     if not phrase or phrase not in text:
         return False
     spoken = _QUOTED.sub(" ", text)
     for sentence in re.findall(r"[^。！？!?；;\n]+[！？?]?", spoken):
-        if _REFUSAL.search(sentence):
+        if _REFUSAL.search(sentence) or re.search(r"我来(?:问(?:一句|一下|个问题)|提(?:个|一点)建议|吐槽|举个例子)", sentence):
             continue
         for clause in re.split(r"[,，]", sentence):
             if (phrase in clause or (clause.strip() and clause.strip() in phrase)) and _FIRST_PERSON.search(clause):

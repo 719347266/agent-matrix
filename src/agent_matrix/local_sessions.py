@@ -589,7 +589,9 @@ def start_for_item(root, config, item, history=""):
 
 # ---- Cindy as the one doing items: its projects, its pickup schedule, the message that sets it up -------------
 
-SCHEDULE_NAME = "心响｜领活来做"
+def schedule_name(root):
+    from .instance_command import instance_id
+    return "心响｜领活来做 · " + instance_id(root)
 
 
 def _cindy_db(home=None):
@@ -621,7 +623,7 @@ def recover_cindy(root, jobs):
                     JOIN schedule_runs r ON r.session_id=s.id JOIN schedules h ON h.id=r.schedule_id
                     WHERE h.name=? AND s.hidden_at IS NULL AND r.fired_at<=?
                       AND coalesce(r.finished_at,s.last_activity_at)>=?""",
-                                      (SCHEDULE_NAME, claimed + 999, claimed))
+                                      (schedule_name(root), claimed + 999, claimed))
                 prefix = f"小清 #{job['n']} {job['title']}"
                 hits = {sid for sid, preview in rows if ID.fullmatch(sid or "") and (preview or "").startswith(prefix)}
                 if len(hits) != 1:
@@ -655,7 +657,7 @@ def cindy_projects(home=None, limit=8):
     return out
 
 
-def cindy_schedule(home=None):
+def cindy_schedule(root, home=None):
     """Cindy's pickup schedule for 小清, read from Cindy's own records: set up or not, active, last run."""
     db_path = _cindy_db(home)
     if not db_path:
@@ -664,7 +666,7 @@ def cindy_schedule(home=None):
         cols = {c[1] for c in db.execute("PRAGMA table_info(schedules)")}
         pick = lambda c: c if c in cols else "NULL"
         row = db.execute(f"""SELECT id, status, cron_expr, working_dir, {pick("pre_run_hook_command")}, last_fired_at,
-            {pick("last_finished_at")}, agent_kind FROM schedules WHERE name=? ORDER BY updated_at DESC LIMIT 1""", (SCHEDULE_NAME,)).fetchone()
+            {pick("last_finished_at")}, agent_kind FROM schedules WHERE name=? ORDER BY updated_at DESC LIMIT 1""", (schedule_name(root),)).fetchone()
         if not row:
             return None
         last = _cindy_last_run(db, row[0])
@@ -704,7 +706,7 @@ def _cindy_last_run(db, schedule_id):
     return {"at": fired, "result": result, "hook": said(out), "answered": any('"work"' in said(o) for _, _, o in rows)}
 
 
-_CINDY_SEEN = [0, [], None]   # when, projects, schedule: the last time Cindy's records could be read
+_CINDY_SEEN = {}   # when, projects, schedule: the last time Cindy's records could be read
 
 
 def cindy_status(root):
@@ -713,11 +715,13 @@ def cindy_status(root):
         return {"installed": False}
     from .thread import setting
     try:
-        projects, schedule = cindy_projects(), cindy_schedule()
-        _CINDY_SEEN[:] = [time.time(), projects, schedule]
+        projects, schedule = cindy_projects(), cindy_schedule(root)
+        _CINDY_SEEN[root] = (time.time(), projects, schedule)
     except ISSUES:
         # Cindy was writing its records at that moment: what was read a moment ago still holds
-        projects, schedule = (_CINDY_SEEN[1], _CINDY_SEEN[2]) if time.time() - _CINDY_SEEN[0] < 900 else ([], None)
+        when, projects, schedule = _CINDY_SEEN.get(root, (0, [], None))
+        if time.time() - when >= 900:
+            projects, schedule = [], None
     chosen = setting(Path(root), "cindy_project", "") or (projects[0]["folder"] if projects else "")
     ok = bool(schedule and schedule["status"] == "active" and schedule["hooked"] is True)
     return {"installed": True, "projects": projects, "project": chosen, "schedule": schedule, "ready": ok,
@@ -726,15 +730,15 @@ def cindy_status(root):
 
 def cindy_setup_text(root):
     """The one message the owner sends to Cindy: its own AI creates (or updates) the pickup schedule."""
-    from .workenv import shim_path
+    from .instance_command import command
     status = cindy_status(root)
     project = status.get("project") or "（你的项目文件夹）"
-    cmd = str(shim_path())
+    cmd = command(root)
     return f"""请用你的定时任务工具一次做完下面的配置，中间不要停下来问我，也不要留步骤给我；做完再一起告诉我结果。
 
 第一步，建（已有同名的就改成下面这样）一个定时任务，替小清做事：
 
-- 名称：{SCHEDULE_NAME}
+- 名称：{schedule_name(root)}
 - 频率：每 5 分钟（cronExpr="*/5 * * * *"，timezone="Asia/Shanghai"，recurring=true）
 - 引擎：codex（用我在 Cindy 里绑定的 GPT 订阅），effort=high
 - 工作目录（workingDir）：{project}
@@ -749,12 +753,59 @@ def cindy_setup_text(root):
 4. 按 instructions 做，交付文件写到 folder 里；按 instructions 末尾的命令报进度、交活：`{cmd} submit --job <job>`。返回 fix 就按 problem 改好再交。
 
 第二步，让小清有活时能马上叫你，不用等下一个 5 分钟：
-1. 用 schedule_update 给「{SCHEDULE_NAME}」打开 Webhook 触发：webhookTrigger 设为 {{"source": {{"preset": "standard-webhooks", "signed": false}}}}。
+1. 用 schedule_update 给「{schedule_name(root)}」打开 Webhook 触发：webhookTrigger 设为 {{"source": {{"preset": "standard-webhooks", "signed": false}}}}。
    不验签就行：收到请求只会跑一轮前置检查，没活照样跳过、不花 token，也不用密钥。
 2. 用 schedule_webhook_list 找到这个定时任务的接收地址。
 3. 运行 `{cmd} wake-hook --driver Cindy --url "<接收地址>"`。它会真叫你一次试通，返回 "ok": true 就接好了；不是的话按它说的原因改好再运行一次。
 
 第三步，用 schedule_get 读回来核对：名称、频率、工作目录、前置检查、Webhook 都对。最后用几行告诉我：哪些配好了、试叫通没通。"""
+
+
+def continue_chat(config, job, engine, session, link):
+    """「在 X 中接着聊」: the AI's own desktop app, right at this conversation; else a terminal that resumes it in the
+    folder it ran in. MatrixError when neither can — the page then shows the conversation's text instead.
+    Only opens: nothing is said into the conversation."""
+    from . import sessions
+    where = sessions.open_with(engine, session, link)
+    if where == "link":
+        return {"link": link}
+    if where in ("cindy", "claude") and link:
+        return {**open_native(link), "engine": engine}
+    if where == "cindy":
+        return {**open_native("cindy://session/" + session), "engine": "cindy"}
+    if where == "claude":
+        return {**open_claude(None, session), "engine": "claude"}
+    if where == "chatgpt":
+        try:
+            return {**(open_native(link) if link else open_gpt_in_chatgpt(session)), "engine": "gpt"}
+        except MatrixError:
+            where = "terminal"   # the ChatGPT app could not take it: the command line, same conversation
+    if where != "terminal":
+        raise MatrixError("这段对话在这台电脑上打不开。")
+    folder = job.get("folder") or ""
+    if not folder or not Path(folder).is_dir():
+        raise MatrixError("这段对话当时的工作文件夹已经不在了，终端里接不上。")
+    if engine == "gpt":
+        from .workenv import _env, codex_binary, provider_overrides
+        binary = codex_binary(config)
+        if not binary:
+            raise MatrixError("没有找到 codex 命令，终端里接不上。")
+        sessions.resume_cli(binary, ["resume", *provider_overrides(), session], folder, env=_env(config))
+    elif engine == "claude":
+        from .workenv import claude_binary
+        binary = claude_binary(config)
+        if not binary or not sessions.SAFE_ID.fullmatch(session or ""):
+            raise MatrixError("没有找到 claude 命令，终端里接不上。")
+        sessions.resume_cli(binary, ["--resume", session], folder)
+    elif engine == "gemini":
+        from .workenv import gemini_binary
+        binary = gemini_binary(config)
+        if not binary:
+            raise MatrixError("没有找到 Gemini 命令，终端里接不上。")
+        sessions.resume_cli(binary, ["--resume", session], folder)
+    else:
+        raise MatrixError("这段对话在这台电脑上打不开。")
+    return {"opened": "terminal", "engine": engine}
 
 
 def open_session(root, config, job_id, original=False):
@@ -768,18 +819,10 @@ def open_session(root, config, job_id, original=False):
     from . import sessions
     job = sessions._job(root, job_id)
     engine, session, link = sessions._session_of(job)
+    if original:
+        return continue_chat(config, job, engine, session, link)
     if link:
         return open_native(link) if sessions.NATIVE_URI.fullmatch(link) else {"link": link}
-    if original and engine == "gpt" and session and ID.fullmatch(session):
-        try:
-            return open_gpt_in_chatgpt(session)
-        except MatrixError:
-            from .workenv import _env, codex_binary, provider_overrides
-            binary = codex_binary(config)
-            if not binary:
-                raise
-            sessions.resume_cli(binary, ["resume", *provider_overrides(), session], job["folder"], env=_env(config))
-            return {"opened": "terminal"}
     if engine == "gemini" and session and ID.fullmatch(session):
         from .workenv import gemini_binary
         binary = gemini_binary(config)
@@ -787,19 +830,8 @@ def open_session(root, config, job_id, original=False):
             raise MatrixError("未找到 Gemini CLI，无法打开原对话。")
         sessions.resume_cli(binary, ["--resume", session], job["folder"])
         return {"opened": "terminal"}
-    if engine == "claude" and session:
-        try:
-            return {**open_claude(session), "engine": engine}
-        except MatrixError:
-            # no Claude desktop app to take claude:// links: the command line, resumed in the item's folder
-            from .workenv import claude_binary
-            binary = claude_binary(config)
-            if not binary or not sessions.SAFE_ID.fullmatch(session):
-                raise MatrixError("无法打开原 Claude 对话。")
-            sessions.resume_cli(binary, ["--resume", session], job["folder"])
-            return {"opened": "terminal", "engine": engine}
-    if original:
-        raise MatrixError("这轮没有留下可打开的原对话地址。")
+    if engine == "claude" and session:   # the same way 「接着聊」 goes (Claude.app does not load command-line conversations)
+        return continue_chat(config, job, engine, session, link)
     # the built-in GPT runs `codex exec`: read here (default), in the ChatGPT app, or resumed in Terminal (设置 → AI 对话)
     where = gpt_open_choice(root)
     if where == "chatgpt" and session:

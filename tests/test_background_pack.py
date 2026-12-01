@@ -76,6 +76,36 @@ class PackTests(unittest.TestCase):
         self.assertIn("同为「Bug 排查结论」", text)
         self.assertIn("标签被外部删除", text)
 
+    def test_a_brainstorm_is_never_shown_a_requirements_doc_or_a_plan_as_its_example(self):
+        # #118 人生模拟器开脑洞: an earlier round filed it under 「方案」, and 背景.md then held up #136 会员额度方案 and
+        # #106 切换模型需求稿 as the way to write it — so it came back as 推荐 / 选项对比 / 需要你拍板, four times.
+        rows = [{"record_id": "r136", "编号": 136, "标题": "会员额度方案"},
+                {"record_id": "r106", "编号": 106, "标题": "切换模型需求稿", "下一步动作": "写清切换规则"},
+                {"record_id": "r118", "编号": 118, "标题": "人生模拟器开脑洞", "下一步动作": "奕菲跟小麦可以开开脑洞"}]
+        pid = projects.create(self.root, "观己 App")
+        projects.assign(self.root, ["r136", "r106", "r118"], pid)
+        self.deliver("r136", "## 推荐\n额度按月给\n\n## 选项对比\n| A | B |", template="方案")
+        self.deliver("r106", "## 要解决什么问题\n切换模型\n\n## 需求\n1. 规则", template="方案")
+        self.deliver("r118", "## 推荐\n第三阶段做思想实验", template="方案")   # what the earlier round called it
+        memory.record_outcome(self.root, "r136", "通过")
+        memory.record_outcome(self.root, "r106", "通过")
+        text = background.build(self.root, None, rows, rows[2], NOW)
+        self.assertNotIn("被通过的同类交付", text, "no idea-like example yet: none is better than a document")
+        self.assertNotIn("额度按月给", text)
+        self.assertNotIn("切换规则", text.split("## 被通过的同类交付", 1)[-1] if "## 被通过的同类交付" in text else "")
+        # a passed open-ended one (another project even) is what it gets once there is one
+        rows.append({"record_id": "r90", "编号": 90, "标题": "漫画分享的玩法"})
+        self.deliver("r90", "这次交三个玩法，各一段。\n\n第一个：……", template="方案")
+        memory.record_outcome(self.root, "r90", "通过")
+        part = background.build(self.root, None, rows, rows[2], NOW).split("## 被通过的同类交付（范例）", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("#90 漫画分享的玩法", part)
+        self.assertIn("同为开放性的事", part)
+        self.assertNotIn("#136", part)
+        self.assertNotIn("#106", part)
+        # and a requirements doc is not shown an idea
+        rows.append({"record_id": "r200", "编号": 200, "标题": "积分规则需求"})
+        self.assertNotIn("#90 漫画分享的玩法", background.build(self.root, None, rows, rows[-1], NOW))
+
     def test_long_examples_are_cut_to_their_opening(self):
         rows = [{"record_id": "w1", "编号": 1, "标题": "第45周周报"}, {"record_id": "new", "编号": 2, "标题": "第47周周报"}]
         self.deliver("w1", "\n\n".join(f"第{i}段" + "字" * 300 for i in range(20)), template="周报")

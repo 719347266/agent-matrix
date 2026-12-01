@@ -493,6 +493,20 @@ def publish_markdown(config, client, state, record_id, version, path, result, *,
     return _hand_over(config, client, state, record_id, version, url, rel, data, result, title)
 
 
+def publish_inline(config, client, state, record_id, version, path, result, *, title):
+    """A short result (a reply draft, an answer, a list) is read in the item's conversation, not filed as a document:
+    the item says 待验收 the same way, only without a document link."""
+    key = key_for(record_id, version)
+    old = state.get(key + ":published")
+    if old:
+        return old
+    if not WorkQueue(state).get(record_id, version):
+        raise MatrixError("该事项没有在 AI 员工的队列里。")
+    path = Path(path).resolve()
+    return _hand_over(config, client, state, record_id, version, "", path.relative_to(client.root.resolve()).as_posix(),
+                      path.read_bytes(), result, title)
+
+
 def _hand_over(config, client, state, record_id, version, url, rel, data, result, title):
     """The item says 待验收 and points at the deliverable; the write is confirmed by reading it back."""
     from .workflow import Gateway
@@ -500,8 +514,8 @@ def _hand_over(config, client, state, record_id, version, url, rel, data, result
     row = current(config, client, state, record_id, version, published=url)
     queue.prepared(record_id, version, rel, sha256(data).hexdigest(), datetime.now(TZ))
     gateway = Gateway(client, state)
-    patch = {"状态": ["待验收"], "AI草稿链接": url, "交付物链接": url, "预做结果摘要": str(result.get("summary"))[:40],
-             "预做凭据": version, "进度": "已交付", "卡点": None}
+    patch = {"状态": ["待验收"], "预做结果摘要": str(result.get("summary"))[:40], "预做凭据": version, "进度": "已交付", "卡点": None,
+             **({"AI草稿链接": url, "交付物链接": url} if url else {})}   # a result read in the conversation has no link
     gateway.update(row, patch, key + ":writeback-md", "worker:publish")
     release_parent(gateway, row)
     published = {"record_id": record_id, "input_version": version, "title": str(title), "url": url,
@@ -613,7 +627,7 @@ def notify_now(config, client, state):
     from . import brief_v1
     rows = {r["record_id"]: r for r in Gateway(client, state).rows()}
     today = datetime.now(TZ).date()
-    done_items, stuck_items, first = [], [], None
+    done_items, stuck_items, handed_items, first = [], [], [], None
     for kind, key, row, published in pending:
         fresh = rows.get(row["record_id"], {})
         if not fresh.get("编号"):
@@ -626,18 +640,22 @@ def notify_now(config, client, state):
                 hint = (hint + " · " if hint else "") + "需你定：" + published["confirmation"][:30]
             done_items.append(brief_v1._row_item((head, hint, color, None), published["url"],
                                                  cmd=f"{brief_v1.number(fresh['编号'])} 过", cmd_label="通过"))
+        elif row.get("reason") == HANDED:
+            handed_items.append(brief_v1._row_item(line))
         else:
             stuck_items.append(brief_v1._row_item(line))
     blocks = []
     if done_items:
         blocks.append(brief_v1._block(f"做完了，请你看 · {len(done_items)} 件", "green", done_items))
+    if handed_items:
+        blocks.append(brief_v1._block(f"先做到一步，交给你接着聊 · {len(handed_items)} 件", "blue", handed_items))
     if stuck_items:
         blocks.append(brief_v1._block(f"卡住了，需要你补材料 · {len(stuck_items)} 件", "orange", stuck_items))
     if not blocks:
         return {"ok": True, "sent": False, "reason": "no_rows"}
     n = first or "编号"
     hint = f"回复：{n} 过（通过）· {n} 退 要改的地方 · 编号 + 材料（补材料）"
-    title = "AI 做完了，请你验收" if done_items else "AI 卡住了，需要你补材料"
+    title = "AI 做完了，请你验收" if done_items else "AI 卡住了，需要你补材料" if stuck_items else "AI 先做到一步，交给你接着聊"
     text = brief_v1.card(title, "", "green" if done_items else "orange", blocks, hint, state.get("brief-v1:board-url") or config.base_url,
                          summary=f"{title}：{len(done_items)} 件做完，{len(stuck_items)} 件卡住")
     batch = "prework-now-" + sha256(js([k for _, k, _, _ in pending]).encode()).hexdigest()[:32]
@@ -653,6 +671,19 @@ def notify_now(config, client, state):
         if kind == "blocked":
             state.set("blocked-notified:" + row["record_id"], {"reason": row.get("reason"), "at": datetime.now(TZ).isoformat()})
     return {"ok": True, "sent": True, "count": len(pending), "receipt": require_message_receipt(receipt)}
+
+
+HANDED = "交给你接着聊"   # 进度 (and queue reason) of an item the AI took part way and handed to the owner to talk through
+
+
+def mark_handed(config, client, state, record_id):
+    """The AI did its part and handed the item to the owner to talk through: it waits on them, not stuck."""
+    from .workflow import Gateway
+    gateway = Gateway(client, state)
+    row = next((r for r in gateway.rows() if r["record_id"] == record_id), None)
+    if not row:
+        raise MatrixError("事项不存在。")
+    gateway.update(row, {"状态": ["卡住"], "卡点": HANDED, "进度": HANDED}, "prework-handoff:" + record_id + ":" + datetime.now(TZ).strftime("%Y%m%d%H%M%S"), "prework:handoff")
 
 
 def mark_blocked(config, client, state, record_id, reason):

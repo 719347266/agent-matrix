@@ -11,10 +11,12 @@ lock). The Feishu task table stays the source of truth for the item itself; this
 Everything that writes the item notebook (prework.add_note) also lands here, so owner replies,
 merges, AI steps, blockers and deliveries all show up without each caller knowing about it.
 """
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime
 import json
 from pathlib import Path
 import re
+import threading
 
 from . import db as database
 from .timeutil import TZ
@@ -237,13 +239,27 @@ def backfill(root):
 
 # ---- owner switches and the AI's judgments on new items -------------------------------------------------
 
+_readers = threading.local()
+
+
+@contextmanager
+def settings_reader(root):
+    """Reuse the page request's SQLite connection. Autocommit reads still see newly saved choices."""
+    previous = getattr(_readers, "current", None)
+    with closing(_db(root)) as db:
+        _readers.current = (Path(root), db)
+        try:
+            yield
+        finally:
+            _readers.current = previous
+
+
 def setting(root, key, default=None):
-    db = _db(root)
-    try:
+    reader = getattr(_readers, "current", None)
+    connection = nullcontext(reader[1]) if reader and reader[0] == Path(root) else closing(_db(root))
+    with connection as db:
         row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
         return json.loads(row[0]) if row else default
-    finally:
-        db.close()
 
 
 def set_setting(root, key, value):

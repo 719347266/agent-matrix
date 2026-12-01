@@ -28,7 +28,7 @@ KEEP = 400
 SESSION = "v3"   # bump when the way 小清 answers changes: today's old conversation is not carried on
 _LOCK = threading.Lock()
 _FILE = threading.Lock()
-_ITEM = threading.Lock()
+_INDEX = threading.RLock()
 _RUNNING = {}
 _LIVE = {}
 _STOP = {}
@@ -62,8 +62,8 @@ def _index(root):
 
 
 def _save_index(root, data):
-    with _FILE:
-        _index_file(root).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    from .xiaobo import _write
+    _write(_index_file(root), json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def current(root):
@@ -85,14 +85,15 @@ def meta(root, cid=None):
 
 
 def _set_meta(root, cid, **changes):
-    data = _index(root)
-    found = next((c for c in data["list"] if c.get("id") == cid), None)
-    if found is None:
-        found = {"id": cid, "created": _now()}
-        data["list"].append(found)
-    found.update({k: v for k, v in changes.items() if v is not None})
-    _save_index(root, data)
-    return found
+    with _INDEX:
+        data = _index(root)
+        found = next((c for c in data["list"] if c.get("id") == cid), None)
+        if found is None:
+            found = {"id": cid, "created": _now()}
+            data["list"].append(found)
+        found.update({k: v for k, v in changes.items() if v is not None})
+        _save_index(root, data)
+        return found
 
 
 def _key(root, cid=None):
@@ -121,6 +122,8 @@ def conversations(root):
             continue
         ms = messages(root, limit=KEEP, cid=cid)
         m = meta(root, cid)
+        if m.get("item") and not any(x.get("from") == "me" or x.get("answers") for x in ms):
+            continue  # A model preference, an old empty chat or an automatic reminder is not a user conversation.
         first = next((x.get("text") for x in ms if x.get("from") == "me" and x.get("text")), "")
         out.append({"id": cid, "title": m.get("title") or " ".join(str(first).split())[:24] or "新对话",
                     "at": (ms[-1].get("at") if ms else m.get("created")) or "", "count": len(ms),
@@ -133,29 +136,33 @@ def conversations(root):
 def new(root):
     """Start a new conversation and open it. The one open now is kept as it is if nothing was said in it yet. A new
     one uses the AI and model of the one before it."""
-    cid = current(root)
-    if not messages(root, limit=1, cid=cid) and (cid or not _log(root, "").is_file()):
-        return meta(root, cid)
-    old = meta(root, cid)
-    new_id = uuid.uuid4().hex[:12]
-    _set_meta(root, new_id, created=_now(), engine=old.get("engine") or "", model=old.get("model") or "", effort=old.get("effort") or "")
-    data = _index(root)
-    data["current"] = new_id
-    _save_index(root, data)
-    return meta(root, new_id)
+    with _INDEX:
+        cid = current(root)
+        if not meta(root, cid).get("item") and not messages(root, limit=1, cid=cid) and (cid or not _log(root, "").is_file()):
+            return meta(root, cid)
+        old = meta(root, cid)
+        new_id = uuid.uuid4().hex[:12]
+        _set_meta(root, new_id, created=_now(), engine=old.get("engine") or "", model=old.get("model") or "", effort=old.get("effort") or "")
+        data = _index(root)
+        data["current"] = new_id
+        _save_index(root, data)
+        return meta(root, new_id)
 
 
-def for_item(root, rid, n=None, title=""):
-    """The conversation about one item (the 「进展」 tab of its detail): the same 小清, a conversation of its own, found
-    again by the item. A new one uses the AI and model of the conversation open now. It does not become the open one."""
+def for_item(root, rid, n=None, title="", create=True):
+    """The conversation about one item (its detail page): the same 小清, a conversation of its own, found again by the
+    item. A new one uses the AI and model of the conversation open now. It does not become the open one.
+    create=False only finds it: an item only looked at leaves nothing in 小清's list; the first words start it."""
     rid = str(rid or "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", rid):
         raise ValueError("没有这件事。")
-    with _ITEM:   # not _FILE: saving the index takes that one
+    with _INDEX:
         data = _index(root)
         found = next((c for c in data["list"] if c.get("item") == rid), None)
         if found:
             return found["id"]
+        if not create:
+            return None
         cur = meta(root, current(root))
         new_id = uuid.uuid4().hex[:12]
         label = f"#{n} {' '.join(str(title or '').split())}" if n else " ".join(str(title or "").split())
@@ -165,13 +172,14 @@ def for_item(root, rid, n=None, title=""):
 
 
 def switch(root, cid):
-    cid = _cid(root, cid)
-    if cid and not any(c.get("id") == cid for c in _index(root)["list"]):
-        raise ValueError("没有这段对话。")
-    data = _index(root)
-    data["current"] = cid
-    _save_index(root, data)
-    return meta(root, cid)
+    with _INDEX:
+        cid = _cid(root, cid)
+        if cid and not any(c.get("id") == cid for c in _index(root)["list"]):
+            raise ValueError("没有这段对话。")
+        data = _index(root)
+        data["current"] = cid
+        _save_index(root, data)
+        return meta(root, cid)
 
 
 def set_model(root, cid, engine_name_, model="", config=None, effort=None):
@@ -323,12 +331,12 @@ def messages(root, limit=80, cid=None):
     return out
 
 
-def with_thread(root, msgs, cid=None):
+def with_thread(root, msgs, cid=None, rid=None):
     """An item's conversation, as shown: its own words with everything said on the item itself (the working AI's
     reports and questions, the owner's answers, Jira, start/stop notes) woven in by time. Read, never copied, so
     nothing is said twice and an answer given anywhere shows here. The AI's step-by-step progress is left out: the bar
     above the box shows it. Only for the page; 小清's own context and unanswered() see its own words only."""
-    rid = (meta(root, cid) or {}).get("item") if cid else None
+    rid = ((meta(root, cid) or {}).get("item") if cid else None) or rid   # rid: an item whose conversation has not started yet
     if not rid:
         return msgs
     try:
@@ -339,13 +347,28 @@ def with_thread(root, msgs, cid=None):
         return msgs
     who = {"ai": "执行 AI", "system": "系统", "jira": "Jira"}
     extra = [{"id": f"t{k}", "at": m["iso_at"], "from": "me" if m["from"] == "me" else "xiaobo", "kind": "thread",
-              "ask": m["kind"] == "ask", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
+              "ask": m["kind"] == "ask", "handoff": m["kind"] == "handoff", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
               "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"], "url": m.get("url") or None}
              for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
-    extra += [{"id": f"d{d['v']}", "at": d["iso_at"], "from": "xiaobo", "kind": "thread", "model": "交付",
-               "text": f"交付 v{d['v']}：{d.get('summary') or '交付'}", "url": d.get("url") or None, "v": d["v"],
-               **({"confirm": d["confirm"]} if d.get("confirm") else {})}
-              for d in delivered]
+    from . import xiaobo
+    saved = xiaobo.plan_of(root, rid) or {}
+    plan = saved.get("plan") or {}
+    if saved.get("state") == "waiting" and plan.get("goal"):
+        summary = xiaobo.plan_said(plan, True)
+        for message in reversed(extra):
+            if message["model"] == xiaobo.NAME and message["text"] in (summary[:4000], summary.splitlines()[0]):
+                message["current_plan"] = True
+                break
+    # a delivery is said in the item's record itself (the AI's 「已交付 vN」 note, the owner's new link): its line gets
+    # the version and the confirmation from the deliverables kept, so it opens the right document; nothing is made up here
+    version = {d["url"]: d for d in delivered if d.get("url")}
+    for message, m in zip(extra, [m for m in said if m.get("kind") != "step" and str(m.get("text") or "").strip()]):
+        d = version.get(m.get("url") or "")
+        if not d or message["from"] == "me":
+            continue
+        message.update(v=d["v"], model="交付", **({"confirm": d["confirm"]} if d.get("confirm") else {}))
+        if m["kind"] == "deliver":
+            message["text"] = f"交付 v{d['v']}：{m['text'] if m['text'] != m.get('url') else (d.get('summary') or '交付')}"
     key = lambda m: str(m.get("at") or "")[:19]   # same clock, same format (isoformat, seconds)
     return sorted([*msgs, *extra], key=key)
 
@@ -729,7 +752,10 @@ def context(root, said, focus=None, config=None):
     by_n = {int(str(r.get("编号"))): r for r in rows if str(r.get("编号") or "").isdigit()}
     from .eventbrief import build as brief
     history = thread.history(root)
-    for n in mentioned(rows, said):
+    own = int(focus["n"]) if focus and str(focus.get("n") or "").isdigit() and int(focus["n"]) in by_n else None
+    if own:   # 事项里的对话（和小清对话页里是同一段）：本人说「这个」「这份文档」默认就是这件事和它的参考资料
+        out.append(f"## 这段对话专门在说 #{own}\n- 本人说「这个」「这件事」「这份文档」时，默认指 #{own} 和它计划里的参考文档、相关资料；不用再问是哪件事。")
+    for n in list(dict.fromkeys(([own] if own else []) + mentioned(rows, said)))[:4]:
         r = by_n.get(n)
         if not r:
             continue
@@ -813,8 +839,9 @@ def answer(root, config, said, submit=None, run=None, cid=""):
         extra.append(assist.knowledge(root, config, asked))
     now = "\n\n".join([now, *[x for x in extra if x]])
     if thread:
+        from .instance_command import command
         prompt = (f"本人刚说：\n{words}\n\n（下面是现在的情况，比之前的新）\n\n{now}\n\n"
-                  f"照之前的规矩回：要办的事写进 `{ACTIONS_FILE}`，最后直接对他说。")
+                  f"本轮调用超级清单请用 `{command(root)}`。照之前的规矩回：要办的事写进 `{ACTIONS_FILE}`，最后直接对他说。")
     else:
         from .drive import common_text
         from .library import memory_text
@@ -933,15 +960,18 @@ def apply(root, actions, submit=None, config=None, cid="", said=""):
                 from . import manual
                 made = manual.add(root, a.get("title"), who="AI" if a.get("who") == "AI" else "我", due=str(a.get("due") or ""), note=str(a.get("note") or ""))
                 out.append({"ok": True, "text": f"记成了 #{made['n']} {str(a.get('title'))[:30]}", "n": made["n"]})
-            elif kind == "remember":
-                from .drive import save_drafts
-                draft = {k: a[k] for k in ("mode", "name", "description", "body", "why", "old_text") if a.get(k)}
+            elif kind == "remember":   # the same one way in as every other lesson (memories.learn)
+                from . import memories
+                draft = {k: a[k] for k in ("mode", "name", "description", "body", "why", "old_text", "kind") if a.get(k)}
                 draft.setdefault("mode", "append")
-                if not save_drafts(root, [draft], "xiaobo-chat"):
-                    from .library import check_draft
-                    check_draft(root, draft)   # says what is wrong
-                    raise ValueError("没记进去")
-                out.append({"ok": True, "text": f"记进经验「{draft.get('name')}」，以后照这个做"})
+                got = memories.learn(root, [draft], "xiaobo-chat")
+                if not got["added"]:
+                    if not got["said"]:
+                        from .library import check_draft
+                        check_draft(root, {k: v for k, v in draft.items() if k != "kind"})   # says what is wrong
+                    raise ValueError("；".join(got["said"]) or "没记进去")
+                out.append({"ok": True, "text": f"记进经验「{draft.get('name')}」，以后照这个做"
+                            + (f"（{'；'.join(got['said'])}）" if got["said"] else "")})
             elif kind == "focus":   # which project this conversation is about and what 小清 read for it: shown at the top
                 project = " ".join(str(a.get("project") or "").split())[:30]
                 if not project:

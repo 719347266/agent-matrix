@@ -37,7 +37,9 @@ def change(root, n, op, *, version=None, url=None, summary=None):
         # delivered before versions were kept: what the page shows as v1 becomes a real v1 first
         thread.add_deliverable(root, rid, summary=str(row.get("预做结果摘要") or "交付")[:300], url=old)
     if op == "add":
-        thread.add_deliverable(root, rid, summary=text or "你加的交付", url=_url(url))
+        link = _url(url)
+        v = thread.add_deliverable(root, rid, summary=text or "你加的交付", url=link)
+        thread.add(root, rid, "system", "say", f"你加了交付 v{v}：{text or '你加的交付'}", url=link, dedupe=f"deliver-own:{rid}:v{v}")
     elif op == "edit":
         if not thread.edit_deliverable(root, rid, int(version or 0), url=_url(url) if url is not None else None, summary=text):
             raise MatrixError("找不到这一版交付。")

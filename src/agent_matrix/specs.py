@@ -406,7 +406,7 @@ def work_text(root, p):
         if p.get("form"):
             out.append(f"3. 同时写 `规格.md`：这一类交付以后都照着做的规格。按本人团队同类文档的实际写法写；只写通用的做法，不写这一件事的内容。{SPEC_FORMAT}。")
         if p.get("revise"):
-            out.append(f"3. 这一类的规格到了复核的时候：同时写 `规格.md`，整份写出修订后的规格（结合这一类最近被退回的原因、本人的新要求、同类文档现在的写法），本人确认后才生效。{SPEC_FORMAT}。")
+            out.append(f"3. 这一类的规格到了复核的时候：同时写 `规格.md`，整份写出修订后的规格（结合这一类最近被退回的原因、本人的新要求、同类文档现在的写法），写了就生效，本人不对会撤销。{SPEC_FORMAT}。")
         out.append('4. `结果.json` 写 `{"outcome": "outline", "summary": "40字内：提纲要点", "question": "28字内：要本人先定的一件事；没有就写「按这个提纲写吗？」"}`，然后结束。')
         return "\n".join(out)
     if (Path(p.get("workdir") or ".") / "提纲.md").is_file():
@@ -415,7 +415,7 @@ def work_text(root, p):
     if p.get("form"):
         out.append(f"另写 `规格.md`：这一类交付以后都照着做的规格（只写通用做法）。{SPEC_FORMAT}。")
     if p.get("revise"):
-        out.append(f"这一类的规格到了复核的时候：另写 `规格.md`，整份写出修订后的规格，本人确认后才生效。{SPEC_FORMAT}。")
+        out.append(f"这一类的规格到了复核的时候：另写 `规格.md`，整份写出修订后的规格，写了就生效，本人不对会撤销。{SPEC_FORMAT}。")
     if p.get("review"):
         out.append("写完先交；程序会请你换一个人的眼光单独再审一轮，审完改好再交。")
     elif p.get("check"):

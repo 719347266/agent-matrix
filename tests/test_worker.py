@@ -98,24 +98,36 @@ class CheckResultTests(unittest.TestCase):
         self.write(GOOD, {"outcome": "done", "template": "方案", "summary": "先投人群包A，日预算800", "sources": ["会议"], "memory": []})
         self.assertIsNone(check_result(self.dir, row())[1])
 
-    def test_missing_assumptions_section_is_sent_back(self):
+    def test_the_shape_is_not_sent_back_only_what_makes_it_unusable(self):
+        # fixed headings, a minimum length and memory are no longer checked: the AI wrote to pass them, not for the reader
         from agent_matrix.worker import check_result
-        self.write(GOOD.split("## 我做的假设")[0], {"outcome": "done", "template": "方案", "summary": "x", "sources": ["a"], "memory": []})
-        self.assertIn("我做的假设", check_result(self.dir, row())[1])
-
-    def test_placeholders_and_missing_template_sections_are_sent_back(self):
-        from agent_matrix.worker import check_result
-        self.write(GOOD.replace("## 需要你拍板", "## 待定").replace("800 元/天", "XX 元/天"),
-                   {"outcome": "done", "template": "方案", "summary": "x", "sources": ["a"], "memory": []})
-        self.assertIn("拍板", check_result(self.dir, row())[1])
-        self.write(GOOD.replace("800 元/天", "TODO"), {"outcome": "done", "template": "方案", "summary": "x", "sources": ["a"], "memory": []})
+        self.write("先投人群包 A，日预算 800。", {"outcome": "done", "template": "方案", "summary": "先投人群包A" * 9, "sources": ["会议"]})
+        result, problem = check_result(self.dir, row())
+        self.assertIsNone(problem)
+        self.assertLessEqual(len(result["summary"]), 40, "a long summary is cut, not sent back")
+        self.assertEqual((result["memory"], result["form"]), ([], "对话"), "a short result is read in the conversation")
+        self.assertEqual(json.loads((self.dir / "结果.json").read_text())["summary"], result["summary"], "written back as tidied")
+        self.write(GOOD.replace("## 需要你拍板", "## 待定"), {"outcome": "done", "template": "不存在的类型", "sources": ["a"]})
+        result, problem = check_result(self.dir, row())
+        self.assertIsNone(problem)
+        self.assertEqual(result["template"], "其他")
+        self.assertTrue(result["summary"], "taken from the deliverable when missing")
+        self.write(GOOD, {"outcome": "done", "summary": "x"})
+        self.assertIn("sources", check_result(self.dir, row())[1], "a done result says where it comes from")
+        self.write(GOOD.replace("800 元/天", "TODO"), {"outcome": "done", "summary": "x", "sources": ["a"]})
         self.assertIn("TODO", check_result(self.dir, row())[1])
+        self.write("## ** **", {"outcome": "done", "summary": "x", "sources": ["a"]})
+        self.assertIn("没有正文", check_result(self.dir, row())[1])
 
-    def test_blocked_must_say_what_was_tried(self):
+    def test_blocked_must_ask_its_question(self):
         from agent_matrix.worker import check_result
+        self.write("", {"outcome": "blocked", "tried": "搜了文档和群聊"})
+        self.assertIn("question", check_result(self.dir, row())[1])
         self.write("", {"outcome": "blocked", "question": "上周点击数据在哪？"})
-        self.assertIn("tried", check_result(self.dir, row())[1])
-        self.write("", {"outcome": "blocked", "question": "上周点击数据在哪？", "tried": "搜了文档和群聊"})
+        self.assertIsNone(check_result(self.dir, row())[1])
+        self.write("", {"outcome": "handled", "close_as": "done", "reason": "已办"})
+        self.assertIn("evidence", check_result(self.dir, row())[1])
+        self.write("", {"outcome": "handled", "close_as": "done", "evidence": "[11-20 15:02 本人] 已经加好了"})
         self.assertIsNone(check_result(self.dir, row())[1])
 
 
@@ -139,7 +151,8 @@ class ConversationTests(unittest.TestCase):
         text = first_prompt(root, row())
         self.assertIn("#44 投流方案", text)
         self.assertIn('"outcome": "done"', text)
-        self.assertIn("方案：推荐", text)
+        self.assertIn("方案「推荐 / 选项对比 / 需要你拍板」", text, "a plan is a document: its part comes with it")
+        self.assertNotIn("Playwright", text, "the web rules only go with research")
 
     def test_runner_keeps_the_thread_and_mirrors_steps(self):
         """A stand-in for codex: prints the JSON events and writes step.txt, like the real one."""

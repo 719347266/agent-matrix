@@ -33,7 +33,7 @@ from . import activity
 from .models import MatrixBusy, MatrixError
 from .workenv import (now, status_path, read_status, _STATUS_LOCK, write_status, _alive, is_running, _version_key, codex_binary, owner_codex_home, worker_codex_home, _env, work_base, scratch, provider_overrides, project, _cli, _check, claude_binary, kick)  # noqa: F401
 from .engines import (CodexRun, MCP_CACHE_SECONDS, MCP_DENY, mcp_servers, ClaudeRun, ENGINES, engine, item_engine, test_engine)  # noqa: F401
-from .itemwork import (SECTIONS_ALWAYS, TEMPLATE_HINT, _plain, _section_names, check_result, workdir_for, record_copy, _changes, _remember, first_prompt, resume_prompt, TRIAGE_LABEL, _pending_new, pick_next, Item)  # noqa: F401
+from .itemwork import (_plain, _section_names, check_result, workdir_for, record_copy, _changes, _remember, first_prompt, resume_prompt, TRIAGE_LABEL, _pending_new, pick_next, Item)  # noqa: F401
 from .state import State, exclusive_lock
 from .timeutil import TZ
 
@@ -170,9 +170,7 @@ def run_item_job(root, config, job):
     mode = approvals.mode(root)
     if mode != "off" and Run is not ClaudeRun:
         # codex exec cannot stop mid-turn to ask, so in 开发模式 GPT does not touch items at all
-        item.defer("开发模式开着：只有本机 Claude 能每步等你批准。到「设置 → AI 执行」把做事换成本机 Claude，或关掉开发模式", 0)
-        drive._close(root, drive.get(root, job["id"]), "released")
-        return {"status": "deferred"}
+        return item.defer("开发模式开着：只有本机 Claude 能每步等你批准。到「设置 → AI 执行」把做事换成本机 Claude，或关掉开发模式", 0)
     guard = {"root": Path(root), "mode": mode, "record_id": item.rid} if mode != "off" else None
     thread_file, timed = item.workdir / Run.THREAD_FILE, item.workdir / ".timed_out"
     thread = thread_file.read_text().strip() if thread_file.is_file() else None
@@ -201,6 +199,8 @@ def run_item_job(root, config, job):
             return
         if sid and session_engine:
             bind(root, job["id"], sid, engine=session_engine)
+    if thread and session_engine:   # going on in the item's own conversation: known before the first word, not guessed after
+        bind(root, job["id"], thread, engine=session_engine)
 
     from . import mailtool
     relay = mailtool.relay_dir(item.workdir)
@@ -230,10 +230,9 @@ def run_item_job(root, config, job):
         if run.timed_out or not thread:
             if run.timed_out:
                 timed.write_text(now().isoformat())
-            item.defer(f"这一轮超时（{config.worker_timeout_minutes} 分钟），下一轮接着做" if run.timed_out
-                       else f"{Run.NAME}没有回应：{_why(Run, run)}，稍后重试", 0)
-            drive._close(root, drive.get(root, job["id"]), "released")
-            return {"status": "deferred"}
+            reason = (f"执行模型在 {config.worker_timeout_minutes} 分钟内未完成，本轮超时" if run.timed_out
+                      else f"{Run.NAME}没有回应：{_why(Run, run)}")
+            return item.defer(reason, 0, retry_minutes=2)
         timed.unlink(missing_ok=True)
         item.show("自检", "程序检查交付")
         result = drive.submit(root, config, job["id"])
@@ -303,21 +302,30 @@ def run_job(root, config, job):
     task = job.get("n") or job["id"]
     run = attach(Run(config, folder, effort=config.extract_effort, timeout_minutes=15),root,feature,task=task).run(job["instructions"])
     if run.thread:
-        from .sessions import bind
-        bind(root, job["id"], run.thread)
+        from .sessions import ENGINES as AI_OF, bind
+        bind(root, job["id"], run.thread, engine=AI_OF.get(Run.NAME))
     _check_ai(root, Run, run)
+    if job["kind"] in {"chat", "meeting"}:
+        drive._recover_review(folder, job)
     if job["kind"] == "chat" and run.returncode and not (folder / "review.json").is_file():
         return drive.fail(root, job, f"{_why(Run, run)}（没有提取出结果）")
     result = drive.submit(root, config, job["id"])
     if result.get("status") == "fix" and job["kind"] == "learn" and (run.returncode or run.timed_out):
         return drive.fail(root, job, _why(Run, run))
-    if result.get("status") == "fix" and (run.thread or job["kind"] == "learn"):
+    if result.get("status") == "fix" and (run.thread or job["kind"] in {"learn", "chat", "meeting"}):
         prompt = f"程序检查没通过：{result['problem']}\n改好 {'、'.join(job.get('output') or [])} 再结束。"
-        if job["kind"] == "learn":
+        if job["kind"] in {"learn", "chat", "meeting"}:
             if not run.thread:
                 prompt = job["instructions"] + "\n" + prompt
             prompt += "\n也可以直接在最终回复中返回完整 JSON。"
+        review = folder / "review.json"
+        extraction = job["kind"] in {"chat", "meeting"}
+        rejected = review.stat().st_mtime_ns if extraction and review.is_file() else None
+        if extraction:
+            (folder / ".last.txt").unlink(missing_ok=True)
         attach(Run(config, folder, thread=run.thread, effort=config.extract_effort, timeout_minutes=10),root,feature,task=task).run(prompt)
+        if extraction:
+            drive._recover_review(folder, job, rejected_mtime=rejected)
         result = drive.submit(root, config, job["id"])
     if result.get("status") == "fix":
         return drive.fail(root, drive.get(root, job["id"]), result.get("problem") or "改了一轮还是没通过检查")

@@ -47,10 +47,10 @@ class Documents(unittest.TestCase):
         doc = f"# 示例 App｜对话｜切换模型｜需求\n\n## 要解决什么问题\n{body}\n\n## 需求\n1. 会员可以切换。\n\n## 用到的资料\n- 会议\n\n## 我做的假设\n无\n"
         self.assertIsNone(self.check("需求文档", doc))
         self.assertIsNone(self.check("需求文档", doc.replace("## 要解决什么问题", "## 背景")), "either opening will do: teams name it differently")
-        self.assertIn("要解决什么问题或背景", self.check("需求文档", doc.replace("## 要解决什么问题", "## 说明")))
+        self.assertIsNone(self.check("需求文档", doc.replace("## 要解决什么问题", "## 说明")), "headings are the writer's: not checked")
 
     def test_the_prompt_asks_for_the_teams_own_format_full_sentences_and_nothing_made_up(self):
-        worker = promptfile.read(".", "worker.md")
+        worker = promptfile.read(".", "worker_doc.md")   # what a document needs is in the part for documents
         for line in ("先找同类，再动笔", "读者没参加那场会", "逐条落进正文", "不编造", "用完整的句子写", "需求文档的第一节就是「要解决什么问题」"):
             self.assertIn(line, worker)
         self.assertNotIn("能用表格就不用段落", worker)

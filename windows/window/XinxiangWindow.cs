@@ -8,9 +8,9 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-internal sealed class XinxiangWindow : Form
+internal sealed partial class XinxiangWindow : Form
 {
-    private readonly Uri start;
+    private Uri start;
     private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
 
     [DllImport("user32.dll")]
@@ -22,9 +22,9 @@ internal sealed class XinxiangWindow : Form
     [STAThread]
     private static int Main(string[] args)
     {
-        Uri uri;
-        if (args.Length != 1 || !Uri.TryCreate(args[0], UriKind.Absolute, out uri) ||
-            uri.Scheme != "http" || uri.Host != "127.0.0.1" || uri.AbsolutePath != "/" || uri.UserInfo != "") return 1;
+        Uri uri = null;
+        if (args.Length != 0 && (args.Length != 1 || !Uri.TryCreate(args[0], UriKind.Absolute, out uri) ||
+            uri.Scheme != "http" || uri.Host != "127.0.0.1" || uri.AbsolutePath != "/" || uri.UserInfo != "")) return 1;
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -42,6 +42,7 @@ internal sealed class XinxiangWindow : Form
         Size = new Size(Math.Min(1320, area.Width), Math.Min(880, area.Height));
         if (Width == area.Width || Height == area.Height) WindowState = FormWindowState.Maximized;
         Controls.Add(view);
+        if (uri == null) InstallStartup();
         Shown += async (sender, args) =>
         {
             try
@@ -50,6 +51,7 @@ internal sealed class XinxiangWindow : Form
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Xinxiang");
                 var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(data, "WebView2"));
                 if (IsDisposed) return;
+                if (useStartup) await StartLocalPage(environment);
                 await view.EnsureCoreWebView2Async(environment);
                 if (IsDisposed) return;
                 var web = view.CoreWebView2;
@@ -66,15 +68,26 @@ internal sealed class XinxiangWindow : Form
                 {
                     if (!IsAppPage(e.Source)) return;
                     var value = e.WebMessageAsJson;
+                    if (useStartup && waitingForPage)
+                    {
+                        if (value == "\"startup-request\"") { marks["stateRequest"]=Now; return; }
+                        if (value == "\"startup-response\"") { marks["stateResponse"]=Now; return; }
+                        if (value == "\"startup-error\"") { Fail("read"); return; }
+                        if (value == "\"startup-data\"") { DataLoaded(); return; }
+                        if (value == "\"startup-ready\"") { PageReady(); return; }
+                    }
                     if (Regex.IsMatch(value, @"^""#[0-9a-fA-F]{6}""$"))
                         SetCaption(ColorTranslator.FromHtml(value.Substring(1, 7)));
                 };
-                web.Navigate(start.AbsoluteUri);
+                web.NavigationCompleted += (s,e) => { if (waitingForPage && !e.IsSuccess) Fail("read"); };
+                productInitialized = true;
+                if (useStartup) NavigateWhenReady(); else web.Navigate(start.AbsoluteUri);
             }
             catch (Exception e)
             {
                 if (IsDisposed) return;
                 Trace.TraceWarning("Window could not start: " + e.Message);
+                if (useStartup) { ShowNativeFailure(); return; }
                 // A machine without the WebView2 runtime can still use the local application.
                 OpenLink(new UriBuilder(start) { Query = "" }.Uri.AbsoluteUri);
                 Close();
@@ -85,7 +98,7 @@ internal sealed class XinxiangWindow : Form
     private bool IsAppPage(string address)
     {
         Uri uri;
-        return Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.Scheme == start.Scheme &&
+        return start != null && Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.Scheme == start.Scheme &&
             uri.Host == start.Host && uri.Port == start.Port && uri.AbsolutePath == "/" && uri.UserInfo == "";
     }
 

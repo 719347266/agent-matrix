@@ -37,12 +37,8 @@ def current():
         found = re.search(r'^version = "(.+)"', (repo / "pyproject.toml").read_text(encoding="utf-8"), re.M)
         if found:
             return found.group(1)
-    try:   # the newest one on record: an install over an older one may have left the old record behind
-        from importlib.metadata import distributions
-        found = [d.version for d in distributions() if (d.metadata["Name"] or "").lower().replace("_", "-") == "agent-matrix"]
-        return max(found, key=_number) if found else ""
-    except Exception:
-        return ""
+    from .bugs import installed_version
+    return installed_version()
 
 
 def _number(v):
@@ -162,8 +158,8 @@ def _update_client(root, seen):
         raise OSError("下载下来的安装包不完整")
     _say(root, "正在安装，超级清单会自己重新打开…")
     # the installer stops this very program, so what runs it and starts 超级清单 again must live outside of it
-    again = f'start "" "{app}\\python\\pythonw.exe" -m agent_matrix.winclient --no-window'
-    subprocess.Popen(f'cmd /c ""{target}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- & {again}"', cwd=tempfile.gettempdir(),
+    again = f'start "" "{app}\\python\\pythonw.exe" -I -X utf8 -m agent_matrix.winclient --no-window'
+    subprocess.Popen(f'cmd /c ""{target}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- && {again}"', cwd=tempfile.gettempdir(),
                      creationflags=0x00000008 | 0x00000200 | NO_WINDOW, close_fds=True)   # detached, its own group
 
 
