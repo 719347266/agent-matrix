@@ -127,6 +127,33 @@ class Improving(Base):
         self.assertNotIn("必有内容", habits.load(self.root, "需求文档")["sections"])
         self.assertIn("lines", thread.setting(self.root, improve.LAST, {}))
 
+    def test_a_replay_that_runs_out_of_time_is_not_a_try(self):
+        self.sent_back()
+
+        def slow(prompt, folder):
+            raise improve.ReplayTimeout("回放超过 30 分钟")
+        out = improve.run(self.root, runner=slow, rows=self.rows, folder=self.root / "replay")
+        self.assertEqual(out["verified"][0]["result"]["timed_out"], "回放超过 30 分钟")
+        self.assertEqual(out["adopted"], [])
+        self.assertNotIn("必有内容", habits.load(self.root, "需求文档")["sections"], "not adopted")
+        self.assertTrue(thread.setting(self.root, improve.LAST, {})["tried"][0]["result"]["timed_out"], "kept, to try again the next night")
+        self.assertEqual(len(improve.weak(self.root, quality.report(self.root))), 1, "still a candidate for the next night")
+
+    def test_the_replay_writes_plans_with_the_model_set_for_planning(self):
+        from agent_matrix import taskmodels
+        seen = {}
+
+        class Run:
+            def __init__(self, cfg, folder, **kw):
+                seen.update(kw, cfg=cfg)
+
+            def run(self, prompt):
+                return type("R", (), {"timed_out": False})()
+        cfg = type("C", (), {"extract_effort": "high"})()
+        with patch.object(taskmodels, "resolve", lambda root, config, role, base: (seen.setdefault("role", role) and Run, cfg)):
+            improve.model_runner(self.root, None)("写计划", self.root)
+        self.assertEqual((seen["role"], seen["timeout_minutes"], seen["cfg"]), ("plan", improve.REPLAY_MINUTES, cfg))
+
     def test_one_items_own_demands_are_not_made_a_habit(self):
         self.outcome("rec1", "2026-12-01T10:00", "退回", "必须有原型：每个状态都要画原型")
         self.outcome("rec1", "2026-12-01T11:00", "要改", "还是要画原型")

@@ -9,7 +9,9 @@
                                    比计划提前想到了几成本人后来的要求（replay.score）。改过的总分更高、而且没有一件变差才算过。
     run(root, config, …)          整理时段调：量 → 找 → 验 → 采用（habits.amend，一版可撤销）。没有能回放的 AI 时只找不改。
 
-一个晚上最多试 MAX_TRIES 条、每条回放 MAX_ITEMS 件（回放要请 AI 写计划，费时间也费额度）。
+一个晚上最多试 MAX_TRIES 条、每条回放 MAX_ITEMS 件（回放要请 AI 写计划，费时间也费额度）。回放比的是计划写得好不好，
+所以用设置里「规划用」的模型（和真实写计划时同一个）；一次回放最多 REPLAY_MINUTES 分钟，超时这条就算没试成：记一笔，
+不采用，下一晚再试。
 """
 from datetime import datetime
 import json
@@ -20,7 +22,12 @@ import shutil
 from .timeutil import TZ
 
 MAX_TRIES, MAX_ITEMS = 1, 2
+REPLAY_MINUTES = 30
 LAST = "improve:last"
+
+
+class ReplayTimeout(Exception):
+    """A replay ran out of time: this try did not happen (nothing is adopted; the next night tries again)."""
 
 
 def _clip(text, n):
@@ -77,15 +84,17 @@ def _habits_text(root, kind, project, data=None):
     return "\n\n".join(x for x in (habits.block(root, kind, project=project, examples=False, data=data), habits.FLOOR) if x)
 
 
-def model_runner(root, config, engine=None, minutes=15):
-    """runner(prompt, folder) → 计划.json (or None): 小清 writes a plan with the owner's AI, the way the real plan job does."""
-    from .engines import run_class
-    from .thread import setting
-    name = engine or setting(Path(root), "engine_sort", "") or setting(Path(root), "engine", "codex")
-    name = name if name in ("codex", "claude", "gemini", "api") else "codex"
+def model_runner(root, config, minutes=REPLAY_MINUTES):
+    """runner(prompt, folder) → 计划.json (or None): 小清 writes a plan with the model set for planning (设置 → 规划用),
+    as the real plan job does (worker.run_job). Raises ReplayTimeout when it runs out of time."""
+    from . import taskmodels
+    from .engines import engine
+    Run, cfg = taskmodels.resolve(Path(root), config, "plan", engine(root, "sort"))
 
     def run(prompt, folder):
-        run_class(name)(config, folder, timeout_minutes=minutes, ephemeral=True).run(prompt)
+        done = Run(cfg, folder, effort=cfg.extract_effort, timeout_minutes=minutes, ephemeral=True).run(prompt)
+        if getattr(done, "timed_out", False):
+            raise ReplayTimeout(f"回放超过 {minutes} 分钟")
         try:
             return json.loads((Path(folder) / "计划.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -111,7 +120,11 @@ def verify(root, cand, runner, *, config=None, client=None, rows=None, folder=No
         for side, data in (("old", None), ("new", _variant(root, cand["kind"], cand))):
             where = folder / rid / side
             prompt = replay.prepare(root, config, client, rows, row, where, habits_text=_habits_text(root, cand["kind"], project, data))
-            got[side] = replay.score(runner(prompt, where), later)
+            try:
+                plan = runner(prompt, where)
+            except ReplayTimeout as exc:   # this try did not happen: nothing is compared, nothing adopted
+                return {"items": out, "old": None, "new": None, "better": False, "timed_out": str(exc), "folder": str(folder)}
+            got[side] = replay.score(plan, later)
         if got["old"] is not None and got["new"] is not None:
             out.append(got)
     old, new = sum(x["old"] for x in out), sum(x["new"] for x in out)
@@ -150,6 +163,10 @@ def run(root, config=None, *, runner=None, client=None, at_least=2, rows=None, f
             activity.swallowed(root, "improve.verify", exc)
             continue
         verified.append({**cand, "result": result})
+        if result.get("timed_out"):
+            activity.log(root, "learn", f"每晚整理没试成：「{cand['kind']}」的「{cand['section']}」加一句「{_clip(cand['sentence'], 40)}」，"
+                                        f"{result['timed_out']}，没改，下一晚再试")
+            continue
         change = adopt(root, cand, result) if result["better"] else None
         if change:
             adopted.append(change)
