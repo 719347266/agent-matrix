@@ -10,6 +10,11 @@ NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
 
 class ProviderContracts(unittest.TestCase):
+    def test_source_names_shown_to_the_owner(self):
+        from agent_matrix.sources.context_readers import LABELS
+        self.assertEqual(LABELS["microsoft_workspace"], "Microsoft 365", "Microsoft's product goes by its current name")
+        self.assertEqual(LABELS["google_workspace"], "Google Workspace")
+
     def test_google_and_graph_read_calendar_contacts_and_follow_pages(self):
         def get(url, *, headers):
             self.assertEqual(headers["Authorization"], "Bearer test")

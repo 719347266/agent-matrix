@@ -1481,7 +1481,7 @@ function reset(item) {
   assert.deepEqual(plain("setupProblems().map(x=>x.key)").filter(k=>k==="wechat-keys"),[],"blocked is not an actionable problem");
   evaluate('S.wxRenew=null');
   assert.ok(!evaluate('wxStale({wechat:{enabled:true,stale:0,status:{stale:0}}})'));
-  evaluate('D.settings.context_sources={obsidian:{name:"Obsidian",connected:true,enabled:true,count:0},zoho:{name:"Zoho CRM",oauth:false},hubspot:{name:"HubSpot",connected:true,enabled:true,error:"授权已过期"}}; S.ctxForm="zoho"');
+  evaluate('D.settings.context_sources={obsidian:{name:"Obsidian",connected:true,enabled:true,count:0},zoho:{name:"Zoho CRM",oauth:false},hubspot:{name:"HubSpot",connected:true,enabled:true,error:"授权已过期"},microsoft_workspace:{name:"Microsoft 365"},google_workspace:{name:"Google Workspace"}}; S.ctxForm="zoho"');
   assert.match(evaluate('contextRows("obsidian",D.settings)'),/上次读到 0 条资料[\s\S]*立即读取[\s\S]*role="switch" aria-checked="true"/);
   const zohoRows=evaluate('contextRows("zoho",D.settings)');
   assert.match(zohoRows,/Zoho CRM[\s\S]*数据中心[\s\S]*先配置 Zoho CRM 的开发者应用/); assert.doesNotMatch(zohoRows,/通过账号授权/);
@@ -1491,6 +1491,8 @@ function reset(item) {
     assert.ok(allSrc.lastIndexOf(">"+group+"<",allSrc.indexOf(`data-src="${id}"`))>allSrc.lastIndexOf('class="src-group-hd"',allSrc.indexOf(`data-src="${id}"`))-60, id+" sits in "+group);
   }
   assert.match(allSrc,/Obsidian<span class="beta-tag"[^>]*>待实测<\/span>/, "not yet tried with a real account: a small tag in the same row");
+  assert.match(allSrc,/data-src="microsoft_workspace">[\s\S]*?<span class="src-name">Microsoft 365</, "the card shows the name the service gives: Microsoft 365");
+  assert.match(allSrc,/data-src="google_workspace">[\s\S]*?<span class="src-name">Google Workspace</);
   assert.doesNotMatch(allSrc,/飞书<span class="beta-tag"[^>]*>待实测/);
   assert.match(evaluate('brandIcon("obsidian",22)'),/class="brand-ic"[\s\S]*fill="var\(--subtle\)"/, "no logo: the same plain tile as other icons, not a second style");
   // 原来接好、现在断了的新来源：是待处理，卡片变红并展开

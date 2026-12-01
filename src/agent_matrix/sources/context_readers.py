@@ -12,7 +12,7 @@ from ..models import MatrixError
 
 LABELS = {
     "google_workspace": "Google Workspace",
-    "microsoft_workspace": "Microsoft Workspace",
+    "microsoft_workspace": "Microsoft 365",
     "notion_pages": "Notion",
     "obsidian": "Obsidian",
     "salesforce": "Salesforce",
