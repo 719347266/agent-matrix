@@ -52,6 +52,13 @@ server {
         add_header Cache-Control "private, no-store" always;
         return 303 /$1/;
     }
+    # 宣传片和封面：不在 Git 里，单独放在 /var/www/hyperlist-media/video/，文件名带日期，可长期缓存；支持拖动进度（Range）
+    location ^~ /video/ {
+        alias /var/www/hyperlist-media/video/;
+        types { video/mp4 mp4; image/jpeg jpg; }
+        add_header Cache-Control "public, max-age=2592000, immutable" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
     location = /index.html { return 301 /; }
     location = /privacy { try_files /privacy.html =404; }
     location = /terms { try_files /terms.html =404; }
