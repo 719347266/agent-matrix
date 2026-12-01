@@ -86,11 +86,14 @@ def _facts(root, db, pid, name):
                 links.setdefault(url, label)
     schedules = []
     for (source,) in db.execute("SELECT DISTINCT source FROM versions WHERE project_id=? AND source LIKE '%http%'", (pid,)):
-        for url in re.findall(r'https?://[^\s）)】>]+', source):
-            title = re.search(r"《([^》]+)》", source)
-            # A row URL identifies the table, but its opaque ID gives no evidence for a human name.
-            table = re.search(r"(?:数据表|子表)\s*[：:]?\s*[《「“]([^》」”]+)[》」”]", source)
-            schedules.append((title[1] if title else "版本排期", url, table[1] if table else ""))
+        start = 0
+        for match in re.finditer(r'https?://[^\s；，。、《》（）)】<>]+', source):
+            # Sources may list several adjacent 《titles》 and URLs in one line.
+            caption = source[start:match.start()]
+            start = match.end()
+            title = re.search(r"《([^》]+)》", caption)
+            table = re.search(r"(?:数据表|子表)\s*[：:]?\s*[《「“]([^》」”]+)[》」”]", caption)
+            schedules.append((title[1] if title else "版本排期", match[0], table[1] if table else ""))
     entries = schedules + [(label, url, "") for url, label in links.items()]
     facts = {"summary": summary, "decisions": "\n".join(dict.fromkeys(decisions))}
     row = db.execute("SELECT fields FROM project_memory WHERE project_id=?", (pid,)).fetchone()

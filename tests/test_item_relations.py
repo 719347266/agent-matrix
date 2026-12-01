@@ -130,14 +130,14 @@ class ExpectedDue(unittest.TestCase):
         book = "https://example.feishu.cn/base/Abc"
         def source(table, row, name=""):
             return f"飞书《排期》{name} {book}?view=ve1&record={row}&table={table}"
-        for version, url in [("1", source("tblA", "r1")), ("2", source("tblA", "r2")), ("3", f"《排期》{book}")]:
+        for version, url in [("1", source("tblA", "r1")), ("2", source("tblA", "r2")), ("3", f"《排期》{book}；《评审稿》https://example.feishu.cn/docx/Notes")]:
             versions.upsert(self.root, "示例 App", version, source=url)
         c = project_memory.cards(self.root)[0]
-        self.assertEqual(c["resources"], f"[排期]({book}?table=tblA)")
+        self.assertEqual(c["resources"].splitlines(), [f"[排期]({book}?table=tblA)", "[评审稿](https://example.feishu.cn/docx/Notes)"])
         versions.upsert(self.root, "示例 App", "4", source=source("tblA", "r3", "数据表「需求池」"))
         versions.upsert(self.root, "示例 App", "5", source=source("tblB", "r4", "子表《发版》"))
         c = project_memory.cards(self.root)[0]
-        self.assertEqual(c["resources"].splitlines(), [f"[排期 · 需求池]({book}?table=tblA)", f"[排期 · 发版]({book}?table=tblB)"])
+        self.assertEqual(c["resources"].splitlines(), [f"[排期 · 需求池]({book}?table=tblA)", f"[排期 · 发版]({book}?table=tblB)", "[评审稿](https://example.feishu.cn/docx/Notes)"])
 
     def test_project_resources_preserve_specific_links_and_distinct_documents(self):
         book = "https://demo.larksuite.com/base/FAKE"
