@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="560" height="430" viewBox="0 0 560 430">
 <style>
-:root{--ink:#484136;--paper:#fffdf6;--shade:#ede6d6;--sun:#eed1b7;--clay:#d98061;--deep:#b56046}
-@media(prefers-color-scheme:dark){:root{--ink:#e0d4bf;--paper:#383630;--shade:#48433a;--sun:#553e33;--clay:#9d5a44;--deep:#754a3b}}
+:root{--ink:#22314d;--paper:#ffffff;--shade:#e4ecf8;--sun:#d8e7ff;--clay:#1676ff;--deep:#0b50de}
+@media(prefers-color-scheme:dark){:root{--ink:#c6d4ea;--paper:#1a2333;--shade:#22304a;--sun:#132a4f;--clay:#2f86ff;--deep:#1a4fb8}}
 </style>
 <defs><pattern id="grain" width="5" height="5" patternUnits="userSpaceOnUse"><path d="m0 5 5-5" fill="none" stroke="var(--ink)" stroke-width=".7" opacity=".35"/></pattern></defs>
 <g stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">

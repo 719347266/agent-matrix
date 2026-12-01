@@ -1,0 +1,13 @@
+[Unit]
+Description=Update DB-IP Lite country data for the Hyper List website
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/hyperlist-site/update-country.py
+StateDirectory=hyperlist-geoip
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
