@@ -483,6 +483,12 @@ def _submit_catalog(root, job):
         _save(root, job)
         return {"ok": False, "status": "fix", "problem": "这几类要改：" + "；".join(problems) + "。改好再交；拿不准的那类直接删掉。"}
     done = habits.apply(root, clean, index, folder)
+    from . import nativemem
+    for kind, _ in done:   # the sentences for one project only: also into that project's own memory
+        try:
+            nativemem.sync_scoped(root, kind)
+        except Exception:
+            pass
     if data.get("role"):
         from . import positioning
         positioning.set(root, str(data["role"]), by="AI")   # a guess: what the owner wrote stays

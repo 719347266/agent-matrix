@@ -319,3 +319,46 @@ def undo_edit(root, path):
     p.write_text(last["before"], encoding="utf-8")
     set_setting(root, UNDO_KEY, [e for e in edits if e is not last])
     return "已撤销这次修改。"
+
+
+# ---- the owner's template lines for one project, mirrored into that project's own memory ------------------------------
+SYNCED = "nativemem:scoped"   # {"<folder>|<kind>": [lines last mirrored]}
+
+
+def sync_scoped(root, kind, home=None):
+    """The sentences of the owner's template for this kind that hold for one project only, mirrored into that project's
+    memory: one Claude memory file per kind (rewritten in place), and for Cindy only the sentences new since last time
+    (in 「待写回 Cindy」). The template stays the owner's master copy. Returns [{project, folder, lines, claude, cindy}]."""
+    from . import habits, projects
+    from .thread import set_setting, setting
+    kind = habits.resolve(root, kind) or kind
+    data = habits.load(root, kind) or {}
+    scoped = [(l.get("scope"), l.get("text")) for lines in (data.get("sections") or {}).values() for l in lines
+              if l.get("scope") and l.get("text")]
+    if not scoped:
+        return []
+    try:
+        listed = projects.all(root)
+    except Exception:
+        return []
+    synced, out = dict(setting(root, SYNCED, {}) or {}), []
+    for project in listed:
+        folder = project.get("folder")
+        mine = [habits.FROM.sub("", t).strip() for scope, t in scoped if habits.in_scope(scope, project.get("name"))]
+        if not folder or not mine:
+            continue
+        done = {"project": project.get("name"), "folder": folder, "lines": mine, "claude": None, "cindy": 0}
+        if uses_claude(folder, home):
+            done["claude"] = write_claude(folder, title=f"「{kind}」在这个项目的写法", rule="\n".join(f"- {t}" for t in mine),
+                                          why="本人的写法里只对这个项目的几句（超级清单的记忆模板，本人改那边）",
+                                          how=f"在这个项目里写「{kind}」时照做", name=_name(f"{kind}-写法"), home=home)["path"]
+        key = f"{folder}|{kind}"
+        new = [t for t in mine if t not in (synced.get(key) or [])]
+        if new and cindy_session(folder, home):
+            for t in new:
+                pend_cindy(root, folder, f"写「{kind}」时：{t}")
+            done["cindy"] = len(new)
+        synced[key] = mine
+        out.append(done)
+    set_setting(root, SYNCED, synced)
+    return out

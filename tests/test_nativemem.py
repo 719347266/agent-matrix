@@ -193,6 +193,28 @@ class CindyQueueAndPage(unittest.TestCase):
         with self.assertRaises(ValueError):
             nativemem.edit(self.root, self.project, str(self.project / "AGENTS.md"), "改掉", self.home)
 
+
+    def test_the_owners_lines_for_one_project_follow_into_its_own_memory(self):
+        from agent_matrix import habits, projects
+        from agent_matrix.thread import setting
+        (nativemem.claude_project(self.project, self.home)).mkdir(parents=True)
+        habits._write(self.root, "需求文档", {"like": "需求文档", "sources": {}, "examples": [], "history": [], "sections": {
+            "标题": [{"text": "「产品｜模块｜主题｜需求」（来自本人 12-01 的纠正）", "from": [], "scope": "纸月"},
+                     {"text": "「【端】产品名需求文档」", "from": [], "scope": "晴川"}],
+            "结构": [{"text": "背景、目标、需求、验收", "from": []}]}}, by="habits")
+        listed = [{"id": 1, "name": "纸月 App", "folder": str(self.project)}, {"id": 2, "name": "晴川", "folder": ""}]
+        with mock.patch.object(projects, "all", lambda r: listed), mock.patch.object(Path, "home", lambda: self.home):
+            done = nativemem.sync_scoped(self.root, "需求文档", home=self.home)
+            self.assertEqual([(d["project"], d["lines"], d["cindy"]) for d in done], [("纸月 App", ["「产品｜模块｜主题｜需求」"], 1)],
+                             "only this project's sentences, without where they came from; the shared ones stay in the template")
+            text = Path(done[0]["claude"]).read_text(encoding="utf-8")
+            self.assertIn("- 「产品｜模块｜主题｜需求」", text)
+            self.assertIn("**How to apply:** 在这个项目里写「需求文档」时照做", text)
+            self.assertEqual(setting(self.root, nativemem.PENDING)[-1]["line"], "写「需求文档」时：「产品｜模块｜主题｜需求」")
+            again = nativemem.sync_scoped(self.root, "需求文档", home=self.home)
+            self.assertEqual(again[0]["cindy"], 0, "told Cindy once")
+            self.assertEqual(Path(again[0]["claude"]), Path(done[0]["claude"]), "the same memory file, rewritten in place")
+
     def test_an_emoji_folder_matches_its_claude_project(self):
         from agent_matrix import aisources
         self.assertEqual(aisources.claude_slug("/Users/a/Documents/🐮Angles"), "-Users-a-Documents---Angles")

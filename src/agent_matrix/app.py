@@ -2124,6 +2124,12 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(400, {"ok": False, "reply": "记忆模板要按小节写（## 结构、## 必有内容……），每句一行。"})
                     if not habits.owner_edit(root, kind, text):   # a memory template takes the edit sentence by sentence
                         specs.save(root, kind, text)
+                    else:
+                        from . import nativemem
+                        try:
+                            nativemem.sync_scoped(root, kind)   # their lines for one project follow into its own memory
+                        except Exception:
+                            pass
                 return self._send(200, {"ok": True})
             if path == "/api/person":  # the owner says who this is (客户 / 同事, "" = back to the guess), writes about them, or asks 小清 to (re)write its understanding
                 from . import contacts, people
