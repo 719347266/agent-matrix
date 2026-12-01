@@ -627,8 +627,8 @@ class Listener:
         the AI employee is woken for it (after hours too), the round's other work is started (the local index of the
         owner's AIs, write-backs to Cindy) and a round that has nothing left is closed."""
         try:
-            from . import drive, tidytime
-            began = tidytime.hooks(self.root)
+            from . import drive, improve, tidytime
+            began = tidytime.hooks(self.root, extra=[("improve", improve.tidy_hook)])   # 量和改：一轮一次
             if began:
                 log("tidy", "round", ",".join(began))
             drive.evening_finish(self.root)

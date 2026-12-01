@@ -2906,8 +2906,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 return self._send(200, {"ok": True, "reply": reply})
             if path == "/api/memory/undo":   # 撤销 something the AI changed in the memory by itself
-                from . import tidy
-                problem = tidy.undo(root, body.get("id") or 0)
+                from . import habits, tidy
+                problem = tidy.undo(root, body.get("id") or 0, template=lambda kind, v: habits.undo(root, kind, v))
                 if problem:
                     return self._send(400, {"ok": False, "reply": problem})
                 return self._send(200, {"ok": True})

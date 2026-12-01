@@ -1551,14 +1551,15 @@ def _not_theirs(items, data, project):
     return kept or items
 
 
-def block(root, kind, *, examples=True, project=None):
+def block(root, kind, *, examples=True, project=None, data=None):
     """The section an AI is given for this kind: the owner's template with where it comes from and one or two of their
     own documents, or (none yet) the usual way for the role, said to be only that. "" when the kind is unknown.
-    project: the item's project; the template's sentences for other projects (and their examples) are left out."""
+    project: the item's project; the template's sentences for other projects (and their examples) are left out.
+    data: the template as a change would make it (improve.verify replays with it), instead of the one kept."""
     kind = resolve(root, kind)
     if not kind:
         return ""
-    data = load(root, kind)
+    data = load(root, kind) if data is None else data
     if data.get("sections") and project:
         data = {**data, "examples": _not_theirs(data.get("examples") or [], data, project),
                 "team": _not_theirs(data.get("team") or [], data, project)}

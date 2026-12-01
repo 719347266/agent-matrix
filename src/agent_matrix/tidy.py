@@ -24,7 +24,7 @@ DAYS = 30
 MAX_CHANGES = 30
 MAX_PROFILE = 2
 LABEL = {"memory": "经验库", "stale_moment": "经历过时", "place_item": "归类事项",
-         "version_status": "版本状态", "profile": "关于你", "spec": "我的交付物"}
+         "version_status": "版本状态", "profile": "关于你", "spec": "我的交付物", "template": "记忆模板"}
 STATE = {"pending": "待定", "used": "已用", "dropped": "不要", "superseded": "已有更新", "undone": "已撤销"}
 
 
@@ -361,8 +361,9 @@ def _earlier_profile(root, anchor):
     return str(row[0]).strip() if row and row[0] else None
 
 
-def undo(root, uid):
-    """The owner said 撤销 on something the AI changed by itself. Returns a problem in plain words, or ""."""
+def undo(root, uid, *, template=None):
+    """The owner said 撤销 on something the AI changed by itself. Returns a problem in plain words, or "".
+    template(kind, v): takes back one version of a memory template (habits.undo; passed in, it is a layer up)."""
     from . import library, memory, versions
     db = _db(root)
     try:
@@ -395,6 +396,9 @@ def undo(root, uid):
                     path.unlink(missing_ok=True)
                 else:
                     path.write_text(before, encoding="utf-8")
+        elif kind == "template":   # one version of a memory template the nightly round made (improve.adopt)
+            if not template or template(d["kind"], int(d["v"])) is None:
+                return f"「{d['kind']}」的这次修改已经撤销过了，或者后来又改过了"
         elif kind == "spec":
             from pathlib import Path
             path = Path(root) / "state" / "specs" / f"{d['kind']}.md"   # (specs.folder; specs writes here through record_spec)
@@ -418,6 +422,12 @@ def record_profile(root, job, summary, why, before, after):
     _record(root, job, "profile", summary, why, {"old": "", "new": "", "_undo": {"before": before or "", "after": after}, "_auto": True}, "used")
 
 
+def record_template(root, kind, v, said, why):
+    """A sentence of a memory template the nightly round changed by itself (improve.py): in 近期自动记录 and in the
+    next morning's summary, undone through the template's own versions (undo's `template`)."""
+    _record(root, "improve", "template", said, why, {"kind": kind, "v": int(v), "_auto": True}, "used")
+
+
 def record_spec(root, kind, summary, why, before, after):
     """A kind's spec the AI wrote (formed, revised, or found in the history): shown in 最近 AI 记下的, undoable."""
     _record(root, "spec", "spec", summary, why, {"kind": kind, "_undo": {"before": before or "", "after": after}, "_auto": True}, "used")
@@ -430,7 +440,7 @@ def recent(root, days=7, limit=30):
     try:
         # only the memory: 经验库 and 关于你. Placing items, versions and old decisions are facts kept in order quietly
         rows = db.execute("SELECT id, kind, content, why, data, status, decided FROM memory_updates WHERE decided>=? "
-                          "AND status IN ('used','undone') AND kind IN ('memory','profile','spec') ORDER BY id DESC LIMIT ?", (since, limit * 2)).fetchall()
+                          "AND status IN ('used','undone') AND kind IN ('memory','profile','spec','template') ORDER BY id DESC LIMIT ?", (since, limit * 2)).fetchall()
     finally:
         db.close()
     old_why = {"AI 学的规矩，你还没确认过": "AI 从你以前的评审和反馈里学的"}   # written when every change waited for 用

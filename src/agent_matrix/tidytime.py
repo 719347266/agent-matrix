@@ -229,7 +229,7 @@ def changes(root, *, after=None, ids=None):
                                list(ids)).fetchall()
         else:
             rows = con.execute("SELECT id, kind, content, data, status FROM memory_updates WHERE id>? "
-                               "AND status IN ('used','undone') AND kind IN ('memory','profile','spec') ORDER BY id",
+                               "AND status IN ('used','undone') AND kind IN ('memory','profile','spec','template') ORDER BY id",
                                (int(after or 0),)).fetchall()
     finally:
         con.close()
@@ -311,7 +311,7 @@ def _cindy_writeback(root):
     return int(cindy_writeback.flush(root) or 0)
 
 
-HOOK_LIST = [("aisources", _aisources), ("cindy_writeback", _cindy_writeback)]   # 以后的「量和改」也挂在这里
+HOOK_LIST = [("aisources", _aisources), ("cindy_writeback", _cindy_writeback)]   # 「量和改」（improve）由后台监听程序加进来（extra）
 _RUNNING = set()
 _LOCK = threading.Lock()
 
@@ -346,12 +346,13 @@ def hook_due(root, name, now=None):
     return done.get("round") != mark or done.get("left", 0) > 0
 
 
-def hooks(root, now=None, wait=False):
+def hooks(root, now=None, wait=False, extra=()):
     """后台监听程序每 5 分钟调一次：一轮开始后，把这一轮的其它事各做一次（还有剩下的下次再做）。各在自己的线程里，
-    一件出错不影响别的。本机 AI 资料的索引还没建过时，不等整理时段先建。返回这次开始做的名字。"""
+    一件出错不影响别的。本机 AI 资料的索引还没建过时，不等整理时段先建。返回这次开始做的名字。
+    extra：调用方加的 (名字, 函数)，比如「量和改」（improve.tidy_hook，它要请 AI 回放，在执行层）。"""
     began = []
     mark = _round(root, now)
-    for name, fn in HOOK_LIST:
+    for name, fn in [*HOOK_LIST, *extra]:
         first_index = name == "aisources" and index_empty(root)
         if not first_index and not hook_due(root, name, now):
             continue

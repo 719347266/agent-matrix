@@ -15,6 +15,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 import sqlite3
+import sys
 
 GENERAL = "做事通用规矩"
 
@@ -95,6 +96,11 @@ def main():
     a = ap.parse_args()
     library(a.root)
     work_memory(a.root, a.since)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from agent_matrix import quality   # the same measures the nightly round keeps (state/quality/)
+    print("\n按类型（quality.py）")
+    for line in quality.lines(quality.report(Path(a.root), a.since)):
+        print("  " + line)
 
 
 if __name__ == "__main__":
