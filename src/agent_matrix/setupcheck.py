@@ -142,6 +142,8 @@ def report(root):
                 "steps": [] if name else [f"问本人：同事在会议和聊天里怎么叫你（名字，和别的叫法）。然后运行 `{cmd} set owner_name=名字 owner_aliases=叫法1,叫法2`（没有别的叫法就不写 owner_aliases）。"]})
 
     broken = record.get("feishu_broken")
+    lark = getattr(config, "lark_brand", "feishu") == "lark"   # the international Lark (larksuite.com)
+    console = "https://open.larksuite.com/app" if lark else "https://open.feishu.cn/app"
     if feishu and broken:
         out.append({"key": "feishu", "title": "飞书", "need": True, "ok": False,
                     "say": f"接着，但从 {broken.get('since') or '刚才'} 起读不到：{broken.get('why') or '原因不明'}。会议、聊天、飞书任务都收不进来。",
@@ -154,6 +156,8 @@ def report(root):
     elif want_feishu:
         run = (f'$env:PYTHONUTF8=1; cd "{root}"; & "{python}" -m ' if here.get("platform") == "windows" else f'cd "{root}" && "{python}" -m ')
         steps = [] if here.get("lark_cli") else [*([] if here.get("npm") else [node_step]), "安装飞书命令行：`npm install -g @larksuite/cli`" + ("" if here.get("platform") == "windows" else "。" + npm_tip)]
+        if lark:
+            steps.append("配置 Lark 国际版应用：运行 `lark-cli config init --new --brand lark`（后台运行，把它给的链接发给本人在浏览器里完成）。")
         steps += ["登录飞书：运行 `lark-cli auth login`，按它的提示做（会打开浏览器，请本人点同意；它要先配置应用的话照它的提示配）。",
                   f"建好存事项的表格（只做一次）：`{run}agent_matrix setup`",
                   f"补齐表格里的栏目：`{run}agent_matrix.brief_migration setup-fields`，然后 `{run}agent_matrix.brief_migration apply`",
@@ -169,7 +173,7 @@ def report(root):
                     "steps": [f"补授权：运行 `lark-cli auth login --scope \"{scopes}\"`" if scopes else "补授权：运行 `lark-cli auth login --recommend`",
                               "它会给一个链接：请本人在浏览器里打开并点「授权」。如果你只能在说完话之后才等得到本人，就加上 `--no-wait --json`，"
                               "把链接发给本人，等他说好了，再用返回的 `--device-code` 完成。",
-                              "如果提示是应用本身没开这项权限：带本人打开 https://open.feishu.cn/app ，进到这个应用 → 权限管理，搜索上面的权限点开通，"
+                              f"如果提示是应用本身没开这项权限：带本人打开 {console} ，进到这个应用 → 权限管理，搜索上面的权限点开通，"
                               "再「创建版本并发布」。公司应用要管理员审核的，告诉本人要找谁、怎么说。",
                               "等两分钟再运行 doctor：小清下次读成功，这一项就会消失。"]})
     if feishu and problems.get("fields"):

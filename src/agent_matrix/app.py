@@ -634,7 +634,7 @@ def _ready_state(root, gate, recent_commands):
                                     "embed": cfg.memory_embed_model, "dims": cfg.memory_embed_dims, "installed": hymem.installed(),
                                     "ready": hymem.ready(cfg), "presets": hymem.PRESETS, "status": hymem.status(root)}
         settings["me"] = {"name": cfg.owner_name, "aliases": cfg.owner_aliases}
-        settings.update(intake_mode=cfg.intake_mode, brief_channel=cfg.brief_channel,
+        settings.update(intake_mode=cfg.intake_mode, brief_channel=cfg.brief_channel, lark_brand=cfg.lark_brand,
                         intake={k.removeprefix("intake_"): _intake(cfg, k.removeprefix("intake_")) for k in INTAKE_KEYS},
                         sources={"meetings": cfg.meeting_watch_enabled, "chats": cfg.chat_watch_enabled, "tasks": cfg.feishu_tasks_enabled,
                                  "wecom": cfg.wecom_enabled, "dingtalk": cfg.dingtalk_enabled, "mail": cfg.mail_enabled})
@@ -2297,11 +2297,13 @@ class Handler(BaseHTTPRequestHandler):
                         if blocked:
                             return self._send(400, blocked)
                 if (body.get("intake_mode") in ("all", "accepted", "manual") or body.get("brief_channel") in ("feishu", "local")
-                        or any(k in body for k in switches) or per_source):
+                        or body.get("lark_brand") in ("feishu", "lark") or any(k in body for k in switches) or per_source):
                     from .config import load as load_config, save as save_config
                     config = load_config(root / "config.yaml")
                     if body.get("brief_channel") in ("feishu", "local"):
                         config.brief_channel = body["brief_channel"]
+                    if body.get("lark_brand") in ("feishu", "lark"):   # 飞书 or the international Lark; lark-cli's --brand
+                        config.lark_brand = body["lark_brand"]
                     for key in switches:
                         if key in body:
                             setattr(config, key, bool(body[key]))

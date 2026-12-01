@@ -51,6 +51,15 @@ class SetupCheckTests(unittest.TestCase):
         self.assertTrue(by["me"]["need"])
         self.assertIn("set owner_name=", by["me"]["steps"][0])
 
+    def test_lark_brand_sets_up_lark_cli_for_larksuite(self):
+        thread.set_setting(self.root, "want_feishu", True)
+        steps = "\n".join({x["key"]: x for x in self.report(BARE)["items"]}["feishu"]["steps"])
+        self.assertNotIn("--brand lark", steps)                           # 飞书: lark-cli's default
+        (self.root / "config.yaml").write_text("intake_mode: all\nlark_brand: lark\n", encoding="utf-8")
+        steps = "\n".join({x["key"]: x for x in self.report(BARE)["items"]}["feishu"]["steps"])
+        self.assertIn("lark-cli config init --new --brand lark", steps)
+        self.assertLess(steps.index("--brand lark"), steps.index("lark-cli auth login"))
+
     def test_wanting_slack_is_a_step_and_the_token_never_goes_through_the_ai(self):
         thread.set_setting(self.root, "want_slack", True)
         by = {x["key"]: x for x in self.report(BARE)["items"]}

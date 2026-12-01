@@ -1558,7 +1558,9 @@ function accessPage(){
 }
 function toolPage(st,s){
   const r=s.record||{}, every=r.review_every??5, on=st.sources||{}, manual=st.intake_mode==="manual", fs=r.feishu_ready, any=fs||s.slack||s.jira||wxOn(s)||workOn(s,"wecom")||workOn(s,"dingtalk")||mailOn(s)||tgOn(s);
-  const feishu=!fs?connectRow("feishu","飞书","开完会、私聊和群里别人找你的事、分给你的飞书任务，自动收进来。")
+  // ponytail: 版本只在接入前选；lark-cli 的 --brand 在 config init 时定死，接好后要换得重新接入
+  const brand=setRow("版本","公司用海外的 Lark（larksuite.com）就选 Lark。",choiceField({label:"飞书版本",value:st.lark_brand||"feishu",rows:[["feishu","飞书"],["lark","Lark 国际版"]],change:"setSetting('lark_brand',this.value)"}));
+  const feishu=!fs?connectRow("feishu","飞书","开完会、私聊和群里别人找你的事、分给你的飞书任务，自动收进来。")+(setupState("feishu").doing?"":brand)
     :(r.feishu_broken?setRow("飞书读取异常",`${esc(r.feishu_broken.why||"原因未知")}（自 ${esc(r.feishu_broken.since||"刚才")} 起）。会议、聊天与飞书任务暂无法同步，重新授权登录即可恢复。`,`<span class="eng-state bad">无法读取</span>${fixBtn("feishu","由小清修复")}`):"")
      +setRow("推送状态","","",pushLine(s))
      +setRow("读会议","开完会从录音文字里找出你的事。",toggle("meeting_watch_enabled",on.meetings))
