@@ -403,7 +403,6 @@ function nativeView(c){
   const row=(m,i)=>{
     const editing=ed&&ed.project===c.id&&ed.path===m.path;
     const act=m.how==="read"?`<span class="hint">本人的项目文件，只看</span>`
-      :!m.full?`<span class="hint">太长，到 ${esc(m.ai)} 里改</span>`
       :`<button class="lnk" onclick="nativeEditStart(${c.id},${i})">${m.how==="tell"?"让 Cindy 改":"改"}</button>${m.undo?` <button class="lnk" onclick="nativeUndo(${c.id},${esc(JSON.stringify(m.path))})">撤销上次修改</button>`:""}`;
     const head=`<b>${esc(m.ai)}</b> · ${esc(m.name)}${m.description?`<span class="hint"> — ${esc(m.description)}</span>`:""}`;
     if(editing) return `<div class="pm-native">${head}<textarea id="nativetext" rows="6" aria-label="改成" oninput="S.nativeEdit.text=this.value">${esc(ed.text)}</textarea><p class="hint">${m.how==="tell"?"会排进「待写回 Cindy」，每天整理时段等她这段对话空闲时交给她改。":"直接改在 Claude 这个项目的记忆文件里，改错了可以撤销。"}</p><div class="acts"><button class="btn" onclick="S.nativeEdit=null;render()">取消</button><button class="btn pri" onclick="nativeSave()">${m.how==="tell"?"交给 Cindy":"保存"}</button></div></div>`;
@@ -412,10 +411,12 @@ function nativeView(c){
   const shown=L.slice(0,5).map(row).join(""), rest=L.slice(5).map((m,i)=>row(m,i+5)).join("");
   return `<section class="pm-section"><h4>各 AI 在这个项目里记的（${L.length} 条，存在各自的地方）</h4>${shown}${rest?`<details><summary><span class="fold-more">还有 ${L.length-5} 条</span><span class="fold-less">收起其余 ${L.length-5} 条</span></summary>${rest}</details>`:""}</section>`;
 }
-function nativeEditStart(id,i){
+async function nativeEditStart(id,i){
   const m=(D.memory?.project_cards?.find(p=>p.id===id)?.native||[])[i];
   if(!m) return;
-  S.nativeEdit={project:id,path:m.path,text:m.text};render();
+  let text=m.text;
+  if(!m.full&&LIVE){ try{ text=(await api("/api/native-memory",{project:id,path:m.path,read:true})).text; }catch(e){ return toast(e.message||"读不到这条记忆"); } }
+  S.nativeEdit={project:id,path:m.path,text};render();
   setTimeout(()=>$("#nativetext")?.focus(),30);
 }
 async function nativeSave(){

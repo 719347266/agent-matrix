@@ -2818,6 +2818,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not folder:
                     return self._send(400, {"ok": False, "reply": "这个项目还没有对应的文件夹。"})
                 try:
+                    if body.get("read"):   # the whole text, to edit it
+                        return self._send(200, {"ok": True, "text": nativemem.read_memory(folder, str(body.get("path") or ""))})
                     reply = (nativemem.undo_edit(root, str(body.get("path") or "")) if body.get("undo")
                              else nativemem.edit(root, folder, str(body.get("path") or ""), body.get("text") or ""))
                 except ValueError as exc:

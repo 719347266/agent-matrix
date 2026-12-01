@@ -238,7 +238,15 @@ def _cindy_dirs(folder, home=None):
         return []
 
 
-def project_memories(folder, home=None, limit=4000):
+def read_memory(folder, path, home=None):
+    """The whole text of one memory listed for this folder (its body, without the frontmatter), for editing it."""
+    for m in project_memories(folder, home, limit=10 ** 6):
+        if m["path"] == str(path):
+            return m["text"]
+    raise ValueError("这条记忆找不到了，刷新一下。")
+
+
+def project_memories(folder, home=None, limit=300):
     """What the owner's AIs keep for this folder, each where it lives: Claude's project memory (edited in place), Cindy's
     memory for the folder (changed by telling her), the folder's own rule files (the owner's, only shown)."""
     if not folder:
@@ -253,14 +261,14 @@ def project_memories(folder, home=None, limit=4000):
         fields, body = _front(text)
         out.append({"ai": ai, "path": str(path), "how": how, "name": fields.get("title") or fields.get("name") or Path(path).stem,
                     "description": fields.get("description", ""), "text": body.strip()[:limit], "full": len(body.strip()) <= limit})
+    def newest(paths):
+        return sorted((p for p in paths if p.name != "MEMORY.md"), key=lambda p: p.stat().st_mtime, reverse=True)
     memory = claude_project(folder, home) / "memory"
-    for p in sorted(memory.glob("*.md")) if memory.is_dir() else []:
-        if p.name != "MEMORY.md":
-            add("Claude Code", p, "edit")
+    for p in newest(memory.glob("*.md")) if memory.is_dir() else []:
+        add("Claude Code", p, "edit")
     for d in _cindy_dirs(folder, home):
-        for p in sorted(d.glob("*.md")):
-            if p.name != "MEMORY.md":
-                add("Cindy", p, "tell")
+        for p in newest(d.glob("*.md")):
+            add("Cindy", p, "tell")
     for name in PROJECT_RULES:
         p = Path(folder) / name
         if p.is_file():

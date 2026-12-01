@@ -180,6 +180,11 @@ class CindyQueueAndPage(unittest.TestCase):
         shown = nativemem.project_memories(self.project, self.home)
         self.assertEqual([(m["ai"], m["how"], m["name"]) for m in shown],
                          [("Claude Code", "edit", "标题带版本"), ("Cindy", "tell", "需求写短"), ("项目里的规则文件", "read", "AGENTS")])
+        (cindy / "feedback_long.md").write_text("---\ntitle: 长的一条\n---\n" + "很长的一条记忆。" * 100 + "\n", encoding="utf-8")
+        long = next(m for m in nativemem.project_memories(self.project, self.home) if m["name"] == "长的一条")
+        self.assertFalse(long["full"], "the list carries the start only")
+        self.assertEqual(nativemem.read_memory(self.project, long["path"], self.home), ("很长的一条记忆。" * 100), "the whole, to edit it")
+        (cindy / "feedback_long.md").unlink()
         said = nativemem.edit(self.root, self.project, claude["path"], "标题带版本号和日期", self.home)
         self.assertIn("已改好 Claude", said)
         text = Path(claude["path"]).read_text(encoding="utf-8")
