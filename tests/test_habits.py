@@ -326,7 +326,7 @@ class LongConversations(Base):
         db.execute("CREATE TABLE sessions (id TEXT, title TEXT, source TEXT, orca_role TEXT)")
         db.execute("CREATE TABLE messages (session_id TEXT, role TEXT, content TEXT, created_at INTEGER)")
         db.execute("INSERT INTO sessions VALUES ('lead', '会议与待办自动化', 'desktop', 'lead')")
-        day1 = datetime.now() - timedelta(days=2)
+        day1 = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=2)   # noon: a run near midnight keeps each day whole
         ms = lambda d: int(d.timestamp() * 1000)
         db.execute("INSERT INTO messages VALUES ('lead', 'user', ?, ?)", (json.dumps({"text": SAID}), ms(day1)))
         for i in range(12):   # a busy day after it
