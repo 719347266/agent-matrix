@@ -72,6 +72,8 @@ def launch(root, app_port):
         for f in (root/"logs").glob("*.log"):
             lines=f.read_bytes()[-2500:].decode("utf8","replace").splitlines()
             print(f.name, [line[:160] for line in lines[-5:]],flush=True)
+        for window in Desktop(backend="uia").windows(title="超级清单", visible_only=True):
+            print("Visible controls:",[(e.element_info.control_type, e.window_text()[:80]) for e in window.descendants() if e.is_visible()][:60], flush=True)
         ImageGrab.grab().save(OUT/(sys.argv[1]+"-before-close.png"))
         raise
     finally:
@@ -160,7 +162,7 @@ def faults(root):
                     listener = wait(child)
                     listener.suspend()
                 if kind == "exit":
-                    wait(lambda: control("启动后台", "Text"))
+                    wait(lambda: "splash" in read(root / "logs/startup-last.json").get("marks", {}), 20)
                     screenshot(OUT / "startup.png")
                     listener.kill()
                 wait(lambda: control("重试"))

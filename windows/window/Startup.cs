@@ -78,7 +78,7 @@ internal sealed partial class XinxiangWindow
         web.WebMessageReceived+=(s,e)=>{
             if(e.Source!=local) return;
             var op=e.TryGetWebMessageAsString();
-            if(op=="visible") {localVisible=true; splash.BringToFront(); if(!marks.ContainsKey("splash")) marks["splash"]=Now; Draw();}
+            if(op=="visible") {localVisible=true; splash.BringToFront(); if(!marks.ContainsKey("splash")) {marks["splash"]=Now; SaveResult();} Draw();}
             else Act(op);
         };
         var assembly=Assembly.GetExecutingAssembly();
@@ -166,7 +166,10 @@ internal sealed partial class XinxiangWindow
             }
             if(step<2 && client!=null && client.HasExited) {
                 // A final atomic receipt may have landed between the read and process exit.
-                if(File.Exists(receipt) && Convert.ToInt32(Read(receipt)["step"])>=2) return;
+                if(File.Exists(receipt)){
+                    var final=Read(receipt);
+                    if(final!=null && (final.ContainsKey("failure") || Convert.ToInt32(final["step"])>=2)) return;
+                }
                 Fail(step==0?"components":"exit");return;
             }
             if(Now-begin>95000 || (marks.ContainsKey("navigate") && Now-marks["navigate"]>35000)) Fail("timeout");
