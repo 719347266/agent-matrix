@@ -749,8 +749,8 @@ final class Monitor: ObservableObject {
         Notifier.shared.setup()
         PermissionCheck.shared.listen { [weak self] r in
             guard let self else { return }
-            if r.background == "off" { self.permLine = "后台没在运行：" + (r.backgroundDetail.isEmpty ? "后台任务被关掉了" : r.backgroundDetail); self.permKey = "background" }
-            else if r.folderProblem { self.permLine = "后台读不到你的文件夹，多半是完全磁盘访问失效"; self.permKey = "fda" }
+            if r.folderProblem { self.permLine = "后台读不到你的文件夹，多半是完全磁盘访问失效"; self.permKey = "fda" }
+            else if r.background == "off" { self.permLine = "后台没在运行：" + (r.backgroundDetail.isEmpty ? "后台任务被关掉了" : r.backgroundDetail); self.permKey = "background" }
             else if r.notify == "denied" { self.permLine = "超级清单的通知被关掉了，有事不会弹提醒"; self.permKey = "notify" }
             else { self.permLine = ""; self.permKey = "" }
         }

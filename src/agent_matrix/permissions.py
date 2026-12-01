@@ -188,18 +188,59 @@ def _writable(folder):
         return False
 
 
-def background_mac(uid=None, run=subprocess.run):
-    """on | off | unknown: is the launch agent that runs the background loaded and not switched off (登录项「允许在后台」
-    关掉时 launchd 把它标成 disabled)."""
+HUNG_AT_START = ("Interrupted system call", "error evaluating path")   # Python could not even read its own files
+
+
+def _log_says_hung(log, size=32768):
+    try:
+        with open(log, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - size))
+            tail = f.read().decode("utf-8", "replace")
+    except OSError:
+        return False
+    return all(mark in tail for mark in HUNG_AT_START)
+
+
+def launchd_job(uid=None, run=subprocess.run):
+    """The launch agent that runs the background: {state: on | off | unknown, why: disabled | missing | crashing,
+    last_exit, hung_at_start}. Switched off in 登录项 (launchd marks it disabled), not installed, or starting and exiting
+    over and over (then a stand-in may be serving, and after a restart of the Mac nothing comes back by itself)."""
+    import re
     uid = os.getuid() if uid is None else uid
     try:
         disabled = run(["launchctl", "print-disabled", f"gui/{uid}"], capture_output=True, text=True, timeout=5).stdout
         if f'"{LABEL}" => disabled' in disabled or f'"{LABEL}" => true' in disabled:
-            return "off"
+            return {"state": "off", "why": "disabled"}
         loaded = run(["launchctl", "print", f"gui/{uid}/{LABEL}"], capture_output=True, text=True, timeout=5)
-        return "on" if loaded.returncode == 0 else "off"
     except (OSError, subprocess.SubprocessError):
-        return "unknown"
+        return {"state": "unknown"}
+    if loaded.returncode != 0:
+        return {"state": "off", "why": "missing"}
+    text = loaded.stdout or ""
+    state = re.search(r"^\s*state = (.+)$", text, re.M)
+    last = re.search(r"^\s*last exit code = (-?\d+)", text, re.M)
+    log = re.search(r"^\s*stderr path = (.+)$", text, re.M)
+    last = int(last.group(1)) if last else None
+    if (state.group(1).strip() if state else "") != "running" and last not in (None, 0):
+        return {"state": "off", "why": "crashing", "last_exit": last, "hung_at_start": bool(log) and _log_says_hung(log.group(1).strip())}
+    return {"state": "on", "last_exit": last}
+
+
+def background_mac(uid=None, run=subprocess.run):
+    """on | off | unknown (see launchd_job)."""
+    return launchd_job(uid, run)["state"]
+
+
+def _job_problem(job):
+    if job.get("why") == "disabled":
+        return "登录项里「超级清单后台」被关掉了"
+    if job.get("why") == "missing":
+        return "后台任务没有装上（launchd 里找不到它）"
+    if job.get("why") == "crashing":
+        return (f"后台任务自己起不来：每次启动都马上退出（最近一次退出码 {job.get('last_exit')}）。"
+                "现在在跑的是临时启动的后台，重启电脑后不会自己起来")
+    return ""
 
 
 def install_dir_windows(exe=None):
@@ -291,11 +332,14 @@ def view(root, config=None, *, home=None, platform=None, self_check=True, shell=
     out = []
     if mac(platform):
         mine = probe([p for x in items if x["key"] == "fda" for p in x["paths"]]) if self_check else {}
+        job = launchd_job() if self_check and not background and not shell.get("background") else {}
         for x in items:
             state, problem = "unknown", ""
             if x["key"] == "fda":
                 seen = {**(shell.get("probe") or {}), **mine}
                 problem = _folder_problem(seen, home)
+                if not problem and job.get("hung_at_start"):   # this process reads fine, but the background task cannot
+                    problem = "后台任务启动时读不到你的文件夹：读的时候被系统挂起，多半是完全磁盘访问失效"
                 state = "off" if problem else ("on" if seen else "unknown")
             elif x["key"] == "notify":
                 said = shell.get("notify")
@@ -305,9 +349,10 @@ def view(root, config=None, *, home=None, platform=None, self_check=True, shell=
                 elif state == "off":
                     problem = "超级清单的通知被关掉了"
             elif x["key"] == "background":
-                said = background or shell.get("background") or (background_mac() if self_check else "unknown")
+                said = background or shell.get("background") or job.get("state") or "unknown"
                 state = said if said in ("on", "off") else "unknown"
-                problem = (shell.get("background_detail") or "「超级清单后台」不在后台运行（登录项里被关掉，或后台任务没装上）") if state == "off" else ""
+                problem = (shell.get("background_detail") or _job_problem(job)
+                           or "「超级清单后台」不在后台运行（登录项里被关掉，或后台任务没装上）") if state == "off" else ""
             out.append({**x, "state": state, "problem": problem, "affects": AFFECTS[x["key"]], "fix": FIX[x["key"]],
                         "settings": MAC_SETTINGS[x["key"]]})
     else:

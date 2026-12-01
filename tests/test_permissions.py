@@ -185,11 +185,36 @@ class View(Base):
 
 
 class Background(unittest.TestCase):
-    def run_with(self, disabled, loaded=0):
+    def run_with(self, disabled, loaded=0, printed="\tstate = running\n\tlast exit code = 0\n"):
         def run(args, **kw):
-            out = disabled if args[1] == "print-disabled" else ""
+            out = disabled if args[1] == "print-disabled" else printed
             return subprocess.CompletedProcess(args, 0 if args[1] == "print-disabled" else loaded, stdout=out, stderr="")
         return perms.background_mac(501, run=run)
+
+    def test_a_job_that_keeps_exiting_is_off_and_a_hang_in_its_log_points_at_full_disk_access(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        log = Path(tmp.name) / "listen.log"
+        log.write_text("Exception ignored while running getpath:\nInterruptedError: [Errno 4] Interrupted system call\n"
+                       "Fatal Python error: error evaluating path\n")
+        printed = f"\tstate = spawn scheduled\n\tstderr path = {log}\n\truns = 254\n\tlast exit code = 1\n\t\tstate = active\n"
+        run = lambda args, **kw: subprocess.CompletedProcess(args, 0, stdout=printed if args[1] == "print" else "", stderr="")
+        job = perms.launchd_job(501, run=run)
+        self.assertEqual(job, {"state": "off", "why": "crashing", "last_exit": 1, "hung_at_start": True})
+        home = Path(tmp.name)
+        root = home / "Desktop" / "清单"
+        root.mkdir(parents=True)
+        (root / "config.yaml").write_text("{}")
+        with patch.object(perms, "launchd_job", return_value=job), patch.object(perms, "probe", return_value={str(root / "config.yaml"): "ok"}):
+            v = perms.view(root, None, home=home, platform="darwin", shell={})
+        got = {x["key"]: (x["state"], x["problem"]) for x in v["items"]}
+        self.assertEqual(got["fda"][0], "off", "this process reads fine, but the background task cannot even start")
+        self.assertIn("完全磁盘访问失效", got["fda"][1])
+        self.assertEqual(got["background"][0], "off")
+        self.assertIn("退出码 1", got["background"][1])
+        self.assertIn("重启电脑后不会自己起来", got["background"][1])
+        log.write_text("ModuleNotFoundError: No module named 'x'\n")
+        self.assertFalse(perms.launchd_job(501, run=run)["hung_at_start"], "another reason: not blamed on the permission")
 
     def test_states(self):
         self.assertEqual(self.run_with('"com.agent-matrix.listen" => enabled'), "on")
