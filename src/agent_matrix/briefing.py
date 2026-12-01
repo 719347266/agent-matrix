@@ -108,7 +108,8 @@ def pack(root, rid, *, title, kind, folder, workdir, profile="", home=None):
             continue
         text = " ".join(str(h.get("text") or "").split())
         said = f"{h.get('title') or ''} {text}"
-        about_kind = bool(kind) and kind in f"{h.get('title') or ''} {text[:200]}"   # its title or summary is about this kind
+        named = re.match(r"-+\s*(?:title|name):\s*(.+?)\s+(?:description|metadata|type):", text)   # a memory file's own title
+        about_kind = bool(kind) and kind in f"{h.get('title') or ''} {named.group(1) if named else text[:60]}"   # its title is about this kind
         if not _about(subject, said, kind) and (h.get("type") == "chat" or not about_kind):
             continue   # shares only the project's name or a passing word: not about this item
         head = text[:200]
