@@ -69,7 +69,9 @@ class WhatIsNeeded(Base):
     def test_protected_places(self):
         for p in ["Desktop", "Documents/a/b", "Downloads/x", "Library/Mobile Documents/com~apple~CloudDocs/x", "Library/CloudStorage/x"]:
             self.assertTrue(perms.protected(self.home / p, self.home), p)
-        self.assertTrue(perms.protected("/Volumes/外接盘/项目", self.home))
+        # This mount lives at the macOS filesystem root, even on a Windows test host.
+        with patch.object(os, "getcwd", return_value="/"):
+            self.assertTrue(perms.protected("/Volumes/外接盘/项目", self.home))
         for p in ["code/x", "Library/Application Support/Superlist", "DesktopNotes"]:
             self.assertFalse(perms.protected(self.home / p, self.home), p)
 
@@ -84,23 +86,37 @@ class Probe(Base):
         ok = self.root / "config.yaml"
         locked = self.root / "locked"
         locked.mkdir()
-        os.chmod(locked, 0)
-        self.addCleanup(os.chmod, locked, 0o700)
-        if os.access(locked, os.R_OK):
-            self.skipTest("running as a user who can read anything")
-        seen = perms.probe([ok, self.root, self.root / "nope", locked], timeout=2)
+        scandir = os.scandir
+
+        def scan(path):
+            if path == locked:
+                raise PermissionError(str(path))
+            return scandir(path)
+
+        with patch.object(os, "scandir", side_effect=scan):
+            seen = perms.probe([ok, self.root, self.root / "nope", locked], timeout=2)
         self.assertEqual(seen, {str(ok): "ok", str(self.root): "ok", str(self.root / "nope"): "missing", str(locked): "denied"})
 
     def test_a_read_that_never_returns_is_hung_and_does_not_hold_up_the_rest(self):
-        fifo = self.root / "held"
-        os.mkfifo(fifo)   # opening it for reading waits for a writer that never comes: like tonight's protected folder
-        start = time.monotonic()
-        seen = perms.probe([fifo, self.root / "config.yaml"], timeout=0.3)
-        self.assertLess(time.monotonic() - start, 3)
-        self.assertEqual(seen[str(fifo)], "hang")
+        held = self.root / "held"
+        release = threading.Event()
+        read_one = perms._read_one
+
+        def read(path):
+            if path == str(held):
+                release.wait(timeout=5)
+                return "ok"
+            return read_one(path)
+
+        try:
+            with patch.object(perms, "_read_one", side_effect=read):
+                start = time.monotonic()
+                seen = perms.probe([held, self.root / "config.yaml"], timeout=0.3)
+                self.assertLess(time.monotonic() - start, 3)
+        finally:
+            release.set()
+        self.assertEqual(seen[str(held)], "hang")
         self.assertEqual(seen[str(self.root / "config.yaml")], "ok")
-        with open(fifo, "wb"):   # let the stuck reader go
-            pass
 
     def test_an_interrupted_read_counts_as_hung(self):
         with patch.object(Path, "exists", return_value=True), patch.object(Path, "is_dir", return_value=False), \
@@ -309,14 +325,16 @@ class OpenSettings(Base):
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.write_text("lnk")
             return subprocess.CompletedProcess(args, 0)
-        with patch.dict(os.environ, {"APPDATA": str(appdata)}), patch.object(perms.sys, "executable", str(top / "python" / "pythonw.exe")):
+        with patch.dict(os.environ, {"APPDATA": str(appdata)}), patch.object(perms.sys, "executable", str(top / "python" / "pythonw.exe")), \
+                patch.object(os, "startfile", create=True) as startfile:
             self.assertTrue(perms.open_settings("background", platform="win32", run=run))
             self.assertIn("agent_matrix.winclient --no-window", calls[0][-1])
-            calls.clear()
+            startfile.assert_not_called()
             self.assertTrue(perms.open_settings("background", platform="win32", run=run), "shortcut there: open 启动 settings")
-            self.assertEqual(calls[-1][-1], "ms-settings:startupapps")
+            startfile.assert_called_once_with("ms-settings:startupapps")
+            startfile.reset_mock()
             self.assertTrue(perms.open_settings("storage", app_path=str(self.root), platform="win32", run=run))
-            self.assertEqual(calls[-1][-1], str(self.root))
+            startfile.assert_called_once_with(str(self.root))
 
 
 class Api(Base):
