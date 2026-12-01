@@ -1314,6 +1314,11 @@ function reset(item) {
   evaluate(`XB_CHAT={loaded:true,thinking:true,queued:["a","b"],live:{since:new Date(Date.now()-12000).toISOString(),answers:["a"],blocks:[{k:"text",t:"我先查一下"},{k:"step",t:"读 r118.json"},{k:"text",t:"#118 在等你验收"}]},
     messages:[{id:"a",from:"me",text:"#118 怎样了"},{id:"b",from:"me",text:"52 呢"}]}`);
   xc = evaluate("xiaoboPage()");
+  const steps=evaluate('xbWorkRows(["核对尺寸","整理文档","- [ ] 等待发布"],true)');
+  assert.doesNotMatch(steps,/class="st"/,"conversation steps do not use the stage bar’s dot");
+  assert.match(steps,/aria-label="已完成">✓<\/span><span>核对尺寸/);
+  assert.match(steps,/class="xc-step-icon pending" role="img" aria-label="未开始"><\/span><span>等待发布/);
+  assert.match(steps,/aria-label="正在做"><span class="xc-spin"><\/span><\/span><span>整理文档/);
   assert.match(xc, /怎样了[\s\S]*id="xc-live"[\s\S]*正在工作…[\s\S]*1[12]s[\s\S]*xc-act note[\s\S]*我先查一下[\s\S]*✓<\/span><span>读 r118.json[\s\S]*xc-text">[\s\S]*在等你验收<span class="xc-caret">[\s\S]*52 呢[\s\S]*排队中 ▾/, "the live turn sits between the words it answers and the ones that wait");
   assert.match(xc, /class="xc-card busy"/, "busy: an empty box's send button stops it");
   evaluate('S.xbQ="b"'); xc = evaluate("xiaoboPage()");

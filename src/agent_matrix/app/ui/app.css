@@ -979,7 +979,8 @@ details.xc-work>summary{cursor:pointer}details.xc-work>summary::-webkit-details-
 .xc-time{margin-left:auto;font:13px var(--mono);color:var(--ink3)}
 .xc-wl{margin:4px 0 2px 6px;padding-left:12px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:1px}
 .xc-act{display:flex;align-items:flex-start;gap:6px;padding:2px 8px 2px 0;border-radius:8px;font-size:15px;line-height:1.55;color:var(--ink2);word-break:break-all}
-.xc-act .st{width:16px;flex:none;display:inline-flex;justify-content:center;color:var(--ink3);font-size:13px;padding-top:2px}
+.xc-step-icon{width:16px;flex:none;display:inline-flex;justify-content:center;color:var(--ink3);font-size:13px;padding-top:2px}
+.xc-step-icon.pending::before{content:"";width:8px;height:8px;box-sizing:border-box;margin-top:4px;border:1.5px solid var(--line-strong);border-radius:50%}
 .xc-act.note{font-style:italic;color:var(--ink3)}
 .xc-spin{width:12px;height:12px;border-radius:50%;border:1.6px solid var(--line-strong);border-top-color:var(--ink2);animation:xcspin .8s linear infinite;flex:none;display:inline-block}
 @keyframes xcspin{to{transform:rotate(360deg)}}

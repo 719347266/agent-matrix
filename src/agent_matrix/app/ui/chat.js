@@ -338,8 +338,16 @@ function xbFileChip(f,k){   // a picture is a square thumbnail; any other file a
   return `<span class="xc-file${f.err?" bad":""}" title="${esc(f.name)}"><span class="ic">${XI.file}</span><span class="tx"><b>${esc(f.name)}</b><i>${f.err?state:`${esc(xbExt(f.name))} · ${xbSize(f.size||0)}`}</i></span>${f.busy?state:""}${x}</span>`;
 }
 function xbWorkRows(rows,live){
-  return rows.map((r,k)=>{ const note=/^「/.test(r), now=live&&k===rows.length-1;
-    return `<div class="xc-act${note?" note":""}"><span class="st">${now?`<span class="xc-spin"></span>`:note?"":"✓"}</span><span>${esc(note?r.slice(1,-1):r)}</span></div>`; }).join("");
+  const current=live?rows.findLastIndex(row=>!/^(?:[-*] )?\[ \]\s+./.test(row)):-1;
+  return rows.map((row,index)=>{
+    const note=row.startsWith("「");
+    const checkbox=row.match(/^(?:[-*] )?\[([ xX])\]\s+(.+)$/);
+    const state=checkbox?(checkbox[1]===" "?"pending":"done"):index===current?"running":note?"":"done";
+    const text=checkbox?checkbox[2]:note?row.slice(1,-1):row;
+    const label={pending:"未开始",running:"正在做",done:"已完成"}[state];
+    const icon=state==="running"?'<span class="xc-spin"></span>':state==="done"?"✓":"";
+    return `<div class="xc-act${note?" note":""}"><span class="xc-step-icon ${state}" ${label?`role="img" aria-label="${label}"`:'aria-hidden="true"'}>${icon}</span><span>${esc(text)}</span></div>`;
+  }).join("");
 }
 /* Grokbot 风格趣味思考轮播词库（220 条原创，每轮洗牌不重样，每 3.5 秒自然切换） */
 const XB_QUIPS=[
