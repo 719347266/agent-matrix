@@ -24,6 +24,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -32,8 +33,8 @@ INDEX = "index.json"
 JOURNAL = ".migrating.json"
 LEGACY_OWNER = "state/workspace-owner.json"   # the old one-owner binding; read once by the migration, then left as it was
 # Login files that belong to the account signed in (moved with it); the rest of state/cloud stays with its space.
-LOGIN_FILES = ("account.json", "entitlement.json", "cache.json", "membership.json", "wechat.json", "meetings.json", "pending.json")
-SHARED_FILES = ("devices.json", "pinned.json", "clock.json")   # copied: per-account entries / the server's key / the clock
+LOGIN_FILES = ("account.json", "entitlement.json", "cache.json")
+SHARED_FILES = ("pinned.json", "clock.json")   # copied: per-account entries / the server's key / the clock
 # Settings of this computer, not of an account: a new account's space starts with these and defaults for the rest.
 DEVICE_FIELDS = ("app_port", "cloud_cn_url", "cloud_global_url", "lark_binary", "wechat_binary", "wecom_binary",
                  "dingtalk_binary", "worker_codex", "worker_claude", "worker_gemini")
@@ -63,27 +64,42 @@ def index_path(base):
 def load(base):
     try:
         data = json.loads(index_path(base).read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("accounts"), dict):
-            return data
-    except (OSError, ValueError):
-        pass
-    return None
+    except FileNotFoundError:
+        return None
+    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("accounts"), dict):
+        raise ValueError("本机账号目录索引无法读取，请从备份恢复")
+    folders = set()
+    for entry in data["accounts"].values():
+        path = space(base, entry)
+        if path in folders:
+            raise ValueError("多个账号使用了同一资料目录")
+        folders.add(path)
+    if data.get("current") is not None and data["current"] not in data["accounts"]:
+        raise ValueError("当前账号没有资料目录")
+    return data
+
+
+def _write_text(path, text):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
 def _write_json(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    _write_text(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def save(base, data):
     base = Path(base)
+    _write_text(base / FOLDER / "README.md", readme(base, data))
     _write_json(index_path(base), data)
-    try:
-        (base / FOLDER / "README.md").write_text(readme(base, data), encoding="utf-8")
-    except OSError:
-        pass
 
 
 def readme(base, data):
@@ -109,7 +125,14 @@ def readme(base, data):
 
 def space(base, entry):
     base = Path(base)
-    return base if entry["dir"] == "." else base / entry["dir"]
+    if entry["dir"] == ".":
+        return base
+    relative = Path(entry["dir"])
+    target = base / relative
+    if (len(relative.parts) != 2 or relative.parts[0] != FOLDER or relative.name in (".", "..")
+            or target.resolve() != base.resolve() / relative or relative.name.startswith(".")):
+        raise ValueError("账号资料目录无效")
+    return target
 
 
 def current(base):
@@ -225,16 +248,20 @@ def migrate(base, locked=False):
     """The first start with spaces: the data folder becomes its owner's space. Backed up first; safe to run again
     and to resume after an interruption (the plan is written before anything moves, the index last)."""
     base = Path(base)
-    if load(base):
-        return load(base)
+    data = load(base)
+    journal_path = base / FOLDER / JOURNAL
+    if data and not journal_path.exists():
+        return data
     if not locked:
         with _exclusive(base):
             return migrate(base, locked=True)
-    journal_path = base / FOLDER / JOURNAL
-    plan = _read_json(journal_path)
+    if data:
+        journal_path.unlink(missing_ok=True)
+        return data
+    plan = json.loads(journal_path.read_text(encoding="utf-8")) if journal_path.exists() else None
     if not plan:
         cloud = base / "state" / "cloud"
-        owner = (_read_json(base / LEGACY_OWNER) or {}).get("owner")
+        owner = (json.loads((base / LEGACY_OWNER).read_text()) if (base / LEGACY_OWNER).exists() else {}).get("owner")
         signed = _read_json(cloud / "account.json")
         signed_key = key(signed["server"], signed["user_id"]) if signed and signed.get("server") and signed.get("user_id") else None
         accounts, move = {}, None
@@ -254,8 +281,10 @@ def migrate(base, locked=False):
                 move = {"to": entry["dir"], "user_id": signed["user_id"]}
         plan = {"version": 1, "at": _now(), "current": signed_key or owner, "accounts": accounts, "move": move,
                 "backup": f"backups/account-spaces-{datetime.now():%Y%m%d-%H%M%S}"}
-        _backup(base, plan)
         _write_json(journal_path, plan)
+    # plan.json marks a complete backup. No source files move until it exists.
+    if not (base / plan["backup"] / "plan.json").is_file():
+        _backup(base, plan)
     if plan.get("move"):
         _move_login(base, base / plan["move"]["to"], plan["move"]["user_id"])
     data = {"version": 1, "current": plan.get("current"), "accounts": plan["accounts"], "migrated_at": plan["at"],
@@ -270,8 +299,13 @@ def migrate(base, locked=False):
 def _backup(base, plan):
     """What the migration may touch: the old owner file and the sign-in files, plus the plan."""
     dest = Path(base) / plan["backup"]
-    dest.mkdir(parents=True, exist_ok=True)
-    for path in (Path(base) / LEGACY_OWNER, *(Path(base) / "state/cloud").glob("*.json")):
+    dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+    from . import db
+    state = Path(base) / "state"
+    (dest / "state").mkdir(exist_ok=True)
+    for source in state.glob("*.db"):
+        db.backup(source, dest / "state" / source.name)
+    for path in (Path(base) / "config.yaml", Path(base) / LEGACY_OWNER, *(Path(base) / "state/cloud").glob("*.json")):
         if path.is_file():
             target = dest / path.relative_to(base)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -290,13 +324,22 @@ def _move_login(source_root, target, user_id):
     for name in LOGIN_FILES:
         if (source / name).is_file():
             os.replace(source / name, dest / name)
+    # Legacy quota files contain chat names and meeting topics of the original workspace.
+    # Keep them there. Only transfer explicitly account-keyed records for the signed-in user.
+    for name in ("devices.json", "membership.json"):
+        records = _read_json(source / name) or {}
+        if user_id in records:
+            held = _read_json(dest / name) or {}
+            held[user_id] = records.pop(user_id)
+            _write_json(dest / name, held)
+            _write_json(source / name, records)
     for name in SHARED_FILES:
         if (source / name).is_file() and not (dest / name).exists():
             shutil.copy2(source / name, dest / name)
     own_key = source / "keys" / f"{user_id}.key"
     if own_key.is_file() and not (dest / "keys" / own_key.name).exists():
         (dest / "keys").mkdir(exist_ok=True)
-        shutil.copy2(own_key, dest / "keys" / own_key.name)
+        os.replace(own_key, dest / "keys" / own_key.name)
 
 
 def relocate(root, account):

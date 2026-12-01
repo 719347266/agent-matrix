@@ -53,7 +53,7 @@ class Spaces(unittest.TestCase):
 
     def data_files(self):
         return {k: v for k, v in files(self.base).items()
-                if not k.startswith(("accounts/", "backups/", "state/cloud/", "state/accounts-lock"))}
+                if not k.endswith(("-shm", "-wal")) and not k.startswith(("accounts/", "backups/", "state/cloud/", "state/accounts-lock"))}
 
     # ---- migration ----------------------------------------------------------------------------------------
 
@@ -87,9 +87,9 @@ class Spaces(unittest.TestCase):
         mine = spaces.current(self.base)
         self.assertEqual(mine.resolve(), (self.base / dev["dir"]).resolve())
         self.assertIsNone(ca.account(self.base), "the owner's space keeps no other account's sign-in")
-        self.assertFalse((ca.folder(self.base) / "wechat.json").exists())
+        self.assertTrue((ca.folder(self.base) / "wechat.json").exists())
         self.assertEqual(ca.account(mine)["user_id"], DEV)
-        self.assertTrue((ca.folder(mine) / "wechat.json").is_file())
+        self.assertFalse((ca.folder(mine) / "wechat.json").exists())
         self.assertTrue((ca.folder(mine) / "keys" / f"{DEV}.key").is_file())
         self.assertEqual(json.loads((ca.folder(mine) / "devices.json").read_text())[DEV]["device_id"], "d1")
         self.assertEqual(itemstore.rows(mine), [], "a new space starts empty")
@@ -126,6 +126,33 @@ class Spaces(unittest.TestCase):
         self.assertEqual(data["current"], spaces.key(SERVER, DEV))
         self.assertEqual(ca.account(spaces.current(self.base))["user_id"], DEV)
         self.assertFalse((self.base / "accounts" / spaces.JOURNAL).exists())
+
+    def test_backup_interruption_resumes_before_moving_credentials(self):
+        self.legacy(signed=DEV)
+        with patch.object(spaces, "_backup", side_effect=OSError("disk unavailable")):
+            with self.assertRaises(OSError):
+                spaces.migrate(self.base)
+        plan = json.loads((self.base / "accounts" / spaces.JOURNAL).read_text())
+        self.assertEqual(ca.account(self.base)["user_id"], DEV)
+        data = spaces.migrate(self.base)
+        self.assertEqual(data["backup"], plan["backup"])
+        self.assertTrue((self.base / data["backup"] / "state/items.db").is_file())
+
+    def test_device_secrets_are_split_by_account(self):
+        self.legacy(signed=DEV)
+        ca._write(self.base, "devices.json", {DEV: {"device_token": "dev"}, OWNER: {"device_token": "owner"}})
+        spaces.migrate(self.base)
+        self.assertEqual(set(ca._read(spaces.current(self.base), "devices.json")), {DEV})
+        self.assertEqual(set(ca._read(self.base, "devices.json")), {OWNER})
+
+    def test_damaged_existing_index_never_reassigns_the_owner(self):
+        self.legacy(signed=OWNER)
+        spaces.migrate(self.base)
+        idx = spaces.index_path(self.base)
+        idx.write_text("{")
+        with self.assertRaises(ValueError):
+            spaces.migrate(self.base)
+        self.assertEqual(idx.read_text(), "{")
 
     # ---- switching ---------------------------------------------------------------------------------------
 
