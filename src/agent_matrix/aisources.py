@@ -129,9 +129,8 @@ def claude_slug(path):
 
 
 def cindy_key(path):
-    """The folder name Cindy keeps a folder's memory under (owners/*/maker-memory/<key>): the path without its first
-    "/", the other "/" as "-"."""
-    return str(path).strip("/").replace("/", "-")
+    """Cindy Maker Memory's sanitizeWorkdir: replace separators and drive colons, then drop leading hyphens."""
+    return re.sub(r"[\\/:]", "-", str(path)).lstrip("-")
 
 
 _slug = claude_slug

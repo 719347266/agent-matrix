@@ -1,9 +1,12 @@
 """What the owner says about one project goes back into that project's own memory in the AIs they use there (Claude's
 project memory in its own format, Cindy through a 「记到 memory:」 to her conversation in that folder); a habit of theirs
 changes their memory template; something about one item stays on that item."""
+from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -11,10 +14,21 @@ from unittest import mock
 from agent_matrix import nativemem, thread
 
 
+def cindy_data(test, home):
+    if os.name == "nt":
+        roaming = home / "AppData" / "Roaming"
+        test.enterContext(mock.patch.dict(os.environ, APPDATA=str(roaming)))
+        return roaming / "Cindy"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "Cindy"
+    return home / ".config" / "Cindy"
+
+
 class Native(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name) / "home"
+        self.cindy_data = cindy_data(self, self.home)
         self.root = Path(self.tmp.name) / "data"
         (self.root / "state").mkdir(parents=True)
         self.project = self.home / "Documents/🐮纸月"
@@ -24,7 +38,7 @@ class Native(unittest.TestCase):
         self.tmp.cleanup()
 
     def cindy(self, rows):
-        base = self.home / "Library/Application Support/Cindy"
+        base = self.cindy_data
         base.mkdir(parents=True, exist_ok=True)
         con = sqlite3.connect(base / "cindy-x.db")
         con.execute("CREATE TABLE sessions (id TEXT, working_dir TEXT, project_dir TEXT, source TEXT, orca_role TEXT, hidden_at TEXT, "
@@ -73,7 +87,7 @@ class Native(unittest.TestCase):
     def test_the_note_is_queued_for_the_bridge_to_that_conversation(self):
         self.assertEqual(nativemem.queue_cindy(self.root, "s-new", "记到 memory: 版本号写在标题里"), "queued")
         from agent_matrix import cindy_pickup
-        with cindy_pickup.db_for(self.root) as con:
+        with closing(cindy_pickup.db_for(self.root)) as con:
             rows = con.execute("SELECT session, message FROM pickup").fetchall()
         self.assertEqual(rows, [("s-new", "记到 memory: 版本号写在标题里")])
         self.assertTrue(cindy_pickup.signal_file(self.root).exists())
@@ -93,14 +107,15 @@ class Scoped(unittest.TestCase):
     def test_a_correction_lands_where_it_belongs(self):
         from agent_matrix import habits, memories, ownerdir
         written = []
-        with mock.patch.object(ownerdir, "work_folder", lambda r, rid: Path("/p/纸月")), \
-                mock.patch.object(nativemem, "remember", lambda root, folder, **k: written.append((str(folder), k["rule"], k["how"])) or
+        project = self.root / "纸月"
+        with mock.patch.object(ownerdir, "work_folder", lambda r, rid: project), \
+                mock.patch.object(nativemem, "remember", lambda root, folder, **k: written.append((folder, k["rule"], k["how"])) or
                                   [{"ai": "Claude", "path": "/h/.claude/projects/-p--/memory/feedback_x.md"}]):
             memories.learn(self.root, [{"mode": "template", "kind": "需求文档", "section": "标题", "with": "标题带 2.4 版本号",
                                         "why": "这个项目都这样", "scope": "project"}], "learn-1", record_id="rec1")
             memories.learn(self.root, [{"mode": "template", "kind": "需求文档", "section": "必有内容", "with": "这次先不画原型",
                                         "why": "这件事赶时间", "scope": "item"}], "learn-1", record_id="rec1")
-        self.assertEqual(written, [("/p/纸月", "标题带 2.4 版本号", "在这个项目里写「需求文档」时照做")],
+        self.assertEqual(written, [(project, "标题带 2.4 版本号", "在这个项目里写「需求文档」时照做")],
                          "the project's own memory (with when it applies), not the owner's habits")
         self.assertEqual(habits.kinds(self.root), [], "neither touched the owner's memory template")
         said = [m["text"] for m in thread.history(self.root, ["rec1"])["rec1"]["messages"]]
@@ -116,9 +131,9 @@ class CindyQueueAndPage(unittest.TestCase):
         self.home = Path(self.tmp.name) / "home"
         self.root = Path(self.tmp.name) / "data"
         (self.root / "state").mkdir(parents=True)
-        self.project = self.home / "Documents/🐮纸月"
+        self.project = self.home / "Documents/🐮纸月[2]"
         self.project.mkdir(parents=True)
-        base = self.home / "Library/Application Support/Cindy"
+        base = self.cindy_data = cindy_data(self, self.home)
         base.mkdir(parents=True)
         self.db = base / "cindy-x.db"
         con = sqlite3.connect(self.db)
@@ -141,7 +156,7 @@ class CindyQueueAndPage(unittest.TestCase):
         from agent_matrix import cindy_pickup
         if not (self.root / "state/cindy-pickup.sqlite").exists():
             return []
-        with cindy_pickup.db_for(self.root) as con:
+        with closing(cindy_pickup.db_for(self.root)) as con:
             return con.execute("SELECT session, message FROM pickup").fetchall()
 
     def test_busy_is_a_running_turn_or_the_owner_just_now(self):
@@ -186,7 +201,7 @@ class CindyQueueAndPage(unittest.TestCase):
     def test_the_memory_page_shows_each_ais_memory_and_changes_it_where_it_lives(self):
         from agent_matrix.thread import setting
         claude = nativemem.write_claude(self.project, title="标题带版本", rule="标题带版本号", why="本人说的", home=self.home)
-        cindy = self.home / "Library/Application Support/Cindy/owners/o1/maker-memory" / nativemem.cindy_key(self.project)
+        cindy = self.cindy_data / "owners/o1/maker-memory" / nativemem.cindy_key(self.project)
         cindy.mkdir(parents=True)
         (cindy / "feedback_short.md").write_text("---\ntitle: 需求写短\ndescription: 只写改动\n---\n只写这次改的。\n", encoding="utf-8")
         (self.project / "AGENTS.md").write_text("# 项目说明\n先读背景。\n", encoding="utf-8")
@@ -235,6 +250,9 @@ class CindyQueueAndPage(unittest.TestCase):
 
     def test_an_emoji_folder_matches_its_claude_project(self):
         from agent_matrix import aisources
+        self.assertEqual(aisources.claude_slug(r"C:\纸月\🐮Angles"), "C-------Angles")
+        self.assertEqual(aisources.cindy_key(r"E:\01 项目\纸月"), "E--01 项目-纸月")
+        self.assertEqual(aisources.cindy_key(r"\\server\share\纸月"), "server-share-纸月")
         self.assertEqual(aisources.claude_slug("/Users/a/Documents/🐮Angles"), "-Users-a-Documents---Angles")
         self.assertEqual(aisources.cindy_key("/Users/a/Desktop/01 项目/观己"), "Users-a-Desktop-01 项目-观己")
 

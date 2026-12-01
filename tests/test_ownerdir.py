@@ -201,6 +201,21 @@ class UndoRound(unittest.TestCase):
         self.assertFalse(ownerdir.undoable(self.root, link["rid"], link["round"]))
         self.assertEqual(ownerdir.undo_round(self.root, link["rid"], link["round"]), "这一轮的改动已经撤销过了。")
 
+    def test_undo_uses_literal_git_paths(self):
+        literal = self.folder / "[a].md"
+        literal.write_bytes(b"original")
+        self.git("add", "--", "app/[a].md")
+        self.git("commit", "-qm", "add bracketed filename")
+        other = self.folder / "a.md"
+        other.write_bytes(b"owner's uncommitted work")
+        before, start = ownerdir.snapshot(self.folder), ownerdir.git_state(self.folder)
+        literal.write_bytes(b"changed in this round")
+        after = ownerdir.snapshot(self.folder)
+        key = ownerdir.keep_round(self.root, "rec1", self.folder, before, after, start, ["[a].md"])
+        ownerdir.undo_round(self.root, "rec1", key)
+        self.assertEqual(literal.read_bytes(), b"original")
+        self.assertEqual(other.read_bytes(), b"owner's uncommitted work")
+
     def test_the_button_is_in_the_items_conversation_until_used(self):
         from agent_matrix import xiaobo_chat
         link = self.run_round()

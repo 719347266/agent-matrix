@@ -208,9 +208,10 @@ def undo_round(root, rid, round_id):
         if now != t.get("after"):
             kept.append(f"{rel}（这一轮之后又改过）")
             continue
-        in_git = os.path.relpath(os.path.join(os.path.realpath(folder), rel), top)
+        # Git's <commit>:<tree path> uses forward slashes even on Windows.
+        in_git = Path(os.path.relpath(os.path.join(os.path.realpath(folder), rel), top)).as_posix()
         if head and _git("-C", top, "cat-file", "-e", f"{head}:{in_git}"):
-            if _git("-C", top, "checkout", head, "--", in_git):
+            if _git("-C", top, "--literal-pathspecs", "checkout", head, "--", in_git):
                 restored.append(rel)
             else:
                 kept.append(f"{rel}（还原没成功）")

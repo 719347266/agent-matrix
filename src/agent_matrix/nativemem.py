@@ -6,6 +6,7 @@ Codex keeps no memory of its own to write to (~/.codex/memories is rebuilt from 
 for it; what the owner said reaches it through this app's own memory when the work is handed over.
 """
 from datetime import datetime
+from glob import escape
 from pathlib import Path
 import re
 
@@ -14,7 +15,7 @@ from . import db as database
 CINDY_PREFIX = "记到 memory:"
 
 
-from .aisources import claude_slug, cindy_key  # noqa: E402  (where each AI keeps a folder's memory)
+from .aisources import _appdata, claude_slug, cindy_key  # noqa: E402  (where each AI keeps a folder's memory)
 
 
 def claude_project(folder, home=None):
@@ -61,7 +62,7 @@ def _one_line(text):
 
 
 def _cindy_db(home=None):
-    found = sorted((Path(home or Path.home()) / "Library/Application Support/Cindy").glob("cindy-*.db"))
+    found = sorted(_appdata(Path(home or Path.home()), "Cindy").glob("cindy-*.db"))
     return found[0] if found else None
 
 
@@ -231,9 +232,10 @@ def _front(text):
 
 
 def _cindy_dirs(folder, home=None):
-    base = Path(home or Path.home()) / "Library/Application Support/Cindy/owners"
+    base = _appdata(Path(home or Path.home()), "Cindy") / "owners"
     try:
-        return [d for d in base.glob(f"*/maker-memory/{cindy_key(folder)}") if d.is_dir()]
+        key = escape(cindy_key(folder))
+        return [d for d in base.glob(f"*/maker-memory/{key}") if d.is_dir()] if key else []
     except OSError:
         return []
 
