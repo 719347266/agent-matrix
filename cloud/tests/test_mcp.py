@@ -434,6 +434,9 @@ def test_dedicated_account_can_authorize_with_password_and_is_revocable(mcp, cli
     hidden = fields(page.text)
     wrong = client.post("/oauth/authorize/password", data={**hidden, "username": dedicated.LOGIN_NAME, "password": "wrong"})
     assert "账号或密码不正确" in wrong.text and "<details open" in wrong.text and "wrong" not in wrong.text
+    assert f"value='{dedicated.LOGIN_NAME}'" in wrong.text   # 密码不对：账号留着，只重填密码
+    odd = client.post("/oauth/authorize/password", data={**hidden, "username": "x'><script>alert(1)</script>", "password": "wrong"})
+    assert "<script>alert" not in odd.text and "value='x&#x27;&gt;&lt;script&gt;" in odd.text
     other = client.post("/oauth/authorize/password", data={**hidden, "username": "someone@example.com", "password": password})
     assert "账号或密码不正确" in other.text
     consent = client.post("/oauth/authorize/password", data={**hidden, "username": " DEV@hyperlist.top ", "password": password})
