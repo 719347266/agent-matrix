@@ -114,25 +114,25 @@ def say(rid, sender, kind, text, minutes, driver=None):
 
 say(R[12], "ai", "say", "计划写好了：按上次给连锁门店的报价格式，出三档年度合作价，周五前给王岚。", -50, "小清")
 say(R[12], "me", "feedback", "照小清的计划做", -48)
-say(R[12], "system", "say", "本机 GPT 开始处理", -47)
+say(R[12], "system", "say", "Codex 开始处理", -47)
 say(R[12], "ai", "deliver",
     "王岚您好，年度会员合作的报价整理好了，分三档：\n\n"
     "1. 基础档：10 家门店以内，每店每月 380 元\n2. 标准档：11–30 家门店，每店每月 320 元\n3. 连锁档：30 家以上，每店每月 280 元\n\n"
-    "结算按季度，首季度可以先试用一个月。您看哪一档合适，我再把合同细节发您。", -12, "本机 GPT")
+    "结算按季度，首季度可以先试用一个月。您看哪一档合适，我再把合同细节发您。", -12, "Codex")
 say(R[15], "ai", "say", "计划写好了：这件事要你拿主意。我先找 3 个同类产品的首周活动，列出 2 个方向，再交给你。", -90, "小清")
 say(R[15], "me", "feedback", "照小清的计划做", -88)
-say(R[15], "system", "say", "本机 GPT 开始处理", -87)
+say(R[15], "system", "say", "Codex 开始处理", -87)
 say(R[15], "ai", "handoff",
     "先做到这里，交给你接着聊。\n\n**做了什么**　看了 3 个记账 App 的首周活动，整理出两个方向：「7 天记账打卡」和「第一笔预算」。\n\n"
-    "**接下来要你定**　选哪个方向先做；我倾向「7 天记账打卡」，门槛更低。", -20, "本机 GPT")
+    "**接下来要你定**　选哪个方向先做；我倾向「7 天记账打卡」，门槛更低。", -20, "Codex")
 (root / "state/work" / R[15]).mkdir(parents=True, exist_ok=True)
 (root / "state/work" / R[15] / "交接.json").write_text(json.dumps({
-    "at": at(minutes=-20), "job": f"item-{R[15]}-demo0001", "driver": "本机 GPT", "version": "demo",
+    "at": at(minutes=-20), "job": f"item-{R[15]}-demo0001", "driver": "Codex", "version": "demo",
     "done": "看了 3 个记账 App 的首周活动，整理出两个方向：「7 天记账打卡」和「第一笔预算」。",
     "next": "选哪个方向先做；我倾向「7 天记账打卡」，门槛更低。", "choices": ["7 天记账打卡", "第一笔预算"]}, ensure_ascii=False), encoding="utf-8")
 for rid, status, minutes in ((R[15], "blocked", -20), (R[12], "done", -12)):
     jobstore._save(root, {"id": f"item-{rid}-demo0001", "kind": "item", "title": "演示", "n": None, "ref": {"record_id": rid, "version": "demo"},
-                          "folder": str(root / "state/work" / rid), "driver": "本机 GPT", "status": status, "step": "", "rounds": 0,
+                          "folder": str(root / "state/work" / rid), "driver": "Codex", "status": status, "step": "", "rounds": 0,
                           "lease_until": None, "created": at(minutes=minutes - 30), "updated": at(minutes=minutes),
                           "session": "01a30000-0000-7000-8000-00000000d015" if rid == R[15] else "01a30000-0000-7000-8000-00000000d012",
                           "session_engine": "gpt", "open_with": "chatgpt"})

@@ -24,10 +24,10 @@
 {"versions": [{"project": "示例 App", "name": "2.3", "status": "当前", "period": "11 月", "note": "会员体系改版", "source": "飞书多维表格《需求池》"}],
  "items": [{"n": 12, "project": "示例 App", "version": "2.3"}],
  "links": [{"earlier": 12, "later": 15, "why": "先定规则再做页面"}],
- "expected": [{"project": "示例 App", "version": "2.4", "title": "会员续费提醒", "why": "2.3 上线后表格里排在下一版"}]}
+ "expected": [{"project": "示例 App", "version": "2.4", "title": "会员续费提醒", "why": "排期原文明确请本人核对续费提醒", "for_owner": true, "url": "https://example.com/roadmap", "row": "需求行的稳定 ID"}]}
 ```
 
-- `status` 只用：当前 / 下一版 / 规划中 / 已完成；每个项目最多一个「当前」。
+- `status` 只用：当前 / 下一版 / 规划中 / 已提审 / 已完成；只有已经提交审核才写「已提审」，已经上线或结束写「已完成」。
 - `items` 只放有把握的；看不出属于哪个版本的不要硬塞。
 - `links`：明显有先后的两件事（同一件事的前置、做完这件才能做那件），两边都必须是 `items.json` 里的编号。
-- `expected`：表格里排好了还没变成事项的、或者这个版本必然会遇到的事（上线前验收、对外通知），一句话写清为什么。
+- `expected` 仅列出能在需求池或排期原文定位、明确交给本人、当前尚未成为事项的工作。附可回看的真实网址 url、原表行标识 row、交办原文 why、for_owner=true；不知道、已提审、已完成或已过期就留空。不要从一般发布惯例预测。

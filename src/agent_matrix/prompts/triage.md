@@ -52,7 +52,7 @@
 - `merge_into`：如果这件新事（比如微信、飞书、会议各自提了一次）与 `open.json` 里某件未完成事项**本质上是同一件事**，填已有事项的编号（同时 `decision` 写 `skip`、`reason` 写清原因），程序会自动合并，不重复保留。
 - `project`：明显属于 `projects.json` 里某个项目时，原样照抄项目名（优先复用已有项目名，不另起近义名）。
 - `version`：新事的 `version` 为空、又明显属于 `versions.json` 里某个版本时，写 `{"project": "项目名", "version": "版本名"}`，名字原样照抄。
-- `expected`：新事所在版本预计还会遇到、表里还没有的事（上线前验收、配套的文档或通知）。每条写 `title`、`why`，知道日子就写 `due`（如 `2026-11-28`）。`version` 为空的事不写。
+- `expected`：只列在原文中明确交给本人且尚未建项的当前版本工作，附真实网址 url、稳定行标识 row、交办原文 why、for_owner=true。没有就留空。
 - 每项最多 3 个；不写新事自己的编号；三项都可以省略。
 
 ## 输出格式
@@ -62,7 +62,7 @@
  {"n": 49, "decision": "ai", "reason": "按现有岗位要求起草 JD，AI 能独立完成", "before": [31], "after": [52],
   "reach": {"can": "full", "does": "起草 JD", "left": ""}, "deliverable": "招聘 JD",
   "version": {"project": "招聘", "version": "12 月"},
-  "expected": [{"title": "JD 发布前请用人部门确认", "why": "岗位要求还没定稿", "due": "2026-11-28"}]},
+  "expected": []},
  {"n": 50, "decision": "skip", "reason": "对方说这周先不招了"},
  {"n": 51, "decision": "prep", "reason": "要在后台改配置，AI 没有后台权限", "reach": {"can": "tool", "does": "写好要改的配置和步骤", "left": "本人在后台改"}}]
 ```

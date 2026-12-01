@@ -469,7 +469,14 @@ def publish_markdown(config, client, state, record_id, version, path, result, *,
         url = localdoc.save(client.root, record_id, data, config.app_port)
         return _hand_over(config, client, state, record_id, version, url, rel, data, result, title)
     current(config, client, state, record_id, version, published=_saved_url(config, state, key))
-    argv = ["docs", "+create", "--content", "@./" + rel, "--doc-format", "markdown", "--title", str(title)[:60],
+    from . import habits
+    text = data.decode("utf-8", errors="ignore")
+    named = habits.doc_title(text)   # the document's own title (its first line), not the task's
+    parts = _parts(path, text)       # text between the prototypes it shows; [text] when it shows none
+    first = path.parent / ".发布-0.md"
+    first.write_text(re.sub(r"^\s*#\s+.+\n?", "", parts[0][0], count=1) if named else parts[0][0], encoding="utf-8")
+    argv = ["docs", "+create", "--content", "@./" + first.relative_to(client.root.resolve()).as_posix(), "--doc-format", "markdown",
+            "--title", (named or re.sub(r"^(撰写|编写|起草|整理|准备|输出)[：:]?", "", str(title)) or str(title))[:60],
             "--parent-position", "my_library", "--as", "user"]
     def create():
         try:
@@ -484,13 +491,45 @@ def publish_markdown(config, client, state, record_id, version, path, result, *,
     parsed = urlparse(url)
     if not token or parsed.scheme != "https" or parsed.hostname != urlparse(config.base_url).hostname or parsed.path != "/docx/" + token:
         raise MatrixError("新文档回执的 ID 或地址未核验，不发送结果。")
+    for i, (_, picture, caption) in enumerate(parts):   # each prototype where the text shows it, then the text after it
+        if not picture:
+            continue
+        shown = picture.relative_to(client.root.resolve()).as_posix()
+        state.once(f"{key}:image{i}", lambda: client._exec(["docs", "+media-insert", "--doc", token, "--file", "./" + shown,
+                                                           "--caption", caption[:80], "--as", "user"]))
+        if i + 1 < len(parts) and parts[i + 1][0].strip():
+            seg = path.parent / f".发布-{i + 1}.md"
+            seg.write_text(parts[i + 1][0], encoding="utf-8")
+            more = seg.relative_to(client.root.resolve()).as_posix()
+            state.once(f"{key}:text{i + 1}", lambda: client._exec(["docs", "+update", "--doc", token, "--command", "append",
+                                                                  "--doc-format", "markdown", "--content", "@./" + more, "--as", "user"]))
     fetched = client._exec(["docs", "+fetch", "--doc", token, "--doc-format", "markdown", "--as", "user"])
     remote = _md_plain((fetched.get("document") or {}).get("content", "") or json.dumps(fetched, ensure_ascii=False))
-    lines = [_md_plain(x)[:14] for x in data.decode("utf-8").splitlines() if x.strip() and not x.lstrip().startswith(("#", "|", "```"))]
+    lines = [_md_plain(x)[:14] for x in data.decode("utf-8").splitlines() if x.strip() and not x.lstrip().startswith(("#", "|", "```", "!["))]
     probes = [x for x in lines if len(x) >= 6][:3]
     if not probes or not all(p in remote for p in probes):
         raise MatrixError("文档正文读回不一致，暂不标记待验收。")
     return _hand_over(config, client, state, record_id, version, url, rel, data, result, title)
+
+
+LOCAL_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
+
+
+def _parts(path, text):
+    """[(text, picture, caption)]: the document cut at each local picture it shows (a prototype it drew), so each one is
+    put where it stands. A picture that is not there, or a web link, stays as written."""
+    out, start, picture, caption = [], 0, None, ""
+    for m in LOCAL_IMAGE.finditer(text):
+        ref = m.group(2)
+        found = (Path(path).parent / ref).resolve()
+        if ref.startswith(("http://", "https://")) or not found.is_file() or Path(path).parent.resolve() not in found.parents:
+            continue
+        out.append((text[start:m.start()], picture, caption))
+        start, picture, caption = m.end(), found, m.group(1) or found.stem
+    out.append((text[start:], picture, caption))
+    # (text before the first picture, None, ""), then (text after picture k, picture k, its caption) — shift so each
+    # entry is (text, the picture that follows it): what the publisher walks through
+    return [(out[i][0], out[i + 1][1] if i + 1 < len(out) else None, out[i + 1][2] if i + 1 < len(out) else "") for i in range(len(out))]
 
 
 def publish_inline(config, client, state, record_id, version, path, result, *, title):

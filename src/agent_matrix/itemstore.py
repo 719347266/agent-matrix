@@ -195,6 +195,23 @@ def update(root, record_id, patch):
     return record_id
 
 
+def delete(root, record_id):
+    """Take one item out of the store; its backup copy goes too (a queued 'delete'). Changes queued for it that have not
+    reached the backup are dropped first: they would only rewrite what is being deleted. False when it was not there."""
+    db = _db(root)
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM items WHERE record_id=?", (record_id,)).fetchone():
+                return False
+            db.execute("DELETE FROM items WHERE record_id=?", (record_id,))
+            db.execute("UPDATE outbox SET state='done', error='事项已删除，不再备份这条改动' WHERE record_id=? AND state!='done'", (record_id,))
+            db.execute("INSERT INTO outbox (op, record_id, payload, created) VALUES ('delete',?,'{}',?)", (record_id, _stamp(_now())))
+        return True
+    finally:
+        db.close()
+
+
 def _new_id():
     return "recL" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))
 
@@ -275,6 +292,12 @@ def feishu_push(client):
         payload = _payload(db, raw)
         target = db.execute("SELECT feishu_id FROM idmap WHERE local_id=?", (rid,)).fetchone()
         target = target[0] if target else (None if rid.startswith("recL") else rid)
+        if op == "delete":   # deleted here: the table's copy goes; one never backed up has nothing there to delete
+            if target:
+                client.delete_item(target)
+            with db:
+                db.execute("DELETE FROM idmap WHERE local_id=?", (rid,))
+            return None
         if payload is None or (op == "update" and not target):
             return WAIT
         if op == "update":

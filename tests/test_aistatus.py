@@ -35,7 +35,7 @@ class DiagnoseTest(unittest.TestCase):
     def test_limits_say_when_they_are_over(self):
         d = diagnose("claude", [LIMIT])
         self.assertEqual(d["kind"], "quota")
-        self.assertIn("本机 Claude 的额度用完了", d["text"])
+        self.assertIn("Claude 的额度用完了", d["text"])
         self.assertTrue(d["until"].endswith("21:30+08:00"))
         d = diagnose("codex", [json.dumps({"type": "error", "message": "You've hit your usage limit. Try again in 1 hour 5 minutes."})])
         self.assertEqual(d["kind"], "quota")

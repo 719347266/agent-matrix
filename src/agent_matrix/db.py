@@ -175,6 +175,16 @@ SCHEMAS = {
         """CREATE TABLE source_refs (owner TEXT, source TEXT, id TEXT, target TEXT,
             PRIMARY KEY(owner,source,id,target))""",
         "CREATE INDEX source_refs_target ON source_refs(owner,source,target)",
+    ], [
+        """CREATE TABLE project_memory (project_id INTEGER PRIMARY KEY, fields TEXT NOT NULL)""",
+        _add_columns("versions", "owner_name TEXT", "owner_edited INTEGER NOT NULL DEFAULT 0"),
+        _add_columns("expected", "source_ref TEXT"),
+        "CREATE UNIQUE INDEX expected_source ON expected(version_id,source_ref) WHERE source_ref IS NOT NULL",
+        # Preserve the actual phase where a legacy scope explicitly recorded it; a scheduled date proves nothing.
+        "UPDATE versions SET status='review' WHERE status IN ('current','next') AND "
+        "(note LIKE '%目前提审中%' OR note LIKE '%目前审核中%' OR note LIKE '%已提交审核，等待%')",
+        # Legacy forecasts had no source-row identity or explicit owner evidence. Keep the records for history.
+        "UPDATE expected SET status='archived' WHERE status='open' AND source_ref IS NULL",
     ]],
     "inbox": [[
         """CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,

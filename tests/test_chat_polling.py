@@ -169,7 +169,9 @@ class ChatPolling(unittest.TestCase):
                 evidence="UI跟一些底层逻辑，我这边都优化过了，你看一下，试一下有没有什么反馈",
             )],
         )
-        res = chat_review.publish(cfg, client, self.state, review)
+        with patch.object(chat_review, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = now
+            res = chat_review.publish(cfg, client, self.state, review)
         self.assertTrue(res["ok"])
         self.assertEqual((res["created"], res["resolved"]), (1, 1))
         rows = {r["record_id"]: r for r in itemstore.rows(self.root)}

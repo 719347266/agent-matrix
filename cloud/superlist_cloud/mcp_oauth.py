@@ -265,6 +265,8 @@ label{display:block;font-size:14px;margin:18px 0 6px}input{width:100%;font:inher
 button{font:inherit;font-weight:600;border-radius:10px;padding:10px 16px;border:1px solid var(--rule);background:transparent;color:inherit;cursor:pointer}
 button.primary{background:var(--brand);border-color:var(--brand);color:#fff;width:100%;margin-top:14px}
 .row{display:flex;gap:10px;margin-top:18px}.row button{flex:1;margin:0}.err{color:#d93025}.who{font-weight:600;color:var(--ink)}
+details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-marker{display:none}
+details>summary::marker{content:""}details>summary::after{content:" ↓"}details[open]>summary::after{content:" ↑"}
 .link{border:0;padding:0;margin-top:12px;color:var(--brand);font-weight:500;background:none}small{color:var(--muted)}
 """
 

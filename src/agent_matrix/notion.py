@@ -109,6 +109,13 @@ def push(config, *, api=call):
         raise MatrixError("Notion 还没连接。")
 
     def one(db, op, rid, raw):
+        if op == "delete":   # deleted here: its page goes to Notion's trash
+            page = db.execute("SELECT page_id FROM notion_pages WHERE record_id=?", (rid,)).fetchone()
+            if page:
+                api(tok, "PATCH", "pages/" + page[0], {"archived": True})
+                with db:
+                    db.execute("DELETE FROM notion_pages WHERE record_id=?", (rid,))
+            return
         found = db.execute("SELECT fields FROM items WHERE record_id=?", (rid,)).fetchone()
         if not found:
             return

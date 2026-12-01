@@ -479,15 +479,25 @@ def _shape(root, d):
     return out, notes
 
 
-def _to_spec(root, kind, d, job):
-    """A lesson for one kind of deliverable goes into the 「要求」 of that kind's spec(s). [] of kinds written."""
+def _to_spec(root, kind, d, job, record_id=None):
+    """A lesson for one kind of deliverable goes into the 「要求」 of that kind's spec(s). [] of kinds written. A change to a
+    memory template is said in the item's conversation, else in 小清's chat (habits.tell)."""
     from . import specs, tidy
     target = [k for k in specs.kinds(root) if specs.text(root, k) and (k == kind or specs.guess(k) == specs.guess(kind) != "")]
     target = [k for k in target if (specs._meta(root, k).get("by") or "") != "本人"]   # the owner's own spec is theirs
     lines = [l for l in _rule_lines(d.get("body")) if not l.startswith("## ")] or [l[3:] for l in _rule_lines(d.get("body"))]
     rule = "- " + "".join(x.lstrip("- ").strip() for x in lines[:2])
     done = []
+    from . import habits
     for k in target:
+        if habits.load(root, k).get("sections"):   # a memory template: the right section, one sentence (habits.amend)
+            change = habits.amend(root, k, habits.section_of(rule), rule[2:], why=str(d.get("why") or ""),
+                                  source={"type": "feedback", "verdict": "要改", "at": datetime.now(TZ).isoformat(timespec="seconds"),
+                                          "text": str(d.get("why") or "")[:300]})
+            if change:
+                habits.tell(root, change, record_id=record_id or habits.item_rid(root, d.get("item")), home=job != "xiaobo-chat")
+            done.append(k)
+            continue
         before = specs.text(root, k)
         if rule[2:] in before:
             done.append(k)
@@ -517,13 +527,31 @@ def learn(root, drafts, job="", *, record_id=None):
             continue
         d = dict(d)
         kind = " ".join(str(d.pop("kind", "") or "").split())
+        if d.get("mode") == "template":   # how one kind is written: that sentence of that section of its template, nothing else
+            from . import habits
+            change = habits.amend(root, kind, str(d.get("section") or ""), d.get("with") or d.get("body"), old=d.get("replace") or None,
+                                  why=str(d.get("why") or ""), by="反馈",
+                                  source={"type": "feedback", "verdict": "要改", "item": str(d.get("item") or ""),
+                                          "at": datetime.now(TZ).isoformat(timespec="seconds"), "text": str(d.get("why") or "")[:300]})
+            if change:
+                said.append(habits.said(change))
+                specs_written += 1
+                habits.tell(root, change, record_id=record_id or habits.item_rid(root, d.get("item")),
+                            home=job != "xiaobo-chat")   # asked in 小清's chat: its answer says it (with 撤销)
+            else:
+                said.append(f"「{kind}」的模板里已经有这句了")
+            continue
         if d.get("mode") in ("create", "append", "revise"):
             label = fact_in(d.get("body"))
             if label:
                 said.append(_park_fact(root, d, label, record_id, job))
                 continue
+        if kind and d.get("mode") in ("create", "append") and job.startswith("item-"):
+            from . import habits   # what the working AI noticed is its own word, not the owner's: never into their template
+            if habits.load(root, habits.resolve(root, kind)).get("sections"):
+                kind = ""
         if kind and d.get("mode") in ("create", "append"):
-            written = _to_spec(root, kind, d, job)
+            written = _to_spec(root, kind, d, job, record_id)
             if written:
                 said.append(f"写进了「{'」「'.join(written)}」的要求")
                 specs_written += 1

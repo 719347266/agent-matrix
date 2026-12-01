@@ -68,6 +68,44 @@ class StageModelTests(unittest.TestCase):
         chat.set_model(self.root, "", "codex", "gpt-5.4-mini", config=self.cfg)
         self.assertEqual(chat.model_label(self.root, self.cfg)["label"], "Mini")
 
+    def test_composer_controls_item_execution_and_item_replies_without_changing_other_items(self):
+        from agent_matrix import xiaobo_chat as chat
+        cid = chat.for_item(self.root, "rec-test", 7)
+        chat.set_model(self.root, cid, "codex", self.gpt["model"], self.cfg, effort="high", account="")
+        chosen = {**self.gpt, "effort": "high"}
+        self.assertEqual(thread.setting(self.root, "task_model:item:rec-test"), chosen)
+        runner, cfg = self.pick("execute", "rec-test")
+        self.assertEqual((runner.KEY, cfg.worker_model, cfg.worker_effort), ("codex", self.gpt["model"], "high"))
+        info = chat.model_label(self.root, self.cfg, cid)
+        self.assertEqual((info["engine"], info["model"], info["effort"]), ("codex", self.gpt["model"], "high"))
+        self.assertEqual(self.pick("execute", "another")[0].KEY, "claude")
+        chat.set_model(self.root, cid, "execute", config=self.cfg)
+        self.assertEqual(chat.model_label(self.root, self.cfg, cid)["engine"], "claude")
+
+    def test_chat_fallback_never_sends_the_missing_model_to_a_different_engine(self):
+        from agent_matrix import xiaobo_chat as chat
+        cid = chat.new(self.root)["id"]
+        chat.set_model(self.root, cid, "codex", self.gpt["model"], effort="xhigh")
+        self.enterContext(patch.object(chat, "available", return_value={
+            "claude": {"default": "opus", "models": [["opus", "Opus"]]}}))
+        run, cfg, info = chat._chat_route(self.root, self.cfg, cid)
+        self.assertEqual((run.KEY, cfg.worker_claude_model, info["effort"]), ("claude", "opus", "xhigh"))
+        self.assertIn("不可用，改用 Claude · Opus", info["fallback"])
+        self.assertEqual(chat.meta(self.root, cid)["engine"], "codex")
+
+    def test_external_and_legacy_drivers_have_independent_identity(self):
+        from agent_matrix import aidrivers, jobstore, sessions
+        self.assertTrue(aidrivers.is_mine("driver:Claude", "Claude"))
+        self.assertFalse(aidrivers.is_mine("driver:Claude", "Claude", builtin=True))
+        self.assertEqual(jobstore.actor({"driver": "本机 GPT"}), "Codex")
+        self.assertEqual(sessions.engine_of("本机 GPT"), "gpt")
+        old = {"id": "abc", "kind": "item", "status": "open", "driver": "claude", "ref": {"driver_kind": "builtin"}}
+        jobstore._save(self.root, old)
+        info = engines.run_info(engines.CodexRun, self.cfg.model_copy(update={"worker_model": "gpt-6.1-sol"}))
+        jobstore.record_run(self.root, old, info)
+        stored = jobstore.get(self.root, "abc")
+        self.assertEqual((stored["driver"], stored["driver_label"]), ("codex", "Codex · GPT-6.1 Sol"))
+
     def test_gate_direct_and_revision(self):
         r = self.root
         plan = {"tier":"直接做", "goal":"虚构验收"}

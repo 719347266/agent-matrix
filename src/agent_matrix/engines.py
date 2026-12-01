@@ -25,7 +25,8 @@ from .workenv import (PROXY_KEYS, _env, claude_binary, codex_binary, gemini_bina
 class CodexRun:
     """One `codex exec` turn in a folder, streamed so the panel can follow it."""
     THREAD_FILE = ".thread"
-    NAME = "本机 GPT"
+    KEY = "codex"
+    NAME = "Codex"
 
     def __init__(self, config, workdir, *, thread=None, effort=None, timeout_minutes=None, ephemeral=False, guard=None,
                  stream=False):
@@ -360,7 +361,8 @@ class ClaudeRun(CodexRun):
     in line: writes only inside the folder, network allowed (OS sandbox), and --disallowedTools (beats bypass) for
     anything that sends or changes things elsewhere."""
     THREAD_FILE = ".claude-session"
-    NAME = "本机 Claude"
+    KEY = "claude"
+    NAME = "Claude"
     OWNER_SETUP = True
     SANDBOX = json.dumps({"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
                                       # macOS: lets Go tools (lark-cli) reach the system certificate check; without it every TLS call fails (x509 OSStatus -26276)
@@ -538,7 +540,8 @@ class ClaudeRun(CodexRun):
 class GeminiRun(CodexRun):
     """One headless `gemini` turn (Google's Gemini CLI), the prompt on stdin, events as stream-json."""
     THREAD_FILE = ".gemini-session"
-    NAME = "本机 Gemini"
+    KEY = "gemini"
+    NAME = "Gemini"
 
     def argv(self):
         binary = gemini_binary(self.config)
@@ -608,6 +611,7 @@ class ApiOpenAIRun(CodexRun):
     """模型接口 in OpenAI's format: Codex pointed at the owner's own address and key (Responses API). Codex no longer
     speaks the older Chat Completions; a provider that only has that is told so when it is tried."""
     THREAD_FILE = ".api-session"
+    KEY = "api"
     NAME = "API Key"
     KEY_ENV = "XIAOBO_API_KEY"
 
@@ -669,6 +673,7 @@ class ApiRun(ClaudeRun):
     command line, with its own settings folder (the owner's Claude account, settings and conversations are neither used
     nor touched). OpenAI's format: Codex (ApiOpenAIRun), made here so everything else just knows it as 「api」."""
     THREAD_FILE = ".api-session"
+    KEY = "api"
     NAME = "API Key"
     OWNER_SETUP = False   # its own settings folder and provider: none of the owner's Claude setup applies
 
@@ -777,8 +782,43 @@ ENGINES = {"codex": "CodexRun", "claude": "ClaudeRun", "gemini": "GeminiRun", "a
 
 def engine_name(cls):
     """"codex" / "claude" / … for a run class (or a stand-in built on one); "" when it is none of them."""
+    if getattr(cls, "KEY", None) in ENGINES:
+        return cls.KEY
     names = {v: k for k, v in ENGINES.items()}
     return next((names[c.__name__] for c in getattr(cls, "__mro__", ()) if c.__name__ in names), "")
+
+
+def run_info(run, config, effort=None):
+    """Snapshot only non-secret fields passed to this invocation."""
+    from .modelnames import ENGINE_NAMES, display, efforts
+    from . import accounts
+    key = engine_name(run)
+    field = {"claude": "worker_claude_model", "codex": "worker_model", "gemini": "worker_gemini_model"}
+    name = ENGINE_NAMES.get(key, "AI")
+    model = getattr(config, field.get(key, ""), "")
+    account = getattr(config, "task_account", "") or ""
+    if key == "api":
+        provider, _, model = api_target(config)
+        name = provider or name
+        account = config.worker_api_profile or ""
+    elif key in accounts.NAMES and not hasattr(config, "task_account"):
+        account = accounts.chosen(key)
+    levels = efforts(key, model)
+    selected = effort or config.worker_effort
+    return {"engine": key, "account": account, "model": model, "name": name,
+            "label": display(model) or "账号默认", "effort": selected if selected in levels else "", "efforts": levels}
+
+
+def reported_model(event):
+    """Use the model reported by the main assistant/session, excluding tool subagents."""
+    if event.get("parent_tool_use_id"):
+        return ""
+    model = None
+    if event.get("type") == "assistant":
+        model = (event.get("message") or {}).get("model")
+    elif event.get("type") == "init" or (event.get("type") == "system" and event.get("subtype") == "init"):
+        model = event.get("model")
+    return model if isinstance(model, str) and model and not model.startswith("<") else ""
 
 
 def run_class(name):
@@ -986,7 +1026,7 @@ def login(config, name, account=""):
     return {"opened": True}
 
 
-ENGINE_LABEL = {"claude": "本机 Claude", "codex": "本机 GPT", "gemini": "本机 Gemini", "api": "API Key"}
+ENGINE_LABEL = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini", "api": "API Key"}
 QUOTA = re.compile(r"hit your (?:usage |session |weekly |5-hour )?limit|usage limit|(?:5-hour|weekly|daily) limit|(?<!rate )limit reached|"
                    r"usage_limit|quota exceeded|exceeded your current quota|resource_exhausted|out of credits|credit balance is too low", re.I)
 RATE = re.compile(r"rate.?limit|too many requests|\b429\b|overloaded|\b529\b", re.I)

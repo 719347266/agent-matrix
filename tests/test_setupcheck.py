@@ -38,7 +38,7 @@ class SetupCheckTests(unittest.TestCase):
         self.assertFalse(by["me"]["need"])                                # nothing is read yet: the name can wait
         self.assertTrue(by["feishu"]["ok"])                               # not wanted: not a step
         said = setupcheck.text(rep)
-        self.assertIn("【要处理】做事的 AI：本机 GPT", said)
+        self.assertIn("【要处理】做事的 AI：Codex", said)
         self.assertIn(self.setup_cmd + " doctor", said)
 
     def test_wanting_feishu_makes_it_a_step_and_asks_for_the_name(self):

@@ -2,7 +2,7 @@
 
 A run that fails because the subscription's limit is used up, the sign-in expired or the key is wrong says so in what
 the program printed (engines.diagnose). That is kept here per AI, so that:
-- the owner is told plainly (「本机 Claude 的额度用完了，21:30 恢复」), not 「自动修复中」;
+- the owner is told plainly (「Claude 的额度用完了，21:30 恢复」), not 「自动修复中」;
 - nothing more is sent to that AI until the limit is over (it would only fail again), and it goes on by itself then;
 - the next answer from that AI clears it.
 """

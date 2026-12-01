@@ -182,13 +182,21 @@ def switch(root, cid):
         return meta(root, cid)
 
 
-def set_model(root, cid, engine_name_, model="", config=None, effort=None):
+def set_model(root, cid, engine_name_, model="", config=None, effort=None, account=""):
     """Which AI, model and thinking level this conversation talks with: what the owner picks is what it uses (a new
     conversation starts with the one before it). effort None keeps the level (or the nearest this model has)."""
     from .engines import ENGINES
     from .modelnames import EFFORT_DEFAULT, efforts
     cid = _cid(root, cid)
     engine_name_ = str(engine_name_ or "")
+    rid = meta(root, cid).get("item")
+    if rid and config is not None:
+        from . import taskmodels
+        choice = None if engine_name_ == "execute" else {"engine": engine_name_, "model": model, "account": account}
+        if choice and effort:
+            choice["effort"] = effort
+        taskmodels.select(root, config, "execute", choice, rid)
+        return meta(root, cid)
     if engine_name_ and engine_name_ not in (*ENGINES, "plan"):
         raise ValueError("不认识这个 AI。")
     model = re.sub(r"[^\w.\-:/\[\]]", "", str(model or ""))[:60]
@@ -212,25 +220,63 @@ def set_model(root, cid, engine_name_, model="", config=None, effort=None):
     return _set_meta(root, cid, engine=engine_name_, model=model, effort=effort)
 
 
-def _run_for(root, config, cid, run=None):
-    """The run class and config for this conversation: its own AI and model when one was chosen."""
-    from .engines import ENGINES, engine, run_class
+def _chat_route(root, config, cid, run=None, rid=None):
+    """Resolve once per turn, including the actual model, account and supported effort."""
+    from . import api_profiles, modelcheck, taskmodels
+    from .engines import engine, engine_name, item_engine, run_class, run_info
+    from .modelnames import EFFORT_DEFAULT, run_label
     m = meta(root, cid)
-    chosen = m.get("engine") or ""
-    Base = run or (run_class(chosen) if chosen in ENGINES and chosen in available(config, root) else engine(root, "sort"))
-    if chosen == "plan" and run is None:
-        from . import taskmodels
-        return taskmodels.resolve(root, config, "plan", Base)
-    model = m.get("model") or ""
-    if model and run is None:
-        from .engines import engine_name
-        field = {"claude": "worker_claude_model", "codex": "worker_model", "gemini": "worker_gemini_model", "api": "worker_api_model"}.get(engine_name(Base))
-        if field:
-            config = config.model_copy(update={field: model})
-    return Base, config
+    rid = rid or m.get("item")
+    chosen, model = m.get("engine"), m.get("model") or ""
+    effort = m.get("effort") or EFFORT_DEFAULT
+    fallback = None
+    catalog = {}
+    if run is not None:
+        base = run
+    elif rid:
+        base, config = taskmodels.resolve(root, config, "execute", item_engine(root, rid), rid)
+        effort = config.worker_effort
+    elif chosen == "plan":
+        base, config = taskmodels.resolve(root, config, "plan", engine(root, "sort"))
+    else:
+        base = engine(root, "sort")
+        if chosen:
+            catalog = available(config, root)
+            entry = catalog.get(chosen) or {}
+            if not entry.get("down") and any(v == model for v, _ in entry.get("models", [])):
+                base = run_class(chosen)
+                if model:
+                    config = config.model_copy(update={modelcheck.FIELD[chosen]: model})
+            else:
+                key = engine_name(base)
+                entry = catalog.get(key) or {}
+                candidates = [v for v, _ in entry.get("models", [])]
+                if entry.get("down") or not candidates:
+                    raise taskmodels.ModelUnavailable("chat", {"engine": chosen, "model": model})
+                default = entry.get("default")
+                model_id = default if default in candidates else candidates[0]
+                config = config.model_copy(update={modelcheck.FIELD[key]: model_id})
+                fallback = run_label(chosen, model)
+    profile = getattr(base, "PROFILE_ID", "")
+    if isinstance(profile, str) and profile:
+        config = api_profiles.profile_config(config, profile)
+        base = run_class("api")
+    info = run_info(base, config, effort)
+    if info["efforts"] and effort not in info["efforts"]:
+        info["effort"] = EFFORT_DEFAULT if EFFORT_DEFAULT in info["efforts"] else info["efforts"][0]
+    info["label"] = next((label for val, label in (catalog.get(info["engine"]) or {}).get("models", [])
+                          if val == info["model"]), info["label"])
+    if fallback:
+        info["fallback"] = f"{fallback} 不可用，改用 {info['name']} · {info['label']}"
+    return base, config, info
 
 
-NAMES = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini", "api": "API Key"}
+def _run_for(root, config, cid, run=None):
+    base, cfg, _ = _chat_route(root, config, cid, run)
+    return base, cfg
+
+
+NAMES = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini", "api": "API"}
 
 
 def available(config, root=None):
@@ -287,37 +333,36 @@ def available(config, root=None):
     return out
 
 
-def model_label(root, config, cid=None):
-    """What this conversation talks with, as the owner reads it: 「Claude · opus」."""
-    from .engines import engine_name
+def model_label(root, config, cid=None, rid=None):
     from .taskmodels import ModelUnavailable
-    from .modelnames import display
+    from .modelnames import ENGINE_NAMES, display
     try:
-        Base, cfg = _run_for(root, config, cid)
+        return _chat_route(root, config, cid, rid=rid)[2]
     except ModelUnavailable as exc:
-        choice = exc.choice
-        return {"engine": choice["engine"], "model": choice["model"], "name": "规划模型",
-                "label": (display(choice["model"]) or choice["model"]) + " · 暂不可用", "efforts": [], "effort": ""}
-    name = engine_name(Base)
-    info = available(config, root).get(name) or {}
-    model = {"claude": cfg.worker_claude_model, "codex": cfg.worker_model, "gemini": cfg.worker_gemini_model}.get(name, "")
-    if name == "api":
-        from .engines import api_target
-        model = api_target(cfg)[2]
-    from .modelnames import EFFORT_DEFAULT, efforts
-    label = next((lab for val, lab in info.get("models", []) if val == model), "") or display(model) or ("账号默认" if name == "claude" else "默认")
-    levels = efforts(name, model)
-    effort = meta(root, cid).get("effort") or (EFFORT_DEFAULT if EFFORT_DEFAULT in levels else "")
-    return {"engine": name, "name": info.get("name") or getattr(Base, "NAME", name), "model": model, "label": label,
-            "effort": effort if effort in levels else "", "efforts": levels}
+        c = exc.choice
+        return {**c, "name": ENGINE_NAMES.get(c["engine"], "AI"),
+                "label": (display(c["model"]) or c["model"]) + " · 暂不可用", "efforts": [], "effort": ""}
 
 
 def _now():
     return datetime.now(TZ).isoformat(timespec="seconds")
 
 
+def _template_notes(root, cid):
+    """小清's own chat: a memory template changed with no item to say it in (habits.tell) is said here, once, with 撤销."""
+    if (meta(root, cid) or {}).get("item"):
+        return
+    try:
+        from . import habits
+        for w in habits.unsaid(root):
+            _append(root, {"from": "xiaobo", "text": w["text"], "model": "记忆模板", "undo": {"kind": w["kind"], "v": w["v"]}}, cid=cid)
+    except Exception:   # the conversation still opens
+        pass
+
+
 def messages(root, limit=80, cid=None):
     _reminder_notes(root, cid)
+    _template_notes(root, cid)
     try:
         lines = _log(root, cid).read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -348,16 +393,31 @@ def with_thread(root, msgs, cid=None, rid=None):
     who = {"ai": "执行 AI", "system": "系统", "jira": "Jira"}
     extra = [{"id": f"t{k}", "at": m["iso_at"], "from": "me" if m["from"] == "me" else "xiaobo", "kind": "thread", "note": m["kind"] == "note",
               "ask": m["kind"] == "ask", "handoff": m["kind"] == "handoff", "model": None if m["from"] == "me" else m.get("driver") or who.get(m["from"], m["from"]),
+              "sender": m["from"], "driver": m.get("driver"), **({"plan_round": m["plan_round"]} if m.get("plan_round") else {}),
               "text": ("等你答复：" + m["text"]) if m["kind"] == "ask" else m["text"], "url": m.get("url") or None}
              for k, m in enumerate(said) if m.get("kind") != "step" and str(m.get("text") or "").strip()]
+    from . import habits
+    for message in extra:   # a change to a memory template carries its 撤销
+        undo = habits.undo_link(message.get("url"))
+        if undo:
+            message.update(undo=undo, url=None)
     from . import xiaobo
     saved = xiaobo.plan_of(root, rid) or {}
     plan = saved.get("plan") or {}
-    if saved.get("state") == "waiting" and plan.get("goal"):
-        summary = xiaobo.plan_said(plan, True)
+    if saved.get("state") in ("waiting", "ok") and plan.get("goal"):
+        summaries = [xiaobo.plan_said(plan, waiting) for waiting in (True, False)]
         for message in reversed(extra):
-            if message["model"] == xiaobo.NAME and message["text"] in (summary[:4000], summary.splitlines()[0]):
+            if message["sender"] != "ai" or not (message["model"] == xiaobo.NAME or message.get("plan_round")):
+                continue
+            stored_round = message.get("plan_round")
+            if stored_round and stored_round != saved.get("rounds"):
+                continue
+            match = next((s for s in summaries if message["text"] in (s, s[:4000], s.splitlines()[0])), None)
+            if stored_round or match:
                 message["current_plan"] = True
+                message["plan_round"] = saved.get("rounds") or 1
+                if match:
+                    message["text"] = match
                 break
     # a delivery is said in the item's record itself (the AI's 「已交付 vN」 note, the owner's new link): its line gets
     # the version and the confirmation from the deliverables kept, so it opens the right document; nothing is made up here
@@ -370,7 +430,17 @@ def with_thread(root, msgs, cid=None, rid=None):
         if m["kind"] == "deliver":
             message["text"] = f"交付 v{d['v']}：{m['text'] if m['text'] != m.get('url') else (d.get('summary') or '交付')}"
     key = lambda m: str(m.get("at") or "")[:19]   # same clock, same format (isoformat, seconds)
-    return sorted([*msgs, *extra], key=key)
+    from .jobstore import finished_item_turns
+    turns = finished_item_turns(root, rid)
+    # Legacy thread rows carried the default AI. A single overlapping execution with
+    # a recorded model supplies its true sender, without rewriting the owner's history.
+    for msg in extra:
+        if msg["sender"] != "ai" or msg["model"] not in {"执行 AI", "Claude", "Codex", "Gemini", "API"}:
+            continue
+        matches = [t["model"] for t in turns if t["at"] <= msg["at"] <= t["ended"] and " · " in t["model"]]
+        if len(matches) == 1:
+            msg.update(model=matches[0], driver=matches[0])
+    return sorted([*turns, *msgs, *extra], key=key)
 
 
 def _reminder_notes(root, cid):
@@ -533,7 +603,7 @@ def live(root, cid=None):
     turn = _LIVE.get(_key(root, cid))
     if not turn:
         return None
-    return {"since": turn["since"], "answers": list(turn["answers"]), "stopping": bool(_STOP.get(_key(root, cid))),
+    return {"since": turn["since"], "model": turn.get("model", ""), "answers": list(turn["answers"]), "stopping": bool(_STOP.get(_key(root, cid))),
             "blocks": [{"k": b["k"], "t": b["t"]} for b in turn["blocks"]]}
 
 
@@ -744,7 +814,7 @@ def context(root, said, focus=None, config=None):
         out.append("## 本人和其它 AI 的会话（只读；要找以前聊过什么，就在对得上的 logs 里按关键词 grep，只看相关的几段）\n" +
                    "\n".join(f"- {t['ai']} · {t['folder']} · {t['count'] or ''} 个 · 最近 {t['latest']}　`{t['logs']}`" for t in talks))
     docs = xiaobo.dossiers(root)
-    out.append("## 档案\n" + ("\n".join(f"- {d['name']}（{d['kind']}）：{d['summary'][:60]}　`{d['path']}`" for d in docs[:20]) or "- 还没有"))
+    out.append("## 档案\n" + ("\n".join(f"- {d['name']}（{d['kind']}）：{d.get('project_memory') or d['summary'][:60]}　历史档案 `{d['path']}`" for d in docs[:20]) or "- 还没有"))
     out.append(where_to_look(root, focus))
     from . import keydates
     kept = keydates.summary(root, now.date())
@@ -821,9 +891,8 @@ def answer(root, config, said, submit=None, run=None, cid=""):
     from . import promptfile
     from .engines import engine_name, failure_text
     folder = _folder(root, cid)
-    Base, config = _run_for(root, config, cid, run)
-    used = model_label(root, config, cid) if run is None else {"name": getattr(Base, "NAME", ""), "label": ""}
-    route = [used.get("model") or "", getattr(config, "task_account", ""), getattr(config, "worker_api_profile", "")]
+    Base, config, used = _chat_route(root, config, cid, run)
+    route = [used["model"], used["account"]]
     thread = _session(folder, Base, " ".join(route).strip())
     for name in (ACTIONS_FILE, "回复.json", ".last.txt"):
         (folder / name).unlink(missing_ok=True)
@@ -851,7 +920,7 @@ def answer(root, config, said, submit=None, run=None, cid=""):
         prompt = (agents + "\n\n" + head + "\n\n" + promptfile.read(root, "talk.md") +
                   f"\n\n---\n\n{now}\n\n---\n\n本人刚说：\n{words}")
     key = _key(root, cid)
-    turn = {"since": _now(), "answers": [m["id"] for m in said if m.get("id")], "blocks": []}
+    turn = {"model": used["name"] + " · " + used["label"], "since": _now(), "answers": [m["id"] for m in said if m.get("id")], "blocks": []}
     _LIVE[key] = turn
     raw = []
 
@@ -863,13 +932,19 @@ def answer(root, config, said, submit=None, run=None, cid=""):
             super()._event(line, on_event)
 
     def on_event(event):
+        from .engines import reported_model
+        from .modelnames import display
+        actual = reported_model(event)
+        if actual:
+            used.update(model=actual, label=display(actual))
+            turn["model"] = used["name"] + " · " + used["label"]
         for kind, text in Base.live(event) if hasattr(Base, "live") else []:
             feed(turn, kind, text)
 
     started = time.monotonic()
     from . import mailtool   # 「xinxiang mail …」 from inside the AI's sandbox: asked through this folder, looked up here
     relay = mailtool.relay_dir(folder)
-    turn_run = Turn(config, folder, thread=thread, effort=meta(root, cid).get("effort") or "medium", timeout_minutes=TURN_MINUTES, stream=True)
+    turn_run = Turn(config, folder, thread=thread, effort=used["effort"] or "medium", timeout_minutes=TURN_MINUTES, stream=True)
     turn_run.usage_context={"root":str(root),"feature":"小清聊天","conversation":str(cid)}
     turn_run.extra_env = {mailtool.RELAY_ENV: str(relay)}
     done = turn_run.run(prompt, on_event=on_event, on_tick=lambda: mailtool.serve(root, config, relay),
@@ -891,6 +966,8 @@ def answer(root, config, said, submit=None, run=None, cid=""):
     steps = steps[:40]
     msg = {"from": "xiaobo", "answers": turn["answers"], "seconds": round(time.monotonic() - started),
            "model": " · ".join(x for x in (used.get("name"), used.get("label")) if x)}
+    if used.get("fallback"):
+        msg["fallback"] = used["fallback"]
     if steps:
         msg["steps"] = steps
     if getattr(done, "stopped", False):
@@ -960,6 +1037,15 @@ def apply(root, actions, submit=None, config=None, cid="", said=""):
                 from . import manual
                 made = manual.add(root, a.get("title"), who="AI" if a.get("who") == "AI" else "我", due=str(a.get("due") or ""), note=str(a.get("note") or ""))
                 out.append({"ok": True, "text": f"记成了 #{made['n']} {str(a.get('title'))[:30]}", "n": made["n"]})
+            elif kind == "template":   # how one kind is written: one sentence of one section of its template (memories.learn)
+                from . import memories
+                draft = {"mode": "template", **{k: a[k] for k in ("kind", "section", "replace", "with", "why", "item") if a.get(k)}}
+                got = memories.learn(root, [draft], "xiaobo-chat")
+                if not got["added"]:
+                    raise ValueError("；".join(got["said"]) or "没改进去")
+                from . import habits
+                last = habits.load(root, habits.resolve(root, draft.get("kind"))).get("history") or [{}]
+                out.append({"ok": True, "text": got["said"][0], "undo": {"kind": habits.resolve(root, draft.get("kind")), "v": last[-1].get("v")}})
             elif kind == "remember":   # the same one way in as every other lesson (memories.learn)
                 from . import memories
                 draft = {k: a[k] for k in ("mode", "name", "description", "body", "why", "old_text", "kind") if a.get(k)}
