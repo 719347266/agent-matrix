@@ -1947,6 +1947,8 @@ function reset(item) {
     run('XB_CHAT={...XB_CHAT,conv:{item:"r15"},messages:[]}; S.item=15'); run('itemSaid(15,"这个事情完成了")');
     assert.deepEqual(outer(),[0,0], "对话追加消息：整个文档和 .app 不动");
     assert.equal(detail.scrollTop,detail.scrollHeight-detail.clientHeight, "对话跟到详情这一栏的底部");
+    detail.scrollTop=0; run('XB_CHAT={...XB_CHAT,item:"r15",n:15,loaded:true,messages:[]}; S.chatToEnd=15'); await run("loadChat()");
+    assert.equal(detail.scrollTop,detail.scrollHeight-detail.clientHeight, "从快捷回复打开：消息到了以后停在最新一条"); assert.equal(run("S.chatToEnd"),null);
     assert.equal(intoViews,0, "没有任何地方再用会连带滚动外层的 scrollIntoView");
     assert.match(html,/@media \(min-width:821px\)\{\s*html,body\{overflow:hidden;overflow:clip;overscroll-behavior:none\}\s*\.app\{position:relative;overflow:hidden;overflow:clip\}/, "外层在宽窗口下裁掉、不可滚");
     assert.match(html,/\.xc-work\.live\{position:relative\}/, "读屏用的「正在工作…」以对话行为准定位，不撑高整个页面");

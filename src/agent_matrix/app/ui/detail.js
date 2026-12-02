@@ -25,7 +25,7 @@ function openItem(n,toChat){ if(!byN(n)) return; if(S.item!==n){ S.tab=null; S.c
   render();
   const pane=wide()?$("#detail"):document.querySelector(".main");
   if(pane) pane.scrollTop=0;
-  if(toChat) xbToEnd();
+  if(toChat){ S.chatToEnd=n; xbToEnd(); }   // the messages may still be loading: loadChat finishes the scroll
 }
 function closeItem(){ S.item=null; S.inline=null; xbLeaveItem(); render(); }
 function pastOf(i){
@@ -513,11 +513,17 @@ function metaChips(i){
   const parts=[
     open?item("who",i.status==="待确认"&&i.who==="我"?"待分配":`${avatar(i)}${esc(whoText(i)||"待定负责")}`):`<span class="dm flat">${avatar(i)}${esc(whoText(i))}</span>`,
     `<button class="dm source-chip" aria-label="来源：${esc(i.source||"手动添加")}" aria-expanded="${S.detailInfo?.n===i.n&&S.detailInfo.key==="source"}" onclick="toggleItemInfo(${i.n},'source')">${esc(i.source||"手动添加")} <span aria-hidden="true">⌄</span></button>`,
+    deliveredChip(i),
     open&&d?item("due",esc(d),late(i)?"late":""):"",
     item("home",`${homeOf(i).kind==="project"?projDot(pj):""}${esc(homeLabel(i))}${pj&&i.project_by==="猜"?`<em>AI 推测</em>`:""}`,"",`S.moving=[${i.n}];S.organizationError='';render()`),
     i.version?`<span class="dm flat">${esc(i.version.name)}</span>`:"",
     closedText(i)?`<span class="dm flat">${closedText(i)}</span>`:""].filter(Boolean);
   return `<div class="d-chips dmeta">${parts.join('<span class="dm-sep" aria-hidden="true">·</span>')}${item("add","＋","add")}</div>${chipMenu(i)}`;
+}
+function deliveredChip(i){   // the newest deliverable stays in the pinned head; awaiting review, the card below already has it
+  const last=(D.deliverables[i.n]||[]).at(-1), url=last?.url||i.url;
+  if(!url||i.status==="待验收") return "";
+  return `<a class="dm" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(last?.summary||url)}">${last?`交付 v${last.v}`:"交付"} ↗</a>`;
 }
 function toggleChip(n,kind){ S.chip=S.chip&&S.chip.n===n&&S.chip.kind===kind?null:{n,kind}; render(); }
 function chipMenu(i){

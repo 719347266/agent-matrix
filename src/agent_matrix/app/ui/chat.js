@@ -66,7 +66,8 @@ async function loadChat(){
   }
   const near=xbNearEnd();
   if(redraw||!$("#xc-live")) render(); else putHTML("#xc-live",xbLiveInner());   // while it talks only its words change: the box keeps focus and IME
-  if((near||first)&&(!S.item||!XB_CHAT.item||hadMessages&&near)&&!S.viewingPlan&&!(S.item&&S.detailInfo?.n===S.item&&S.detailInfo.key)) xbToEnd();   // a panel the owner just opened stays in view; the default one does not stop the chat following
+  if(S.chatToEnd&&S.chatToEnd===S.item&&XB_CHAT.n===S.item){ S.chatToEnd=null; xbToEnd(); }   // opened to reply: land on the newest message
+  else if((near||first)&&(!S.item||!XB_CHAT.item||hadMessages&&near)&&!S.viewingPlan&&!(S.item&&S.detailInfo?.n===S.item&&S.detailInfo.key)) xbToEnd();   // a panel the owner just opened stays in view; the default one does not stop the chat following
   clearTimeout(loadChat.h); if(XB_CHAT.thinking&&(S.view==="xiaobo"||XB_CHAT.item&&S.item)) loadChat.h=setTimeout(loadChat,700);
 }
 const xbReq=()=>XB_CHAT.cid!=null?{cid:XB_CHAT.cid}:XB_CHAT.item?{item:XB_CHAT.item,n:XB_CHAT.n,title:XB_CHAT.title}:{};
@@ -676,7 +677,7 @@ function xbChatCol(i=null){
   return (i?`<div class="d-body d-chat">${scroll}</div>`:scroll)+`
     <div class="xc-foot${i?" d-foot":""}">${paused}${xbJobs(ms,linked)}${review}<div class="xc-wrap">${menu}
       <div class="xc-card${XB_CHAT.thinking?" busy":""}${S.xbEdit?" editing":""}" ondragenter="xbDrag(event,1)" ondragover="event.preventDefault()" ondragleave="xbDrag(event,-1)" ondrop="xbDropFiles(event)" onclick="xbBlank(event)">
-        ${files}<textarea id="xbbox" data-draft="${xbDK()}" rows="1" placeholder="${esc(ph)}" oninput="xbInput(this)" onkeydown="xbKey(event)" onpaste="xbPaste(event)"></textarea>
+        ${files}<textarea id="xbbox" data-draft="${xbDK()}" rows="1" placeholder="${esc(ph)}" onpointerdown="xbToEnd()" oninput="xbInput(this)" onkeydown="xbKey(event)" onpaste="xbPaste(event)"></textarea>
         <div class="xc-tools"><div class="l"><button class="xc-plus${S.xbMenu&&!S.xbMenu.at?" on":""}" onmousedown="event.preventDefault()" onclick="xbMenuToggle()" title="更多操作" aria-label="操作菜单">${XI.plus}</button></div>
           <div class="r">${xbModelBtn()}${edit}<button class="xc-stop2" onmousedown="event.preventDefault()" onclick="xbStop()" title="停止生成">${XI.stop}</button><button class="xc-send" onmousedown="event.preventDefault()" onclick="xbPrimary()">${XI.send}${XI.stop}${XI.ok}</button></div></div>
         <input type="file" id="xbfile" multiple hidden onchange="xbAddFiles(this.files);this.value=''">
