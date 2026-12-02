@@ -1016,6 +1016,9 @@ details[open]>summary .fold-less{display:inline}
 .acct i{font-style:normal;font-size:12.5px}.acct i.ok{color:var(--green)}.acct i.bad{color:var(--amber)}.acct .lnk.quiet{color:var(--ink3)}
 /* the box at the bottom (Cindy's composer): a card with the words, the files above them, 「+」 on the left, send on the right */
 .xc-foot{flex:none;z-index:3;padding:0 26px 18px;background:var(--sheet)}
+.xc-foot>:is(.delivery-review,.delivery-file){width:100%;max-width:780px;max-height:32vh;box-sizing:border-box;margin:6px auto 0;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+.xc-foot>.delivery-file{padding:4px 0}
+.d-foot>:is(.delivery-review,.delivery-file){max-width:none}
 .xc-wrap{position:relative;max-width:780px;margin:0 auto;padding-top:10px}
 .xc-jobs{max-width:780px;margin:0 auto 6px;display:flex;flex-direction:column;gap:4px}
 .xc-job{display:flex;align-items:center;gap:8px;width:100%;padding:7px 12px;border:1px solid var(--line2);border-radius:var(--r-md);background:var(--sheet);font-size:13px;color:var(--ink2);text-align:left;cursor:pointer;min-width:0}

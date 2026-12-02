@@ -222,7 +222,10 @@ function act(n,k,ph,el){
   if(k==="view_plan") return viewPlan(n);
   if(k==="log_view"){ S.logView=n; return render(); }
   if(k==="related_docs"){ S.relView=n; return render(); }
-  if(k==="focus"){ const it=byN(n); if(it&&it.plan&&it.status==="待验收") planFeedback(n,"revise"); if(S.item!==n) openItem(n); else render(); setTimeout(()=>$("#xbbox")?.focus(),30); return; }
+  if(k==="focus"){ const it=byN(n); if(it&&it.plan&&it.status==="待验收") planFeedback(n,"revise"); if(S.view==="xiaobo"&&el?.closest?.(".delivery-review")){
+      if(S.xbWork||XB_CHAT.conv?.item!==it?.rid) return itemXbOpen(n);
+    }else if(S.item!==n) openItem(n);
+    render(); setTimeout(()=>$("#xbbox")?.focus(),30); return; }
   if(pendingFor(n))return;
   if(k==="done") return quickDone(n);
   if(k==="not_done") return notDone(n);

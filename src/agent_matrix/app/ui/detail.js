@@ -1,6 +1,6 @@
 import { choiceField } from "./choice.js";
 import {
-  conversationPane, itemSaid, xbJobRow, xbLeaveItem, xbToEnd,
+  XB_CHAT, conversationPane, itemSaid, xbJobRow, xbLeaveItem, xbToEnd,
 } from "./chat.js";
 import {
   $, D, LIVE, S, TODAY, api, byN, clock, drafts, due, esc, inlineForm, late, load, openConfirm,
@@ -146,7 +146,7 @@ function sessionsTab(i){
 }
 
 /* ---------- 事项详情 ----------
-   上面：这件事是什么（标题、一行信息）；接着是唯一的「下一步」卡：交付（打开文档）、待你确认、要你点的按钮都在这一张里。
+   上面：这件事是什么（标题、一行信息）；接着是当前步骤。待验收的交付和操作固定在对话输入框上方。
    不常用的（哪个 AI、做事方式、项目、串起来、交付链接）收进「更多」。下面是对话，最底下一个输入框：发给 AI，或只记备注。 */
 
 
@@ -158,15 +158,15 @@ function dvTags(i){
   const review=rv.length?`<details class="nc-review"><summary>自审 ${rv.length} 项${w.fixed?`，已修正 ${w.fixed} 处`:"，全部通过"}</summary><div class="prof-text">${rv.map(esc).join("<br>")}</div></details>`:"";
   return (tags?`<div class="nc-tags">${tags}</div>`:"")+review;
 }
-function dvVersions(i,list,flat=false){
-  const e=S.dvEdit&&S.dvEdit.n===i.n?S.dvEdit:null;
-  if(!list.length&&!e) return "";
-  const form=(v,cur)=>`<div class="dv-form"><input id="dv-url" data-draft="dv-url-${i.n}-${v}" value="${esc(cur.url||"")}" placeholder="请输入文档链接（需以 http 开头）" aria-label="交付链接" onkeydown="if(event.key==='Enter')dvSave(${i.n},${v});if(event.key==='Escape')dvClose()">
+function deliveryForm(i,v,cur){ return `<div class="dv-form"><input id="dv-url" data-draft="dv-url-${i.n}-${v}" value="${esc(cur.url||"")}" placeholder="请输入文档链接（需以 http 开头）" aria-label="交付链接" onkeydown="if(event.key==='Enter')dvSave(${i.n},${v});if(event.key==='Escape')dvClose()">
       <input id="dv-sum" data-draft="dv-sum-${i.n}-${v}" value="${esc(cur.summary||"")}" placeholder="交付说明（选填）" maxlength="300" aria-label="交付说明" onkeydown="if(event.key==='Enter')dvSave(${i.n},${v});if(event.key==='Escape')dvClose()">
-      <div class="acts"><button class="btn pri" onclick="dvSave(${i.n},${v})">保存</button><button class="btn" onclick="dvClose()">取消</button></div></div>`;
-  const rows=[...list].reverse().map(v=>e&&e.v===v.v?form(v.v,v):`<div class="ver-row"><b>v${v.v}</b><span class="dv-sum">${linkify(v.summary||"交付")}</span><span class="at">${esc(v.at||"")}</span>
+      <div class="acts"><button class="btn pri" onclick="dvSave(${i.n},${v})">保存</button><button class="btn" onclick="dvClose()">取消</button></div></div>`; }
+function dvVersions(i,list,flat=false){
+  const e=S.dvEdit?.n===i.n&&!S.dvEdit.review?S.dvEdit:null;
+  if(!list.length&&!e) return "";
+  const rows=[...list].reverse().map(v=>e&&e.v===v.v?deliveryForm(i,v.v,v):`<div class="ver-row"><b>v${v.v}</b><span class="dv-sum">${linkify(v.summary||"交付")}</span><span class="at">${esc(v.at||"")}</span>
       ${v.url?`<a href="${esc(v.url)}" target="_blank" rel="noopener">打开 ↗</a>`:`<span class="hint" style="margin:0">无链接</span>`}<a href="#" onclick="dvOpen(${i.n},${v.v});return false">编辑</a><a href="#" onclick="confirmDvRemove(${i.n},${v.v});return false">删除</a></div>`).join("");
-  const contents=`${rows}${e&&e.v===0?form(0,list.length?{}:{url:i.url}):`<a href="#" class="quiet-link" style="margin:6px 0 0;display:inline-block" onclick="dvOpen(${i.n},0);return false">＋ 手动添加版本</a>`}`;
+  const contents=`${rows}${e&&e.v===0?deliveryForm(i,0,list.length?{}:{url:i.url}):`<a href="#" class="quiet-link" style="margin:6px 0 0;display:inline-block" onclick="dvOpen(${i.n},0);return false">＋ 手动添加版本</a>`}`;
   if(flat) return `<div class="versions-pane">${contents}</div>`;
   return `<details class="nc-vers" ${e||S.versOpen===i.n?"open":""} ontoggle="S.versOpen=this.open?${i.n}:null"><summary>全部版本（${list.length}）</summary>${contents}</details>`;
 }
@@ -320,9 +320,12 @@ function itemView(i){
     if(S.tab==="prompt") S.promptOpen=i.rid;
     S.tab=null;
   }
+  const chatOnLeft=S.view==="xiaobo"&&wide();
+  const sameChat=chatOnLeft&&!S.xbWork&&i.rid&&XB_CHAT.conv?.item===i.rid;
+  const sideDelivery=chatOnLeft&&!sameChat?deliveryReview(i):"";
   return `<div class="d-head">${detailTop(i)}${titleView(i)}${metaChips(i)}${stageBar(i)}</div>
-    <div class="d-main">${itemDescription(i)}${decisionCard(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${itemInfo(i)}</div>
-    ${S.view==="xiaobo"&&wide()?`<div class="d-body"><div class="xc-item-foot"><button class="btn" onclick="itemXbOpen(${i.n})">在左边的对话里聊这件事</button></div></div>`
+    <div class="d-main">${itemDescription(i)}${i.status==="待验收"?inlineForm(i):decisionCard(i)}${(i.work||{}).waiting_outline?outlineCard(i):""}${itemInfo(i)}</div>
+    ${chatOnLeft?`<div class="d-body"><div class="xc-item-foot"><button class="btn" onclick="itemXbOpen(${i.n})">在左边的对话里聊这件事</button></div></div>${sideDelivery?`<div class="xc-foot d-foot">${sideDelivery}</div>`:""}`
       :conversationPane(i)}`;
 }
 /* 打开事项默认展开「背景与要求」（没有内容就不展开）；本人点过之后按本人选的来，再点一次收起 */
@@ -389,23 +392,30 @@ function detailTop(i){
       ${headDone(i)}${headMore(i)}${w?`<button class="d-close" onclick="closeItem()" aria-label="关闭详情" title="关闭 (Esc)">×</button>`:""}</div>`;
 }
 function decisionCard(i){
-  const [what,tone]=nowText(i), list=D.deliverables[i.n]||[], last=list[list.length-1];
+  const [what,tone]=nowText(i);
   const step=!isWorking(i)&&(blockedAI(i)||planWaits(i))?[]:stepButtons(i);   // answering / the plan: the bar over the chat box has these buttons, once
-  const review=i.status==="待验收", inspectingResult=S.detailInfo?.n===i.n&&S.detailInfo.key==="result";
-  const confirm=review&&last?.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:"";
-  const caution=review&&!inspectingResult&&i.plan?.check?.state==="failed"?`<button class="lnk" onclick="S.detailInfo={n:${i.n},key:'result'};render()">核对发现问题 · 查看详情</button>`:"";
   const form=inlineForm(i);
   if(planWaits(i)) return S.inline?.n===i.n&&S.inline?.k==="link"?form:"";
-  if(!step.length&&!review&&!form) return "";
+  if(!step.length&&!form) return "";
   const talk=handedOver(i)?chatOnBtn(handedChat(i),"btn pri"):"", picks=handedOver(i)&&!i.handed?.returned?choiceChips(i,i.handed?.choices,true):"";
-  return `<section class="d-decide ${tone}">${review&&!inspectingResult?documentRow(i,false):""}<div class="dd-row"><div class="dd-what">${what}</div><div class="dd-acts">${talk}${step.map(b=>btn(i,b)).join("")}${heardBack(i)?`<button class="btn" onclick="keepWaiting(${i.n})">继续等</button>`:""}</div></div>${picks}${confirm}${caution}${form}</section>`;
+  return `<section class="d-decide ${tone}"><div class="dd-row"><div class="dd-what">${what}</div><div class="dd-acts">${talk}${step.map(b=>btn(i,b)).join("")}${heardBack(i)?`<button class="btn" onclick="keepWaiting(${i.n})">继续等</button>`:""}</div></div>${picks}${form}</section>`;
 }
 const DOC_IC='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 14h6a1.5 1.5 0 0 0 1.5-1.5V5.5Z"/><path d="M9 2v3.5h3.5"/></svg>';
-function documentRow(i,reference){
+function deliveryReview(i){
+  if(!i||!["待验收","完成"].includes(i.status)) return "";
+  const last=D.deliverables?.[i.n]?.at(-1);
+  const edit=S.dvEdit?.review&&S.dvEdit.n===i.n&&S.dvEdit.v===(last?.v||0);
+  const file=edit?deliveryForm(i,last?.v||0,last||{url:i.url}):documentRow(i,false,true);
+  if(i.status==="完成") return file?`<section class="delivery-file" aria-label="最新交付">${file}</section>`:"";
+  const confirm=last?.confirm?`<div class="nc-confirm"><b>待你确认</b>${esc(last.confirm)}</div>`:"";
+  const check=i.plan?.check?.state==="failed"?`<details><summary>核对发现问题 · 查看详情</summary>${checkView(i)}</details>`:"";
+  return `<section class="d-decide amber delivery-review" aria-label="交付验收" data-msg="review">${file}<div class="dd-row"><span class="dd-what">AI 已完成，待你验收。</span><div class="dd-acts">${stepButtons(i).map(b=>btn(i,b)).join("")}</div></div>${confirm}${check}${inlineForm(i,"review")}</section>`;
+}
+function documentRow(i,reference,review=false){
   const last=(D.deliverables[i.n]||[]).at(-1), material=i.plan?.brief?.material;
   const doc=reference?material:last||{url:i.url}, title=reference?material?.title:doc?.summary;
   if(!doc?.url) return !reference&&title?`<div class="result-summary">${esc(title)}</div>`:"";
-  const edit=reference?`editReference(${i.n})`:`dvOpen(${i.n},${last?.v||0})`;
+  const edit=reference?`editReference(${i.n})`:`dvOpen(${i.n},${last?.v||0}${review?",true":""})`;
   return `<div class="item-doc-row"><a class="ds-file" href="${esc(doc.url)}" target="_blank" rel="noopener" title="${esc(doc.url)}"><span class="ds-ic">${DOC_IC}</span><span class="ds-t">${esc(title||(reference?"参考文档":"交付文档"))}</span>${!reference&&last?`<span class="ds-v">v${last.v}</span>`:""}<span class="ds-go">↗</span></a><button class="lnk" onclick="${edit}">更换文档</button>${reference?`<button class="lnk" onclick="editReference(${i.n},true)">不使用</button>`:""}</div>`;
 }
 async function editReference(n,remove=false){
@@ -631,7 +641,7 @@ function outlineCard(i){
   return `<div class="d-sec" style="padding-top:14px"><h3>${w.waiting_outline?"提纲（待确认）":"提纲"}${w.waiting_outline?"":`<button class="btn ghost" style="margin-left:auto;height:24px;padding:0 8px" onclick="S.outlineOpen=S.outlineOpen===${i.n}?null:${i.n};render()">${open?"收起":"展开"}</button>`}</h3>
     ${open?`<div class="outline-card md">${mdLite(w.outline)}</div>`:""}</div>`;
 }
-function dvOpen(n,v){ S.detailInfo={n,key:"versions"}; S.dvEdit={n,v}; render(); setTimeout(()=>$("#dv-url")?.focus(),30); }
+function dvOpen(n,v,review=false){ if(!review) S.detailInfo={n,key:"versions"}; S.dvEdit={n,v,review}; render(); setTimeout(()=>$("#dv-url")?.focus(),30); }
 function dvClose(){ const e=S.dvEdit; if(e){ drafts.delete(`dv-url-${e.n}-${e.v}`); drafts.delete(`dv-sum-${e.n}-${e.v}`); } S.dvEdit=null; render(); }
 async function dvSend(n,body,done){
   if(LIVE){ try{ await api("/api/item/deliverable",{n,...body},40000); }catch(e){ return toast(e.confirmed?e.message:"保存失败，无法连接本地服务"); } }
@@ -695,7 +705,7 @@ function sendNote(complete,n=S.item){
 }
 
 export {
-  CHAT_IN, chatDone, chatOnBtn, choiceChips, closeItem, dvRemove, handedChat, hiddenRelated, itemInfoModal,
+  CHAT_IN, deliveryReview, chatDone, chatOnBtn, choiceChips, closeItem, dvRemove, handedChat, hiddenRelated, itemInfoModal,
   itemView, linkLabel, linkify, mdLite, openItem, planActions, planPending, replyState, routeView, sessionControl,
   sendNote, sourceAttribution, viewPlan, xbAv, xbOnce,
 };

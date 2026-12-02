@@ -615,7 +615,7 @@ function reset(item) {
     assert.ok(top.lastIndexOf("d-close") > top.indexOf("d-done"), "× is the rightmost thing in the top row");
     assert.doesNotMatch(v, /d-ask-btn|未设置|写下这件事要做什么/);
     assert.match(v, /class="d-chips dmeta"[\s\S]*?class="dm add"/);
-    assert.match(v, /class="d-decide amber"[\s\S]*?通过/, "a decision is one card with its buttons"); }
+    assert.match(v, /class="d-decide amber delivery-review"[\s\S]*?通过/, "a decision is one card with its buttons"); }
   // another app for one item: offered there, and the usual one in settings is not what changes
   evaluate('D.settings={pickup_app:"cindy",apps:{cindy:true,claude:true,"terminal-codex":true,"terminal-claude":false}}; S.pickApp=null');
   assert.match(evaluate("sessionsTab(byN(9))"),/S\.pickApp=9;render\(\)">切换应用/); assert.doesNotMatch(evaluate("sessionsTab(byN(9))"),/go\('sys'\)/);
@@ -1306,7 +1306,7 @@ function reset(item) {
   const donePlan = evaluate("S.tab='plan'; itemView(byN(72))"), done = evaluate("S.tab='progress'; itemView(byN(72))");
   for (const label of ["周报","规格：草稿","策略：仔细","v1","本周周报","待你确认","下周计划要不要加评审","通过","让 AI 再改"]) assert.ok((done+donePlan).includes(label), label);
   const cardAt=done.indexOf(">通过<");
-  assert.ok(done.indexOf('class="item-doc-row"')>0 && done.indexOf("更换文档")<cardAt && cardAt<done.indexOf('class="d-body'), "inspect the latest delivery before accepting");
+  assert.ok(done.indexOf('class="xc-foot d-foot"')<done.indexOf('class="item-doc-row"') && done.indexOf("更换文档")<cardAt && cardAt<done.indexOf('id="xbbox"'), "the latest delivery and acceptance actions stay with the composer");
   assert.doesNotMatch(done,/自审 2 项|执行策略<\/span>|跟随全局|执行引擎/);
   assert.match(evaluate("toggleItemInfo(72,'result'); itemView(byN(72))"),/自审 2 项，已修正 1 处/);
   assert.match(donePlan,/执行策略/);
@@ -1532,6 +1532,17 @@ function reset(item) {
     const d302=evaluate("S.tab=null; S.detailInfo=null; itemView(byN(302))"), d303=evaluate("itemView(byN(303))");
     assert.match(d302,/对方已回复（王律师 · Jira）：<b>第 3 条改好了，请看<\/b>[\s\S]*keepWaiting\(302\)">继续等/);
     assert.equal((d302.match(/>继续等</g)||[]).length,1,"one 继续等"); assert.equal((d303.match(/href="https:\/\/x.feishu.cn\/docx\/w2"/g)||[]).length,1,"one way to open the delivery"); assert.equal((d303.match(/>通过</g)||[]).length+(d303.match(/>可以用</g)||[]).length,1);
+    const prevView=evaluate("S.view"), prevItem=evaluate("S.item");
+    const linkedReview=evaluate("S.view='xiaobo'; S.item=null; xbLeaveItem(); XB_CHAT.conv={item:'rec303'}; xbChatCol()");
+    assert.match(linkedReview,/class="xc-foot">[\s\S]*?aria-label="交付验收"[\s\S]*?更换文档[\s\S]*?>通过<[\s\S]*?让 AI 再改[\s\S]*?id="xbbox"/);
+    assert.equal((linkedReview.match(/>通过</g)||[]).length,1);
+    const edited=evaluate("dvOpen(303,2,true); xbChatCol()");
+    assert.match(edited,/aria-label="交付验收"[^]*?id="dv-url"[^]*?dvSave\(303,2\)/);
+    evaluate("dvClose(); byN(303).status='完成'");
+    const accepted=evaluate("xbChatCol()");
+    assert.match(accepted,/aria-label="最新交付"[^]*?href="https:\/\/x.feishu.cn\/docx\/w2"/);
+    assert.doesNotMatch(accepted,/aria-label="交付验收"|>让 AI 再改</);
+    evaluate(`byN(303).status="待验收"; XB_CHAT.conv={}; S.view=${JSON.stringify(prevView)}; S.item=${JSON.stringify(prevItem)}`);
     evaluate('byN(302).progress=""'); assert.equal(evaluate("heardBack(byN(302))"),null,"only a parked item waits for the other side");
     evaluate('byN(302).progress="本人挂起"; D.threads[302].push({from:"me",text:"看过对方的回复，继续等",at:"11-30 11:05"})');
     assert.equal(evaluate("heardBack(byN(302))"),null,"answered or kept waiting: the mark goes");

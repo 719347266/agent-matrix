@@ -3,7 +3,7 @@ import {
   localCommands, openConfirm, openPrompt, putHTML, toast,
 } from "./core.js";
 import {
-  CHAT_IN, chatOnBtn, choiceChips, handedChat, hiddenRelated, linkify, planActions, planPending, replyState, routeView, sendNote, xbAv,
+  CHAT_IN, chatOnBtn, choiceChips, deliveryReview, handedChat, hiddenRelated, linkify, planActions, planPending, replyState, routeView, sendNote, xbAv,
   xbOnce,
 } from "./detail.js";
 import {
@@ -668,12 +668,13 @@ function xbChatCol(i=null){
   const ph=i||XB_CHAT.conv?.item?"和小清聊这件事…":ms.length?"继续对话…":"向小清提问或下达指令（输入 #编号 或 @ 关联事项）";
   const empty=!ms.length&&!XB_CHAT.thinking;
   const status=linked&&!askAt?replyState(linked)+(needsReply?replyActions:""):"";
-  const relatedActions=!i&&linked&&!needsReply&&!planWaits(linked)&&!isWorking(linked)?xbJobRow(linked,true):"";
+  const review=deliveryReview(linked);
+  const relatedActions=!review&&!i&&linked&&!needsReply&&!planWaits(linked)&&!isWorking(linked)?xbJobRow(linked,true):"";
   const tail=pending+itemLiveTurn(linked)+status+relatedActions+(linked?outgoingCard(linked,"reply")+outgoingCard(linked,"notice"):"");
   const scroll=`<div class="xc-scroll"><div class="xc${empty&&!i?" empty-chat":" has-msg"}">${ask}${ms.length?before.map(one).join("")+liveRow+after.map(one).join(""):(i||XB_CHAT.conv?.item?"":hello)+liveRow}${tail}</div></div>`;
   // in an item the box sits outside the messages, straight in the pane: it stays at the bottom however long the item's details above get
   return (i?`<div class="d-body d-chat">${scroll}</div>`:scroll)+`
-    <div class="xc-foot${i?" d-foot":""}">${paused}${xbJobs(ms,linked)}<div class="xc-wrap">${menu}
+    <div class="xc-foot${i?" d-foot":""}">${paused}${xbJobs(ms,linked)}${review}<div class="xc-wrap">${menu}
       <div class="xc-card${XB_CHAT.thinking?" busy":""}${S.xbEdit?" editing":""}" ondragenter="xbDrag(event,1)" ondragover="event.preventDefault()" ondragleave="xbDrag(event,-1)" ondrop="xbDropFiles(event)" onclick="xbBlank(event)">
         ${files}<textarea id="xbbox" data-draft="${xbDK()}" rows="1" placeholder="${esc(ph)}" oninput="xbInput(this)" onkeydown="xbKey(event)" onpaste="xbPaste(event)"></textarea>
         <div class="xc-tools"><div class="l"><button class="xc-plus${S.xbMenu&&!S.xbMenu.at?" on":""}" onmousedown="event.preventDefault()" onclick="xbMenuToggle()" title="更多操作" aria-label="操作菜单">${XI.plus}</button></div>
