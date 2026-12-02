@@ -2278,6 +2278,53 @@ def _submit_setup(root, job):
 ASSIGNED = {"飞书任务", "Jira"}   # sources where someone gave the owner the task on purpose
 
 
+DUPLICATE_WORDS = re.compile(r"重复|同一件|同一个|合并|并入|并到|duplicate|same as", re.I)
+
+
+def _duplicate_of(v, reason, n):
+    """(is the 「不用做」 because it is the same as another item, which item it names or None)."""
+    target = v.get("merge_into") if isinstance(v.get("merge_into"), int) else None
+    claimed = target is not None or bool(DUPLICATE_WORDS.search(reason or ""))
+    if target is None and claimed:
+        named = [int(x) for x in re.findall(r"(\d{1,5})", reason or "")]
+        target = next((x for x in named if x != n), named[0] if named else None)
+    return claimed, target
+
+
+def _rows_now(root):
+    """{record_id: row} as the items are now (local store first, else the last snapshot)."""
+    try:
+        from . import itemstore
+        rows = itemstore.rows(root)
+    except Exception:
+        rows = []
+    if not rows:
+        from .snapshot import _snapshot
+        rows = _snapshot(root).get("rows") or []
+    return {r.get("record_id"): r for r in rows if r.get("record_id")}
+
+
+def _still_open(current, record_id):
+    if not current:
+        return True   # the items cannot be read now: it was open when the job was made (job numbers)
+    row = current.get(record_id)
+    status = (row or {}).get("状态")
+    status = status[0] if isinstance(status, list) and status else status
+    return row is not None and status not in ("完成", "取消")
+
+
+def _stale(row, job):
+    """The item changed after the job read it (brought back, closed, edited by someone): a closing verdict is not applied."""
+    if row is None:
+        return False   # cannot tell: judged as read
+    status = row.get("状态")
+    status = status[0] if isinstance(status, list) and status else status
+    if status in ("完成", "取消"):
+        return True
+    changed = str(row.get("更新时间") or row.get("updated") or "")[:19]
+    return bool(changed) and changed > str(job.get("created") or "")[:19]
+
+
 def _submit_triage(root, job):
     from . import activity, thread as conversation
     from .itemwork import TRIAGE_LABEL
@@ -2289,6 +2336,7 @@ def _submit_triage(root, job):
         return {"ok": False, "status": "fix", "problem": "没有找到有效的 triage.json（格式见说明里的例子）。"}
     by_n = {i["n"]: i for i in job["ref"]["items"]}
     applied = []
+    current = _rows_now(root)
     from . import specs
     ask_first = specs.style(root)["start"] == "ask"   # 做事方式 → 开工：先问我
     for v in verdicts if isinstance(verdicts, list) else []:
@@ -2309,14 +2357,29 @@ def _submit_triage(root, job):
             continue  # closing something needs a reason (and, for done, the words that prove it)
         url = str(v.get("url") or "") if str(v.get("url") or "").startswith("http") else ""
         n = item["n"]
-        # Cross-channel duplicate: triage may set merge_into (existing open item number) to fold facts cleanly instead of discarding
-        merge_to = v.get("merge_into") if isinstance(v.get("merge_into"), int) and v.get("merge_into") != n else None
-        if merge_to and str(merge_to) in job["ref"].get("numbers", {}):
-            if _reply_command(root, f"{n} 合并到 {merge_to}"):
+        now_row = current.get(item["record_id"])
+        if decision in {"skip", "done"} and _stale(now_row, job):
+            continue   # the item changed after this was read (brought back, closed, edited): judged again with what is there now
+        # Cross-channel duplicate: triage may set merge_into (an open item) to fold facts in instead of discarding.
+        # A 「不用做」 because it is the same as another item closes it only by merging into that item: never into itself,
+        # never into one that was not open when this was read or is closed now; if the merge does not go through, it stays.
+        claimed, merge_to = _duplicate_of(v, reason, n)
+        if decision == "skip" and claimed:
+            ok_target = (merge_to is not None and merge_to != n and str(merge_to) in job["ref"].get("numbers", {})
+                         and _still_open(current, job["ref"]["numbers"][str(merge_to)]))
+            if ok_target and _reply_command(root, f"{n} 合并到 {merge_to}"):
                 conversation.judge(root, item["record_id"], "skip", reason or f"与 #{merge_to} 同一件事，已合并")
                 conversation.add(root, item["record_id"], "ai", "say", f"判断：与 #{merge_to} 是同一件事，已自动合并。{reason}", driver=job.get("driver_label") or job.get("driver"))
                 applied.append({"n": n, "decision": "skip", "merged_into": merge_to})
                 continue
+            why = ("说的是它自己" if merge_to == n else "没说是哪一件" if merge_to is None
+                   else f"#{merge_to} 找不到或已经结束了" if not ok_target else f"并进 #{merge_to} 没成功")
+            conversation.judge(root, item["record_id"], "me", f"AI 觉得和别的事重复，但{why}，留给你定")
+            conversation.add(root, item["record_id"], "ai", "say", f"判断：可能和别的事重复（{reason}），但{why}，没有关掉，留给你定。",
+                             driver=job.get("driver_label") or job.get("driver"))
+            activity.log(root, "detect", f"#{n} 判成重复但没有可并入的事项（{why}），保留原事项", status="ok", ref=item["record_id"])
+            applied.append({"n": n, "decision": "kept", "why": why})
+            continue
         # from a meeting: talk, not a handoff. The AI only suggests; the item stays 待确认 until the owner says 「AI做」.
         # the owner chose 「先问我」: the same, for everything
         held = decision in {"ai", "prep"} and (item.get("source") == "会议" or ask_first)
@@ -2356,7 +2419,7 @@ def _submit_triage(root, job):
                          (f"\n依据：{evidence}" if evidence else "") + (f"\n{extra}。" if extra else ""), driver=job.get("driver_label") or job.get("driver"))
         applied.append({"n": item["n"], "decision": decision, **({"held": True} if held else {}), **({"links": links} if links else {}), **({"expected": expected} if expected else {})})
     if applied:
-        activity.log(root, "detect", "AI 判断新进来的事：" + "、".join(f"#{a['n']} {'等你点：建议' + a['decision'] if a.get('held') else TRIAGE_LABEL[a['decision']][:6]}" for a in applied))
+        activity.log(root, "detect", "AI 判断新进来的事：" + "、".join(f"#{a['n']} {'等你点：建议' + a['decision'] if a.get('held') else TRIAGE_LABEL.get(a['decision'], '可能重复，留给你定')[:9]}" for a in applied))
     _close(root, job, "done")
     return {"ok": True, "status": "done", "applied": applied}
 

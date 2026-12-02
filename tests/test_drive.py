@@ -165,6 +165,57 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(commands, ["72 不做"], "someone assigned #71 on purpose: it stays, the owner's to do")
         self.assertEqual(thread.judgments(self.root)["r71"]["decision"], "me")
 
+    def duplicate_round(self, verdicts, ok=lambda command: True, made_before=True):
+        """Six items (#1 open, #2 open, #3 cancelled, #4 #5 #6 open), a triage job over #1 #4 #5 #6 #7, the AI's verdicts."""
+        from agent_matrix import drive, itemstore
+        rid = {n: itemstore.create(self.root, {"标题": f"事项{n}", "状态": ["取消" if n == 3 else "待确认"]}) for n in range(1, 8)}
+        items = [{"n": n, "record_id": rid[n], "who": "我", "title": f"事项{n}", "source": "会议"} for n in (1, 4, 5, 6, 7)]
+        job, folder = self.open_job("triage", ref={"items": items, "numbers": {str(n): rid[n] for n in range(1, 8)}})
+        if not made_before:   # the job was read long ago; the items changed since
+            db = drive._db(self.root)
+            with db:
+                db.execute("UPDATE jobs SET created='2026-01-01T00:00:00+08:00' WHERE id=?", (job["id"],))
+            db.close()
+        (folder / "triage.json").write_text(json.dumps(verdicts, ensure_ascii=False))
+        commands = []
+
+        class Out:
+            def __init__(self, command):
+                self.stdout = "✓" if ok(command) else "没合并"
+        with patch("agent_matrix.drive.subprocess.run", lambda argv, **k: commands.append(argv[argv.index("--text") + 1]) or Out(commands[-1])):
+            out = drive.submit(self.root, self.config, job["id"])
+        return commands, out, rid
+
+    def test_a_duplicate_closes_only_by_merging_into_another_open_item(self):
+        from agent_matrix import thread
+        commands, out, rid = self.duplicate_round([
+            {"n": 1, "decision": "skip", "reason": "与未完成事项1重复，合并保留", "merge_into": 1},   # itself (#182 at 13:50)
+            {"n": 4, "decision": "skip", "reason": "随口一说，不用做"},                              # a plain 不做: as before
+            {"n": 5, "decision": "skip", "reason": "和 #2 是同一件事", "merge_into": 2},             # a real duplicate: merged
+            {"n": 6, "decision": "skip", "reason": "与 #3 重复"},                                     # into a cancelled one: no
+            {"n": 7, "decision": "skip", "reason": "与未完成事项重复"}])                               # into none (#182 at 14:07)
+        self.assertEqual(commands, ["4 不做", "5 合并到 2"], "nothing is closed as a duplicate without being merged")
+        kept = {a["n"]: a["why"] for a in out["applied"] if a["decision"] == "kept"}
+        self.assertEqual(set(kept), {1, 6, 7})
+        self.assertIn("它自己", kept[1])
+        judged = thread.judgments(self.root)
+        self.assertEqual([judged[rid[n]]["decision"] for n in (1, 6, 7)], ["me", "me", "me"], "kept, for the owner to decide")
+        said = thread.history(self.root)[rid[1]]["messages"][-1]["text"]
+        self.assertIn("没有关掉，留给你定", said)
+
+    def test_a_merge_that_does_not_go_through_leaves_it_open(self):
+        commands, out, _ = self.duplicate_round([{"n": 5, "decision": "skip", "reason": "和 #2 是同一件事", "merge_into": 2}],
+                                                ok=lambda command: "合并" not in command)
+        self.assertEqual(commands, ["5 合并到 2"], "tried, did not go through, and was not closed some other way")
+        self.assertEqual([a["decision"] for a in out["applied"]], ["kept"])
+
+    def test_an_old_verdict_is_not_applied_to_an_item_changed_since(self):
+        from agent_matrix import thread
+        commands, out, rid = self.duplicate_round([{"n": 4, "decision": "skip", "reason": "随口一说"},
+                                                   {"n": 5, "decision": "skip", "reason": "和 #2 是同一件事", "merge_into": 2}], made_before=False)
+        self.assertEqual(commands, [], "the items changed after the job read them: judged again, not closed by an old answer")
+        self.assertNotIn(rid[4], thread.judgments(self.root))
+
     def test_what_the_ai_cannot_finish_it_only_prepares(self):
         from agent_matrix import drive, thread
         items = [{"n": 61, "record_id": "r61", "who": "我", "title": "后台改配置"}, {"n": 62, "record_id": "r62", "who": "我", "title": "写 JD"}]
