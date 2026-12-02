@@ -366,18 +366,36 @@ def direction(m):
 
 
 def owner_accepted(config, a, m):
-    """Require evidence of an undertaking, even when the owner wrote the source message."""
+    """Fact: the owner said the words themselves (the message is theirs and holds the phrase), or the owner's own reply
+    after it holds the words the AI cites as taking it on. Whether those words are a yes is the AI's reading."""
     if direction(m) == "本人发出":
-        return responsibility.undertaking(m["text"], a.commitment_phrase)
+        return bool(a.commitment_phrase) and a.commitment_phrase in m["text"]
+    return bool(owner_reply(config, a, m))
+
+
+def owner_reply(config, a, m):
+    """The owner's reply (in `after`) that holds the AI's accepted_quote, or ""."""
     quote = (a.accepted_quote or "").strip()
     if not quote:
-        return False
+        return ""
     names = {"我", "本人"} if m.get("verified_followups") else {config.owner_name, "我", "本人", *getattr(config, "owner_aliases", [])} - {""}
     for line in m.get("after") or []:
         head, _, said = str(line).partition("] ")
-        if quote in said and any(head.endswith(" " + name) for name in names) and responsibility.acceptance(said, quote):
-            return True
-    return False
+        if quote in said and any(head.endswith(" " + name) for name in names):
+            return said
+    return ""
+
+
+def unsure(config, a, m):
+    """The words lean towards a question, a supposition or a suggestion: offered to the owner, not made an item."""
+    reply = owner_reply(config, a, m)
+    own = direction(m) == "本人发出"
+    if responsibility.doubt(m["text"], a.commitment_phrase, own=own) or bool(reply and responsibility.doubt(reply, a.accepted_quote)):
+        return True
+    # someone else's message that is their own undertaking (「我明天把报价发你」), read as asked of the owner, and the owner's
+    # reply (if any) does not take anything on (「好的」 is a thanks here): the two readings disagree, so the owner decides
+    return (not own and responsibility.undertaking(m["text"], a.commitment_phrase)
+            and not (reply and responsibility.undertaking(reply, a.accepted_quote)))
 
 
 def validate(config, review, root, *, proposals=None):
@@ -427,11 +445,8 @@ def validate(config, review, root, *, proposals=None):
         if (wechat and m.get("chat_mode") == "group" and m.get("kind") != "@你"
                 and not responsibility.named_recipient(m["text"], names)):
             continue
-        if basis == "待确认":
-            if (proposals is not None and a.executor != "别人" and a.owner_name in (None, "", config.owner_name)
-                    and responsibility.possible_followup(m["text"], a.commitment_phrase)
-                    and not (direction(m) == "本人发出" and responsibility.request_to_recipient(m["text"], a.commitment_phrase)
-                             and not owner_accepted(config, a, m))):
+        if basis == "待确认":   # the AI is not sure whose it is: the owner decides
+            if proposals is not None and a.executor != "别人" and a.owner_name in (None, "", config.owner_name):
                 proposals.append((a, m))
             continue
         mine = direction(m) == "本人发出"
@@ -448,12 +463,12 @@ def validate(config, review, root, *, proposals=None):
                 continue
             if mine and not accepted:
                 continue
-            if not mine and not customer:   # a customer's question is a request even when it is only a question
-                explicit_takeover = accepted and a.accepted_quote and responsibility.undertaking(a.accepted_quote, a.accepted_quote)
-                if not (explicit_takeover or responsibility.request_to_recipient(m["text"], a.commitment_phrase)):
-                    continue
-                if responsibility.undertaking(m["text"], a.commitment_phrase) and not explicit_takeover:
-                    continue
+            # a customer's question is a request even when it is only a question
+            # words that ask, suppose or suggest: the owner decides (「可能漏掉的事」), they are not made an item
+            if not customer and unsure(config, a, m):
+                if proposals is not None:
+                    proposals.append((a, m))
+                continue
         if wechat:
             if batch.get("wechat_evidence_required") and not basis:
                 raise MatrixError("微信待办请标明原话依据 wechat_basis；没有明确交办或承诺的消息归入 skipped。")

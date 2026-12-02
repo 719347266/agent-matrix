@@ -97,7 +97,9 @@ def jira(issue, owner_id, assignee, words):
 def meeting(config, action, speaker):
     mine = speaker in [config.owner_name, *config.owner_aliases] if speaker else False
     local = action.owner_name == config.owner_name and action.executor != "别人"
-    asked = speaker and local and responsibility.request_to_recipient(action.quote, action.commitment_phrase)
+    named = responsibility.named(action.quote, responsibility.aliases(config.owner_name, config.owner_aliases)) if config.owner_name else False
+    # someone else said it and it is the owner's: asked of the owner when they are named, or the words are a request
+    asked = speaker and local and not mine and (named or responsibility.request_to_recipient(action.quote, action.commitment_phrase))
     evidence, _ = expectation(action.quote)
     return {"source": "meeting", "speaker": speaker, "name": speaker if mine or asked else "",
             "id": speaker if mine or asked else "", "self": mine, "route": {},

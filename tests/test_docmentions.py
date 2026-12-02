@@ -77,16 +77,18 @@ class DocMentions(unittest.TestCase):
         self.assertEqual((note["from"], note["kind"]), ("system", "say"))
         self.assertIn("文档「智能纪要：AI项目例会 2026年12月2日」（智能纪要助手 2026-12-02 11:29）里 @ 了你（田沐 提的）", note["text"])
         self.assertIn("制作实习生招聘海报", note["text"])
-        self.assertEqual(said["offered"], ["「AI项目例会」里分给你的 2 件事（可能已有 #179）"], "one meeting, one entry; not made into items")
+        self.assertEqual(said["offered"], ["「AI项目例会」里分给你的 3 件事（可能已有 #179）"], "one meeting, one entry; not made into items")
         waiting = intake_suggestions.pending(self.root)
         self.assertEqual(len(waiting), 1)
         self.assertIn("#179 可能已经是其中的事", waiting[0]["source"], "not sure it is the same: said, and left to the owner")
         fields = self.state.db.execute("SELECT fields FROM intake_suggestions").fetchone()[0]
         self.assertIn("1. 验收2.2版本：完成2.2版本相关功能的验收工作", fields)
         self.assertIn("可能就是 #179「验收 2.2 弹窗」", fields)
-        self.assertIn("2. 配置运营日报：调整运营日报自动推送配置（田沐 提）", fields)
+        self.assertIn("2. 研讨旅程功能方案：共同研讨旅程功能后续的处理方案（李瑞轩牵头，你也在）", fields,
+                      "a to-do shared with someone who leads it: offered too, saying who leads")
+        self.assertIn("3. 配置运营日报：调整运营日报自动推送配置（田沐 提）", fields)
         self.assertTrue("杨奕菲" in (waiting[0]["quote"] or ""), "who asked, in the words kept with it")
-        self.assertEqual(said["skipped"], 3, "the attendee list, the one already done, and the shared one 李瑞轩 leads")
+        self.assertEqual(said["skipped"], 2, "the attendee list and the one already done")
         again = docmentions.route(self.root, self.state, rows, mentions)
         self.assertEqual(len(intake_suggestions.pending(self.root)), 1, "offered once")
         self.assertEqual(again["offered"], [])
@@ -105,6 +107,16 @@ class DocMentions(unittest.TestCase):
         self.assertEqual(said["offered"], ["「AI项目例会」里分给你的 3 件事"],
                          "one meeting, named as in its formal minutes; a to-do before the shared one joins it too")
         self.assertIn("和「智能纪要：项目版本迭代与运营工作讨论 2026年12月2日」是同一场会", intake_suggestions.pending(self.root)[0]["source"])
+
+    def test_what_the_meeting_already_made_an_item_of_the_same_day_is_said_there(self):
+        rows = [{"record_id": "recNEW", "编号": 182, "标题": "尝试AI批量生成运营内容", "状态": ["待确认"], "创建时间": "2026-12-02T14:05:00+08:00"},
+                {"record_id": "recOLD", "编号": 56, "标题": "修改资产解锁调优需求文档", "状态": ["待确认"], "创建时间": "2026-11-20T10:00:00+08:00"}]
+        x = {"doc": "智能纪要：项目版本迭代与运营工作讨论 2026年12月2日", "url": "https://x/docx/I", "at": "2026-12-02 11:29",
+             "via": "智能纪要助手", "meeting": "项目版本迭代与运营工作讨论", "todo": True, "done": False, "shared": False, "lead": True,
+             "by": "李瑞轩", "line": "…", "title": "AI批量生成内容补量", "text": "基于过往高流量的实习生发帖内容，尝试用AI批量生成内容"}
+        said = docmentions.route(self.root, self.state, rows, [x, {**x, "title": "补充需求文档", "text": "补充联网搜索的说明"}])
+        self.assertEqual(said["merged"], [(182, "AI批量生成内容补量")], "made that day from the meeting and reads the same: one thing")
+        self.assertEqual([t.split("（")[0] for t in said["offered"]], ["补充需求文档"], "alike only in words, an older item: still offered, not merged")
 
     def test_alike_to_dos_of_different_meetings_are_both_given(self):
         one = {"doc": "智能纪要：测试质量体系相关工作讨论 2026年12月1日", "url": "https://x/docx/T", "at": "2026-12-01 10:01",

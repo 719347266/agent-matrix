@@ -27,13 +27,21 @@ class Responsibility(unittest.TestCase):
         (self.batch / "candidates.json").write_text(json.dumps({"batch_id": "b", "evidence_required": True, "messages": [msg]}))
         a = chat_review.ChatAction(message_id=mid, title="准备报价", quote=text, commitment_phrase=phrase or text,
                                    owner_name=self.cfg.owner_name, basis=basis, confidence=0.98, accepted_quote=accepted)
-        return bool(chat_review.validate(self.cfg, chat_review.ChatReview(batch_id="b", actions=[a]), self.root))
+        offered = []
+        kept = bool(chat_review.validate(self.cfg, chat_review.ChatReview(batch_id="b", actions=[a]), self.root, proposals=offered))
+        self.offered = bool(offered)
+        return kept
 
     def test_request_and_promise_are_directional_on_every_channel(self):
         for mid in ("om_test", "wechat:test", "mail:test", "wecom:test", "dingtalk:test", "telegram:test", "https://test.slack.com/archives/C/p1"):
             with self.subTest(mid=mid):
-                for text in ("买一个来直接改", "你来把报价发我", "我建议你买一个", "他说“我明天把报价发你”", "你能帮我买一个吗"):
+                # the owner's own words that hand the work on, suggest, report someone else or ask: offered, never an item.
+                # (「买一个来直接改」 has no such sign; telling it from 「先发招聘吧」 is the AI's reading: prompts/chat_extract.md)
+                for text in ("你来把报价发我", "我建议你买一个", "他说“我明天把报价发你”", "你能帮我买一个吗", "小乙，帮忙把报价发一下"):
                     self.assertFalse(self.extract(mid, text, mine=True, basis="本人承诺"))
+                    self.assertTrue(self.offered, f"{text}: lowered to 「可能漏掉的事」, not lost")
+                for text in ("那我再试一下", "先发招聘吧", "我调整一下计划吧"):   # spoken commitments: the AI's reading stands
+                    self.assertTrue(self.extract(mid, text, mine=True, basis="本人承诺"))
                 self.assertTrue(self.extract(mid, "周报我来写", mine=True, basis="本人承诺"))
                 self.assertTrue(self.extract(mid, "我明天把报价发你", mine=True, basis="本人承诺"))
                 self.assertFalse(self.extract(mid, "我明天把报价发你", mine=False, basis="对方交办",
@@ -65,9 +73,11 @@ class Responsibility(unittest.TestCase):
         def check(i, quote):
             action = SimpleNamespace(reference=transcript.splitlines()[i], quote=quote, owner_name="小甲", commitment_phrase=quote)
             return meeting_review.owner_is_grounded(action, transcript)
-        self.assertFalse(check(0, "我来处理报价"))
+        self.assertFalse(check(0, "我来处理报价"), "said by someone else, the owner not named: not a fact")
         self.assertTrue(check(1, "我来处理报价"))
-        self.assertFalse(check(2, "你来处理合同"))
+        self.assertTrue(check(2, "你来处理合同"), "the owner said it: a fact; whether it is theirs is the AI's reading")
+        self.assertTrue(responsibility.doubt("你来处理合同", "你来处理合同", own=True), "…and words handing it on lower it to an offer")
+        self.assertFalse(responsibility.doubt("我来处理报价", "我来处理报价", own=True))
 
     def test_wrong_chat_or_unconfirmed_delivery_cannot_change_an_item(self):
         target = {"去重键":"chat:wechat:original:0123456789", "原话引用":"[微信 · 同名 2026-11-30 11:00 我] 我来处理"}

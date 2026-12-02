@@ -1,4 +1,11 @@
-"""Ground who undertook an action in the speaker's own words before publishing model output."""
+"""Facts about who said what, checked before an AI's reading of a meeting or chat is acted on.
+
+Whether words are a commitment is the AI's judgment (see prompts/meeting_extract.md and chat_extract.md): code does not
+overrule it. Code checks facts only: the words are really there, the speaker is who the AI says, the person the work is
+given to is named. One soft signal remains, `doubt`: words shaped like a question, a condition, a suggestion or a refusal
+lower an item to 「可能漏掉的事」 for the owner to decide; they never make it disappear.
+
+undertaking / request_to_recipient / acceptance are kept for attribution (who asked whom) where no AI judgment exists."""
 import re
 
 
@@ -97,3 +104,41 @@ def mail_subject(text):
     if not sep:
         return ""
     return re.sub(r"^(?:(?:re|fw|fwd|回复|转发)[:：]\s*)+", "", head.lstrip("【"), flags=re.I).strip().casefold()
+
+
+def named(text, names):
+    """Fact: one of the person's names (full name, 小X, 老X, a nickname) is in these words."""
+    return any(n and n in str(text or "") for n in names)
+
+
+_DOUBT = re.compile(r"[？?]|(?:吗|么)\s*$|要不|如果|假如|万一|建议|最好|可以考虑|考虑一下|是不是|要不要|能不能|(?:我|暂时|先)(?:不|没)|不行|"
+                    r"不用|算了|不方便|做不到|不能|别找我|\b(?:not|won't|can't|cannot|if|maybe|perhaps|should we)\b", re.I)
+
+
+def doubt(text, phrase, own=False):
+    """A sign that the words may bind nobody: the sentence carrying the phrase asks, supposes, suggests or declines; the
+    phrase is only inside reported speech (他说“…”); or, when the words are the assignee's own (own=True), they hand the
+    work on (「你来…」「帮忙把…」 with no 我 in it). Lowers an item to 「可能漏掉的事」; it is not a verdict."""
+    text, phrase = str(text or ""), str(phrase or "")
+    spoken = _QUOTED.sub(" ", text)
+    if phrase and phrase in text and phrase not in spoken and not any(phrase in s for s in re.split(r"[“”「」\"]", spoken)):
+        return True   # only inside quotation marks: someone's words reported, not said
+    for sentence in re.findall(r"[^。！？!?；;\n]+[！？?]?", spoken):
+        if not phrase or not (phrase in sentence or sentence.strip() and sentence.strip() in phrase):
+            continue
+        if _DOUBT.search(sentence):
+            return True
+        if own:
+            clause = next((c for c in re.split(r"[,，]", sentence) if phrase in c or c.strip() and c.strip() in phrase), sentence)
+            if _DELEGATION.search(clause) or ("我" not in sentence and request_to_recipient(sentence, phrase)):
+                return True
+        return False
+    return False
+
+
+def aliases(name, extra=()):
+    """Ways colleagues address someone: 李大伟 → 大伟 / 小李; plus configured nicknames."""
+    out = {name, *extra}
+    if name and len(name) >= 3:
+        out |= {name[1:], "小" + name[0], "老" + name[0]}
+    return {a for a in out if a and len(a) >= 2}

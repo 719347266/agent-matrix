@@ -68,6 +68,7 @@ class ReminderHit(BaseModel):
 
 
 MIN_CONFIDENCE=0.8
+MAYBE_CONFIDENCE=0.79   # read as the owner's but not sure: offered in 「可能漏掉的事」, not made an item
 
 
 class Review(BaseModel):
@@ -125,29 +126,48 @@ def speaker_of(transcript, quote, start=0):
     return last.group(1)
 
 
-def aliases(name, extra=()):
-    """Ways colleagues address someone: 李大伟 → 大伟 / 小李; plus configured nicknames."""
-    out={name,*extra}
-    if len(name)>=3:
-        out|={name[1:],"小"+name[0],"老"+name[0]}
-    return {a for a in out if len(a)>=2}
+from .responsibility import aliases  # noqa: E402,F401  (kept here for the callers that import it from this module)
+
+
+def _turn(transcript, where):
+    """The words of the one speaking turn around a position, without the speaker's name: from its speaker header to the
+    next header (飞书), or its line without the 「说话人：」 label (企业微信 / 钉钉)."""
+    heads = [m.start() for m in CITE.finditer(transcript)]
+    if not heads:
+        start = transcript.rfind("\n", 0, where) + 1
+        end = transcript.find("\n", where)
+        line = transcript[start:end if end >= 0 else len(transcript)]
+        label = LABELED.match(line)
+        return line[label.end():] if label else line
+    start = max([h for h in heads if h <= where] or [0])
+    end = min([h for h in heads if h > where] or [len(transcript)])
+    return CITE.sub("", transcript[start:end])
+
+
+def _said_by(transcript, action, extra_aliases=()):
+    """Fact: the person the work is given to is the one speaking these words."""
+    start = transcript.find(action.reference)
+    offset = action.reference.find(action.quote)
+    if start < 0 or offset < 0:
+        return False
+    return speaker_of(transcript, action.quote, start + offset) in {action.owner_name, *aliases(action.owner_name, extra_aliases)}
 
 
 def owner_is_grounded(action, transcript, extra_aliases=()):
-    """Use the specific turn cited, never the first matching sentence or a name in a speaker header."""
-    from .responsibility import request_to_recipient, undertaking
+    """Facts only, in the specific turn cited (never the first matching sentence, never a name in a speaker header): the
+    person the AI gives the work to said these words themselves, or is named in that turn. Whether the words are a
+    commitment is the AI's reading (prompts/meeting_extract.md), not overruled here."""
+    from .responsibility import named
     start = transcript.find(action.reference)
     offset = action.reference.find(action.quote)
     if start < 0 or offset < 0:
         return False
     where = start + offset
     speaker = speaker_of(transcript, action.quote, where)
-    if speaker in {action.owner_name, *extra_aliases}:
-        return undertaking(action.quote, action.commitment_phrase)
-    named = any(a in action.quote for a in {action.owner_name, *aliases(action.owner_name, extra_aliases)})
-    return named and (request_to_recipient(action.quote, action.commitment_phrase)
-                      or any(re.search(re.escape(n) + r"[，,：:\s]*(?:来|去|负责|跟进|整理|提交|处理)", action.quote)
-                             for n in {action.owner_name, *aliases(action.owner_name, extra_aliases)}))
+    names = {action.owner_name, *aliases(action.owner_name, extra_aliases)}
+    if speaker in names:
+        return True
+    return named(action.quote, names) or named(_turn(transcript, where), names)
 
 
 def schedule_grounded(point, transcript, meta):
@@ -200,11 +220,17 @@ def validate_review(review, transcript, meta, owner_aliases=()):
     return review
 
 
+# What a transcript and an AI's copy of it may differ in without the words changing: spacing and line breaks, punctuation,
+# and the little words of speech (那、吧、嗯、啊…) that speech-to-text puts in or the AI leaves out.
+IGNORABLE = r"\s，,。.、！!？?；;：:“”\"'‘’（）()【】\[\]…—\-~～·那吧嗯啊呀呢哦噢诶哈嘛哎呃额"
+
+
 def _loose(text):
-    """A pattern for text that may differ from the source only in whitespace: the AI drops the two spaces
-    a transcript puts before each line break, or joins two lines into one."""
-    chars=re.sub(r"\s+","",str(text or ""))
-    return re.compile(r"\s*".join(re.escape(c) for c in chars)) if chars else None
+    """A pattern for text that may differ from the source only in what IGNORABLE lists: the AI drops the two spaces a
+    transcript puts before each line break, joins two lines, writes 「广州的俩」 for 「广州的那俩」 or a comma for a
+    full stop. Every other character must be there, in order."""
+    chars=re.sub(f"[{IGNORABLE}]+","",str(text or ""))
+    return re.compile(f"[{IGNORABLE}]*".join(re.escape(c) for c in chars)) if len(chars)>=2 else None
 
 
 def _paragraph_with(source, quote, timestamp, limit=1500):
@@ -221,8 +247,8 @@ def _paragraph_with(source, quote, timestamp, limit=1500):
 
 
 def snap(entry, source):
-    """Copy the exact source words back into an entry whose quote differs from them only in whitespace.
-    Nothing else is forgiven: a reworded or shortened quote still fails the strict check afterwards."""
+    """Copy the exact source words back into an entry whose quote differs from them only in spacing, punctuation or a
+    filler word (IGNORABLE). Nothing else is forgiven: a reworded or shortened quote still fails the strict check."""
     updates={}
     ref=entry.reference
     if ref not in source:
@@ -253,6 +279,7 @@ def repair_review(review, transcript, meta, owner_aliases=()):
     The evidence rules stay strict (validate_review still runs after this): an entry whose quote is not in
     the transcript, or an action without a commitment phrase, is dropped; an owner the transcript does not
     support becomes "unknown" (待确认); a due date without matching words is cleared. Returns (review, notes)."""
+    from .responsibility import doubt
     notes, seen = [], set()
     for name in ("decisions", "requirements", "open_questions", "waiting", "actions"):
         setattr(review, name, [snap(e, transcript) for e in getattr(review, name)])
@@ -294,10 +321,20 @@ def repair_review(review, transcript, meta, owner_aliases=()):
         a = a.model_copy(update={"context": [part for part in details if grounded(part)]})
         if len(details) != len(a.context):
             notes.append(f"「{a.title}」已略过无法在原文核对的补充说明")
-        if a.owner_name and not owner_is_grounded(a, transcript, owner_aliases if a.owner_name == meta.get("owner_name") else ()):
-            # Not provably the owner's: it is someone else's business, kept hidden, never handed to the owner or the AI.
-            notes.append(f"「{a.title}」负责人对不上（{a.owner_name}），当作别人的事，不列给你")
-            a = a.model_copy(update={"owner_name": None, "direction": "others", "executor": "别人"})
+        mine = bool(a.owner_name) and a.owner_name == meta.get("owner_name")
+        if a.owner_name and not owner_is_grounded(a, transcript, owner_aliases if mine else ()):
+            if mine and a.confidence >= MIN_CONFIDENCE:
+                # The AI read it as the owner's, but the owner neither said it nor is named in that turn: not sure, so
+                # the owner decides (「可能漏掉的事」), never hidden.
+                notes.append(f"「{a.title}」拿不准是不是你的（不是你说的，也没点你的名），放进「可能漏掉的事」")
+                a = a.model_copy(update={"confidence": MAYBE_CONFIDENCE})
+            elif not mine:
+                # Someone else's, and that person neither said it nor is named: whose it is stays open.
+                notes.append(f"「{a.title}」负责人对不上（{a.owner_name}），当作别人的事，不列给你")
+                a = a.model_copy(update={"owner_name": None, "direction": "others", "executor": "别人"})
+        elif mine and a.confidence >= MIN_CONFIDENCE and doubt(a.quote, a.commitment_phrase, own=_said_by(transcript, a, owner_aliases)):
+            notes.append(f"「{a.title}」原话像是在问、在假设或在建议，放进「可能漏掉的事」让你定")
+            a = a.model_copy(update={"confidence": MAYBE_CONFIDENCE})
         if a.due_date:
             ok = bool(a.due_phrase and any(a.due_phrase in e.reference for e in [a, *a.context]))
             if ok:
@@ -409,7 +446,7 @@ def _same_target(rows, action):
     return target
 
 
-def dropped_record(root, meeting_id, meta, dropped, items, others=()):
+def dropped_record(root, meeting_id, meta, dropped, items, others=(), maybe=()):
     """What the evidence check left out of a meeting, and what it took as someone else's: in the conversation of each item
     the meeting made or added to; a meeting that touched no item says it as a system message (not an 异常: nothing is
     broken, nothing to fix)."""
@@ -422,14 +459,17 @@ def dropped_record(root, meeting_id, meta, dropped, items, others=()):
     if others:
         parts += [f"有 {len(others)} 条当成了别人的事，没有列给你：从原话看不出是你答应的", *(f"- {n}" for n in others[:8]),
                   "是你的事的话，直接新建一条，或告诉小清。"]
+    if maybe:
+        parts += [f"有 {len(maybe)} 条拿不准是不是你的，放进了「可能漏掉的事」，由你决定收不收", *(f"- {n}" for n in maybe[:8])]
     text = f"会议「{topic}」{('（' + when + '）') if when else ''}整理时：" + "\n" + "\n".join(parts)
     for rid in dict.fromkeys(items):
         thread.add(root, rid, "system", "say", text, dedupe=f"meeting-dropped:{meeting_id}:{rid}")
     if not items:
         inbox.add(root, "meeting-dropped:" + meeting_id, text + ("\n确实漏了事的话，直接新建一条。" if not others else ""), kind="system")
     said = "、".join(x for x in (f"{len(dropped)} 条和录音对不上，没有记下" if dropped else "",
-                                 f"{len(others)} 条当成别人的事" if others else "") if x)
-    activity.log(root, "detect", f"会议「{topic}」整理：{said}", detail="；".join([*dropped, *others])[:600], status="ok")
+                                 f"{len(others)} 条当成别人的事" if others else "",
+                                 f"{len(maybe)} 条放进「可能漏掉的事」" if maybe else "") if x)
+    activity.log(root, "detect", f"会议「{topic}」整理：{said}", detail="；".join([*dropped, *others, *maybe])[:600], status="ok")
 
 
 def publish(config, client, state, review):
@@ -475,8 +515,14 @@ def publish(config, client, state, review):
         if decision(state, prefix + ":" + fields["去重键"]):
             continue
         if action.confidence < MIN_CONFIDENCE or not action.owner_name:
-            if not action.same_as and action.direction != "others" and (not action.owner_name or action.owner_name == config.owner_name):
-                offer(state, prefix + ":" + fields["去重键"], fields, "会议 · " + str(row["metadata"].get("topic") or "会议记录"), request=fact)
+            # not sure it is the owner's: the owner decides. One the check lowered (MAYBE_CONFIDENCE) is offered even when
+            # the AI tied it to an open item, with that item named, so that nothing it found goes unsaid.
+            lowered = action.confidence == MAYBE_CONFIDENCE
+            if ((not action.same_as or lowered) and action.direction != "others"
+                    and (not action.owner_name or action.owner_name == config.owner_name)):
+                where = "会议 · " + str(row["metadata"].get("topic") or "会议记录")
+                offer(state, prefix + ":" + fields["去重键"], fields,
+                      where + (f" · 可能就是 #{action.same_as}" if action.same_as else ""), request=fact)
             continue
         create_key = prefix + ":" + fields["去重键"]
         merge_key = prefix + ":merge:" + fields["去重键"]
@@ -557,8 +603,9 @@ def publish(config, client, state, review):
     repairs=state.get("meeting-repairs:"+review.meeting_id) or []
     dropped=[n for n in repairs if n.startswith("去掉")]
     others=[n for n in repairs if "当作别人的事" in n]
-    if dropped or others:  # never lose what the AI found without saying so; a check that worked, not a failure: said once, where it belongs
-        dropped_record(client.root,review.meeting_id,meta,dropped,[*task_ids,*merged],others=others)
+    maybe=[n for n in repairs if "可能漏掉的事" in n]
+    if dropped or others or maybe:  # never lose what the AI found without saying so; a check that worked, not a failure: said once, where it belongs
+        dropped_record(client.root,review.meeting_id,meta,dropped,[*task_ids,*merged],others=others,maybe=maybe)
     try:  # 经历层: what was decided, asked, required and left waiting, with the words (and old waiting topics come back)
         from . import memory
         memory.record_meeting(client.root,review,meta)
