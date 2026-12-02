@@ -110,14 +110,14 @@ def failures(root, hours=3):
     try:
         db = _db(root)
         try:
-            rows = db.execute("SELECT at,kind,title,detail,status FROM events WHERE at>=? ORDER BY id", (since,)).fetchall()
+            rows = db.execute("SELECT at,kind,title,detail,status,ref FROM events WHERE at>=? ORDER BY id", (since,)).fetchall()
             beats = dict(db.execute("SELECT component,at FROM beats").fetchall())
         finally:
             db.close()
     except Exception:
         return []
     out = {}
-    for at, kind, title, detail, status in rows:
+    for at, kind, title, detail, status, ref in rows:
         orig = str(title or "")
         for word in ("：没做成", "出错", "没成功"):   # 「提取聊天待办：没做成」 → the step that failed
             orig = orig.split(word)[0] if word in orig else orig
@@ -129,7 +129,8 @@ def failures(root, hours=3):
         if status == "failed":
             e = out.setdefault(key, {"what": key, "count": 0, "_src": set()})
             e["_src"].add(orig)
-            e.update(why=str(detail or "")[:300], last=at, count=e["count"] + 1)
+            e.update(why=str(detail or "")[:300], last=at, count=e["count"] + 1, title=str(title or "") if key != "飞书暂时连不上" else key,
+                     ref=ref or "")
         elif status == "ok" and key in out and kind != "error":
             out.pop(key, None)   # it worked again since
     # Auto-clear any component whose heartbeat succeeded after the failure
@@ -143,7 +144,33 @@ def failures(root, hours=3):
             out.pop(k, None)
         elif k == "飞书暂时连不上" and feishu_ok_at and feishu_ok_at > e["last"]:
             out.pop(k, None)
-    return sorted(out.values(), key=lambda e: e["last"], reverse=True)[:8]
+    return [{**e, **explain(e)} for e in sorted(out.values(), key=lambda e: e["last"], reverse=True)[:8]]
+
+
+# What a failure means to the owner and what to press, by its step: what it stops, and where to fix it. A fix is
+# "tab:<settings tab>" (that page of 设置), "item:<record id>" (the item it was about) or None (it mends by itself).
+TROUBLE = [
+    (r"^飞书暂时连不上", "飞书里的新消息晚一点进来，恢复后自动补上", None),
+    (r"^会议逐字稿没拿到", "这场会分给你的事还提不出来，拿到逐字稿后自动接着提取", "tab:tool"),
+    (r"领活|AI 员工停下了", "AI 暂时没在做事项", "tab:ai"),
+    (r"待办入表", "新事项没写进多维表格，本机的事项列表照常", "tab:data"),
+    (r"端口 .* 被别的程序占用", "超级清单的页面打不开", "tab:runlog"),
+    (r"会议经历没存进记忆", "这场会的结论没存进记忆，事项不受影响", "tab:runlog"),
+    (r"^(?:会议|聊天|代做|回复处理)", "这一类消息暂时没在自动处理，后台会自动再试", "tab:runlog"),
+    (r"实时事件|会议检查|定时任务|主动层|面板", "后台这一项暂停了，其他功能照常", "tab:runlog"),
+]
+
+
+def explain(failure):
+    """{impact, fix} for one failure: what stops because of it, and where the owner fixes it."""
+    import re
+    what, ref = str(failure.get("what") or ""), str(failure.get("ref") or "")
+    if ref.startswith("rec"):   # about one item: open it, its conversation says what happened
+        return {"impact": "这件事没有往下做，30 分钟后自动再试", "fix": "item:" + ref}
+    for pattern, impact, fix in TROUBLE:
+        if re.search(pattern, what):
+            return {"impact": impact, "fix": fix}
+    return {"impact": "后台这一项暂停了，其他功能照常", "fix": "tab:runlog"}
 
 
 def problems(root, minutes=20):

@@ -242,6 +242,11 @@ def snap(entry, source):
     return entry.model_copy(update=updates) if updates else entry
 
 
+def _short(text, n=60):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= n else text[:n - 1] + "…"
+
+
 def repair_review(review, transcript, meta, owner_aliases=()):
     """Fix what can be fixed entry by entry, so one bad line never sinks a whole meeting.
 
@@ -254,9 +259,11 @@ def repair_review(review, transcript, meta, owner_aliases=()):
     def grounded(entry):
         return entry.reference in transcript and entry.quote in entry.reference and entry.timestamp in entry.reference
     waits = []
+    def said(entry):   # what was dropped and the words the AI gave for it: the owner can judge it without opening anything
+        return f"「{_short(getattr(entry, 'text', '') or getattr(entry, 'title', ''))}」（AI 引的原话：「{_short(entry.quote)}」）"
     for w in review.waiting:
         if not grounded(w):
-            notes.append(f"去掉一条原话对不上的等待条件"); continue
+            notes.append(f"去掉等待条件{said(w)}：录音里没有一样的原话"); continue
         if w.due_date:
             try:
                 ok = bool(w.due_phrase and w.due_phrase in w.reference
@@ -269,13 +276,13 @@ def repair_review(review, transcript, meta, owner_aliases=()):
     review.waiting = waits
     for name in ("decisions", "requirements", "open_questions"):
         kept = [e for e in getattr(review, name) if grounded(e)]
-        if len(kept) < len(getattr(review, name)):
-            notes.append(f"去掉 {len(getattr(review, name)) - len(kept)} 条原话对不上的{ {'decisions': '结论', 'requirements': '需求', 'open_questions': '问题'}[name] }")
+        label = {'decisions': '结论', 'requirements': '需求', 'open_questions': '问题'}[name]
+        notes += [f"去掉{label}{said(e)}：录音里没有一样的原话" for e in getattr(review, name) if not grounded(e)]
         setattr(review, name, kept)
     actions = []
     for a in review.actions:
         if not grounded(a):
-            notes.append(f"去掉「{a.title}」：原话对不上"); continue
+            notes.append(f"去掉待办{said(a)}：录音里没有一样的原话"); continue
         if a.commitment_phrase not in a.reference:
             notes.append(f"去掉「{a.title}」：没有承接字眼"); continue
         points = [snap(p, transcript) for p in a.schedule]
@@ -402,6 +409,29 @@ def _same_target(rows, action):
     return target
 
 
+def dropped_record(root, meeting_id, meta, dropped, items, others=()):
+    """What the evidence check left out of a meeting, and what it took as someone else's: in the conversation of each item
+    the meeting made or added to; a meeting that touched no item says it as a system message (not an 异常: nothing is
+    broken, nothing to fix)."""
+    from . import activity, inbox, thread
+    topic = str(meta.get("topic") or "会议")
+    when = str(meta.get("start_time") or "")[:16].replace("T", " ")
+    parts = []
+    if dropped:
+        parts += [f"有 {len(dropped)} 条没有记下：AI 引的原话在录音文字里找不到一样的句子", *(f"- {n}" for n in dropped[:8])]
+    if others:
+        parts += [f"有 {len(others)} 条当成了别人的事，没有列给你：从原话看不出是你答应的", *(f"- {n}" for n in others[:8]),
+                  "是你的事的话，直接新建一条，或告诉小清。"]
+    text = f"会议「{topic}」{('（' + when + '）') if when else ''}整理时：" + "\n" + "\n".join(parts)
+    for rid in dict.fromkeys(items):
+        thread.add(root, rid, "system", "say", text, dedupe=f"meeting-dropped:{meeting_id}:{rid}")
+    if not items:
+        inbox.add(root, "meeting-dropped:" + meeting_id, text + ("\n确实漏了事的话，直接新建一条。" if not others else ""), kind="system")
+    said = "、".join(x for x in (f"{len(dropped)} 条和录音对不上，没有记下" if dropped else "",
+                                 f"{len(others)} 条当成别人的事" if others else "") if x)
+    activity.log(root, "detect", f"会议「{topic}」整理：{said}", detail="；".join([*dropped, *others])[:600], status="ok")
+
+
 def publish(config, client, state, review):
     if not config.transcripts_to_llm_allowed or config.llm_backend!="cindy_current":
         raise MatrixError("会议处理权限尚未开启，不发布复盘。")
@@ -434,7 +464,7 @@ def publish(config, client, state, review):
         if not set(required)<=names:
             raise MatrixError("复盘需要的字段已变化，停止写入："+table)
     task_ids=[]
-    changes = {}
+    changes, merged = {}, []
     gateway,rows=_open_rows(client,state)
     from .intake_suggestions import offer, decision
     for action in review.actions:
@@ -479,6 +509,7 @@ def publish(config, client, state, review):
                 merge_into(gateway,target,title=action.title,source="会议「"+str(row["metadata"].get("topic") or "")+"」",
                            background=action_background(action),key=merge_key,now=datetime.now(TZ))
             n = target.get("编号")
+            merged.append(target["record_id"])
             if n and not target.get("排除本人提醒") and not fields.get("排除本人提醒"):
                 changes[n] = target.get("标题") or action.title
             continue
@@ -523,13 +554,11 @@ def publish(config, client, state, review):
     queue.done(review.meeting_id,receipt)
     from . import activity
     activity.log(client.root,"detect",f"会议「{meta.get('topic') or '会议'}」提取完成："+(f"新增 {len(task_ids)} 件" if task_ids else "没有新待办"))
-    dropped=[n for n in (state.get("meeting-repairs:"+review.meeting_id) or []) if n.startswith("去掉")]
-    if dropped:  # never lose what the AI found without saying so
-        from . import inbox
-        inbox.add(client.root,"meeting-dropped:"+review.meeting_id,
-                  f"会议「{meta.get('topic') or '会议'}」有几条内容和录音对不上，没有采用\n"+"\n".join(dropped[:8])
-                  +"\nAI 整理出的这几条，在录音文字里找不到对应的原话，所以没有记成事项。如果确实漏了事，直接新建一条就行。",kind="system")
-        activity.log(client.root,"error",f"会议「{meta.get('topic') or '会议'}」校验拦掉了 {len(dropped)} 处内容",detail="；".join(dropped),status="failed")
+    repairs=state.get("meeting-repairs:"+review.meeting_id) or []
+    dropped=[n for n in repairs if n.startswith("去掉")]
+    others=[n for n in repairs if "当作别人的事" in n]
+    if dropped or others:  # never lose what the AI found without saying so; a check that worked, not a failure: said once, where it belongs
+        dropped_record(client.root,review.meeting_id,meta,dropped,[*task_ids,*merged],others=others)
     try:  # 经历层: what was decided, asked, required and left waiting, with the words (and old waiting topics come back)
         from . import memory
         memory.record_meeting(client.root,review,meta)

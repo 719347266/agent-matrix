@@ -921,9 +921,22 @@ function reset(item) {
   assert.match(evaluate("healthDot(0)"),/异常 1 项/); assert.doesNotMatch(evaluate("healthDot(0)"),/自动修复/);
   assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查/); assert.doesNotMatch(evaluate("healthPanel()"),/无需处理|自动重试|自动修复/, "no promise nobody keeps"); evaluate("S.health=false");
   // a failure from the log says which step, why, how often, when last
-  evaluate(`D.system.errors=[{what:"提取聊天待办",why:"Claude 的额度用完了，21:30 恢复（没有提取出结果）",count:3,last:new Date(Date.now()-600000).toISOString()}]`);
+  evaluate(`D.system.errors=[{what:"提取聊天待办",title:"提取聊天待办",why:"Claude 的额度用完了，21:30 恢复（没有提取出结果）",count:3,
+    last:new Date(Date.now()-600000).toISOString(),impact:"AI 暂时没在做事项",fix:"tab:ai"}]`);
   let hp = evaluate("S.health=true; healthPanel()");
-  assert.match(hp,/提取聊天待办：执行失败/); assert.match(hp,/原因：Claude 的额度用完了，21:30 恢复/); assert.match(hp,/近 1 小时发生 3 次/); evaluate("S.health=false");
+  assert.match(hp,/<b>提取聊天待办<\/b><span>影响：AI 暂时没在做事项<\/span>/, "what happened, then what it stops");
+  assert.doesNotMatch(hp,/执行失败/, "no vague 执行失败");
+  assert.match(hp,/onclick="healthFix\('tab','ai'\)">去看 AI 引擎</, "one button that goes where it is fixed");
+  assert.match(hp,/<details class="hl-det"><summary>详情<\/summary><div><b>原因<\/b><span>Claude 的额度用完了，21:30 恢复（没有提取出结果）<\/span><\/div><div><b>发生时间<\/b><span>[^<]*，近 1 小时 3 次/);
+  evaluate(`D.items.push({n:301,rid:"recFAIL1",title:"写周报",who:"AI",status:"进行中"});
+    D.system.errors=[{what:"写周报",title:"写周报：没做成",why:"模型没有响应",count:1,last:new Date(Date.now()-60000).toISOString(),impact:"这件事没有往下做，30 分钟后自动再试",fix:"item:recFAIL1",ref:"recFAIL1"}]`);
+  assert.match(evaluate("healthPanel()"),/onclick="healthFix\('item',301\)">打开事项 #301</, "about one item: open it");
+  // what the system did on its own is not an 异常: a meeting check that left a sentence out is said where it belongs
+  evaluate(`D.system.errors=[]`); const dotBefore = evaluate("healthDot(0)");
+  evaluate(`D.inbox.push({id:89,at:TODAY+"T11:35:49",kind:"system",title:"会议「AI项目例会」（2026-12-02 10:00）整理时：",
+    text:"有 1 条没有记下：AI 引的原话在录音文字里找不到一样的句子\\n- 去掉结论「广州线下实习生由麦鹏辉负责」",read:false,blocks:[]})`);
+  assert.doesNotMatch(evaluate("healthPanel()"),/AI项目例会/); assert.equal(evaluate("healthDot(0)"),dotBefore, "nothing broken: not counted");
+  evaluate("D.inbox=D.inbox.filter(m=>m.id!==89); D.items.pop(); S.health=false");
   // the AI in use cannot be used: said first, by name and reason, with what to do; not 「出错」
   evaluate(`D.settings.engine="claude"; D.settings.engine_sort="claude"; D.system.ai_down={claude:{kind:"quota",text:"Claude 的额度用完了，21:30 恢复",until:"2026-11-27T21:30+08:00"}}`);
   assert.match(evaluate("healthDot(0)"),/class="health red"[\s\S]*Claude 额度已耗尽/);

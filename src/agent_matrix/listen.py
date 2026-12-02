@@ -832,6 +832,13 @@ class Listener:
                 self._job_ok("chats")
                 return out
             jobs.append(("chats", chat_poll))
+        if chats_on and auto and not no_source and self.every("docmentions", 600):   # 文档里 @ 我: minutes and Docs notices
+            def doc_poll(config, client, state):
+                from . import docmentions
+                if config.intake_mode == "manual" or not membership.source_on(self.root, config, "feishu"):
+                    return "off"
+                return docmentions.poll(config, client, state, datetime.now(TZ))
+            jobs.append(("docmentions", doc_poll))
         if chats_on and auto and cfg.chat_watch_enabled and slack.token(cfg) and self.every("slack", _poll_sec(self.root, "slack", cfg.chat_poll_minutes * 60)):
             def slack_poll(config, client, state):
                 if not config.chat_watch_enabled or config.intake_mode == "manual" or not membership.source_on(self.root, config, "slack"):

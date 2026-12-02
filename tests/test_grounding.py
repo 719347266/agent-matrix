@@ -37,7 +37,8 @@ class GroundingTests(unittest.TestCase):
                            reference="00:28:56\n这周五必须上线")
         fixed, notes = repair_review(review(decisions=[made_up]), T, META)
         self.assertEqual(fixed.decisions, [])
-        self.assertTrue(any(n.startswith("去掉") for n in notes))
+        self.assertEqual(notes, ["去掉结论「周五上线」（AI 引的原话：「这周五必须上线」）：录音里没有一样的原话"],
+                         "which one, and the words it gave: the owner can judge it without opening anything")
 
 
 if __name__ == "__main__":

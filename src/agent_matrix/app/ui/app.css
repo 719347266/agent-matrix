@@ -1982,3 +1982,4 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 /* 去填写：跳到的那张来源卡闪一下，看得出是这里 */
 .src-card.src-flash{animation:src-flash 1.8s ease-out}@keyframes src-flash{0%,35%{box-shadow:0 0 0 3px var(--blue-soft),0 0 0 1px var(--blue)}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion:reduce){.src-card.src-flash{animation:none;box-shadow:0 0 0 1px var(--blue)}}
+.hl-det{margin-top:6px;font-size:13px;color:var(--ink2)}.hl-det summary{cursor:pointer;color:var(--brand)}.hl-det>div{display:flex;gap:8px;margin:4px 0;line-height:1.5}.hl-det>div b{flex:0 0 4em;font-weight:500;color:var(--ink3,var(--ink2))}.hl-det>div span{white-space:pre-wrap;word-break:break-word}

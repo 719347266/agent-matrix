@@ -1,0 +1,104 @@
+"""文档里 @ 我: a to-do the minutes assign to the owner, or a line that @s them, is found; the same as an open item goes into
+that item's conversation; anything else waits in 「可能漏掉的事」 for the owner; done ones and attendee lists are left alone."""
+from datetime import datetime
+from pathlib import Path
+import tempfile
+import unittest
+from zoneinfo import ZoneInfo
+
+from agent_matrix import docmentions, intake_suggestions, thread
+from agent_matrix.models import Config
+from agent_matrix.state import State
+
+ME, OTHER = "ou_me", "ou_li"
+MINUTES = f"""# 智能纪要：AI项目例会 2026年12月2日
+<blockquote><p>参会人：<cite type="user" user-id="{OTHER}" user-name="李瑞轩"></cite><cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite></p></blockquote>
+- 验收与提审安排：小麦今日上午完成验收。
+- [ ] 验收2.2版本：完成2.2版本相关功能的验收工作，将表中对应状态修改为待验收（来自杨奕菲） <cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
+- [ ] 发布实习生招聘：制作实习生招聘海报，通过内部矩阵号发布招聘信息（来自田沐） <cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
+- [ ] 研讨旅程功能方案：共同研讨旅程功能后续的处理方案 <cite type="user" user-id="{OTHER}" user-name="李瑞轩"></cite><cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
+- [x] 已经做完的事：不用再提（来自田沐） <cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
+- [ ] 别人的事：和我无关 <cite type="user" user-id="{OTHER}" user-name="李瑞轩"></cite>
+"""
+
+
+class Client:
+    def __init__(self, root):
+        self.root = root
+        self.calls = []
+
+    def _exec(self, argv):
+        self.calls.append(argv)
+        if argv[:2] == ["im", "+chat-list"]:
+            return {"chats": [{"chat_id": "oc_notes", "name": "智能纪要助手", "p2p_target_type": "bot"},
+                              {"chat_id": "oc_boss", "name": "田沐", "p2p_target_type": "user"}]}
+        if argv[:2] == ["im", "+chat-messages-list"]:
+            return {"messages": [{"create_time": "2026-12-02 11:29",
+                                  "content": "https://x.feishu.cn/docx/JhxxdJLO6ooTvkxvbFxcGavMnMb?from=vc_assistant_notice#doxcn1"}]}
+        if argv[:2] == ["docs", "+fetch"]:
+            return {"document": {"content": MINUTES}}
+        if argv[:2] == ["drive", "+inspect"]:
+            return {"title": "智能纪要：AI项目例会 2026年12月2日"}
+        raise AssertionError(argv)
+
+
+class DocMentions(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "state").mkdir()
+        self.state = State(self.root / "state/state.db")
+
+    def tearDown(self):
+        self.state.close()
+        self.tmp.cleanup()
+
+    def test_the_lines_that_cite_the_owner_are_found_with_who_asked(self):
+        lines = docmentions.owner_lines(MINUTES, ME)
+        self.assertEqual([(x["title"], x["by"], x["todo"], x["done"], x["shared"]) for x in lines], [
+            ("参会人", "", False, False, True),   # the attendee list
+            ("验收2.2版本", "杨奕菲", True, False, False), ("发布实习生招聘", "田沐", True, False, False),
+            ("研讨旅程功能方案", "", True, False, True), ("已经做完的事", "田沐", True, True, False)])
+        self.assertEqual(lines[1]["text"], "完成2.2版本相关功能的验收工作，将表中对应状态修改为待验收")
+
+    def test_the_same_thing_goes_into_its_item_the_rest_waits_for_the_owner(self):
+        rows = [{"record_id": "rec178", "编号": 178, "标题": "发布线下实习生招聘", "状态": ["进行中"]},
+                {"record_id": "rec179", "编号": 179, "标题": "验收 2.2 弹窗", "状态": ["待确认"]}]
+        mentions = [{**x, "doc": "智能纪要：AI项目例会 2026年12月2日", "url": "https://x/docx/J", "at": "2026-12-02 11:29",
+                     "via": "智能纪要助手", "meeting": "AI项目例会"} for x in docmentions.owner_lines(MINUTES, ME)]
+        said = docmentions.route(self.root, self.state, rows, mentions)
+        self.assertEqual(said["merged"], [(178, "发布实习生招聘")])
+        note = thread.history(self.root, ["rec178"])["rec178"]["messages"][-1]
+        self.assertEqual((note["from"], note["kind"]), ("system", "say"))
+        self.assertIn("文档「智能纪要：AI项目例会 2026年12月2日」（智能纪要助手 2026-12-02 11:29）里 @ 了你（田沐 提的）", note["text"])
+        self.assertIn("制作实习生招聘海报", note["text"])
+        self.assertEqual(said["offered"], ["验收2.2版本（可能是 #179）", "研讨旅程功能方案"], "not made into items: the owner takes or leaves them")
+        self.assertTrue(any("可能就是 #179「验收 2.2 弹窗」" in x["source"] for x in intake_suggestions.pending(self.root)),
+                        "not sure it is the same: said, and left to the owner")
+        waiting = intake_suggestions.pending(self.root)
+        self.assertEqual(sorted(x["title"] for x in waiting), ["研讨旅程功能方案", "验收2.2版本"])
+        self.assertTrue(any("杨奕菲" in (x["quote"] or "") for x in waiting), "who asked, in the words kept with it")
+        self.assertEqual(said["skipped"], 2, "the attendee list and the one already done")
+        again = docmentions.route(self.root, self.state, rows, mentions)
+        self.assertEqual(len(intake_suggestions.pending(self.root)), 2, "offered once")
+        twin = [{**mentions[1], "title": "验收2.2版本相关内容", "url": "https://x/docx/I"}]   # the same meeting's other minutes
+        self.assertEqual(docmentions.route(self.root, self.state, rows, twin)["offered"], [], "the same to-do from the other minutes: once")
+        self.assertEqual(len(thread.history(self.root, ["rec178"])["rec178"]["messages"]), 1, "said once")
+        self.assertEqual(again["merged"], [(178, "发布实习生招聘")])
+
+    def test_feishu_reads_the_documents_the_minutes_assistant_points_to_once(self):
+        client = Client(self.root)
+        config = Config(owner_open_id=ME, base_url="https://x.feishu.cn")
+        now = datetime(2026, 12, 2, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+        got = docmentions.feishu(config, client, self.state, now)
+        self.assertEqual({x["meeting"] for x in got}, {"AI项目例会"})
+        self.assertEqual(got[0]["doc"], "智能纪要：AI项目例会 2026年12月2日", "its name, not its first heading")
+        self.assertEqual(got[1]["url"], "https://x.feishu.cn/docx/JhxxdJLO6ooTvkxvbFxcGavMnMb")
+        self.assertFalse(any(c[:2] == ["im", "+chat-messages-list"] and "oc_boss" in c for c in client.calls), "only the assistants' chats")
+        fetches = sum(1 for c in client.calls if c[:2] == ["docs", "+fetch"])
+        self.assertEqual(docmentions.feishu(config, client, self.state, now), [], "a document already read is not read again")
+        self.assertEqual(sum(1 for c in client.calls if c[:2] == ["docs", "+fetch"]), fetches)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1932,7 +1932,8 @@ def fail(root, job, problem):
     if job["kind"] == "donecheck":   # nothing waits on it: the same items are looked at again next round, quietly
         activity.log(root, "detect", "看你的事办完没有：这一轮没做成，下一轮再看", detail=str(problem)[:300], status="deferred", ref=job["id"])
         return {"ok": False, "status": "failed", "problem": str(problem)[:300]}
-    activity.log(root, "error", f"{job.get('title') or job['kind']}：没做成", detail=str(problem)[:300], status="failed")
+    activity.log(root, "error", f"{job.get('title') or job['kind']}：没做成", detail=str(problem)[:300], status="failed",
+                 ref=str((job.get("ref") or {}).get("record_id") or ""))   # an item's work: the item it was about
     try:
         key = f"job-failed:{job['id']}:{job.get('rounds', 0)}"
         if job["kind"] == "chat":
