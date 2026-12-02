@@ -871,5 +871,5 @@ export const chatActions = {
   quickNewProject, xbDocument, xbAddFiles, xbBlank, xbCopy, xbDrag, xbDrop, xbDropFiles, xbEditCancel,
   xbEditStart, xbFolderUndo, xbMemUndo, xbInput, xbKey, xbMenuKey, xbMenuList, xbMenuToggle, xbNew, xbOpenWork, xbPaste,
   xbPick, xbPrimary, xbResume, xbItemModel, xbSetModel, xbStop, xbSwapPref, xbSwitch, xbTry, xbWithdraw,
-  xbWorkReply,
+  xbWorkReply, xbToEnd,
 };
