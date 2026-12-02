@@ -417,13 +417,14 @@ function srcSetup(){   // what the background reported, plus a source chosen a m
   return {order,jobs:v.jobs||{},names:v.names||{},busy:!!v.busy};
 }
 const ssActive=j=>["checking","installing","waiting"].includes((j||{}).state);
-function ssButton(key,j){   // what the owner can do about this one right now
-  if(j.state==="failed") return `<button class="btn" onclick="srcStart('${key}')">重试</button>`;
+function ssButton(key,j){   // what the owner can do about this one right now; one that is stuck can also be let go (不接了)
+  const off=`<button class="btn ghost" onclick="srcOff('${key}')">不接了</button>`;
+  if(j.state==="failed") return `<button class="btn" onclick="srcStart('${key}')">重试</button>${off}`;
   if(j.state==="needs"){
     const a=String(j.action||"retry");
-    if(a==="perm:fda") return `<button class="btn pri" onclick="permGo('fda')">去打开</button>`;
-    if(a.startsWith("open:")) return `<button class="btn pri" onclick="srcFill('${esc(a.slice(5))}')">去填写</button>`;
-    return `<button class="btn pri" onclick="srcStart('${key}')">去接入</button>`;
+    if(a==="perm:fda") return `<button class="btn pri" onclick="permGo('fda')">去打开</button>${off}`;
+    if(a.startsWith("open:")) return `<button class="btn pri" onclick="srcFill('${esc(a.slice(5))}')">去填写</button>${off}`;
+    return `<button class="btn pri" onclick="srcStart('${key}')">去接入</button>${off}`;
   }
   return j.state?"":`<button class="btn pri" onclick="srcStart('${key}')">开始</button>`;
 }
@@ -441,11 +442,38 @@ function srcProgress(keys){   // 新手引导和「数据接入」页：开着�
   if(busy) srcPoll();
   return `<div class="ss-list" role="status"><div class="ss-head"><b>接入进度</b><span>${done===keys.length?"全部已接入":`已接入 ${done} / ${keys.length}`}${busy?" · 正在进行":""}</span></div>${keys.map(srcJobRow).join("")}</div>`;
 }
-/* 顶部卡片：开着却没接好的来源（后台查出来的也在这），说清缺什么、点哪里补 */
+/* 顶部卡片：开着却没接好的来源（后台查出来的也在这），说清缺什么、点哪里补。
+   「数据接入」页和新手引导里本来就有同样的一行（接入进度），那里不再叠一张；收起的这次打开超级清单期间不再出现，
+   之后又有别的来源出问题时只显示新的那个 */
+const SS_HIDDEN="xinxiang-ss-hidden";
+function ssHidden(){
+  const who=(D.gate||{}).user||"";
+  if(!S.ssHidden||S.ssHidden.who!==who){ let keys=[]; try{ keys=JSON.parse(sessionStorage.getItem(`${SS_HIDDEN}:${who}`)||"[]"); }catch{}
+    S.ssHidden={who,keys:new Set(Array.isArray(keys)?keys:[])}; }
+  return S.ssHidden.keys;
+}
+const onToolPage=()=>S.view==="sys"&&(SET_ALIAS[S.setTab]||S.setTab||"ai")==="tool";
+function ssProblems(){ const v=srcSetup(); return (v.order||[]).filter(k=>["needs","failed"].includes(((v.jobs||{})[k]||{}).state)); }
 function setupCard(){
-  const v=srcSetup(), bad=(v.order||[]).filter(k=>["needs","failed"].includes(((v.jobs||{})[k]||{}).state));
-  if(!bad.length||S.ssHide||S.ob) return "";
-  return `<div class="perm-card ss-card" role="alert"><div class="perm-h"><b>需要你处理：${bad.length} 个来源没接好</b><button class="lnk" onclick="S.ssHide=true;render()">先收起</button></div><div class="ss-list">${bad.map(srcJobRow).join("")}</div></div>`;
+  const hidden=ssHidden(), bad=ssProblems().filter(k=>!hidden.has(k));
+  if(!bad.length||S.ob||onToolPage()) return "";
+  return `<div class="perm-card ss-card" role="alert"><div class="perm-h"><b>需要你处理：${bad.length} 个来源没接好</b><button class="lnk" onclick="srcHide()">先收起</button></div><div class="ss-list">${bad.map(srcJobRow).join("")}</div></div>`;
+}
+function srcHide(){
+  const hidden=ssHidden();
+  for(const k of ssProblems()) hidden.add(k);
+  try{ sessionStorage.setItem(`${SS_HIDDEN}:${S.ssHidden.who}`,JSON.stringify([...hidden])); }catch{}
+  render();
+}
+async function srcOff(key){   // 不接了: its switch goes off, it is no longer connected or asked about; 「接入」 brings it back
+  if(!LIVE) return toast("演示模式下不能改");
+  const name=(srcSetup().names||{})[key]||SS_NAMES[key]||key, v=srcSetup();
+  D.settings={...(D.settings||{}),["want_"+key]:false,sourcesetup:{...v,order:(v.order||[]).filter(k=>k!==key)}};
+  if(S.sourceDialog===key) S.sourceDialog=null;
+  render();
+  try{ ssApply(await api("/api/sources/setup",{op:"off",key},20000)); toast(`已不接${name}，以后想接在「设置 → 数据接入」里再点「接入」`); }
+  catch(e){ toast(e.message||"没改成，稍后再试"); }
+  load();
 }
 function ssApply(r){ if(r&&r.order) D.settings={...(D.settings||{}),sourcesetup:{order:r.order,jobs:r.jobs||{},names:r.names||{},busy:!!r.busy}}; }
 async function srcStart(key){
@@ -460,9 +488,34 @@ async function srcAuto(){
   if(!LIVE) return;
   try{ ssApply(await api("/api/sources/setup",{op:"auto"},20000)); render(); srcPoll(); }catch(e){}
 }
-function srcFill(id){   // a token / account only the owner has: the place where it is filled in
-  if(S.ob){ if(typeof obSource==="function"&&["wecom","dingtalk","mail","telegram"].includes(id)) return obSource(id); }
-  S.ob=null; S.setTab="tool"; S.srcOpen={...(S.srcOpen||{}),[id]:true}; go("sys");
+/* 去填写: a token / account only the owner has. Its form is opened and the cursor put in the first box:
+   in the guide in a dialog over it (the guide stays), elsewhere on 设置 → 数据接入, its card opened and scrolled to */
+const FILL_FORM={slack:()=>{S.slackPaste=true;}, telegram:()=>{S.tgForm=S.tgForm||{};}, mail:()=>{S.mailForm=S.mailForm||{};}};
+const fillable=id=>DIRECT_SOURCES.includes(id)||id==="slack"||id==="jira"||!!CONTEXT_DESC[id];
+function fillRows(id,s){   // the same rows as the source's card on 数据接入
+  if(DIRECT_SOURCES.includes(id)) return directSourceRows(id,s);
+  if(id==="slack") return slackRow(s);
+  if(id==="jira") return jiraRow(s);
+  return contextRows(id,D.settings||{});
+}
+function srcFill(id){
+  (FILL_FORM[id]||(()=>{ if(CONTEXT_DESC[id]) S.ctxForm=id; }))();
+  if(S.ob&&fillable(id)){ S.sourceDialog=id; render(); return srcFocus("#ai-dialog"); }
+  S.ob=null; S.sourceDialog=null; S.setTab="tool"; S.srcOpen={...(S.srcOpen||{}),[id]:true};
+  if(S.view!=="sys") go("sys"); else render();
+  srcFocus(`.src-card[data-src="${id}"]`);
+}
+function srcFocus(sel){   // scroll the form into sight and put the cursor in its first box (no box: its main button)
+  const box=document.querySelector(sel); if(!box?.querySelector) return;
+  const body=box.querySelector(".src-body")||box;
+  const field=[...body.querySelectorAll("input:not([type=hidden]):not(:disabled),textarea:not(:disabled)")].find(x=>x.getClientRects().length)
+    ||[...body.querySelectorAll("button.btn.pri:not(:disabled)")].find(x=>x.getClientRects().length);
+  if(box.classList.contains("src-card")){
+    scrollInPane(box,"start");
+    if(field) scrollInPane(field,"nearest");
+    box.classList.remove("src-flash"); void box.offsetWidth; box.classList.add("src-flash");
+  }
+  field?.focus({preventScroll:true});
 }
 function srcPoll(){   // while something is being connected: look every second and a half
   if(S.ssPolling||!LIVE) return; S.ssPolling=true;
@@ -758,9 +811,9 @@ function providerEdit(id,model){
 }
 function sourceDialog(){
   const id=S.sourceDialog, s=D.system||{};
-  const undo=!srcStatus(id,D.settings,s)[0]&&s[id]?.connect?.state!=="doing"
+  const undo=!CONTEXT_DESC[id]&&!srcStatus(id,D.settings,s)[0]&&s[id]?.connect?.state!=="doing"
     ?`<div class="vendor-actions"><button class="lnk" onclick="setSetting('want_${id}',false);closeAiDialog()">取消选择</button></div>`:"";
-  return aiDialog(SRC_LABELS[id],directSourceRows(id,s)+undo);
+  return aiDialog(srcName(id,D.settings||{}),fillRows(id,s)+undo);
 }
 function closeAiDialog(){
   if(S.providerBusy) return;
@@ -1806,14 +1859,14 @@ function toolPage(st,s){
      +setRow("读会议","开完会从录音文字里找出你的事。",toggle("meeting_watch_enabled",on.meetings))
      +setRow("读聊天","从私聊和群里找出别人找你的事。",toggle("chat_watch_enabled",on.chats))
      +setRow("读飞书任务","分给你的飞书任务同步进来。",toggle("feishu_tasks_enabled",on.tasks));
-  const rowsOf={wechat:()=>wechatRows(st,s),feishu:()=>feishu,slack:()=>slackRow(s),jira:()=>jiraRow(s)};
-  for(const k of DIRECT_SOURCES) rowsOf[k]=()=>S.sourceDialog===k?"":directSourceRows(k,s);
+  const rowsOf={wechat:()=>wechatRows(st,s),feishu:()=>feishu,slack:()=>S.sourceDialog==="slack"?"":slackRow(s),jira:()=>S.sourceDialog==="jira"?"":jiraRow(s)};
+  for(const k of DIRECT_SOURCES) rowsOf[k]=()=>S.sourceDialog===k?"":directSourceRows(k,s);   // its form is open in the dialog: one copy of each box
   const rank=id=>srcStatus(id,st,s)[0]?0:srcPending(id,st)?1:2;   // 组内：已接入在前，没接完的其次
   const groups=SRC_GROUPS.map(([title,ids])=>{
     const list=ids.filter(id=>rowsOf[id]||isCtxSrc(id,st)).map((id,i)=>[id,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(([id])=>id);
     if(!list.length) return "";
     const conn=list.filter(id=>srcStatus(id,st,s)[0]).length;
-    return `<div class="src-group"><div class="src-group-hd"><span>${title}</span><span class="cnt" title="已接入 ${conn} 个，共 ${list.length} 个">${conn}/${list.length}</span></div><div class="src-cards">${list.map(id=>srcCard(id,srcName(id,st),st,s,rowsOf[id]?rowsOf[id]():contextRows(id,st))).join("")}</div></div>`;
+    return `<div class="src-group"><div class="src-group-hd"><span>${title}</span><span class="cnt" title="已接入 ${conn} 个，共 ${list.length} 个">${conn}/${list.length}</span></div><div class="src-cards">${list.map(id=>srcCard(id,srcName(id,st),st,s,rowsOf[id]?rowsOf[id]():S.sourceDialog===id?"":contextRows(id,st))).join("")}</div></div>`;
   }).join("");
   const anyCtx=Object.keys(CONTEXT_DESC).some(k=>srcStatus(k,st,s)[0]);
   const cards=[...Object.keys(rowsOf),...Object.keys(CONTEXT_DESC)];   // 来源自己的问题在它那张卡上说（卡变红并展开），不在页顶重复
@@ -1960,7 +2013,7 @@ export const settingsActions = {
   setWorkRoot,
   contextAction,
   addCodexApi, addSkipChat, bugClose, bugHandIn, bugOp, bugOpen, bugSave, checkCindy, checkModels,
-  checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo, permCheck, permGo, permQuiet, permSwitch, srcAuto, srcFill, srcStart,
+  checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo, permCheck, permGo, permQuiet, permSwitch, srcAuto, srcFill, srcHide, srcOff, srcStart,
   feedbackMailto, fetchProviderModels, fixTab, jiraOff, jiraOn, jiraOther, jiraProjects, jiraSync,
   jiraTitle, loadUsage, mailAdd, mailApi, mailOauth, mailOauthStop, mailPick, mailProbe,
   mailRemove, mailTest, mcpAct, mcpCancelOff, mcpLoad, notionOn, openFix, openSub, pickApiModel, pickStore, providerAction, providerEdit,

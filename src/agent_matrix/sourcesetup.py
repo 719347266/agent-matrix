@@ -511,7 +511,40 @@ def enabled(root, config=None):
         on["context"] = bool(context_sources.auth.enabled(Path(root)))
     except Exception:
         pass
-    return [k for k in ORDER if on.get(k)]
+    off = set(_setting(root, OFF, []) or [])   # 「不接了」: left alone until the owner chooses it again
+    return [k for k in ORDER if on.get(k) and (k not in off or want(k))]
+
+
+OFF = "sourcesetup_off"
+SWITCHES = {"wechat": "wechat_enabled", "wecom": "wecom_enabled", "dingtalk": "dingtalk_enabled",
+            "telegram": "telegram_enabled", "mail": "mail_enabled"}
+
+
+def turn_off(root, key):
+    """「不接了」: the owner does not want this source now. Its switch goes off (what it already read stays, a saved
+    token or account is kept), it is no longer connected in the background and no longer asked about. Choosing it
+    again (「接入」, its switch) brings it back."""
+    if key not in CONNECT:
+        raise ValueError("不认识要停的是什么。")
+    if key not in ("context", "ai"):
+        _set(root, "want_" + key, False)
+    if key in SWITCHES:
+        from .config import load, save
+        path = Path(root) / "config.yaml"
+        config = load(path)
+        if getattr(config, SWITCHES[key], False):
+            setattr(config, SWITCHES[key], False)
+            save(path, config)
+    off = set(_setting(root, OFF, []) or [])
+    if key not in off:
+        _set(root, OFF, sorted(off | {key}))
+
+
+def turn_on(root, key):
+    """Chosen again: it is connected and asked about as before."""
+    off = set(_setting(root, OFF, []) or [])
+    if key in off:
+        _set(root, OFF, sorted(off - {key}))
 
 
 def running(key):

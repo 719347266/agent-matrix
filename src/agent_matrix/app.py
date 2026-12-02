@@ -1911,7 +1911,12 @@ class Handler(BaseHTTPRequestHandler):
                     if key not in ("context", "ai"):   # asking to connect it is choosing it
                         from . import thread
                         thread.set_setting(root, "want_" + key, True)
+                    setup.turn_on(root, key)
                     setup.start(root, key, interactive=True)
+                elif op == "off":   # 不接了: its switch off, no longer connected or asked about
+                    if key not in setup.CONNECT:
+                        return self._send(400, {"ok": False, "reply": "不认识要停的是什么。"})
+                    setup.turn_off(root, key)
                 elif op == "auto":
                     setup.auto(root, interactive=True)
                 return self._send(200, {"ok": True, **setup.view(root)})

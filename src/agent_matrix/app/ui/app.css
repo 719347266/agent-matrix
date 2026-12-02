@@ -1979,3 +1979,6 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .ss-bar.busy i{animation:ss-slide 1.4s ease-in-out infinite}@keyframes ss-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 .eng-state.busy{color:var(--blue,#2b6fe8)}.eng-state.warn{color:var(--amber,#c77700)}
 .ss-card .ss-list{background:transparent;border:0;padding:0;margin:6px 0 0}
+/* 去填写：跳到的那张来源卡闪一下，看得出是这里 */
+.src-card.src-flash{animation:src-flash 1.8s ease-out}@keyframes src-flash{0%,35%{box-shadow:0 0 0 3px var(--blue-soft),0 0 0 1px var(--blue)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.src-card.src-flash{animation:none;box-shadow:0 0 0 1px var(--blue)}}

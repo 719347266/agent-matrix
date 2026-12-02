@@ -539,5 +539,48 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
     assert.doesNotMatch(perm.run("obView()"),/ob-perms[\s\S]*<div class="k">通知/, "通知 has its own step");
     perm.run('S.ob=null');
   }
+  { // 顶部「需要你处理」卡片：去填写把光标放进那个来源的填写框；先收起这次打开期间不再出现；每个来源都能「不接了」
+    let said=[]; const storage=new Map();
+    const stuck={order:["wecom","slack","jira"],names:{},busy:false,jobs:{wecom:{state:"needs",step:"企业微信要扫码登录：点「去接入」",action:"retry"},
+      slack:{state:"needs",step:"要你粘贴 Slack 的 User Token（xoxp- 开头）",action:"open:slack"},jira:{state:"failed",step:"接入失败",error:"Jira 读不到",action:"retry"}}};
+    const card=await harness(async(url,opts)=>{
+      if(url==="/api/state")return response({...clone(base),settings:{want_slack:true,want_jira:true,want_wecom:true,sourcesetup:stuck}});
+      const body=JSON.parse(opts.body); said.push([url,body]);
+      if(url==="/api/sources/setup"&&body.op==="off")return response({ok:true,order:stuck.order.filter(k=>k!==body.key),jobs:stuck.jobs,names:{},busy:false});
+      return response({ok:true,...stuck});
+    },storage);
+    await card.run("load()");
+    card.run('S.view="all"; S.ob=null');
+    let top=card.run("setupCard()");
+    assert.match(top,/3 个来源没接好[\s\S]*onclick="srcHide\(\)">先收起/);
+    assert.match(top,/srcStart\('wecom'\)">去接入<\/button><button class="btn ghost" onclick="srcOff\('wecom'\)">不接了/);
+    assert.match(top,/srcFill\('slack'\)">去填写<\/button><button class="btn ghost" onclick="srcOff\('slack'\)">不接了/);
+    assert.match(top,/srcStart\('jira'\)">重试<\/button><button class="btn ghost" onclick="srcOff\('jira'\)">不接了/);
+    assert.equal(card.run('S.view="sys"; S.setTab="tool"; setupCard()'),"", "数据接入 lists the same rows (接入进度): no second copy above them");
+    assert.equal(card.run('S.view="all"; S.ob={step:1}; setupCard()'),"", "the guide has its own 接入进度");
+    card.run('S.ob=null; srcFill("slack")');
+    assert.equal(card.run('JSON.stringify([S.view,S.setTab,S.srcOpen.slack,S.slackPaste,S.sourceDialog])'),'["sys","tool",true,true,null]', "去填写: 数据接入, Slack's card open with its token box");
+    assert.match(card.run('slackRow(D.system||{})'),/id="slacktok"/, "the box itself is there, not behind 「直接粘贴」");
+    card.run('S.view="all"; S.ob={step:OB.findIndex(x=>x.key==="tools")}; srcFill("jira")');
+    assert.equal(card.run("S.sourceDialog"),"jira", "in the guide: the form opens over it, the guide stays");
+    assert.ok(card.run("!!S.ob"));
+    assert.match(card.run("sourceDialog()"),/id="jirasite"/);
+    card.run('closeAiDialog(); S.ob=null; S.view="all"; srcFill("telegram")'); assert.ok(card.run("!!S.tgForm"), "telegram: its form is open");
+    card.run('srcFill("mail")'); assert.ok(card.run("!!S.mailForm"), "mail: its form is open");
+    card.run('srcFill("google_workspace")'); assert.equal(card.run("S.ctxForm"),"google_workspace", "Google 等资料: its form is open");
+    card.run('S.view="all"; srcHide()');
+    assert.equal(card.run("setupCard()"),"", "先收起 hides it at once");
+    assert.deepEqual(JSON.parse(storage.get("xinxiang-ss-hidden:test-owner")).sort(),["jira","slack","wecom"], "kept for this session (a reload of the page)");
+    const again=await harness(async(url)=>response({...clone(base),settings:{sourcesetup:{...stuck,order:[...stuck.order,"mail"],jobs:{...stuck.jobs,mail:{state:"needs",step:"要你添加一个邮箱",action:"open:mail"}}}}}),storage);
+    await again.run("load()"); again.run('S.view="all"; S.ob=null');
+    top=again.run("setupCard()");
+    assert.match(top,/1 个来源没接好[\s\S]*srcFill\('mail'\)/, "same session (the page reloaded): the ones put away stay away, a new one shows");
+    assert.doesNotMatch(top,/'slack'|'jira'|'wecom'/);
+    said=[];
+    await card.run('srcOff("slack")');
+    assert.equal(JSON.stringify(said.find(([u])=>u==="/api/sources/setup")[1]),'{"op":"off","key":"slack"}');
+    assert.equal(card.run("D.settings.want_slack"),false);
+    assert.doesNotMatch(card.run('S.ssHidden.keys.clear(); setupCard()'),/'slack'/, "不接了: it is gone from the card");
+  }
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

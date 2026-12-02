@@ -276,6 +276,43 @@ class WhatIsOn(Base):
         start.assert_called_once_with(self.root, "slack", interactive=False)
 
 
+class LetGo(Base):
+    """「不接了」: one the owner does not want now is switched off and no longer connected or asked about."""
+
+    def test_its_switch_goes_off_and_it_is_no_longer_asked_about(self):
+        set_setting(self.root, "want_slack", True)
+        cfg = load(self.root / "config.yaml")
+        cfg.slack_token, cfg.wecom_enabled = "xoxp-kept", True
+        save(self.root / "config.yaml", cfg)
+        set_setting(self.root, ss.KEY + "slack", {"state": "failed", "step": "接入失败", "error": "Slack 读不到", "action": "retry"})
+        set_setting(self.root, ss.KEY + "wecom", {"state": "needs", "step": "企业微信要扫码登录", "action": "retry"})
+        self.assertEqual([p["key"] for p in ss.problems(self.root)], ["wecom", "slack"])
+        ss.turn_off(self.root, "slack")
+        ss.turn_off(self.root, "wecom")
+        self.assertEqual(ss.enabled(self.root), [])
+        self.assertEqual(ss.problems(self.root), [], "the card at the top has nothing left to ask")
+        cfg = load(self.root / "config.yaml")
+        self.assertFalse(cfg.wecom_enabled, "a source with a switch: the switch is off")
+        self.assertEqual(cfg.slack_token, "xoxp-kept", "a saved token is kept (断开 is a separate, deliberate step)")
+        with patch.object(ss, "start") as start:
+            ss.auto(self.root, interactive=False)
+        start.assert_not_called()
+
+    def test_choosing_it_again_brings_it_back(self):
+        cfg = load(self.root / "config.yaml")
+        cfg.slack_token = "xoxp-kept"
+        save(self.root / "config.yaml", cfg)
+        ss.turn_off(self.root, "slack")
+        self.assertNotIn("slack", ss.enabled(self.root))
+        set_setting(self.root, "want_slack", True)   # 「接入」 / its switch on
+        self.assertIn("slack", ss.enabled(self.root))
+        set_setting(self.root, "want_slack", False)
+        ss.turn_on(self.root, "slack")
+        self.assertIn("slack", ss.enabled(self.root), "a token it already has: read again once chosen again")
+        with self.assertRaises(ValueError):
+            ss.turn_off(self.root, "nope")
+
+
 class Api(Base):
     def test_start_and_watch(self):
         import http.client
@@ -319,6 +356,13 @@ class Api(Base):
             self.assertEqual(post("/api/sources/setup", {})[1]["jobs"]["feishu"]["state"], "ok")
             status, got = post("/api/setup", {"what": "feishu"})
             self.assertTrue(got.get("runner"), "the old 「接入」 button is connected by 小清 itself, not an AI in a terminal")
+            status, got = post("/api/sources/setup", {"op": "off", "key": "feishu"})
+            self.assertEqual((status, got["order"]), (200, []), "不接了: no longer connected or asked about")
+            status, got = post("/api/sources/setup", {"op": "start", "key": "feishu"})
+            self.assertEqual(got["order"], ["feishu"], "choosing it again brings it back")
+            gate_open.set()
+            self.wait("feishu")
+        self.assertEqual(post("/api/sources/setup", {"op": "off", "key": "nope"})[0], 400)
         self.assertEqual(post("/api/sources/setup", {"op": "start", "key": "nope"})[0], 400)
         self.assertIn("sourcesetup", app.build_state(self.root)["settings"])
 
