@@ -58,6 +58,39 @@ class Trouble(unittest.TestCase):
         self.assertIn("提不出来", meeting["impact"])
         self.assertEqual(meeting["why"], "飞书调用失败（no_permission）", "the reason as it was")
 
+    def test_what_mends_by_itself_does_not_disturb_the_owner(self):
+        activity.log(self.root, "error", "后台定时任务出错：docmentions", detail="FeishuError 3380002 doc not readable", status="failed", ref="job:docmentions")
+        self.assertEqual(activity.troubles(self.root), [], "failed once, not tried again yet: not shown")
+        activity.log(self.root, "error", "后台定时任务出错：docmentions", detail="FeishuError 3380002 doc not readable", status="failed", ref="job:docmentions")
+        [x] = activity.troubles(self.root)
+        self.assertEqual(x["plain"], "读取文档里 @ 你的提醒失败", "said as what it is to the owner")
+        self.assertEqual(x["title"], "后台定时任务出错：docmentions", "the name it was logged with stays, for 详情")
+        self.assertEqual(x["count"], 2, "the same failure again is one line in the log, counted twice")
+        self.assertIn("3380002", x["log"][-1])
+        self.assertTrue(x["code"] and all(Path(f).is_file() for f in x["code"]) and x["code"][0].endswith("docmentions.py"),
+                        "where in this program, for the AI asked to look into it")
+        activity.log(self.root, "detect", "后台定时任务出错：docmentions", status="ok")   # worked again
+        self.assertEqual(activity.troubles(self.root), [])
+        for _ in range(2):   # and failed again since: the folded line moves on, after the success
+            activity.log(self.root, "error", "后台定时任务出错：docmentions", detail="FeishuError 3380002 doc not readable", status="failed", ref="job:docmentions")
+        self.assertEqual(len(activity.troubles(self.root)), 1)
+
+    def test_what_only_the_owner_can_mend_shows_at_once_and_one_cause_is_one_entry(self):
+        for step in ("代做 check 出错", "回复处理（poll）出错", "后台定时任务出错：snapshot"):
+            activity.log(self.root, "error", step, detail="飞书机器人授权不可用。", status="failed")
+        [x] = activity.troubles(self.root)
+        self.assertEqual((x["plain"], x["fix"], x["count"]), ("飞书授权失效，需要重新授权", "tab:tool", 3))
+        self.assertTrue(x["owner"])
+        self.assertNotIn("出错", x["plain"])
+        activity.log(self.root, "error", "会议 prepare 出错", detail="飞书调用失败（no_permission）", status="failed")
+        self.assertIn("整理会议失败", [t["plain"] for t in activity.troubles(self.root)], "no permission: only the owner can give it")
+
+    def test_plain_titles_have_no_inner_names(self):
+        for logged, plain in [("后台定时任务出错：chats", "读取飞书聊天失败"), ("代做 check 出错", "检查要提前准备的事项失败"),
+                              ("聊天 validate 出错", "整理聊天里的待办失败"), ("回复处理（poll）出错", "读取你的回复失败"),
+                              ("会议待办入表没成功", "会议待办没写进表格"), ("提取聊天待办：没做成", "「提取聊天待办」这一步没做完")]:
+            self.assertEqual(activity.plain_title(logged), plain)
+
 
 if __name__ == "__main__":
     unittest.main()

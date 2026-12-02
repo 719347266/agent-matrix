@@ -927,7 +927,22 @@ function reset(item) {
   assert.match(hp,/<b>提取聊天待办<\/b><span>影响：AI 暂时没在做事项<\/span>/, "what happened, then what it stops");
   assert.doesNotMatch(hp,/执行失败/, "no vague 执行失败");
   assert.match(hp,/onclick="healthFix\('tab','ai'\)">去看 AI 引擎</, "one button that goes where it is fixed");
-  assert.match(hp,/<details class="hl-det"><summary>详情<\/summary><div><b>原因<\/b><span>Claude 的额度用完了，21:30 恢复（没有提取出结果）<\/span><\/div><div><b>发生时间<\/b><span>[^<]*，近 1 小时 3 次/);
+  assert.match(hp,/<details class="hl-det"><summary>详情<\/summary><div><b>原因<\/b><span>Claude 的额度用完了，21:30 恢复（没有提取出结果）<\/span><\/div><div><b>发生时间<\/b><span>[^<]*，近 3 小时 3 次/);
+  // every row: the AI can be asked to fix it or to look into it; what it is given is the reason, the log and where in the code
+  assert.match(hp,/onclick="healthAI\('fix',0\)">让 AI 去修<\/button><button class="btn" onclick="healthAI\('check',0\)">让 AI 去查</);
+  evaluate(`D.system.errors=[{what:"后台定时任务",title:"后台定时任务出错：docmentions",plain:"读取文档里 @ 你的提醒失败",why:"FeishuError 3380002 doc not readable",count:2,
+    last:new Date(Date.now()-600000).toISOString(),impact:"后台这一项暂停了，其他功能照常",fix:"tab:runlog",ref:"job:docmentions",
+    log:["12-02 12:33 后台定时任务出错：docmentions：FeishuError 3380002"],code:["/app/src/agent_matrix/docmentions.py"]}]`);
+  hp = evaluate("healthPanel()");
+  assert.match(hp,/<b>读取文档里 @ 你的提醒失败<\/b>/, "the title says what it is, in plain words");
+  assert.doesNotMatch(hp.split('<details')[0],/docmentions|FeishuError|3380002/, "names and codes only inside 详情");
+  assert.match(hp,/<details class="hl-det">[\s\S]*3380002/, "the code is still there, folded");
+  const ask = evaluate("healthBrief(healthIssues()[0],'fix')"), look = evaluate("healthBrief(healthIssues()[0],'check')");
+  assert.match(ask,/^请帮我把这个问题修好/); assert.match(ask,/原因（原文）：FeishuError 3380002/); assert.match(ask,/最近的记录：\n12-02 12:33/);
+  assert.match(ask,/相关代码（只读参考）：\/app\/src\/agent_matrix\/docmentions.py/); assert.match(ask,/相关：后台检查 docmentions/);
+  assert.match(look,/只查不改/); assert.doesNotMatch(look,/修好/);
+  const rows = evaluate("S.health=true; D.system.errors=[]; healthPanel()").split('<div class="hl">').slice(1);
+  assert.ok(rows.length && rows.every(r=>/让 AI 去修[\s\S]*让 AI 去查/.test(r) || /运行正常/.test(r)), "every anomaly has both buttons");
   evaluate(`D.items.push({n:301,rid:"recFAIL1",title:"写周报",who:"AI",status:"进行中"});
     D.system.errors=[{what:"写周报",title:"写周报：没做成",why:"模型没有响应",count:1,last:new Date(Date.now()-60000).toISOString(),impact:"这件事没有往下做，30 分钟后自动再试",fix:"item:recFAIL1",ref:"recFAIL1"}]`);
   assert.match(evaluate("healthPanel()"),/onclick="healthFix\('item',301\)">打开事项 #301</, "about one item: open it");

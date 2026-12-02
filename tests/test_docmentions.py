@@ -17,6 +17,7 @@ MINUTES = f"""# 智能纪要：AI项目例会 2026年12月2日
 - [ ] 验收2.2版本：完成2.2版本相关功能的验收工作，将表中对应状态修改为待验收（来自杨奕菲） <cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
 - [ ] 发布实习生招聘：制作实习生招聘海报，通过内部矩阵号发布招聘信息（来自田沐） <cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
 - [ ] 研讨旅程功能方案：共同研讨旅程功能后续的处理方案 <cite type="user" user-id="{OTHER}" user-name="李瑞轩"></cite><cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
+- [ ] 配置运营日报：调整运营日报自动推送配置（来自田沐） <cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
 - [x] 已经做完的事：不用再提（来自田沐） <cite type="user" user-id="{ME}" user-name="麦鹏辉"></cite>
 - [ ] 别人的事：和我无关 <cite type="user" user-id="{OTHER}" user-name="李瑞轩"></cite>
 """
@@ -61,7 +62,8 @@ class DocMentions(unittest.TestCase):
         self.assertEqual([(x["title"], x["by"], x["todo"], x["done"], x["shared"]) for x in lines], [
             ("参会人", "", False, False, True),   # the attendee list
             ("验收2.2版本", "杨奕菲", True, False, False), ("发布实习生招聘", "田沐", True, False, False),
-            ("研讨旅程功能方案", "", True, False, True), ("已经做完的事", "田沐", True, True, False)])
+            ("研讨旅程功能方案", "", True, False, True), ("配置运营日报", "田沐", True, False, False), ("已经做完的事", "田沐", True, True, False)])
+        self.assertEqual([x["lead"] for x in lines if x["todo"]], [True, True, False, True, True], "李瑞轩 is named first: theirs to lead")
         self.assertEqual(lines[1]["text"], "完成2.2版本相关功能的验收工作，将表中对应状态修改为待验收")
 
     def test_the_same_thing_goes_into_its_item_the_rest_waits_for_the_owner(self):
@@ -75,19 +77,32 @@ class DocMentions(unittest.TestCase):
         self.assertEqual((note["from"], note["kind"]), ("system", "say"))
         self.assertIn("文档「智能纪要：AI项目例会 2026年12月2日」（智能纪要助手 2026-12-02 11:29）里 @ 了你（田沐 提的）", note["text"])
         self.assertIn("制作实习生招聘海报", note["text"])
-        self.assertEqual(said["offered"], ["验收2.2版本（可能是 #179）", "研讨旅程功能方案"], "not made into items: the owner takes or leaves them")
-        self.assertTrue(any("可能就是 #179「验收 2.2 弹窗」" in x["source"] for x in intake_suggestions.pending(self.root)),
-                        "not sure it is the same: said, and left to the owner")
+        self.assertEqual(said["offered"], ["「AI项目例会」里分给你的 2 件事（可能已有 #179）"], "one meeting, one entry; not made into items")
         waiting = intake_suggestions.pending(self.root)
-        self.assertEqual(sorted(x["title"] for x in waiting), ["研讨旅程功能方案", "验收2.2版本"])
-        self.assertTrue(any("杨奕菲" in (x["quote"] or "") for x in waiting), "who asked, in the words kept with it")
-        self.assertEqual(said["skipped"], 2, "the attendee list and the one already done")
+        self.assertEqual(len(waiting), 1)
+        self.assertIn("#179 可能已经是其中的事", waiting[0]["source"], "not sure it is the same: said, and left to the owner")
+        fields = self.state.db.execute("SELECT fields FROM intake_suggestions").fetchone()[0]
+        self.assertIn("1. 验收2.2版本：完成2.2版本相关功能的验收工作", fields)
+        self.assertIn("可能就是 #179「验收 2.2 弹窗」", fields)
+        self.assertIn("2. 配置运营日报：调整运营日报自动推送配置（田沐 提）", fields)
+        self.assertTrue("杨奕菲" in (waiting[0]["quote"] or ""), "who asked, in the words kept with it")
+        self.assertEqual(said["skipped"], 3, "the attendee list, the one already done, and the shared one 李瑞轩 leads")
         again = docmentions.route(self.root, self.state, rows, mentions)
-        self.assertEqual(len(intake_suggestions.pending(self.root)), 2, "offered once")
+        self.assertEqual(len(intake_suggestions.pending(self.root)), 1, "offered once")
+        self.assertEqual(again["offered"], [])
         twin = [{**mentions[1], "title": "验收2.2版本相关内容", "url": "https://x/docx/I"}]   # the same meeting's other minutes
         self.assertEqual(docmentions.route(self.root, self.state, rows, twin)["offered"], [], "the same to-do from the other minutes: once")
         self.assertEqual(len(thread.history(self.root, ["rec178"])["rec178"]["messages"]), 1, "said once")
-        self.assertEqual(again["merged"], [(178, "发布实习生招聘")])
+
+    def test_two_minutes_of_one_meeting_read_together_are_one_entry(self):
+        base = {"doc": "智能纪要：AI项目例会 2026年12月2日", "url": "https://x/docx/J", "at": "2026-12-02 11:29", "via": "智能纪要助手",
+                "meeting": "AI项目例会", "todo": True, "done": False, "shared": False, "lead": True, "by": "田沐", "line": "…"}
+        other = {**base, "doc": "智能纪要：项目版本迭代与运营工作讨论 2026年12月2日", "url": "https://x/docx/I", "meeting": "项目版本迭代与运营工作讨论"}
+        mentions = [{**base, "title": "验收2.2版本", "text": "完成验收"}, {**base, "title": "优化AI生成UI", "text": "符合 VI"},
+                    {**other, "title": "验收2.2版本相关内容", "text": "上午完成验收"}, {**other, "title": "整理复盘文档", "text": "会后整理"}]
+        said = docmentions.route(self.root, self.state, [], mentions)
+        self.assertEqual(said["offered"], ["「AI项目例会」里分给你的 3 件事"], "the second minutes' new to-do joins the first")
+        self.assertIn("和「智能纪要：项目版本迭代与运营工作讨论 2026年12月2日」是同一场会", intake_suggestions.pending(self.root)[0]["source"])
 
     def test_feishu_reads_the_documents_the_minutes_assistant_points_to_once(self):
         client = Client(self.root)

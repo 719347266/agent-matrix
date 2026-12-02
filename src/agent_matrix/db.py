@@ -202,6 +202,8 @@ SCHEMAS = {
     ], [
         "UPDATE events SET kind='learn',status='deferred' WHERE kind='error' AND status='failed' "
         "AND title LIKE '从你最近 %里学规矩：没做成'",
+    ], [
+        "ALTER TABLE events ADD COLUMN times INTEGER NOT NULL DEFAULT 1",   # the same failure again, folded into one line
     ]],
     "commands": [[
         """CREATE TABLE IF NOT EXISTS commands (

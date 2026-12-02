@@ -858,7 +858,7 @@ function clearAccountView(){
 
 export {
   XB_CHAT, XB_HOME, clearAccountView, conversationPane, itemSaid, itemXbOpen, loadChat, loadProjectFolder,
-  projectFolderPanel, xbAfter, xbChatCol, xbForItem, xbJobRow, xbLeaveItem, xbReq, xbSend, xbToEnd,
+  projectFolderPanel, xbAfter, xbChatCol, xbForItem, xbJobRow, xbLeaveItem, xbNew, xbReq, xbSend, xbToEnd,
   xiaoboPage,
 };
 

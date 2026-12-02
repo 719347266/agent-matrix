@@ -1,6 +1,6 @@
 import { choiceField } from "./choice.js";
 import {
-  XB_CHAT, XB_HOME, itemSaid, itemXbOpen, loadChat, loadProjectFolder, xbForItem, xbReq, xbSend,
+  XB_CHAT, XB_HOME, itemSaid, itemXbOpen, loadChat, loadProjectFolder, xbForItem, xbNew, xbReq, xbSend,
 } from "./chat.js";
 import {
   $, D, DEMO_N, DEMO_STEPS, LIVE, S, TODAY, addOpen, ago, announce, api, byN, clock, commands,
@@ -663,10 +663,8 @@ const SELF_MENDING=/没做成/;   // already listed from the log, with its reaso
 const FIX_TAB={ai:"去看 AI 引擎",tool:"去看数据接入",data:"去看数据与通知",work:"去看 AI 执行",runlog:"看运行日志"};
 function healthIssues(){
   const since=addDays(TODAY,-1), out=[], seen=new Set();
-  for(const e of (D.system||{}).errors||[]){   // from the activity log: real failures, each once, with what they stop
-    if(Date.now()-new Date(e.last).getTime()>3600000) continue;
-    out.push({at:e.last,text:e.title||stepName(e.what),why:e.why,count:e.count,impact:e.impact||"",fix:e.fix||"",ref:e.ref||""});
-  }
+  for(const e of (D.system||{}).errors||[])   // from the activity log: only what keeps failing or needs you, each cause once
+    out.push({at:e.last,text:e.plain||e.title||stepName(e.what),why:e.why,count:e.count,impact:e.impact||"",fix:e.fix||"",ref:e.ref||"",log:e.log||[],code:e.code||[]});
   for(const m of D.inbox||[]){
     const title=String(m.title||"");
     if(!TROUBLE_NOTE.test(title)||String(m.at||"").slice(0,10)<since) continue;
@@ -681,7 +679,7 @@ function healthIssues(){
     const impact=stalled?"会议和聊天里的新事项暂时进不来":/备份有一条没写进去/.test(title)?"这条改动没备份到表格，本机照常":"";
     out.push({id:m.id,at:m.at,text,you:youNotice(m)||(!!fix&&!stalled),detail:youNotice(m)?String(m.text||"").split("\n")[0]:"",why,links,fix,impact});
   }
-  for(const [k,v] of Object.entries((D&&D.broken)||{})) out.push({at:"",text:`页面模块「${k}」没加载出来`,why:String(v),impact:"这一块页面暂时看不了",fix:"reload"});
+  for(const [k,v] of Object.entries((D&&D.broken)||{})) out.push({at:"",text:"有一块页面没显示出来",why:`模块 ${k}：${v}`,impact:"这一块页面暂时看不了",fix:"reload"});
   return out;
 }
 /* the one button that fixes it */
@@ -699,12 +697,36 @@ async function healthFix(what,arg){
   if(what==="tab"){ S.setTab=arg; return go("sys"); }
   if(what==="backup"){ try{ const r=await api("/api/backup/retry",{}); toast(r.retried?`已重试 ${r.retried} 条备份`:"备份已重试"); }catch(e){ toast(e.message||"重试失败"); } return load(); }
 }
+/* 「让 AI 去修」「让 AI 去查」: what went wrong, as logged, handed to 小清 in a new conversation, which goes on there */
+const HEALTH_ASK={fix:"请帮我把这个问题修好。先查清原因；能自己处理的直接处理，要改程序或数据的，按你平常的做法交给 AI 去做（新建一件 AI 做的事项，把下面的原因、日志和代码位置写进背景）；只有我能做的（授权、登录、付费、开权限），用大白话告诉我缺什么、去哪里点。过程和结果都写在这段对话里。修好后，下一次运行成功时这条异常会自己消失。",
+  check:"请帮我查清这个问题，只查不改：不写动作、不改文件、不重跑会写东西的操作。结论写在这段对话里：发生了什么、是不是会自己恢复、影响到哪、要不要我做什么（要的话说清去哪里点）。"};
+function healthBrief(x,mode){
+  const plain=t=>String(t||"").replace(/<[^>]+>/g,"").replace(/&[a-z]+;/g," ").trim();
+  return [HEALTH_ASK[mode],"",`异常：${plain(x.text||x.title)}`,x.impact?`影响：${plain(x.impact)}`:"",x.why||x.detail?`原因（原文）：${plain(x.why||x.detail)}`:"",
+    x.at?`时间：${fullTime(x.at)}${x.count>1?`，近 3 小时 ${x.count} 次`:""}`:"",x.ref?`相关：${healthRef(x)}`:"",
+    (x.links||[]).length?`相关链接：${x.links.map(([l,u])=>`${l} ${u}`).join("；")}`:"",
+    (x.log||[]).length?`最近的记录：\n${x.log.join("\n")}`:"",(x.code||[]).length?`相关代码（只读参考）：${x.code.join("、")}`:""].filter(Boolean).join("\n");
+}
+function healthRef(x){
+  const r=String(x.ref||""), item=r.startsWith("rec")&&(D.items||[]).find(i=>i.rid===r);
+  return item?`事项 #${item.n}「${item.title}」`:r.startsWith("meeting")?`会议 ${r.split(":").pop()}`:r.startsWith("job:")?`后台检查 ${r.slice(4)}`:r;
+}
+const healthRows=[];   // the rows on screen, for the buttons to name
+async function healthAI(mode,i){
+  const x=healthRows[i]; if(!x) return;
+  S.health=false; go("xiaobo"); await xbNew(); await xbSend(healthBrief(x,mode));
+}
+function aiButtons(x){
+  const i=healthRows.push(x)-1;
+  return `<button class="btn" onclick="healthAI('fix',${i})">让 AI 去修</button><button class="btn" onclick="healthAI('check',${i})">让 AI 去查</button>`;
+}
 /* when, in full, and what it is about */
 const fullTime=t=>{ const d=new Date(t); return isNaN(d)?"":`${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; };
 function healthDetail(x){
   const rows=[x.why?`<div><b>原因</b><span>${esc(x.why)}</span></div>`:"",
-    x.at?`<div><b>发生时间</b><span>${esc(fullTime(x.at))}${x.count>1?`，近 1 小时 ${x.count} 次`:""}</span></div>`:"",
-    String(x.ref||"").startsWith("meeting")?`<div><b>相关会议</b><span>${esc(String(x.ref).split(":").pop())}</span></div>`:""].join("");
+    x.at?`<div><b>发生时间</b><span>${esc(fullTime(x.at))}${x.count>1?`，近 3 小时 ${x.count} 次`:""}</span></div>`:"",
+    x.ref&&!String(x.ref).startsWith("rec")?`<div><b>相关</b><span>${esc(healthRef(x))}</span></div>`:"",
+    (x.log||[]).length?`<div><b>记录</b><span>${x.log.map(esc).join("<br>")}</span></div>`:""].join("");
   return rows?`<details class="hl-det"><summary>详情</summary>${rows}</details>`:"";
 }
 function healthDot(you){
@@ -724,10 +746,10 @@ async function dismissNotice(id){
 }
 function healthPanel(){
   if(!S.health||!D) return "";
-  const you=setupProblems(), fix=healthIssues(), down=aiDown();
-  const rest=[...you.map(x=>`<div class="hl"><b>待处理：${esc(x.title)}</b><span>${x.text}</span><div class="hl-acts"><button class="btn pri" onclick="openFix('${x.key}')">去处理</button></div></div>`),
+  const you=setupProblems(), fix=healthIssues(), down=aiDown(); healthRows.length=0;
+  const rest=[...you.map(x=>`<div class="hl"><b>待处理：${esc(x.title)}</b><span>${x.text}</span><div class="hl-acts"><button class="btn pri" onclick="openFix('${x.key}')">去处理</button>${aiButtons({...x,text:x.title,why:x.text})}</div></div>`),
     ...fix.map(x=>`<div class="hl"><b>${x.you?"待处理：":""}${esc(x.text)}</b>${x.impact?`<span>影响：${esc(x.impact)}</span>`:""}${x.you&&x.detail?`<span>${esc(x.detail)}</span>`:""}
-      ${fixButton(x)||(x.links||[]).length||x.id?`<div class="hl-acts">${fixButton(x)}${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn ${x.you&&!fixButton(x)?"pri":""}" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">忽略</button>`:""}</div>`:""}
+      <div class="hl-acts">${fixButton(x)}${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${aiButtons(x)}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">忽略</button>`:""}</div>
       ${healthDetail(x)}</div>`)];
   const onPage=down.length&&S.outageWait!==down[0].until;   // already at the top of the page: not said twice
   const rows=down.length?[...(onPage?[]:[`<div class="hl">${outageCard(true)}</div>`]),...(rest.length?[onPage?rest.join(""):`<details class="hl-more"><summary>其他 ${rest.length} 条</summary>${rest.join("")}</details>`]:[])]:rest;
@@ -1577,7 +1599,7 @@ export {
 
 // Entry points used by inline controls and the native window.
 export const itemsActions = {
-  healthFix,
+  healthAI, healthFix,
   act, apply, approvePlan, askDates, askPerson, backToList, btn, closeWaiting, dateOn, dateRemove,
   openMemoryItems, decideMissed, decideSuggestion, dismissNotice, doMergePerson, filterCells, filterContactNav, flushSettling,
   foldContactGroup, foldKind, foldListNav, foldProjectBlock, followToItem, groupDo, groupRestore, keepWaiting,

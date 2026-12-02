@@ -1364,7 +1364,7 @@ def system_info(root, config=None):
         problems["proxy"] = down
     try:   # which AI cannot be used now and why (額度用完 …); what failed lately, each once, with its reason and count
         from . import aistatus
-        ai_down, errors = aistatus.active(root), activity.failures(root)
+        ai_down, errors = aistatus.active(root), activity.troubles(root)   # only what does not mend by itself
     except Exception:
         ai_down, errors = {}, []
     waiting = _ai_waiting(root) if ai_down else ""

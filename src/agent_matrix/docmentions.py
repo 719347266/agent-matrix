@@ -24,8 +24,9 @@ MINUTES = re.compile(r"^智能纪要[:：]\s*(.+?)(?:\s+\d{4}年\d{1,2}月\d{1,2
 
 
 def owner_lines(markdown, owner_id):
-    """The lines of a document that cite the owner: [{line, title, text, by, todo, done}]. A to-do 「标题：内容（来自 X）@我」
-    gives its title, what it asks and who asked; any other line gives its words."""
+    """The lines of a document that cite the owner: [{line, title, text, by, todo, done, shared, lead}]. A to-do 「标题：内容
+    （来自 X）@我」 gives its title, what it asks and who asked; any other line gives its words. shared: it names others too;
+    lead: the owner is named first (with several people, the first named is the one who carries it)."""
     out = []
     for raw in str(markdown or "").splitlines():
         cited = [uid for uid, _ in CITE.findall(raw)]
@@ -39,7 +40,7 @@ def owner_lines(markdown, owner_id):
         title, _, text = body.partition("：") if "：" in body[:40] else (body[:40], "", body)
         out.append({"line": re.sub(r"\s+", " ", words)[:300], "title": title.strip()[:60], "text": (text or body).strip()[:300],
                     "by": by.group(1) if by else "", "todo": bool(todo), "done": bool(todo and todo.group(1).lower() == "x"),
-                    "shared": len(set(cited)) > 1})
+                    "shared": len(set(cited)) > 1, "lead": cited[0] == owner_id})
     return out
 
 
@@ -105,41 +106,89 @@ def feishu(config, client, state, now, hours=48):
 # ---- where each goes ------------------------------------------------------------------------------------------------
 
 def route(root, state, rows, mentions):
-    """Each mention to where it belongs: an open item that is the same thing gets it as background in its conversation;
-    the rest are offered in 「可能漏掉的事」. Done to-dos and lines that only list the owner among others (a meeting's
-    attendees) are left alone. Returns {"merged": [(n, title)], "offered": [title], "skipped": n}."""
-    from .merge import find_same, similarity
-    from . import intake_suggestions, thread
+    """Each mention to where it belongs. A to-do that is clearly an open item (same title) is said in that item's
+    conversation, no second item. The rest of one meeting (or one document) are offered together, once, in 「可能漏掉的
+    事」, each with the item it may be; two minutes of the same meeting are one meeting. Left alone: done to-dos, lines that
+    only list the owner among others (attendees), to-dos several people share that someone else leads, and what was
+    already put in front of the owner. Returns {"merged": [(n, title)], "offered": [title], "skipped": n}."""
+    from .merge import find_same
+    from . import thread
     said = {"merged": [], "offered": [], "skipped": 0}
-    offered = [x["title"] for x in intake_suggestions.pending(root)]   # two minutes of one meeting say the same to-do twice
+    told = state.get("docmentions:told") or []   # [[title, group, document]]: to-dos already offered or said in an item
+    groups, joined = {}, {}   # group key → {docs, todos}; document → the group of the same meeting
+    earlier = len(told)
     for x in mentions:
-        if x["done"] or (not x["todo"] and x["shared"]):
+        if x["done"] or (not x["todo"] and x["shared"]) or (x["shared"] and not x.get("lead", True)):
             said["skipped"] += 1
             continue
-        if any(similarity(x["title"], t) >= 0.5 for t in offered):
+        # within one document two to-dos may read alike; across documents (or runs) alike is the same thing
+        seen = next((g for i, (t, g, url) in enumerate(told) if (t == x["title"] and i < earlier) or
+                     (url != x["url"] and similarity(x["title"], t) >= 0.5)), None)
+        if seen is not None:   # the same to-do, said before (another minutes of the same meeting, or an earlier run)
+            if seen in groups:
+                joined.setdefault(x["url"], seen)
             said["skipped"] += 1
             continue
-        where = f"「{x['doc']}」" + (f"（{x['via']} {x['at']}）" if x.get("at") else "")
         words = f"{x['title']}：{x['text']}" if x["text"] != x["title"] else x["title"]
-        target, score, _ = find_same(rows, x["title"])
-        near = None if target is not None else max(((similarity(x["title"], r.get("标题")), r) for r in rows
-                                                     if str(r.get("状态") or "") not in ("['完成']", "['取消']", "完成", "取消")),
-                                                    key=lambda p: p[0], default=(0, None))
+        target, _, _ = find_same(rows, x["title"])
         if target is not None:
+            where = f"「{x['doc']}」" + (f"（{x['via']} {x['at']}）" if x.get("at") else "")
             thread.add(root, target["record_id"], "system", "say",
                        f"文档{where}里 @ 了你" + (f"（{x['by']} 提的）" if x["by"] else "") + f"：{words}\n{x['url']}",
                        dedupe=f"docmention:{x['url']}:{x['title']}")
             said["merged"].append((target.get("编号"), x["title"]))
+            told.append([x["title"], "", x["url"]])
             continue
-        fields = {"标题": x["title"], "类型": ["临时"], "状态": ["待确认"], "执行方": ["我"], "进度": "0/1 待确认",
-                  "下一步动作": x["text"][:200], "来源": ["会议" if x["meeting"] else "聊天"], "来源链接": x["url"],
-                  "原话引用": f"[{x['doc']} {x.get('at') or ''} {x['by'] or '文档'}] {x['line']}"}
-        maybe = near[1] if near and near[0] >= 0.4 else None   # not sure it is the same: the owner says
-        source = f"文档「{x['doc']}」" + (f" · 可能就是 #{maybe.get('编号')}「{maybe.get('标题')}」" if maybe is not None else "")
-        intake_suggestions.offer(state, f"docmention:{x['url']}:{x['title']}", fields, source)
-        said["offered"].append(x["title"] + (f"（可能是 #{maybe.get('编号')}）" if maybe is not None else ""))
-        offered.append(x["title"])
+        key = joined.get(x["url"]) or x["url"]
+        g = groups.setdefault(key, {"docs": [], "todos": []})
+        if x["doc"] not in [d for d, _ in g["docs"]]:
+            g["docs"].append((x["doc"], x["url"]))
+        g["todos"].append({**x, "words": words, "maybe": _maybe(rows, x)})
+        told.append([x["title"], key, x["url"]])
+    for key, g in groups.items():
+        said["offered"].append(_offer(state, key, g))
+    state.set("docmentions:told", told[-500:])
     return said
+
+
+def similarity(a, b):
+    from .merge import similarity as sim
+    return sim(a, b)
+
+
+def _maybe(rows, x):
+    """The open item this to-do may be (not sure enough to say it is): the owner decides. Items made around the meeting
+    (from its transcript, or a task someone gave in it) count for more."""
+    best, at = (0.0, None), str(x.get("at") or "")
+    for r in rows:
+        if any(w in str(r.get("状态") or "") for w in ("完成", "取消")):
+            continue
+        score = max(similarity(x["title"], r.get("标题")),
+                    similarity(x["words"] if "words" in x else x["title"], f"{r.get('标题') or ''}：{r.get('下一步动作') or ''}") * 0.8)
+        made = str(r.get("创建时间") or "")[:16].replace("T", " ")
+        if at and made and at[:10] == made[:10]:
+            score += 0.2   # same day as the minutes
+        best = max(best, (score, r), key=lambda p: p[0])
+    return best[1] if best[0] >= 0.45 else None
+
+
+def _offer(state, key, g):
+    """One suggestion for one meeting's (or document's) to-dos for the owner."""
+    from . import intake_suggestions
+    todos, (doc, url) = g["todos"], g["docs"][0]
+    name = todos[0]["meeting"] or doc
+    lines = [f"{i}. {t['words']}" + (f"（{t['by']} 提）" if t["by"] else "") +
+             (f"　可能就是 #{t['maybe'].get('编号')}「{t['maybe'].get('标题')}」" if t["maybe"] is not None else "")
+             for i, t in enumerate(todos, 1)]
+    title = todos[0]["title"] if len(todos) == 1 else f"「{name[:16]}」里分给你的 {len(todos)} 件事"
+    maybe = [f"#{t['maybe'].get('编号')}" for t in todos if t["maybe"] is not None]
+    fields = {"标题": title, "类型": ["临时"], "状态": ["待确认"], "执行方": ["我"], "进度": "0/1 待确认",
+              "下一步动作": "\n".join(lines)[:1200], "来源": ["会议" if todos[0]["meeting"] else "聊天"], "来源链接": url,
+              "原话引用": "\n".join(f"[{t['doc']} {t.get('at') or ''} {t['by'] or '文档'}] {t['line']}" for t in todos)[:2000]}
+    source = (f"文档「{doc}」" + (f"（和「{g['docs'][1][0]}」是同一场会）" if len(g["docs"]) > 1 else "") +
+              (f" · {'、'.join(maybe)} 可能已经是其中的事" if maybe else ""))
+    intake_suggestions.offer(state, f"docmention:{key}", fields, source)
+    return title + (f"（可能已有 {'、'.join(maybe)}）" if maybe else "")
 
 
 def poll(config, client, state, now):
