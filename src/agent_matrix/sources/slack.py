@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from ..models import MatrixError
-from .chats import MAX_CHATS, classify, muted_chat, owner_words, recent_lines, remember_mine, skipped_chat, skipped_text, table
+from .chats import MAX_CHATS, classify, customer_chat, muted_chat, owner_words, recent_lines, remember_mine, skipped_chat, skipped_text, table
 
 API = "https://slack.com/api/"
 # Subtypes that are still a person talking: a picture or file with its caption, a thread reply also sent to the channel.
@@ -228,7 +228,7 @@ def poll(config, root, state, now, *, api=call, since_hours=2):
             kind = classify(text, from_owner=from_owner, chat_mode=mode, names=names,
                             mentioned=f"<@{my_id}>" in m["text"],  # a real @, however it is worded
                             replied=bool(thread) and thread != m["ts"] and f"{cid}:{thread}" in mine,
-                            broadcast=bool(re.search(r"<!(here|channel|everyone)", m["text"])))
+                            broadcast=bool(re.search(r"<!(here|channel|everyone)", m["text"])), customer=customer_chat(config, c["name"]))
             why = chat_off or verdict(config, m["text"], kind, muted, m["ts"] in ours)
             sent = now.fromtimestamp(float(m["ts"]), now.tzinfo).strftime("%Y-%m-%d %H:%M")
             # ponytail: the permalink is the message id, so chat_review can link back without a schema change.

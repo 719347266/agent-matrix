@@ -221,10 +221,10 @@ def ready(config, waiting, now, slot=None, *, force=False):
     settled, _ = partition_settling(config, waiting, now, force=force)
     if not settled:
         return None
-    urgent = [m for m in settled if m.get("kind") == "@你" or (m.get("kind") == "找你的" and (
+    urgent = [m for m in settled if m.get("kind") in ("@你", "客户群") or (m.get("kind") == "找你的" and (
         m.get("chat_mode") == "p2p" or URGENT.search(m.get("text") or "")))]  # a private ask is someone waiting on you
     if urgent:
-        return f"有 {len(urgent)} 条私聊、@你、带时间或催办，对话已静默，马上合并提取"
+        return f"有 {len(urgent)} 条私聊、@你、客户群提问、带时间或催办，对话已静默，马上合并提取"
     hour = now.strftime("%H:%M")
     if hour < config.chat_extract_from or hour >= config.chat_extract_until:
         return None
@@ -443,11 +443,12 @@ def validate(config, review, root, *, proposals=None):
                 continue
             if direction(m) == "未确定" and not (named_me or accepted):
                 continue
-            if not mine and m.get("chat_mode") == "group" and m.get("kind") not in ("@你", "回你的") and not (named_me or accepted):
+            customer = m.get("kind") == "客户群" and not mine
+            if not mine and m.get("chat_mode") == "group" and m.get("kind") not in ("@你", "回你的", "客户群") and not (named_me or accepted):
                 continue
             if mine and not accepted:
                 continue
-            if not mine:
+            if not mine and not customer:   # a customer's question is a request even when it is only a question
                 explicit_takeover = accepted and a.accepted_quote and responsibility.undertaking(a.accepted_quote, a.accepted_quote)
                 if not (explicit_takeover or responsibility.request_to_recipient(m["text"], a.commitment_phrase)):
                     continue
@@ -459,7 +460,7 @@ def validate(config, review, root, *, proposals=None):
             if basis != "已有事项进展" and (a.owner_name != config.owner_name or a.executor == "别人"):
                 continue
         if (intake(config, "chats") == "accepted" and a.owner_name == config.owner_name
-                and not owner_accepted(config, a, m)):
+                and m.get("kind") != "客户群" and not owner_accepted(config, a, m)):
             if not private(m):
                 continue  # 全自动: asked of the owner in a group but not taken on by them, so it is not an item
             # someone asked the owner directly: never dropped in silence, it waits for the owner's yes (待确认 + ask)
@@ -550,6 +551,13 @@ def apply_reminders(config, client, state, review, batch_by_id):
 
 
 
+def answered(text):
+    """An answer in a customer group closes the customer's question: anything said back that is not itself a question
+    or a promise to look later ("我看下", "稍等")."""
+    text = str(text or "").strip()
+    return len(text) >= 4 and not re.search(r"[？?]|稍等|等下|我看(?:一)?下|查(?:一)?下|回头|晚点|明天|稍后", text)
+
+
 def private(m):
     return m.get("chat_mode") == "p2p" and direction(m) != "本人发出"
 
@@ -578,10 +586,14 @@ def applink(config):
     return "applink.larksuite.com" if getattr(config, "lark_brand", "feishu") == "lark" else "applink.feishu.cn"
 
 
+CUSTOMER_DONE = "起草给客户的答复（方案、功能说明、操作步骤），放进这件事的对话里给本人确认；由本人发到群里，AI 不直接在客户群发消息"
+
+
 def task_fields(config, a, m):
     own = bool(config.owner_name and a.owner_name == config.owner_name and a.executor != "别人")
-    executor = ("AI" if a.executor == "AI" else "我") if own else "别人"
-    ready = bool(a.due_date) and (own or executor == "别人")
+    customer = own and m.get("kind") == "客户群"   # a customer's question in their group: AI drafts the answer at once
+    executor = ("AI" if a.executor == "AI" or customer else "我") if own else "别人"
+    ready = (bool(a.due_date) or customer) and (own or executor == "别人")
     status = "未开始" if ready else "待确认"
     fields = {"标题": a.title, "类型": ["临时"], "状态": [status], "执行方": [executor],
               "进度": {"未开始": "0/1 等对方" if executor == "别人" else "0/1 未开始", "待确认": "0/1 待确认"}[status],
@@ -598,6 +610,8 @@ def task_fields(config, a, m):
             fields["能否AI预做"] = True
     if a.done_when:
         fields["完成标准"] = a.done_when
+    if customer:
+        fields["完成标准"] = CUSTOMER_DONE + ("；" + a.done_when if a.done_when else "")
     if a.due_date:
         fields["截止日"] = fields["首次截止日"] = a.due_date + " 00:00"
     return fields
@@ -737,8 +751,11 @@ def publish(config, client, state, review):
         st = (st_raw[0] if isinstance(st_raw, list) and st_raw else str(st_raw or "")).strip()
         src_m = batch_by_id.get(r.message_id) or {}
         evidence_lines = [src_m.get("text", ""), *(src_m.get("after") or [])]
-        completed = any(r.evidence in line and responsibility.completion(line) for line in evidence_lines)
-        if not _compatible_chat(target, src_m, chat_ids) or not completed or not responsibility.completion(r.evidence):
+        done = responsibility.completion
+        if src_m.get("kind") == "客户群" or (src_m.get("kind") == "我说的" and CUSTOMER_DONE in str(target.get("完成标准") or "")):
+            done = answered   # a customer's question is done once someone in the group answered it
+        completed = any(r.evidence in line and done(line) for line in evidence_lines)
+        if not _compatible_chat(target, src_m, chat_ids) or not completed or not done(r.evidence):
             continue
         same_next_step = any(a.follows == r.n and a.message_id == r.message_id for a, _ in kept)
         if not same_next_step and similarity(target.get("标题"), src_m.get("text", "") + r.evidence) < 0.2:

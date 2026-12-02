@@ -175,6 +175,8 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(post({"chat_skip_chats": [" bot-alerts ", "bot-alerts", ""], "chat_skip_words": ["部署通知"]}), 200)
         saved = load(self.root / "config.yaml")
         self.assertEqual((saved.chat_skip_chats, saved.chat_skip_words), (["bot-alerts"], ["部署通知"]))
+        self.assertEqual(post({"chat_customer_chats": [" CWILL ", "CWILL"]}), 200)   # customer groups
+        self.assertEqual(load(self.root / "config.yaml").chat_customer_chats, ["CWILL"])
         self.assertEqual(post({"lark_brand": "lark"}), 200)                # 飞书 or the international Lark
         self.assertEqual(load(self.root / "config.yaml").lark_brand, "lark")
         self.assertEqual(json.loads(self.get("/api/state", {"X-Xinxiang-Token": token})[1])["settings"]["lark_brand"], "lark")

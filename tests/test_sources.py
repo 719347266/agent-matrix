@@ -28,6 +28,10 @@ class ChatFilterTests(unittest.TestCase):
         self.assertIsNone(keep("好的", from_owner=True))
         self.assertEqual(keep("小王，周五前帮忙看下这个需求"), "找你的")
         self.assertEqual(keep("会员页积分显示不对，谁帮忙看下"), "群聊")      # a customer's unaddressed question
+        self.assertEqual(keep("会员页积分显示不对，谁帮忙看下", customer=True), "客户群")   # …in a group marked as a customer group
+        self.assertEqual(keep("今晚 10 点封版", broadcast=True, customer=True), "客户群")
+        self.assertEqual(keep("小王 这个页面样式错位了", customer=True), "找你的")   # named: still found by name
+        self.assertIsNone(keep("好的", customer=True))
         self.assertEqual(keep("那我先把app装上，你们帮忙升级一下？"), "群聊")
         self.assertEqual(keep("试了一下还是超时", replied=True), "回你的")   # a reply to the owner's post
         self.assertEqual(keep("今晚 10 点封版", broadcast=True), "全员")

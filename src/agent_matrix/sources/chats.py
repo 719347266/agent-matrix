@@ -36,6 +36,11 @@ def muted_chat(config, name):
     return any(w and w.lower() in name.lower() for w in config.chat_skip_chats)
 
 
+def customer_chat(config, name):
+    """A customer group the owner listed: customers ask there without naming anyone, whoever sees it answers."""
+    return any(w and w.lower() in name.lower() for w in getattr(config, "chat_customer_chats", None) or [])
+
+
 def skipped_text(config, text):
     return any(w and w.lower() in text.lower() for w in config.chat_skip_words)
 
@@ -59,8 +64,9 @@ def _text(message):
     return " ".join(str(body or "").split())
 
 
-def classify(text, *, from_owner, chat_mode, names, mentioned=False, replied=False, broadcast=False):
-    """Which kind of candidate this line is, or None to drop it. A muted chat keeps only "@你"."""
+def classify(text, *, from_owner, chat_mode, names, mentioned=False, replied=False, broadcast=False, customer=False):
+    """Which kind of candidate this line is, or None to drop it. A muted chat keeps only "@你".
+    In a customer group (`customer`) a line nobody is named in is "客户群": the owner answers it unless someone else does."""
     if from_owner:
         return None if SMALL_TALK.match(text) else "我说的"
     if mentioned:  # @you in a group: always worth a look, however short ("@你 新功能反馈")
@@ -70,7 +76,7 @@ def classify(text, *, from_owner, chat_mode, names, mentioned=False, replied=Fal
     # Whether anyone wants something of the owner is for the model to judge; the kind is just what code knows.
     if chat_mode == "p2p" or any(w in text for w in names):
         return "找你的"
-    return "回你的" if replied else "全员" if broadcast else "群聊"
+    return "回你的" if replied else "客户群" if customer else "全员" if broadcast else "群聊"
 
 
 MINE_KEEP = 300
@@ -225,7 +231,7 @@ def _poll(config, client, state, now, skip_chat_ids):
             kind = classify(text, from_owner=from_owner, chat_mode=chat.get("chat_mode"), names=names,
                             mentioned=not from_owner and mentions_owner(m, config.owner_open_id),
                             replied=bool({m.get("root_id"), m.get("parent_id")} & mine - {None}),
-                            broadcast=mentions_all(m))
+                            broadcast=mentions_all(m), customer=customer_chat(config, cname))
             kept += record(state, m.get("message_id"), cid, cname, chat.get("chat_mode"), sender.get("id"),
                            "我" if from_owner else (sender.get("name") or ""), m.get("create_time"), text, history,
                            kind, verdict(config, text, kind, muted, m.get("message_id") in ours))
@@ -286,7 +292,7 @@ def _poll_search(config, client, state, now, skip_chat_ids):
         kind = classify(text, from_owner=from_owner, chat_mode=chat_mode, names=names,
                         mentioned=not from_owner and mentions_owner(m, config.owner_open_id),
                         replied=bool({m.get("root_id"), m.get("parent_id")} & mine - {None}),
-                        broadcast=mentions_all(m))
+                        broadcast=mentions_all(m), customer=customer_chat(config, cname))
         kept += record(state, mid, cid, cname, chat_mode, sender.get("id"),
                        "我" if from_owner else (sender.get("name") or ""), m.get("create_time"), text, history,
                        kind, verdict(config, text, kind, muted_chat(config, cname), mid in ours))

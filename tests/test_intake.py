@@ -59,6 +59,27 @@ class ChatAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.kept("accepted", yes="好的", silent="好的"), ["yes", "silent?", "own"])
         self.assertEqual(self.kept("accepted", yes="没问题我来做"), ["yes?", "silent?", "own"])  # words the owner never wrote
 
+    def test_a_customer_question_nobody_was_named_in_is_the_owners(self):
+        folder = self.root / "state/chat-batches/b2"
+        folder.mkdir(parents=True)
+        base = {"chat_id": "g", "chat_name": "Aiper × CWILL", "chat_mode": "group", "sent_at": "2026-12-02 11:00",
+                "sender_name": "Tom", "after": []}
+        messages = [{**base, "kind": "客户群", "message_id": "ask", "text": "积分过期的规则能按会员等级分别设置吗"},
+                    {**base, "kind": "群聊", "message_id": "plain", "text": "积分过期的规则能按会员等级分别设置吗"}]
+        (folder / "candidates.json").write_text(json.dumps({"batch_id": "b2", "messages": messages}, ensure_ascii=False))
+        act = lambda mid: chat_review.ChatAction(message_id=mid, title="回复 Aiper：积分过期能否按等级设置", basis="对方交办",
+                                                  quote="积分过期的规则", commitment_phrase="能按会员等级分别设置吗",
+                                                  owner_name="王小明", confidence=0.9)
+        config = Config(**OWNER, intake_mode="accepted")
+        kept = chat_review.validate(config, chat_review.ChatReview(batch_id="b2", actions=[act("ask"), act("plain")]), self.root)
+        self.assertEqual([a.message_id for a, _ in kept], ["ask"])   # only in a group the owner marked as a customer group
+        fields = chat_review.task_fields(config, *kept[0])
+        self.assertEqual((fields["执行方"], fields["状态"]), (["AI"], ["未开始"]))   # AI drafts at once, no date needed
+        self.assertIn("AI 不直接在客户群发消息", fields["完成标准"])
+        self.assertTrue(chat_review.answered("可以的，在后台 会员 > 积分规则 里按等级分别设置"))
+        self.assertFalse(chat_review.answered("我看下"))
+        self.assertFalse(chat_review.answered("是哪个店铺？"))
+
     def test_same_as_same_chat_merge_and_resolved_items(self):
         from datetime import datetime
         from agent_matrix.timeutil import TZ

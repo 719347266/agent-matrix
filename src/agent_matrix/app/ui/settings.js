@@ -1768,7 +1768,8 @@ function filterRow(r){
   return setRow("屏蔽与过滤","名称包含以下关键词的群聊仅接收 @你 的消息；消息正文包含以下关键词时自动跳过（精确字面匹配）。适用于所有已接入的聊天工具，每行一项。",`<button class="btn pri" onclick="saveFilters()">保存过滤</button>`,
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><div class="hint" style="margin:0 0 4px">屏蔽群聊</div><textarea id="skipchats" rows="3" data-draft="skip-chats" placeholder="例：bot-shop&#10;all-member" style="width:100%">${esc(skipC.join("\n"))}</textarea></div>
      <div><div class="hint" style="margin:0 0 4px">忽略关键词</div><textarea id="skipwords" rows="3" data-draft="skip-words" placeholder="例：Issue created&#10;部署通知" style="width:100%">${esc(skipW.join("\n"))}</textarea></div></div>
-     ${pick.length?`<div class="chips" style="margin:6px 0 0">${pick.map(n=>`<button class="chip" onclick="addSkipChat(${esc(JSON.stringify(n.replace(/^Slack · /,"")))})">+ ${esc(n)}</button>`).join("")}</div>`:""}`);
+     ${pick.length?`<div class="chips" style="margin:6px 0 0">${pick.map(n=>`<button class="chip" onclick="addSkipChat(${esc(JSON.stringify(n.replace(/^Slack · /,"")))})">+ ${esc(n)}</button>`).join("")}</div>`:""}
+     <div style="margin-top:10px"><div class="hint" style="margin:0 0 4px">客户群：群名包含以下关键词的群，客户提问、没点名谁回答的，也算找你的事——马上建事项，AI 先起草答复给你确认后再由你发；你或同事在群里回了，事项自动关掉</div><textarea id="customerchats" rows="2" data-draft="customer-chats" placeholder="例：CWILL&#10;会员插件沟通群" style="width:100%">${esc((r.customer_chats||[]).join("\n"))}</textarea></div>`);
 }
 function dataSection(s){
   const r=s.record||{}, mode=r.mode||"feishu";
@@ -1835,9 +1836,9 @@ function addSkipChat(name){ const box=$("#skipchats"); if(!box) return; const ha
   if(!have.includes(name)) box.value=[...have,name].join("\n"); box.focus(); }
 async function saveFilters(){
   const lines=id=>($("#"+id)?.value||"").split("\n").map(s=>s.trim()).filter(Boolean);
-  const body={chat_skip_chats:lines("skipchats"), chat_skip_words:lines("skipwords")};
+  const body={chat_skip_chats:lines("skipchats"), chat_skip_words:lines("skipwords"), chat_customer_chats:lines("customerchats")};
   if(!LIVE) return toast("演示模式下暂不支持保存");
-  try{ await api("/api/settings",body); drafts.delete("skip-chats"); drafts.delete("skip-words"); toast("过滤规则已保存，下一轮同步生效"); load(); }
+  try{ await api("/api/settings",body); drafts.delete("skip-chats"); drafts.delete("skip-words"); drafts.delete("customer-chats"); toast("过滤规则已保存，下一轮同步生效"); load(); }
   catch(e){ toast("保存失败"); }
 }
 async function slackOn(){
