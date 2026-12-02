@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from agent_matrix import wintoast
 
@@ -41,19 +41,17 @@ class Toast(unittest.TestCase):
         self.assertIn("<text>报销</text>", sent, "Chinese goes through as UTF-8, not the console code page")
         self.assertEqual(kw["creationflags"], wintoast.NO_WINDOW)
 
-    def test_falls_back_to_the_tray_balloon_when_the_toast_cannot_be_sent(self):
-        shown = []
-        fail = lambda args, **kw: subprocess.CompletedProcess(args, 1)
-        self.assertEqual(wintoast.show("标题", "正文", run=fail, fallback=lambda t, b: shown.append((t, b))), "balloon")
-        self.assertEqual(wintoast.show("开发版", "从源码跑", installed=False, fallback=lambda t, b: shown.append((t, b))), "balloon")
-        self.assertEqual(shown, [("标题", "正文"), ("开发版", "从源码跑")])
+    def test_a_failed_system_toast_is_not_reported_as_delivered(self):
+        for run in (Mock(return_value=subprocess.CompletedProcess([], 1)), Mock(side_effect=OSError)):
+            self.assertEqual(wintoast.show("标题", "正文", run=run), "")
+            run.assert_called_once()
 
 
 class TrayNotifications(unittest.TestCase):
     def tray(self, root):
         from agent_matrix import tray
         t = tray.Tray.__new__(tray.Tray)
-        t.root, t.seen_path, t.last_seen, t.sent = Path(root), Path(root) / "state/tray.json", 0, []
+        t.root, t.seen_path, t.last_seen, t.sent = Path(root), Path(root) / "state/tray.json", None, []
         t.toast = lambda x: t.sent.append((x["title"], x.get("body"), x.get("target")))
         (Path(root) / "state").mkdir()
         return t
@@ -70,13 +68,15 @@ class TrayNotifications(unittest.TestCase):
         t.notify_new(new)
         self.assertEqual(t.sent, [("报销", "卡住了，要你处理", "item-3")])
 
-    def test_many_at_once_become_one(self):
+    def test_each_backend_notice_keeps_its_title_and_target_after_an_empty_first_poll(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         t = self.tray(tmp.name)
-        t.notify_new([{"id": 1, "title": "起点", "body": "", "target": "list"}])
-        t.notify_new([{"id": i, "title": f"事{i}", "body": "", "target": f"item-{i}"} for i in range(2, 8)])
-        self.assertEqual(t.sent, [("超级清单 · 6 条新动态", "事2、事3、事4 等", "list")])
+        t.notify_new([])
+        notices = [{"id": i, "title": f"事{i}", "body": f"正文{i}", "target": f"item-{i}"} for i in range(1, 7)]
+        t.notify_new(notices)
+        t.notify_new(notices)
+        self.assertEqual(t.sent, [(n["title"], n["body"], n["target"]) for n in notices])
 
     def test_a_tray_on_a_temporary_data_folder_never_notifies(self):
         from agent_matrix import tray
@@ -84,15 +84,51 @@ class TrayNotifications(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         t = tray.Tray.__new__(tray.Tray)
         t.root = Path(tmp.name)
-        with patch("agent_matrix.wintoast.show") as shown:
+        t.icon, t.refresh = Mock(), Mock()
+        with patch.object(tray.sys, "platform", "win32"), patch("agent_matrix.wintoast.show") as shown, \
+                patch.object(tray.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout="已处理")):
             t.toast({"title": "测试", "body": "不该弹", "target": "list"})
+            t.command("1 完成")(None, None)
         shown.assert_not_called()
+        t.icon.notify.assert_not_called()
+        t.refresh.assert_called_once()
+
+    def test_windows_only_delivers_installed_toasts_and_preserves_the_item_link(self):
+        from agent_matrix import permissions, tray
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            temp = base / "Temp"
+            t = tray.Tray.__new__(tray.Tray)
+            t.root, t.icon = base / "TempProjects", Mock()
+            notice = {"title": "报销", "body": "等你验收", "target": "item-3"}
+            with patch.object(tray.sys, "platform", "win32"), patch.object(tempfile, "gettempdir", return_value=str(temp)), \
+                    patch.object(permissions, "install_dir_windows") as installed, patch.object(wintoast, "show", return_value="") as show:
+                for directory in (None, temp / "test-install"):
+                    installed.return_value = directory
+                    t.toast(notice)
+                show.assert_not_called()
+                installed.return_value = base / "Programs" / "Xinxiang"
+                t.toast(notice)
+                show.assert_called_once_with("报销", "等你验收", "item-3")
+                t.icon.notify.assert_not_called()
 
     def test_the_tray_reads_the_notification_queue_not_the_activity_log(self):
         from agent_matrix import tray
-        src = Path(tray.__file__).read_text(encoding="utf-8")
-        self.assertIn('(s.get("alerts") or {}).get("items")', src)
-        self.assertNotIn('"prework": "AI 有进展"', src)
+        with tempfile.TemporaryDirectory() as root:
+            t = self.tray(root)
+            t.icon = Mock()
+            notice = {"id": 1, "title": "后台通知", "body": "正文", "target": "item-1"}
+            alerts = {"enabled": True, "items": []}
+            snapshot = {"level": "ok", "need_you": [], "headline": "正常", "alerts": alerts,
+                        "notify": [{"id": 123, "title": "旧事件"}]}
+            with patch.object(tray.monitor, "build", return_value=snapshot):
+                t.refresh()
+                alerts.update(enabled=False, items=[notice])
+                t.refresh()
+                self.assertEqual(t.sent, [])
+                alerts["enabled"] = True
+                t.refresh()
+                self.assertEqual(t.sent, [("后台通知", "正文", "item-1")])
 
 
 class OpenFromNotification(unittest.TestCase):

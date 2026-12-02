@@ -4,14 +4,15 @@
 
 Same view as the macOS menu bar app: what needs you, what is moving, what happened today,
 and system problems only when there is one. Colored dot: blue = something needs you,
-green = all good, orange = needs attention, red = broken. Notifies on every message sent to
-you and every error. Reads local data only; no model calls.
+green = all good, orange = needs attention, red = broken. Delivers the notifications queued
+by the background. Reads local data only; no model calls.
 """
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -31,6 +32,10 @@ def noop(icon, item):
     pass
 
 
+def in_temp_dir(path):
+    return Path(path).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve())
+
+
 def dot(color):
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     ImageDraw.Draw(img).ellipse((6, 6, 58, 58), fill=color)
@@ -43,9 +48,9 @@ class Tray:
         self.status = {}
         self.seen_path = self.root / "state/tray.json"
         try:
-            self.last_seen = json.loads(self.seen_path.read_text()).get("last_seen", 0)
+            self.last_seen = json.loads(self.seen_path.read_text()).get("last_seen")
         except (OSError, ValueError):
-            self.last_seen = 0
+            self.last_seen = None
         self.last_restart = time.time()  # give a newly started listener time to write its first heartbeat
         self.icon = pystray.Icon("agent-matrix", dot(COLORS["unknown"]), "超级清单", menu=pystray.Menu(self.items))
 
@@ -73,14 +78,15 @@ class Tray:
         return action
 
     def command(self, cmd):
-        """Run "16 过" / "1 完成" exactly like a typed reply and pop up what happened."""
+        """Run the typed reply and refresh the menu. Windows delivers changes through the notice queue."""
         def action(icon, item):
             done = subprocess.run([sys.executable, "-m", "agent_matrix.reply", "--text", cmd], cwd=self.root,
                                   capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW)
-            try:
-                self.icon.notify((done.stdout or done.stderr or "").strip()[:200] or "已处理", "事项中心")
-            except Exception:
-                pass
+            if sys.platform != "win32" and not in_temp_dir(self.root):
+                try:
+                    self.icon.notify((done.stdout or done.stderr or "").strip()[:200] or "已处理", "事项中心")
+                except Exception:
+                    pass
             self.refresh()
         return action
 
@@ -114,19 +120,19 @@ class Tray:
         if s.get("auto_restart_listener") and time.time() - self.last_restart > 300:
             self.last_restart = time.time()
             self.restart_listener()
-        self.notify_new((s.get("alerts") or {}).get("items") or [])
+        alerts = s.get("alerts") or {}
+        if alerts.get("enabled"):
+            self.notify_new(alerts["items"])
         self.icon.update_menu()
 
     def notify_new(self, items):
         """System notifications (Windows toast) for what the background queued (notices.py): each new one once.
         Merging, quiet hours and the on/off switch are the background's; here they are only sent."""
         newest = max((x["id"] for x in items), default=0)
-        if self.last_seen == 0 or newest < self.last_seen:   # first run, or a fresh data folder: nothing old pops up
+        if self.last_seen is None or newest < self.last_seen:   # first run, or a fresh data folder: nothing old pops up
             self.last_seen = newest
         else:
             fresh = sorted((x for x in items if x["id"] > self.last_seen), key=lambda x: x["id"])
-            if len(fresh) > 4:
-                fresh = [{"title": f"超级清单 · {len(fresh)} 条新动态", "body": "、".join(x["title"] for x in fresh[:3]) + " 等", "target": "list"}]
             for x in fresh:
                 self.toast(x)
             self.last_seen = max(self.last_seen, newest)
@@ -136,12 +142,19 @@ class Tray:
             pass
 
     def toast(self, x):
-        import tempfile
-        if str(self.root.resolve()).startswith(str(Path(tempfile.gettempdir()).resolve())):
+        if in_temp_dir(self.root):
             return   # a test copy on a temporary data folder never shows anything on the owner's screen
         from . import permissions, wintoast
-        wintoast.show(str(x.get("title") or "超级清单")[:60], str(x.get("body") or "")[:120], x.get("target") or "list",
-                      installed=permissions.install_dir_windows() is not None, fallback=lambda t, b: self.icon.notify(b, t))
+        title, body = str(x.get("title") or "超级清单")[:60], str(x.get("body") or "")[:120]
+        if sys.platform == "win32":
+            installed = permissions.install_dir_windows()
+            if installed and not in_temp_dir(installed):
+                wintoast.show(title, body, x.get("target") or "list")
+        else:
+            try:
+                self.icon.notify(body, title)
+            except Exception:
+                pass
 
     def loop(self):
         while True:

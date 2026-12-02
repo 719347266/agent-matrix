@@ -4,7 +4,7 @@
 也按它在「设置 → 系统 → 通知」里列出超级清单的开关。点通知走 hyperlist://open/<去哪>（安装包登记了这个协议，
 交给 winclient --open 打开那件事）。
 
-    show(title, body, target)   发一条；从源码跑（没有安装）时退回托盘气泡，它也是系统的通知
+    show(title, body, target)   把通知交给 Windows，使用超级清单的通知权限和事项链接。
 """
 import base64
 import subprocess
@@ -43,22 +43,13 @@ def toast_xml(title, body, target):
             f"<text>{escape(str(title))}</text><text>{escape(str(body))}</text></binding></visual></toast>")
 
 
-def show(title, body, target="list", *, installed=True, run=subprocess.run, fallback=None):
-    """Send one system notification. Returns "toast", "balloon" (the tray's) or "" when neither worked."""
-    if installed:
-        xml = base64.b64encode(toast_xml(title, body, target).encode("utf-8")).decode("ascii")
-        try:
-            done = run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-                        SCRIPT.replace("{xml}", xml).replace("{app}", APP_ID)],
-                       capture_output=True, timeout=20, creationflags=NO_WINDOW)
-            if done.returncode == 0:
-                return "toast"
-        except (OSError, subprocess.SubprocessError):
-            pass
-    if fallback:
-        try:
-            fallback(str(title), str(body))
-            return "balloon"
-        except Exception:
-            pass
-    return ""
+def show(title, body, target="list", *, run=subprocess.run):
+    """Return "toast" when Windows accepts the request and "" when delivery fails."""
+    xml = base64.b64encode(toast_xml(title, body, target).encode("utf-8")).decode("ascii")
+    try:
+        done = run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+                    SCRIPT.replace("{xml}", xml).replace("{app}", APP_ID)],
+                   capture_output=True, timeout=20, creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return "toast" if done.returncode == 0 else ""
