@@ -938,9 +938,9 @@ function reset(item) {
   assert.doesNotMatch(hp.split('<details')[0],/docmentions|FeishuError|3380002/, "names and codes only inside 详情");
   assert.match(hp,/<details class="hl-det">[\s\S]*3380002/, "the code is still there, folded");
   const ask = evaluate("healthBrief(healthIssues()[0],'fix')"), look = evaluate("healthBrief(healthIssues()[0],'check')");
-  assert.match(ask,/^请帮我把这个问题修好/); assert.match(ask,/原因（原文）：FeishuError 3380002/); assert.match(ask,/最近的记录：\n12-02 12:33/);
+  assert.match(ask,/^让 AI 去修：读取文档里 @ 你的提醒失败\n请帮我把这个问题修好/, "the first line names the conversation in 小清's list"); assert.match(ask,/原因（原文）：FeishuError 3380002/); assert.match(ask,/最近的记录：\n12-02 12:33/);
   assert.match(ask,/相关代码（只读参考）：\/app\/src\/agent_matrix\/docmentions.py/); assert.match(ask,/相关：后台检查 docmentions/);
-  assert.match(look,/只查不改/); assert.doesNotMatch(look,/修好/);
+  assert.match(look,/^让 AI 去查：读取文档里 @ 你的提醒失败\n[^\n]*只查不改/); assert.doesNotMatch(look,/修好/);
   const rows = evaluate("S.health=true; D.system.errors=[]; healthPanel()").split('<div class="hl">').slice(1);
   assert.ok(rows.length && rows.every(r=>/让 AI 去修[\s\S]*让 AI 去查/.test(r) || /运行正常/.test(r)), "every anomaly has both buttons");
   evaluate(`D.items.push({n:301,rid:"recFAIL1",title:"写周报",who:"AI",status:"进行中"});

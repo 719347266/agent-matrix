@@ -702,7 +702,7 @@ const HEALTH_ASK={fix:"请帮我把这个问题修好。先查清原因；能自
   check:"请帮我查清这个问题，只查不改：不写动作、不改文件、不重跑会写东西的操作。结论写在这段对话里：发生了什么、是不是会自己恢复、影响到哪、要不要我做什么（要的话说清去哪里点）。"};
 function healthBrief(x,mode){
   const plain=t=>String(t||"").replace(/<[^>]+>/g,"").replace(/&[a-z]+;/g," ").trim();
-  return [HEALTH_ASK[mode],"",`异常：${plain(x.text||x.title)}`,x.impact?`影响：${plain(x.impact)}`:"",x.why||x.detail?`原因（原文）：${plain(x.why||x.detail)}`:"",
+  return [`${mode==="fix"?"让 AI 去修":"让 AI 去查"}：${plain(x.text||x.title)}`,HEALTH_ASK[mode],"",x.impact?`影响：${plain(x.impact)}`:"",x.why||x.detail?`原因（原文）：${plain(x.why||x.detail)}`:"",
     x.at?`时间：${fullTime(x.at)}${x.count>1?`，近 3 小时 ${x.count} 次`:""}`:"",x.ref?`相关：${healthRef(x)}`:"",
     (x.links||[]).length?`相关链接：${x.links.map(([l,u])=>`${l} ${u}`).join("；")}`:"",
     (x.log||[]).length?`最近的记录：\n${x.log.join("\n")}`:"",(x.code||[]).length?`相关代码（只读参考）：${x.code.join("、")}`:""].filter(Boolean).join("\n");
