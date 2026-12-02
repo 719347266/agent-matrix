@@ -918,31 +918,33 @@ function reset(item) {
   evaluate('S._eng=D.system.engines; D.system.engines={...(D.system.engines||{}),codex:false}');   // a real problem only the owner can solve: the engine is not installed
   assert.match(evaluate("healthDot()"),/待处理 \d+ 项/, "what only the owner can do comes first");
   evaluate('D.system.engines=S._eng');
-  assert.match(evaluate("healthDot(0)"),/异常 1 项/); assert.doesNotMatch(evaluate("healthDot(0)"),/自动修复/);
-  assert.match(evaluate("S.health=true; healthPanel()"),/269 分钟没检查/); assert.doesNotMatch(evaluate("healthPanel()"),/无需处理|自动重试|自动修复/, "no promise nobody keeps"); evaluate("S.health=false");
-  // a failure from the log says which step, why, how often, when last
-  evaluate(`D.system.errors=[{what:"提取聊天待办",title:"提取聊天待办",why:"Claude 的额度用完了，21:30 恢复（没有提取出结果）",count:3,
-    last:new Date(Date.now()-600000).toISOString(),impact:"AI 暂时没在做事项",fix:"tab:ai"}]`);
+  // the background restarting itself is not the owner's to do: not an 异常
+  assert.doesNotMatch(evaluate("healthDot(0)"),/异常/); assert.doesNotMatch(evaluate("S.health=true; healthPanel()"),/269 分钟没检查/); evaluate("S.health=false");
+  // what only the owner can do: what happened, what to do, one button that does it; 「让 AI 去查」 inside 详情, no 「让 AI 去修」 (it runs by itself)
+  evaluate(`D.system.errors=[{what:"飞书授权失效",title:"飞书授权失效",plain:"飞书授权失效了",why:"飞书机器人授权不可用。",count:3,
+    last:new Date(Date.now()-600000).toISOString(),do:"重新授权一次飞书，会议、聊天和任务才读得到",fix:"tab:tool",fix_label:"去重新授权"}]`);
   let hp = evaluate("S.health=true; healthPanel()");
-  assert.match(hp,/<b>提取聊天待办<\/b><span>影响：AI 暂时没在做事项<\/span>/, "what happened, then what it stops");
-  assert.doesNotMatch(hp,/执行失败/, "no vague 执行失败");
-  assert.match(hp,/onclick="healthFix\('tab','ai'\)">去看 AI 引擎</, "one button that goes where it is fixed");
-  assert.match(hp,/<details class="hl-det"><summary>详情<\/summary><div><b>原因<\/b><span>Claude 的额度用完了，21:30 恢复（没有提取出结果）<\/span><\/div><div><b>发生时间<\/b><span>[^<]*，近 3 小时 3 次/);
-  // every row: the AI can be asked to fix it or to look into it; what it is given is the reason, the log and where in the code
-  assert.match(hp,/onclick="healthAI\('fix',0\)">让 AI 去修<\/button><button class="btn" onclick="healthAI\('check',0\)">让 AI 去查</);
-  evaluate(`D.system.errors=[{what:"后台定时任务",title:"后台定时任务出错：docmentions",plain:"读取文档里 @ 你的提醒失败",why:"FeishuError 3380002 doc not readable",count:2,
-    last:new Date(Date.now()-600000).toISOString(),impact:"后台这一项暂停了，其他功能照常",fix:"tab:runlog",ref:"job:docmentions",
-    log:["12-02 12:33 后台定时任务出错：docmentions：FeishuError 3380002"],code:["/app/src/agent_matrix/docmentions.py"]}]`);
+  assert.match(hp,/<b>飞书授权失效了<\/b><span class="hl-do">要你做：重新授权一次飞书，会议、聊天和任务才读得到<\/span>/, "what happened, then what to do");
+  assert.doesNotMatch(hp,/执行失败|影响：/, "no vague 执行失败, no 「影响」 without a way out");
+  assert.match(hp,/<div class="hl-acts"><button class="btn pri" onclick="healthFix\('tab','tool'\)">去重新授权<\/button>/, "one button that does it");
+  assert.match(hp,/<details class="hl-det"><summary>详情<\/summary><div><b>原因<\/b><span>飞书机器人授权不可用。<\/span><\/div><div><b>发生时间<\/b><span>[^<]*，近 3 小时 3 次/);
+  assert.match(hp.split("<details")[1],/healthAI\('check',\d+\)">让 AI 去查</, "looking into it is there, folded");
+  assert.doesNotMatch(hp,/让 AI 去修/, "mending is not the owner's to start: it runs by itself");
+  // an AI looked and could not mend it: what it found, and the owner can let it go again
+  evaluate(`D.system.errors=[{what:"后台定时任务",title:"后台定时任务出错：docmentions",plain:"读取文档里 @ 你的提醒失败",why:"FeishuError 3380002 doc not readable",count:5,
+    last:new Date(Date.now()-600000).toISOString(),do:"AI 今天修过一次，还是没好；可以让它再修一次",fix:"aifix",fix_label:"让 AI 再修一次",ref:"job:docmentions",
+    ai_found:"这篇文档已经删了，读不到",log:["12-02 12:33 后台定时任务出错：docmentions：FeishuError 3380002"],code:["/app/src/agent_matrix/docmentions.py"]}]`);
   hp = evaluate("healthPanel()");
   assert.match(hp,/<b>读取文档里 @ 你的提醒失败<\/b>/, "the title says what it is, in plain words");
   assert.doesNotMatch(hp.split('<details')[0],/docmentions|FeishuError|3380002/, "names and codes only inside 详情");
   assert.match(hp,/<details class="hl-det">[\s\S]*3380002/, "the code is still there, folded");
+  assert.match(hp,/onclick="healthAI\('fix',\d+\)">让 AI 再修一次</); assert.match(hp,/<b>AI 查到<\/b><span>这篇文档已经删了，读不到/);
   const ask = evaluate("healthBrief(healthIssues()[0],'fix')"), look = evaluate("healthBrief(healthIssues()[0],'check')");
   assert.match(ask,/^让 AI 去修：读取文档里 @ 你的提醒失败\n请帮我把这个问题修好/, "the first line names the conversation in 小清's list"); assert.match(ask,/原因（原文）：FeishuError 3380002/); assert.match(ask,/最近的记录：\n12-02 12:33/);
   assert.match(ask,/相关代码（只读参考）：\/app\/src\/agent_matrix\/docmentions.py/); assert.match(ask,/相关：后台检查 docmentions/);
   assert.match(look,/^让 AI 去查：读取文档里 @ 你的提醒失败\n[^\n]*只查不改/); assert.doesNotMatch(look,/修好/);
-  const rows = evaluate("S.health=true; D.system.errors=[]; healthPanel()").split('<div class="hl">').slice(1);
-  assert.ok(rows.length && rows.every(r=>/让 AI 去修[\s\S]*让 AI 去查/.test(r) || /运行正常/.test(r)), "every anomaly has both buttons");
+  const rows = evaluate("S.health=true; healthPanel()").split('<div class="hl">').slice(1);
+  assert.ok(rows.length && rows.every(r=>/要你做：|待处理：/.test(r) && /class="btn pri"|class="btn" href/.test(r)), "every anomaly says what to do and has a button that does it");
   evaluate(`D.items.push({n:301,rid:"recFAIL1",title:"写周报",who:"AI",status:"进行中"});
     D.system.errors=[{what:"写周报",title:"写周报：没做成",why:"模型没有响应",count:1,last:new Date(Date.now()-60000).toISOString(),impact:"这件事没有往下做，30 分钟后自动再试",fix:"item:recFAIL1",ref:"recFAIL1"}]`);
   assert.match(evaluate("healthPanel()"),/onclick="healthFix\('item',301\)">打开事项 #301</, "about one item: open it");

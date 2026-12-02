@@ -20,7 +20,7 @@ LAYERS = [
                   "reply", "approval_push", "meeting_watch", "meeting_review", "chat_review", "intake_suggestions", "background", "eventbrief", "pastwork", "habits", "ownerdir", "docmentions", "nativemem", "cindy_writeback", "briefing", "memories", "context_sources", "proactive", "task_calendar", "xiaobo", "mcp_tools", "mcp_link",
                   "reminders", "assist", "agents", "agents.daily_brief", "agents.meeting_followup", "agents.meeting_prep",
                   "agents.pre_worker", "agents.recurring", "agents.weekly_review"]),
-    ("AI执行", ["sourcesetup", "taskmodels", "engines", "replay", "improve", "modelcheck", "itemwork", "drive", "worker", "sessions", "local_sessions", "cindy_pickup", "project_locations", "aidrivers", "wakeup", "xiaobo_chat", "prep_cleanup"]),
+    ("AI执行", ["autofix", "sourcesetup", "taskmodels", "engines", "replay", "improve", "modelcheck", "itemwork", "drive", "worker", "sessions", "local_sessions", "cindy_pickup", "project_locations", "aidrivers", "wakeup", "xiaobo_chat", "prep_cleanup"]),
     ("入口", ["listen", "app", "cli", "winclient", "winruntime", "winstartup", "setupcheck", "update", "scheduled", "monitor", "tray", "commands", "__main__", "__init__"]),
 ]
 LEVEL = {m: i for i, (_, mods) in enumerate(LAYERS) for m in mods}

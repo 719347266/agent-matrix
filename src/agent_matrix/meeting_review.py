@@ -57,6 +57,7 @@ class Waiting(Grounded):
     due_date: str | None = None                            # only when the words give a date
     due_phrase: str | None = None
     then_do: str | None = Field(default=None,max_length=60)  # what to do once it comes ("告诉研发同事可以上线了")
+    person: str | None = Field(default=None,max_length=40)   # who or what it waits on: a person's name, or the outside condition
 
 
 class ReminderHit(BaseModel):
@@ -279,7 +280,7 @@ def repair_review(review, transcript, meta, owner_aliases=()):
     The evidence rules stay strict (validate_review still runs after this): an entry whose quote is not in
     the transcript, or an action without a commitment phrase, is dropped; an owner the transcript does not
     support becomes "unknown" (待确认); a due date without matching words is cleared. Returns (review, notes)."""
-    from .responsibility import doubt
+    from .responsibility import doubt, named
     notes, seen = [], set()
     for name in ("decisions", "requirements", "open_questions", "waiting", "actions"):
         setattr(review, name, [snap(e, transcript) for e in getattr(review, name)])
@@ -300,7 +301,19 @@ def repair_review(review, transcript, meta, owner_aliases=()):
             if not ok:
                 w = w.model_copy(update={"due_date": None, "due_phrase": None})
         waits.append(w)
-    review.waiting = waits
+    review.waiting = []
+    names = {meta.get("owner_name"), *aliases(meta.get("owner_name") or "", owner_aliases)} - {None, ""}
+    for w in waits:
+        if names and (w.person in names or named(w.wait_for, names)):
+            # waiting on the owner's own doing (「等我想好方案」) is not waiting: it is the owner's, offered for the owner to take
+            title = re.sub("^(?:" + "|".join(map(re.escape, sorted(names, key=len, reverse=True))) + ")", "", w.wait_for).strip() or w.wait_for
+            notes.append(f"「{_short(w.wait_for)}」等的是你自己要做的事，放进「可能漏掉的事」")
+            review.actions.append(Action(text=w.then_do or w.text, quote=w.quote, timestamp=w.timestamp, reference=w.reference,
+                                         title=title[:60], owner_name=meta.get("owner_name"), direction="mine",
+                                         commitment_phrase=w.quote[:40], confidence=MAYBE_CONFIDENCE, executor="我",
+                                         due_date=w.due_date, due_phrase=w.due_phrase))
+        else:
+            review.waiting.append(w)
     for name in ("decisions", "requirements", "open_questions"):
         kept = [e for e in getattr(review, name) if grounded(e)]
         label = {'decisions': '结论', 'requirements': '需求', 'open_questions': '问题'}[name]
@@ -610,7 +623,8 @@ def publish(config, client, state, review):
         from . import memory
         memory.record_meeting(client.root,review,meta)
         from . import reminders   # 在等的事: what this meeting leaves waiting, and what it shows has come
-        reminders.migrate_meetings(client.root,then={w.text:w.then_do for w in review.waiting if w.then_do})
+        reminders.migrate_meetings(client.root,then={w.text:w.then_do for w in review.waiting if w.then_do},
+                                   who={w.text:w.person for w in review.waiting if w.person})
         for h in review.reminders_hit:
             if reminders.hit(client.root,h.id,{"message_id":f"meeting:{review.meeting_id}@{h.timestamp}","quote":h.quote,
                                                "where":f"会议「{str(meta.get('topic') or '会议')[:20]}」","at":str(meta.get("start_time") or "")}):

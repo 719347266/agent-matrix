@@ -961,6 +961,8 @@ class Listener:
         from .app import start_background
         served = start_background(self.root, config)
         threading.Thread(target=backup_loop, args=(self.root, self.path), daemon=True, name="xinxiang-backup").start()
+        from . import autofix   # 异常: what keeps failing is mended first (the program's way, or by an AI)
+        threading.Thread(target=autofix.loop, args=(self.root, self.path, served, stop), daemon=True, name="xinxiang-autofix").start()
         threading.Thread(target=wechat_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-wechat").start()
         threading.Thread(target=outside_loop, args=(self.root, self.path, self.wake_worker), daemon=True, name="xinxiang-outside").start()
         threading.Thread(target=context_loop, args=(self.root, self.path), daemon=True, name="xinxiang-context").start()

@@ -1,6 +1,6 @@
 import { choiceField } from "./choice.js";
 import {
-  XB_CHAT, XB_HOME, itemSaid, itemXbOpen, loadChat, loadProjectFolder, xbForItem, xbNew, xbReq, xbSend,
+  XB_CHAT, XB_HOME, itemSaid, itemXbOpen, loadChat, loadProjectFolder, xbForItem, xbNew, xbReq, xbSend, xbSwitch,
 } from "./chat.js";
 import {
   $, D, DEMO_N, DEMO_STEPS, LIVE, S, TODAY, addOpen, ago, announce, api, byN, clock, commands,
@@ -663,8 +663,9 @@ const SELF_MENDING=/没做成/;   // already listed from the log, with its reaso
 const FIX_TAB={ai:"去看 AI 引擎",tool:"去看数据接入",data:"去看数据与通知",work:"去看 AI 执行",runlog:"看运行日志"};
 function healthIssues(){
   const since=addDays(TODAY,-1), out=[], seen=new Set();
-  for(const e of (D.system||{}).errors||[])   // from the activity log: only what keeps failing or needs you, each cause once
-    out.push({at:e.last,text:e.plain||e.title||stepName(e.what),why:e.why,count:e.count,impact:e.impact||"",fix:e.fix||"",ref:e.ref||"",log:e.log||[],code:e.code||[]});
+  for(const e of (D.system||{}).errors||[])   // only what the owner must do (autofix.troubles): the rest is mended in the background
+    out.push({at:e.last,text:e.plain||e.title||stepName(e.what),why:e.why,count:e.count,todo:e.do||"",fix:e.fix||"",fixLabel:e.fix_label||"",
+      ref:e.ref||"",log:e.log||[],code:e.code||[],aiFound:e.ai_found||"",aiCid:e.ai_cid||""});
   for(const m of D.inbox||[]){
     const title=String(m.title||"");
     if(!TROUBLE_NOTE.test(title)||String(m.at||"").slice(0,10)<since) continue;
@@ -674,21 +675,28 @@ function healthIssues(){
     const body=[m.text||"",...(m.blocks||[]).map(b=>b.text||"")].join("\n");
     const links=[...body.matchAll(/\[([^\]]{1,20})\]\((https?:\/\/[^)\s]+)\)/g)].map(x=>[x[1],x[2]]);
     const why=body.replace(/\[([^\]]{1,20})\]\((https?:\/\/[^)\s]+)\)/g,"").split("\n").map(x=>x.trim()).filter(x=>x&&!title.includes(x)).join("\n");
-    const stalled=/没检查会议和事项/.test(title);
-    const fix=/备份有一条没写进去/.test(title)?"retry:backup":/叫不醒/.test(title)?"tab:work":stalled?"tab:runlog":"";
-    const impact=stalled?"会议和聊天里的新事项暂时进不来":/备份有一条没写进去/.test(title)?"这条改动没备份到表格，本机照常":"";
-    out.push({id:m.id,at:m.at,text,you:youNotice(m)||(!!fix&&!stalled),detail:youNotice(m)?String(m.text||"").split("\n")[0]:"",why,links,fix,impact});
+    // mended in the background (autofix): the stalled background restarts, the backup retries — unless only the owner can
+    if(/没检查会议和事项/.test(title)) continue;
+    const backup=/备份有一条没写进去/.test(title), wake=/叫不醒/.test(title);
+    if(backup&&!/授权|权限|登录|token/i.test(body)) continue;
+    const fix=backup?"tab:tool":wake?"tab:work":"", fixLabel=backup?"去重新授权":wake?"去选顶班的 AI":"";
+    const todo=backup?"重新授权一次飞书，备份才写得进去":wake?"选一个本机顶上的 AI，它不来时就由这个 AI 先做":"";
+    if(!fix&&!links.length&&!youNotice(m)) continue;   // nothing for the owner to do: not an 异常
+    out.push({id:m.id,at:m.at,text,you:true,detail:youNotice(m)?String(m.text||"").split("\n")[0]:"",why,links,fix,fixLabel,todo});
   }
-  for(const [k,v] of Object.entries((D&&D.broken)||{})) out.push({at:"",text:"有一块页面没显示出来",why:`模块 ${k}：${v}`,impact:"这一块页面暂时看不了",fix:"reload"});
+  for(const [k,v] of Object.entries((D&&D.broken)||{})) out.push({at:"",text:"有一块页面没显示出来",why:`模块 ${k}：${v}`,todo:"重新加载一下页面",fix:"reload"});
   return out;
 }
 /* the one button that fixes it */
 function fixButton(x){
   const f=String(x.fix||""), item=f.startsWith("item:")&&(D.items||[]).find(i=>i.rid===f.slice(5));
   if(item) return `<button class="btn pri" onclick="healthFix('item',${item.n})">打开事项 #${item.n}</button>`;
-  if(f.startsWith("tab:")&&FIX_TAB[f.slice(4)]) return `<button class="btn pri" onclick="healthFix('tab','${f.slice(4)}')">${FIX_TAB[f.slice(4)]}</button>`;
+  if(f.startsWith("tab:")&&FIX_TAB[f.slice(4)]) return `<button class="btn pri" onclick="healthFix('tab','${f.slice(4)}')">${esc(x.fixLabel||FIX_TAB[f.slice(4)])}</button>`;
   if(f==="retry:backup") return `<button class="btn pri" onclick="healthFix('backup')">重试备份</button>`;
   if(f==="reload") return `<button class="btn pri" onclick="location.reload()">重新加载页面</button>`;
+  if(f==="recover") return `<button class="btn pri" onclick="healthFix('recover')">${esc(x.fixLabel||"重启超级清单")}</button>`;
+  if(f==="xiaobo"&&x.aiCid) return `<button class="btn pri" onclick="healthFix('xiaobo','${esc(x.aiCid)}')">${esc(x.fixLabel||"看 AI 查到了什么")}</button>`;
+  if(f==="aifix") return `<button class="btn pri" onclick="healthAI('fix',${healthRows.push(x)-1})">${esc(x.fixLabel||"让 AI 再修一次")}</button>`;
   return "";
 }
 async function healthFix(what,arg){
@@ -696,6 +704,8 @@ async function healthFix(what,arg){
   if(what==="item") return openItem(arg);
   if(what==="tab"){ S.setTab=arg; return go("sys"); }
   if(what==="backup"){ try{ const r=await api("/api/backup/retry",{}); toast(r.retried?`已重试 ${r.retried} 条备份`:"备份已重试"); }catch(e){ toast(e.message||"重试失败"); } return load(); }
+  if(what==="recover"){ try{ await api("/api/listener/recover",{}); toast("正在重启，稍等几秒"); }catch(e){ toast(e.message||"重启没成功"); } return; }
+  if(what==="xiaobo"){ go("xiaobo"); return xbSwitch(arg); }
 }
 /* 「让 AI 去修」「让 AI 去查」: what went wrong, as logged, handed to 小清 in a new conversation, which goes on there */
 const HEALTH_ASK={fix:"请帮我把这个问题修好。先查清原因；能自己处理的直接处理，要改程序或数据的，按你平常的做法交给 AI 去做（新建一件 AI 做的事项，把下面的原因、日志和代码位置写进背景）；只有我能做的（授权、登录、付费、开权限），用大白话告诉我缺什么、去哪里点。过程和结果都写在这段对话里。修好后，下一次运行成功时这条异常会自己消失。",
@@ -718,7 +728,7 @@ async function healthAI(mode,i){
 }
 function aiButtons(x){
   const i=healthRows.push(x)-1;
-  return `<button class="btn" onclick="healthAI('fix',${i})">让 AI 去修</button><button class="btn" onclick="healthAI('check',${i})">让 AI 去查</button>`;
+  return `<button class="btn" onclick="healthAI('check',${i})">让 AI 去查</button>`;
 }
 /* when, in full, and what it is about */
 const fullTime=t=>{ const d=new Date(t); return isNaN(d)?"":`${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; };
@@ -726,8 +736,10 @@ function healthDetail(x){
   const rows=[x.why?`<div><b>原因</b><span>${esc(x.why)}</span></div>`:"",
     x.at?`<div><b>发生时间</b><span>${esc(fullTime(x.at))}${x.count>1?`，近 3 小时 ${x.count} 次`:""}</span></div>`:"",
     x.ref&&!String(x.ref).startsWith("rec")?`<div><b>相关</b><span>${esc(healthRef(x))}</span></div>`:"",
-    (x.log||[]).length?`<div><b>记录</b><span>${x.log.map(esc).join("<br>")}</span></div>`:""].join("");
-  return rows?`<details class="hl-det"><summary>详情</summary>${rows}</details>`:"";
+    (x.log||[]).length?`<div><b>记录</b><span>${x.log.map(esc).join("<br>")}</span></div>`:"",
+    x.aiFound?`<div><b>AI 查到</b><span>${esc(x.aiFound)}</span></div>`:""].join("");
+  // 「让 AI 去查」 stays here, to read more about it; mending is not the owner's to start (it runs on its own)
+  return `<details class="hl-det"><summary>详情</summary>${rows}<div class="hl-acts">${aiButtons(x)}</div></details>`;
 }
 function healthDot(you){
   if(!D) return "";
@@ -747,9 +759,10 @@ async function dismissNotice(id){
 function healthPanel(){
   if(!S.health||!D) return "";
   const you=setupProblems(), fix=healthIssues(), down=aiDown(); healthRows.length=0;
-  const rest=[...you.map(x=>`<div class="hl"><b>待处理：${esc(x.title)}</b><span>${x.text}</span><div class="hl-acts"><button class="btn pri" onclick="openFix('${x.key}')">去处理</button>${aiButtons({...x,text:x.title,why:x.text})}</div></div>`),
-    ...fix.map(x=>`<div class="hl"><b>${x.you?"待处理：":""}${esc(x.text)}</b>${x.impact?`<span>影响：${esc(x.impact)}</span>`:""}${x.you&&x.detail?`<span>${esc(x.detail)}</span>`:""}
-      <div class="hl-acts">${fixButton(x)}${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${aiButtons(x)}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">忽略</button>`:""}</div>
+  // each one: what happened, what the owner is to do, and one button that does it
+  const rest=[...you.map(x=>`<div class="hl"><b>待处理：${esc(x.title)}</b><span>${x.text}</span><div class="hl-acts"><button class="btn pri" onclick="openFix('${x.key}')">去处理</button></div></div>`),
+    ...fix.map(x=>`<div class="hl"><b>${x.you?"待处理：":""}${esc(x.text)}</b>${x.todo?`<span class="hl-do">要你做：${esc(x.todo)}</span>`:x.detail?`<span>${esc(x.detail)}</span>`:""}
+      <div class="hl-acts">${fixButton(x)}${(x.links||[]).slice(0,2).map(([l,u])=>`<a class="btn ${fixButton(x)?"":"pri"}" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join("")}${x.id?`<button class="btn ghost" onclick="dismissNotice(${x.id})">忽略</button>`:""}</div>
       ${healthDetail(x)}</div>`)];
   const onPage=down.length&&S.outageWait!==down[0].until;   // already at the top of the page: not said twice
   const rows=down.length?[...(onPage?[]:[`<div class="hl">${outageCard(true)}</div>`]),...(rest.length?[onPage?rest.join(""):`<details class="hl-more"><summary>其他 ${rest.length} 条</summary>${rest.join("")}</details>`]:[])]:rest;
@@ -1113,8 +1126,15 @@ function remRow(r,where){
   const item=r.n&&where!=="item"?`<button class="lnk" onclick="openItem(${r.n})">#${r.n}${r.title?` ${esc(r.title.slice(0,18))}`:""}</button>`:"";
   const more=!open?"":`<div class="rem-more">${hit&&r.hit.quote?`<blockquote class="about-quote">${esc(r.hit.quote)}</blockquote>`:r.quote?`<blockquote class="about-quote">${esc(r.quote)}</blockquote>`:""}
     <div class="rem-acts">${item}<span class="rem-src">${esc(r.source)}</span><span style="flex:1"></span>${hit?`<button class="btn ghost" onclick="remDraft(${r.id})">帮我起草消息</button><button class="btn ghost" onclick="remAct(${r.id},'notyet')">还没好</button>`
-      :`<button class="btn ghost" onclick="remAct(${r.id},'cancel')">${r.kind==="watch"?"不盯了":"不等了"}</button>`}</div></div>`;
+      :`${r.kind==="watch"?"":remFix(r)}<button class="btn ghost" onclick="remAct(${r.id},'cancel')">${r.kind==="watch"?"不盯了":"不等了"}</button>`}</div></div>`;
   return `<div class="rem-row${hit?" hit":""}${open?" open":""}"><button type="button" class="rem-main" aria-expanded="${open}" onclick="S.remOpen=${open?"null":r.id};render()"><span class="rem-dot" aria-hidden="true"></span><span class="rem-txt"><b>${esc(r.wait_for)}${hit?"":""}</b>${then}<small>${esc(remWhen(r))||"&nbsp;"}</small></span></button>${hit?`<button class="btn pri rem-go" onclick="remAct(${r.id},'done')">${r.kind==="watch"?"知道了":"已告知"}</button>`:""}${more}</div>`;
+}
+/* 判错了一步改：其实是本人的事（变成本人事项），或者已经在某件事里（并进它的对话） */
+function remFix(r){
+  const open=(D.items||[]).filter(i=>i.n&&!["完成","取消"].includes(i.status)).slice(0,80);
+  const pick=S.remPick===r.id?`<span class="sg-pick">${choiceField({id:`rem-n-${r.id}`,label:"并进哪件事",value:r.n||open[0]?.n,rows:open.map(i=>[i.n,`#${i.n} ${String(i.title).slice(0,24)}`])})}<button class="btn" onclick="remAct(${r.id},'merge',+$('#rem-n-${r.id}').value)">并进</button></span>`
+    :`<button class="btn ghost" onclick="S.remPick=${r.id};render()">已经在 #N 里…</button>`;
+  return `<button class="btn ghost" onclick="remAct(${r.id},'mine')">这是我的事</button>${pick}`;
 }
 /* 今天：已发生的置顶；还在等的收成一行，点开看 */
 function scopedWaits(){
@@ -1262,11 +1282,12 @@ async function remSave(ctx){
     ["rem-w-","rem-t-"].forEach(k=>drafts.delete(k+id)); S.remAdd=null; render(); }
 }
 const remPreset=(name,w,t)=>remCall({op:"add",wait_for:`${name}${w}`,then_do:t,person:name,watch:true},`在盯着：${name}${w}`);
-async function remAct(id,op){
+async function remAct(id,op,n){
   const r=REMS().find(x=>x.id===id);
-  if(r){ if(op==="cancel"){ r.status="cancelled"; } else if(op==="done"){ r.status=r.kind==="watch"?"open":"done"; r.hit=null; } else if(op==="notyet"){ r.status="open"; r.hit=null; } }
-  S.remOpen=null; render();
-  await remCall({op,id},{done:"好的，这件关掉了",notyet:"好，这条不算，接着等",cancel:"不等了"}[op]);
+  if(r){ if(op==="cancel"){ r.status="cancelled"; } else if(op==="done"){ r.status=r.kind==="watch"?"open":"done"; r.hit=null; } else if(op==="notyet"){ r.status="open"; r.hit=null; }
+    else if(op==="mine"||op==="merge"){ r.status=op; } }
+  S.remOpen=null; S.remPick=null; render();
+  await remCall({op,id,...(n?{n}:{})},{done:"好的，这件关掉了",notyet:"好，这条不算，接着等",cancel:"不等了",mine:"已变成你的事项",merge:`已并进 #${n}`}[op]);
 }
 async function remDraft(id){
   const r=REMS().find(x=>x.id===id); if(!r) return;

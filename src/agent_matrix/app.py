@@ -948,8 +948,8 @@ def reminder_action(root, body):
         rid = int(body.get("id") or 0)
         if op == "edit":
             reminders.edit(root, rid, **{k: body[k] for k in ("wait_for", "then_do", "due") if k in body})
-        elif op in {"done", "notyet", "cancel"}:
-            reminders.act(root, rid, op)
+        elif op in {"done", "notyet", "cancel", "mine", "merge"}:
+            reminders.act(root, rid, op, body.get("n"))
         else:
             return 400, {"ok": False, "reply": "不认识这个操作"}
     except (ValueError, TypeError) as exc:
@@ -1364,7 +1364,8 @@ def system_info(root, config=None):
         problems["proxy"] = down
     try:   # which AI cannot be used now and why (額度用完 …); what failed lately, each once, with its reason and count
         from . import aistatus
-        ai_down, errors = aistatus.active(root), activity.troubles(root)   # only what does not mend by itself
+        from . import autofix
+        ai_down, errors = aistatus.active(root), autofix.troubles(root)   # only what the owner must do: the rest is mended
     except Exception:
         ai_down, errors = {}, []
     waiting = _ai_waiting(root) if ai_down else ""

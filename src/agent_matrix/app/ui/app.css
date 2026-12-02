@@ -2006,3 +2006,5 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .sugg-panel .sg-head span{font-size:12.5px;color:var(--ink3)}
 .sugg-panel .sg-row{flex-direction:column;gap:8px;padding:12px 16px;border-top:0;border-bottom:1px solid var(--line)}.sugg-panel .sg-main{width:100%}.sugg-panel .sg-acts{flex-wrap:wrap;justify-content:flex-start}
 .sg-pick{display:inline-flex;gap:6px;align-items:center}.sg-pick select{max-width:200px;height:var(--h-sm,28px)}
+.hl .hl-do{color:var(--ink);font-weight:520}
+.hl-det .hl-acts{margin-top:6px}

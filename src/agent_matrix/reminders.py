@@ -23,6 +23,7 @@
 from datetime import date, datetime
 from hashlib import sha1
 import json
+from pathlib import Path
 import re
 
 from . import db as database
@@ -215,8 +216,9 @@ def _short_at(at):
     return f"{m.group(1)} {m.group(2)}" if m else at[:11]
 
 
-def act(root, rid, op):
-    """已告知 done（盯着的继续盯）/ 还没好 notyet（这条证据作废，接着等）/ 不等了 cancel."""
+def act(root, rid, op, n=None):
+    """已告知 done（盯着的继续盯）/ 还没好 notyet（这条证据作废，接着等）/ 不等了 cancel / 这是我的事 mine（变成本人的事项，
+    不再等）/ 已经在 #n 里 merge（写进那件事的对话，不再等）."""
     r = get(root, rid)
     if not r:
         raise ValueError("没有这条提醒")
@@ -234,6 +236,30 @@ def act(root, rid, op):
             thread.add(root, r["record_id"], "me", "note", f"还没好：{r['wait_for']}，接着等")   # the owner's record, not words to the AI
     elif op == "cancel":
         _set(root, rid, status="cancelled")
+    elif op == "mine":
+        from . import manual
+        from .config import load
+        from .responsibility import aliases
+        try:   # 「麦鹏辉想好方案」 as the owner's own item reads 「想好方案」
+            cfg = load(Path(root) / "config.yaml")
+            names = sorted(aliases(cfg.owner_name, cfg.owner_aliases), key=len, reverse=True) if cfg.owner_name else []
+        except Exception:
+            names = []
+        title = re.sub("^(?:" + "|".join(map(re.escape, names)) + ")", "", r["wait_for"]).strip() if names else r["wait_for"]
+        made = manual.add(root, title or r["wait_for"], "我", "", "\n".join(x for x in (
+            f"原来记成在等：{r['wait_for']}" + (f" → {r['then_do']}" if r["then_do"] else ""),
+            f"原话：{r['quote']}" if r["quote"] else "", r["source"]) if x))
+        _set(root, rid, status="mine", n=(made or {}).get("n"))
+    elif op == "merge":
+        from . import itemstore, thread
+        target = next((x for x in itemstore.rows(root) if str(x.get("编号")) == str(n)), None)
+        status = (target or {}).get("状态")
+        if not target or (status[0] if isinstance(status, list) and status else status) == "取消":
+            raise ValueError(f"找不到 #{n}，或它已经取消了")
+        thread.add(root, target["record_id"], "system", "say", "\n".join(x for x in (
+            f"「在等的事」并进这件事：等「{r['wait_for']}」" + (f" → {r['then_do']}" if r["then_do"] else ""),
+            f"原话：{r['quote']}" if r["quote"] else "") if x))
+        _set(root, rid, status="merged", n=int(n))
     else:
         raise ValueError("不认识的操作")
     return get(root, rid)
@@ -312,16 +338,17 @@ def get_by_ref(root, source, ref):
     return _row(r) if r else None
 
 
-def migrate_meetings(root, then=None):
+def migrate_meetings(root, then=None, who=None):
     """会议里「等条件再定」的：每条变成一条提醒，原来的记忆标成 moved（不再按旧办法另外提醒）。
-    `then` gives what to do afterwards, by the waiting item's text (a meeting just published)."""
+    `then` gives what to do afterwards, and `who` whom (or what) it waits on, by the waiting item's text (a meeting just
+    published)."""
     from . import memory
     moved = []
     for m in memory.moments(root, kind="waiting", limit=2000):
         if m["status"] not in {"open", "alerted"}:
             continue
         after = (then or {}).get(m["text"]) or (f"再定：{m['text']}" if m.get("wait_for") else "")
-        rid = add(root, m.get("wait_for") or m["text"], after,
+        rid = add(root, m.get("wait_for") or m["text"], after, person=str((who or {}).get(m["text"]) or ""),
                   due=m.get("due") if re.match(r"\d{4}-\d{2}-\d{2}", str(m.get("due") or "")) else None,
                   source="meeting", source_ref=f"moment:{m['id']}", quote=m.get("quote") or "")
         if m["status"] == "alerted":
