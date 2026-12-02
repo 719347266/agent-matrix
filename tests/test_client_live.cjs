@@ -460,6 +460,36 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(intake.run("suggestionList()"),/核对报价[\s\S]*收进事项/);
   await intake.run('globalThis.b={disabled:false,parentElement:{querySelectorAll:()=>[b]}};Promise.all([decideSuggestion(b,D.suggestions[0].id,"accept"),decideSuggestion(b,D.suggestions[0].id,"accept")])');
   assert.equal(decisions,1);assert.equal(intake.run("suggestionList()"),"");
+  { // 建议、可能漏掉的事：不用事项列表的 .row 三列网格（标题会被塞进勾选框那 20px 一列，竖着一字一行）；来源写清谁、哪篇文档、什么时候，原话一句
+    intake.run(`D.suggestions=[{id:"b".repeat(64),title:"补充需求文档",source:"文档「智能纪要：产品周会 2026年12月2日」 · 可能就是 #56「修改需求文档」",
+      quote:"[智能纪要：产品周会 2026年12月2日 2026-12-02 12:04 张晓] - [ ] 补充需求文档：在需求文档对应位置补充默认开启的说明"},
+      {id:"c".repeat(64),title:"研讨方案",source:"文档「智能纪要：例会」",quote:"[智能纪要：例会 2026-12-02 11:29 文档] - [ ] 研讨方案：共同研讨后续的处理方案"},
+      {id:"d".repeat(64),title:"核对报价",source:"隔离聊天",quote:"下周可能需要报价"}]`);
+    const list=intake.run("suggestionList()");
+    assert.doesNotMatch(list,/class="row/, "not the item list's grid row");
+    assert.equal((list.match(/class="sg-row"/g)||[]).length,3);
+    assert.match(list,/<b class="sg-t" title="补充需求文档">补充需求文档<\/b><div class="sg-meta"><span class="" title="张晓 @ 了你">张晓 @ 了你<\/span><span class="sg-grow" title="文档「智能纪要：产品周会 2026年12月2日」">[^<]*<\/span><span class="" title="12-02 12:04">12-02 12:04<\/span><span class="sg-grow" title="可能就是 #56「修改需求文档」">/, "who @ 了你 · which document · when · maybe the same as");
+    assert.match(list,/<div class="sg-quote" title="在需求文档对应位置补充默认开启的说明">“在需求文档对应位置补充默认开启的说明”<\/div>/, "the words once: the title is not said twice");
+    assert.doesNotMatch(list,/>文档 @ 了你</, "no person named: no 「文档 @ 了你」");
+    assert.match(list,/title="隔离聊天">隔离聊天<\/span><\/div><div class="sg-quote"[^>]*>“下周可能需要报价”/, "a suggestion from a chat (no brackets) still reads");
+    assert.match(list,/<div class="sg-acts"><button class="btn" onclick="decideSuggestion\(this,'b{64}','accept'\)">收进事项<\/button><button class="btn ghost"/);
+    intake.run(`D.suggestions=[{id:"e".repeat(64),title:"「AI项目例会」里分给你的 4 件事",source:"文档「智能纪要：AI项目例会」（和「智能纪要：AI项目例会（下）」是同一场会） · #56、#86 可能已经是其中的事",
+      quote:["[智能纪要：AI项目例会 2026-12-02 11:29 张晓] - [ ] 补充需求文档：补充默认开启的说明","[智能纪要：AI项目例会 2026-12-02 11:29 李明远] - [ ] 研讨方案：确定落地形式",
+             "[智能纪要：AI项目例会 2026-12-02 11:29 张晓] - [ ] 配置日报：梳理核心数据","[智能纪要：AI项目例会 2026-12-02 11:29 王一凡] - [ ] 发布海报：制作并发布"].join("\\n")}]`);
+    const group=intake.run("suggestionList()");
+    assert.match(group,/title="张晓、李明远 等 3 人 @ 了你"/, "one meeting's to-dos: who asked, once each");
+    assert.match(group,/sg-grow" title="文档「智能纪要：AI项目例会」（和「智能纪要：AI项目例会（下）」是同一场会）">[^<]*<\/span><span class="" title="12-02 11:29">/, "which document, when");
+    assert.match(group,/title="#56、#86 可能已经是其中的事"/);
+    assert.match(group,/“补充需求文档：补充默认开启的说明”<\/div><div class="sg-quote"[^>]*>“研讨方案：确定落地形式”<\/div><div class="sg-quote">还有 2 件<\/div>/, "each to-do its own line; more than three: two and 「还有 N 件」");
+    intake.run(`S.view="all"; S.listContext=null; S.listDirectory=null; D.memory={...(D.memory||{}),project_suggestions:[{id:7,project_id:"p",title:"补上线公告",project:"会员体系",version:"二期",why:"上线清单里有，没人认领",url:"https://example.com/x"}]}`);
+    const missed=intake.run("missedProjectWork()");
+    assert.doesNotMatch(missed,/class="row/);
+    assert.match(missed,/可能漏掉的事 · 1[\s\S]*sg-t" title="补上线公告"[\s\S]*会员体系[\s\S]*二期[\s\S]*上线清单里有，没人认领[\s\S]*sg-link"><a href="https:\/\/example.com\/x"[^>]*>查看来源 ↗[\s\S]*decideMissed\(this,7,'accept'\)">加为事项/);
+    const css=fs.readFileSync(path.join(__dirname,"../src/agent_matrix/app/ui/app.css"),"utf8");
+    assert.match(css,/\.sg-row\{display:flex;/); assert.match(css,/\.sg-t\{[^}]*-webkit-line-clamp:2/, "the title shows two lines, then …");
+    assert.match(css,/\.sg-main\{[^}]*min-width:0/); assert.match(css,/\.sg-acts\{flex:none/, "the buttons keep their size and do not squeeze the title");
+    intake.run("D.suggestions=[]; D.memory.project_suggestions=[]");
+  }
   { // 系统权限的开关：开着的都能关、关了能再开；「已开启，检测」每次都有结果或说清为什么没有；新手引导的「打开系统通知」
     const items=()=>[
       {key:"fda",title:"完全磁盘访问",why:["读微信聊天和各 AI 的记忆、对话"],state:"on",problem:"",fix:"在「完全磁盘访问」里打开"},

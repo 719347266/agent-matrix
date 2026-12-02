@@ -1132,7 +1132,32 @@ function missedProjectWork(){
   if(S.view!=="all"||S.listDirectory&&S.listDirectory!=="projects"||ctx&&ctx.kind!=="project")return "";
   const rows=(D.memory?.project_suggestions||[]).filter(x=>!ctx||x.project_id===ctx.id);
   if(!rows.length)return "";
-  return `<details class="intake-suggestions" ${S.pmSuggestions?"open":""} ontoggle="S.pmSuggestions=this.open"><summary>可能漏掉的事 · ${rows.length}</summary>${rows.map(x=>`<div class="row"><div><b>${esc(x.title)}</b><div class="s">${esc(x.project)} · ${esc(x.version)} · ${esc(x.why)} <a href="${esc(x.url)}" target="_blank" rel="noopener">查看来源 ↗</a></div></div><div class="acts"><button class="btn" onclick="decideMissed(this,${x.id},'accept')">加为事项</button><button class="btn ghost" onclick="decideMissed(this,${x.id},'ignore')">忽略</button></div></div>`).join("")}</details>`;
+  return `<details class="intake-suggestions" ${S.pmSuggestions?"open":""} ontoggle="S.pmSuggestions=this.open"><summary>可能漏掉的事 · ${rows.length}</summary>${rows.map(x=>sgRow({title:x.title,
+    meta:[[x.project],[x.version],[x.why,"grow"],[x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">查看来源 ↗</a>`:"","html"]],
+    acts:`<button class="btn" onclick="decideMissed(this,${x.id},'accept')">加为事项</button><button class="btn ghost" onclick="decideMissed(this,${x.id},'ignore')">忽略</button>`})).join("")}</details>`;
+}
+/* 建议、可能漏掉的事：一行一条。标题最多两行；下面一行写来源（谁、哪篇文档或哪个群、什么时候），再一行原话；按钮在右边。
+   不用事项列表的 .row（那是「勾选框 · 标题 · 时间」三列，标题会被塞进勾选框那一列） */
+function sgRow({title,meta=[],quotes=[],acts=""}){
+  const parts=meta.filter(([v])=>v).map(([v,how])=>how==="html"?`<span class="sg-link">${v}</span>`:`<span class="${how==="grow"?"sg-grow":""}" title="${esc(v)}">${esc(v)}</span>`).join("");
+  const shown=quotes.length>3?quotes.slice(0,2):quotes;
+  const said=shown.map(q=>`<div class="sg-quote" title="${esc(q)}">“${esc(q)}”</div>`).join("")+(shown.length<quotes.length?`<div class="sg-quote">还有 ${quotes.length-shown.length} 件</div>`:"");
+  return `<div class="sg-row"><div class="sg-main"><b class="sg-t" title="${esc(title)}">${esc(title)}</b>${parts?`<div class="sg-meta">${parts}</div>`:""}${said}</div><div class="sg-acts">${acts}</div></div>`;
+}
+/* 一行原话「[文档或群 2026-12-02 12:04 谁] - [ ] 原话」 → 谁、在哪、什么时候、原话 */
+function quoteParts(quote){
+  const m=String(quote||"").match(/^\[([^\]]*)\]\s*([\s\S]*)$/); if(!m) return {line:String(quote||"").trim()};
+  const t=m[1].match(/(\d{4})-(\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2})?/);
+  const place=(t?m[1].slice(0,t.index):m[1]).trim(), who=(t?m[1].slice(t.index+t[0].length):"").trim();
+  return {place,who:["文档","发送人未确定"].includes(who)?"":who,when:t?`${t[2]} ${t[3]}`:"",line:m[2].replace(/^[-*]\s*(\[[ xX]\]\s*)?/,"").trim()};
+}
+/* 一条建议可能是一场会里分给本人的几件事（原话一件一行）：谁 @ 了你、哪篇文档、什么时候、可能已经是哪件事；原话每件一行 */
+function suggestionMeta(x){
+  const qs=String(x.quote||"").split("\n").map(quoteParts).filter(q=>q.line), [where,...more]=String(x.source||"").split(" · ");
+  const doc=/^文档「/.test(where||""), t=String(x.title||""), who=[...new Set(qs.map(q=>q.who).filter(Boolean))];
+  const people=who.length>2?`${who.slice(0,2).join("、")} 等 ${who.length} 人`:who.join("、");
+  const quotes=qs.map(q=>q.line.startsWith(t)&&q.line.length>t.length?q.line.slice(t.length).replace(/^[：:，,\s]+/,""):q.line).filter(Boolean);   // the title is not said twice
+  return {quotes,meta:[[people?(doc?`${people} @ 了你`:`${people} 说的`):""],[where||(qs[0]||{}).place||"","grow"],[(qs[0]||{}).when||""],...more.map(m=>[m,"grow"])]};
 }
 async function decideMissed(button,id,action){
   button.disabled=true;
@@ -1142,7 +1167,8 @@ async function decideMissed(button,id,action){
 }
 function suggestionList(){
   if(!D.suggestions?.length) return "";
-  const rows=D.suggestions.map(x=>`<div class="row"><div><b>${esc(x.title)}</b><div class="s">${esc(x.source)} · ${esc(x.quote||"")}</div></div><div class="acts"><button class="btn" onclick="decideSuggestion(this,'${esc(x.id)}','accept')">收进事项</button><button class="btn ghost" onclick="decideSuggestion(this,'${esc(x.id)}','dismiss')">忽略</button></div></div>`).join("");
+  const rows=D.suggestions.map(x=>sgRow({title:x.title,...suggestionMeta(x),
+    acts:`<button class="btn" onclick="decideSuggestion(this,'${esc(x.id)}','accept')">收进事项</button><button class="btn ghost" onclick="decideSuggestion(this,'${esc(x.id)}','dismiss')">忽略</button>`})).join("");
   return `<details class="intake-suggestions" ${S.showSuggestions?"open":""} ontoggle="S.showSuggestions=this.open"><summary>建议 · ${D.suggestions.length}</summary>${rows}</details>`;
 }
 async function decideSuggestion(button,id,action){

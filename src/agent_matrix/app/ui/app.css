@@ -603,12 +603,12 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .row:not(.flat).sel>.acts,.row:not(.flat).has-acts:hover>.acts,.row:not(.flat).has-acts.sel>.acts,.row:not(.flat).has-acts:focus-within>.acts{position:static;transform:none;background:none;opacity:1;pointer-events:auto}
 .row.flat > .acts{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-shrink:0}
 
-.row > .acts .btn{height:28px;padding:0 11px;font-size:13px;border-radius:7px;background:var(--sheet);border-color:var(--line-strong);color:var(--ink);box-shadow:var(--shadow-xs)}
-.row > .acts .btn:hover:not(:disabled){background:var(--subtle);color:var(--ink);border-color:var(--line-strong)}
+.row > .acts .btn,.sg-acts .btn{height:28px;padding:0 11px;font-size:13px;border-radius:7px;background:var(--sheet);border-color:var(--line-strong);color:var(--ink);box-shadow:var(--shadow-xs)}
+.row > .acts .btn:hover:not(:disabled),.sg-acts .btn:hover:not(:disabled){background:var(--subtle);color:var(--ink);border-color:var(--line-strong)}
 .row > .acts .btn.pri{background:var(--cta);border-color:var(--cta);color:var(--cta-ink);font-weight:550;box-shadow:none}
 .row > .acts .btn.pri:hover:not(:disabled){background:var(--cta-hover);border-color:var(--cta-hover)}
-.row > .acts .btn.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink2)}
-.row > .acts .btn.ghost:hover:not(:disabled){background:var(--subtle);color:var(--ink)}
+.row > .acts .btn.ghost,.sg-acts .btn.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink2)}
+.row > .acts .btn.ghost:hover:not(:disabled),.sg-acts .btn.ghost:hover:not(:disabled){background:var(--subtle);color:var(--ink)}
 
 @media (hover:none){
   .row:not(.flat) > .acts{position:static;transform:none;opacity:1;pointer-events:auto;padding:0;background:none}
@@ -701,6 +701,20 @@ button:disabled{opacity:.44;cursor:not-allowed}
 .pc-row .btn{flex:none;height:26px;padding:0 10px;font-size:13px}.pc-row .del{opacity:0}.pc-row:hover .del,.pc-row .del:focus-visible{opacity:1}
 .pc-ask{display:flex;gap:8px;margin-top:8px}.pc-ask input{flex:1;min-width:0}.pc-ask .btn{flex:none}
 .pc-said{margin-top:6px;font-size:13px;color:var(--ink2)}
+
+/* 建议、可能漏掉的事（sgRow）：标题最多两行，来源一行、原话一行，超长省略；按钮靠右，不挤标题。窄了按钮换到下一行 */
+.intake-suggestions{margin:4px 0 10px}
+.sg-row{display:flex;align-items:flex-start;gap:16px;padding:11px 0;border-top:1px solid var(--line2)}
+.sg-row:first-of-type{border-top:0}
+.sg-main{flex:1 1 auto;min-width:0}
+.sg-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;font-weight:550;line-height:1.45;color:var(--ink);overflow-wrap:anywhere}
+.sg-meta{display:flex;align-items:baseline;min-width:0;margin-top:3px;font-size:13px;line-height:1.5;color:var(--ink3);white-space:nowrap}
+.sg-meta>span{flex:none;overflow:hidden;text-overflow:ellipsis}
+.sg-meta>span.sg-grow{flex:0 1 auto;min-width:4em}
+.sg-meta>span+span::before{content:"·";margin:0 6px}
+.sg-quote{margin-top:2px;font-size:13px;line-height:1.5;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sg-acts{flex:none;display:flex;gap:6px;align-items:center}
+@media (max-width:640px){.sg-row{flex-wrap:wrap;gap:8px}.sg-acts{width:100%;justify-content:flex-end}}
 
 /* Quiet collapsible intake groups (zero heavy gray boxes!) */
 .grp{border-bottom:1px solid var(--line2);margin:4px 0 8px;background:transparent}
