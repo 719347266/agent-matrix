@@ -1251,3 +1251,27 @@ def translate_jira(root, texts):
     except ValueError:
         raise MatrixError("Jira 翻译：AI 的回复格式不对，稍后再试") from None
     return {k: str(v).strip()[:3000] for k, v in out.items() if k in texts and str(v).strip()}
+
+
+def judge_jira_reply(root, facts):
+    """A finished Jira row got replies from others: {title, quote, replies: [{who, text}]} → {reopen, why}, one short
+    run of the sorting AI (Jira sync passes it in). Raises when the AI gives nothing usable; the sync then reopens."""
+    from .config import load
+    from .workenv import scratch
+    config = load(root / "config.yaml")
+    folder = scratch(root, "jira-judge")
+    (folder / ".last.txt").unlink(missing_ok=True)
+    prompt = ("下面是一个本人已标记完成的 Jira 单子，完成之后别人又回复了。判断这些回复是否需要本人重新处理："
+              "提出了新问题、原问题没解决或复现、追问、要求补充或改动 → reopen 为 true；"
+              "只是致谢、确认已解决、关单通知、和本人无关的讨论 → reopen 为 false。拿不准就 true。"
+              "不要运行任何命令，最终回复只输出一个 JSON 对象：{\"reopen\": true 或 false, \"why\": \"一句中文，说清回复里讲了什么\"}。\n\n"
+              + json.dumps(facts, ensure_ascii=False))
+    engine(root, "sort")(config, folder, effort="low", timeout_minutes=5, ephemeral=True).run(prompt)
+    reply = (folder / ".last.txt").read_text(encoding="utf-8") if (folder / ".last.txt").is_file() else ""
+    try:
+        out = json.loads(reply[reply.index("{"):reply.rindex("}") + 1])
+    except ValueError:
+        raise MatrixError("Jira 回复判断：AI 的回复格式不对") from None
+    if not isinstance(out.get("reopen"), bool):
+        raise MatrixError("Jira 回复判断：AI 没给出是否重新打开")
+    return {"reopen": out["reopen"], "why": str(out.get("why") or "").strip()}

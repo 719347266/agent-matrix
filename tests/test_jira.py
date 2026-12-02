@@ -209,6 +209,31 @@ class JiraSyncTests(unittest.TestCase):
         self.jira.issues["LL-2"]["comments"] = ["purva"]
         self.sync(); self.assertEqual(cancelled["状态"], ["取消"])   # 不做 stays 不做
 
+    def test_the_ai_reads_replies_to_a_finished_row_before_reopening_it(self):
+        from agent_matrix import thread
+        said = lambda row: [m["text"] for m in thread.history(self.client.root, [row["record_id"]])[row["record_id"]]["messages"] if m["from"] == "system"]
+        self.sync()
+        row = self.made("LL-1")
+        row.update({"状态": ["完成"], "完成时间": "2026-11-27T14:40:30+08:00"})
+        seen = []
+        def thanks(root, facts):
+            seen.append(facts); return {"reopen": False, "why": "Purva 说谢谢，已解决"}
+        self.jira.issues["LL-1"]["comments"] = ["sherm", "purva"]   # 14:40 before it was finished, 14:41 after
+        out = jira.sync(self.config, self.client, self.state, self.now, api=self.jira, judge=thanks)
+        self.assertEqual((out["woken"], row["状态"]), (0, ["完成"]))
+        self.assertEqual([r["text"] for r in seen[0]["replies"]], ["回复1"], "only what came after it was finished")
+        self.assertIn("完成后 Jira 又有新回复，看过了不是新问题（Purva 说谢谢，已解决），保持完成。", said(row))
+        self.jira.issues["LL-1"]["comments"].append("purva")
+        bug = lambda root, facts: {"reopen": True, "why": "Purva 说第 2 步还是报错"}
+        out = jira.sync(self.config, self.client, self.state, self.now, api=self.jira, judge=bug)
+        self.assertEqual((out["woken"], row["状态"]), (1, ["待确认"]))
+        self.assertIn("完成后 Jira 又有新回复：Purva 说第 2 步还是报错，重新打开，待你确认。", said(row))
+        row.update({"状态": ["完成"], "完成时间": "2026-11-27T14:42:30+08:00"})
+        self.jira.issues["LL-1"]["comments"].append("purva")
+        def broken(root, facts): raise RuntimeError("AI down")
+        out = jira.sync(self.config, self.client, self.state, self.now, api=self.jira, judge=broken)
+        self.assertEqual((out["woken"], row["状态"]), (1, ["待确认"]), "cannot tell: reopened, the owner looks")
+
     def test_follows_a_new_title_and_due_date(self):
         self.sync()
         self.jira.issues["LL-1"].update(summary="概要设计 v2", duedate="2026-12-05")

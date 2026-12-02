@@ -10,7 +10,9 @@
   someone else left; when either changes, the row goes back to 待确认 and the owner is told.
 - The issue's comments go into the item's conversation (「Sherm · Jira」), read again only when the issue changed.
 - A row the owner finished (完成) while the issue is still open in Jira: someone else's comment written after that
-  reopens it (待确认) and the owner is told. 取消 rows stay closed.
+  is read by the AI the caller passes in (judge): a new problem, or the old one not solved → reopened (待确认) and the
+  owner is told why; thanks, a confirmation, a closing note → stays 完成, the judgment said in the conversation.
+  No judge, or it fails → reopened, as before: better one look too many than a problem missed. 取消 rows stay closed.
 - Read only: nothing is ever written back to Jira.
 Auth: Jira Cloud site + account email + API token (id.atlassian.com/manage-profile/security/api-tokens).
 """
@@ -197,7 +199,7 @@ def _translations(root, state, now, issues, *, translate):
         return {}
 
 
-def sync(config, client, state, now, *, api=call, translate=None):
+def sync(config, client, state, now, *, api=call, translate=None, judge=None):
     if not connected(config):
         return "no_token"
     from ..brief_migration import single
@@ -254,8 +256,8 @@ def sync(config, client, state, now, *, api=call, translate=None):
         if key not in open_issues:
             continue
         theirs = _comments(config, client, state, key, row, open_issues[key], api)
-        if _reopen(gateway, row, theirs, client.root):
-            woken.append((key, row, "完成后又有新回复，已重新打开"))
+        if why := _reopen(gateway, row, theirs, client.root, judge):
+            woken.append((key, row, why))
         elif what := _parked(config, client, state, gateway, key, row, api):   # parked by the owner
             woken.append((key, row, what + "，已贴进对话，还在等你决定"))
     # Rows this sync made and still open (``tracked`` above). Merged rows keep the owner's own judgment.
@@ -319,12 +321,12 @@ def _when(text):
 def _comments(config, client, state, key, row, issue, api):
     """New comments on the issue → the item's conversation, at the time they were written; once each (the comment id).
     Asked only when the issue's 更新时间 moved since the last look, so a quiet issue costs nothing.
-    Returns when the newest comment someone other than the owner wrote in this batch was written (None: none)."""
+    Returns what someone other than the owner wrote in this batch: [(when, who, text)], oldest first ([]: none)."""
     updated = (issue.get("fields") or {}).get("updated") or ""
     mark = f"jira:updated:{key}"
     if not updated or state.get(mark) == updated:
-        return None
-    theirs = None
+        return []
+    theirs = []
     try:
         # ponytail: the newest 50; a thread that grows by more than that between two rounds loses the oldest of them
         got = api(config, "GET", f"/rest/api/3/issue/{key}/comment?orderBy=-created&maxResults=50") or {}
@@ -336,14 +338,14 @@ def _comments(config, client, state, key, row, issue, api):
             mine = bool(me) and author.get("accountId") == me
             who = "你" if mine else author.get("displayName") or "Jira"
             if not mine and (at := _moment(_when(c.get("created")))):
-                theirs = max(theirs, at) if theirs else at
+                theirs.append((at, who, text))
             add(client.root, row["record_id"], "jira", "say", text, driver=f"{who} · Jira", at=_when(c.get("created")),
                 url=f"{site_url(config.jira_site)}/browse/{key}?focusedCommentId={c.get('id')}", dedupe=f"jira-comment:{c.get('id')}")
         state.set(mark, updated)
         return theirs
     except Exception as exc:   # comments are extra: a failure never stops the sync, the next round tries again
         activity.swallowed(client.root, f"sources.jira.comments {key}", exc)
-        return None
+        return []
 
 
 def _moment(value):
@@ -359,20 +361,38 @@ def _moment(value):
         return None
 
 
-def _reopen(gateway, row, theirs, root=None):
-    """完成 in 小清, still open in Jira, and someone else wrote after it was finished → back to 待确认, and why is said
-    in the item's conversation."""
+def _reopen(gateway, row, theirs, root=None, judge=None):
+    """完成 in 小清, still open in Jira, and someone else wrote after it was finished → the judge reads those replies.
+    A new problem (or no judge, or it fails) → back to 待确认, and why is said in the item's conversation; returns the
+    words for the notice. Not one → stays 完成, the judgment said in the conversation; returns None."""
     from ..brief_migration import single
     done = _moment(row.get("完成时间"))
-    if single(row.get("状态")) != "完成" or not theirs or not done or theirs <= done:
-        return False
+    after = [c for c in theirs if done and c[0] > done]
+    if single(row.get("状态")) != "完成" or not after:
+        return None
+    newest = after[-1][0].isoformat()
+    verdict = {"reopen": True, "why": ""}
+    if judge is not None and root is not None:
+        try:
+            got = judge(root, {"title": str(row.get("标题") or ""), "quote": str(row.get("原话引用") or "")[:2000],
+                               "replies": [{"who": w, "text": t[:1500]} for _, w, t in after[-10:]]})
+            verdict = {"reopen": bool(got.get("reopen", True)), "why": str(got.get("why") or "").strip()[:200]}
+        except Exception as exc:   # the AI could not tell: reopen, the owner looks
+            activity.swallowed(root, "sources.jira.judge", exc)
+    why = verdict["why"]
+    if not verdict["reopen"]:
+        if root is not None:
+            from ..thread import add
+            add(root, row["record_id"], "system", "say", f"完成后 Jira 又有新回复，看过了不是新问题{f'（{why}）' if why else ''}，保持完成。",
+                dedupe=f"jira-reply-kept:{row['record_id']}:{newest}")
+        return None
     gateway.update(row, {"状态": ["待确认"], "进度": "0/1 待确认", "完成时间": None, "交付情况": None, "验收结果": None},
-                   f"jira-reopen:{row['record_id']}:{theirs.isoformat()}", "jira")
+                   f"jira-reopen:{row['record_id']}:{newest}", "jira")
     if root is not None:
         from ..thread import add
-        add(root, row["record_id"], "system", "say", "完成后 Jira 又有新回复，重新打开，待你确认。",
-            dedupe=f"jira-reopen:{row['record_id']}:{theirs.isoformat()}")
-    return True
+        add(root, row["record_id"], "system", "say", f"完成后 Jira 又有新回复{f'：{why}' if why else ''}，重新打开，待你确认。",
+            dedupe=f"jira-reopen:{row['record_id']}:{newest}")
+    return f"完成后又有新回复{f'（{why}）' if why else ''}，已重新打开"
 
 
 def _snapshot(config, state, key, api):
@@ -503,7 +523,7 @@ def _find_user(config, name, api):
     raise MatrixError(f"「{name}」对上了好几个人：{'、'.join(u.get('displayName') or '?' for u in pick[:5])}，写全名或邮箱。")
 
 
-def sync_now(root, *, api=call, translate=None):
+def sync_now(root, *, api=call, translate=None, judge=None):
     """The 「立即同步」 button: one sync right away, under the same project lock as the 10-minute timer
     (waits up to 20 s behind a running round)."""
     from datetime import datetime
@@ -519,7 +539,7 @@ def sync_now(root, *, api=call, translate=None):
         try:
             client = Feishu(config, root)
             client.verify_owner(client.auth())   # same check as the timer before it touches the table
-            return sync(config, client, state, datetime.now(TZ), api=api, translate=translate)
+            return sync(config, client, state, datetime.now(TZ), api=api, translate=translate, judge=judge)
         finally:
             state.close()
 

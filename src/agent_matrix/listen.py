@@ -857,8 +857,8 @@ class Listener:
                         return "off"
                     if not membership.intake_open(self.root):
                         return "quota_full"   # 本月自动收进已满：Jira 里的事先不动，升级后下一轮自然补上
-                    from .engines import translate_jira
-                    return jira.sync(config, client, state, datetime.now(TZ), translate=translate_jira)
+                    from .engines import judge_jira_reply, translate_jira
+                    return jira.sync(config, client, state, datetime.now(TZ), translate=translate_jira, judge=judge_jira_reply)
                 jobs.append(("jira", jira_sync))
         if run["on"] and auto and cfg.feishu_tasks_enabled and not no_source and self.every("tasks", 3600 if lark else 900):   # Lark: hourly
             def tasks(config, client, state):
