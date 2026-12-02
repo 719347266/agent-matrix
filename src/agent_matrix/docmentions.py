@@ -81,7 +81,12 @@ def feishu(config, client, state, now, hours=48):
                 if token in seen:
                     continue
                 seen.add(token)
-                got = client._exec(["docs", "+fetch", "--doc", token, "--doc-format", "markdown", "--as", "user", "--format", "json"])
+                try:
+                    got = client._exec(["docs", "+fetch", "--doc", token, "--doc-format", "markdown", "--as", "user", "--format", "json"])
+                except Exception as exc:   # one the owner cannot open (deleted, no access): the others are still read
+                    skipped = state.get("docmentions:unreadable") or []
+                    state.set("docmentions:unreadable", [*skipped, {"doc": token, "why": str(exc)[:120]}][-50:])
+                    continue
                 text = (((got or {}).get("data") or got or {}).get("document") or {}).get("content") or ""
                 try:   # the document's own name: its body starts at the first heading (「总结」), not at its title
                     info = client._exec(["drive", "+inspect", "--url", f"https://feishu.cn/docx/{token}", "--as", "user", "--format", "json"])

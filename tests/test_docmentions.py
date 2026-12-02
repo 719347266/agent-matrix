@@ -33,9 +33,12 @@ class Client:
             return {"chats": [{"chat_id": "oc_notes", "name": "智能纪要助手", "p2p_target_type": "bot"},
                               {"chat_id": "oc_boss", "name": "田沐", "p2p_target_type": "user"}]}
         if argv[:2] == ["im", "+chat-messages-list"]:
-            return {"messages": [{"create_time": "2026-12-02 11:29",
+            return {"messages": [{"create_time": "2026-12-01 10:01", "content": "https://x.feishu.cn/docx/GONEDOCxxxxxxxxxxxxxxxxxxxx?from=vc"},
+                                 {"create_time": "2026-12-02 11:29",
                                   "content": "https://x.feishu.cn/docx/JhxxdJLO6ooTvkxvbFxcGavMnMb?from=vc_assistant_notice#doxcn1"}]}
         if argv[:2] == ["docs", "+fetch"]:
+            if "GONEDOCxxxxxxxxxxxxxxxxxxxx" in argv:
+                raise RuntimeError("飞书调用失败（3380002）")
             return {"document": {"content": MINUTES}}
         if argv[:2] == ["drive", "+inspect"]:
             return {"title": "智能纪要：AI项目例会 2026年12月2日"}
@@ -91,7 +94,8 @@ class DocMentions(unittest.TestCase):
         config = Config(owner_open_id=ME, base_url="https://x.feishu.cn")
         now = datetime(2026, 12, 2, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
         got = docmentions.feishu(config, client, self.state, now)
-        self.assertEqual({x["meeting"] for x in got}, {"AI项目例会"})
+        self.assertEqual({x["meeting"] for x in got}, {"AI项目例会"}, "a document that cannot be opened does not stop the others")
+        self.assertEqual(self.state.get("docmentions:unreadable")[0]["doc"], "GONEDOCxxxxxxxxxxxxxxxxxxxx")
         self.assertEqual(got[0]["doc"], "智能纪要：AI项目例会 2026年12月2日", "its name, not its first heading")
         self.assertEqual(got[1]["url"], "https://x.feishu.cn/docx/JhxxdJLO6ooTvkxvbFxcGavMnMb")
         self.assertFalse(any(c[:2] == ["im", "+chat-messages-list"] and "oc_boss" in c for c in client.calls), "only the assistants' chats")
