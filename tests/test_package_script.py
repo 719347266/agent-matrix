@@ -36,18 +36,21 @@ class OutputFolder(unittest.TestCase):
 
 
 class DmgCheck(unittest.TestCase):
-    def mounted(self, extra):
+    def mounted(self, extra, bundle_id="com.agent-matrix.monitor", calls=None):
         """verify_dmg against a fake mounted dmg holding a protected app plus `extra` files."""
         import plistlib
         from unittest import mock
 
         def run(*args, **kwargs):
+            if calls is not None:
+                calls.append(args)
             if args[:2] == ("hdiutil", "attach"):
                 app = Path(args[-2]) / "超级清单.app"
                 site = app / "Contents/Resources/site/agent_matrix"
                 (site / "prompts").mkdir(parents=True)
                 (site / "__init__.pyc").write_bytes(b"")
-                (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": "0.5.0", "SuperListBuildCommit": "abc1234"}))
+                (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": "0.5.0", "SuperListBuildCommit": "abc1234",
+                                                                          "CFBundleIdentifier": bundle_id}))
                 for name, data in extra.items():
                     (site / name).parent.mkdir(parents=True, exist_ok=True)
                     (site / name).write_bytes(data)
@@ -62,6 +65,29 @@ class DmgCheck(unittest.TestCase):
             with self.assertRaises(pkg.Stop) as stopped:
                 self.mounted(leak)
             self.assertIn("开发者账号", str(stopped.exception))
+
+
+class ReleaseId(unittest.TestCase):
+    """只有正式安装包用 com.agent-matrix.monitor；打包时留在工作目录、挂载点里的副本不留在系统的 App 登记里。"""
+
+    def test_a_dmg_whose_app_is_not_the_release_id_is_stopped(self):
+        with self.assertRaises(pkg.Stop) as stopped:
+            DmgCheck().mounted({}, bundle_id="com.agent-matrix.monitor.test")
+        self.assertIn("App ID", str(stopped.exception))
+
+    def test_the_mounted_copy_is_taken_off_the_list_of_apps(self):
+        calls = []
+        DmgCheck().mounted({}, calls=calls)
+        forgot = [c for c in calls if str(c[0]).endswith("lsregister")]
+        self.assertEqual(len(forgot), 1)
+        self.assertEqual(forgot[0][1], "-u")
+        self.assertTrue(str(forgot[0][2]).endswith("超级清单.app"))
+
+    def test_the_release_build_asks_for_the_release_id_and_forgets_its_work_copy(self):
+        src = (Path(__file__).resolve().parents[1] / "tools/package.py").read_text(encoding="utf-8")
+        mac = src[src.index("def mac("):src.index("def verify_dmg(")]
+        self.assertIn('"build", "--out", out, "--release"', mac)
+        self.assertIn("forget(app, log)", mac)
 
 
 if __name__ == "__main__":

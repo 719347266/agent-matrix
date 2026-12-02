@@ -6,6 +6,14 @@ root="$(cd .. && pwd)"
 app="$HOME/Applications/超级清单.app"
 app_port="$("${SUPERLIST_PYTHON:-$root/.venv/bin/python}" -c 'import sys; from pathlib import Path; from agent_matrix.config import load; p=Path(sys.argv[1]); print(load(p).app_port if p.exists() else 47865)' "$root/config.yaml")"
 build="$(mktemp -d)/超级清单.app"
+# com.agent-matrix.monitor belongs to the owner's installed 超级清单 (and the release package): notifications, their
+# permission, the icon macOS shows on them and the app's preferences all go by it. A build that is not installed here
+# (checks, tests, temporary folders) is another app: com.agent-matrix.monitor.test, named 测试版, so it never takes them over.
+bundle_id="com.agent-matrix.monitor"; display="超级清单"
+if [[ -n "$SUPERLIST_BUILD_OUTPUT" ]]; then
+  bundle_id="${SUPERLIST_BUNDLE_ID:-com.agent-matrix.monitor.test}"; display="超级清单 测试版"
+  [[ "$bundle_id" == "com.agent-matrix.monitor" ]] && print -u2 "注意：这份用了正式版的 ID，会和装好的超级清单共用通知和图标；用完请 lsregister -u 注销"
+fi
 mkdir -p "$build/Contents/MacOS" "$build/Contents/Resources"
 cp AppIcon.icns "$build/Contents/Resources/AppIcon.icns"  # redraw with: python make_icon.py
 cp ../native/startup/startup.html "$build/Contents/Resources/startup.html"
@@ -17,9 +25,9 @@ cat > "$build/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>com.agent-matrix.monitor</string>
-  <key>CFBundleName</key><string>超级清单</string>
-  <key>CFBundleDisplayName</key><string>超级清单</string>
+  <key>CFBundleIdentifier</key><string>$bundle_id</string>
+  <key>CFBundleName</key><string>$display</string>
+  <key>CFBundleDisplayName</key><string>$display</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>CFBundleExecutable</key><string>AgentMatrixMonitor</string>
@@ -46,7 +54,10 @@ if [[ -n "$SUPERLIST_BUILD_OUTPUT" ]]; then
   print "已构建（未安装/未启动）：$SUPERLIST_BUILD_OUTPUT"
   exit 0
 fi
-pkill -x AgentMatrixMonitor 2>/dev/null || true
+# stop only the installed copy (and the older names it replaces), never other builds that happen to run on this Mac
+for old in "$app" "$HOME/Applications/事项中心监控.app" "$HOME/Applications/心响.app" "$HOME/Applications/小波.app"; do
+  pkill -f "^$old/Contents/MacOS/AgentMatrixMonitor" 2>/dev/null || true
+done
 mkdir -p "$HOME/Applications"
 rm -rf "$app" "$HOME/Applications/事项中心监控.app" "$HOME/Applications/心响.app" "$HOME/Applications/小波.app" && mv "$build" "$app"   # 心响.app, 小波.app: names before it became 超级清单
 # 超级清单后台.app runs the background program and holds 「完全磁盘访问权限」 (to read WeChat). macOS ties that permission

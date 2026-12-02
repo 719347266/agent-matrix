@@ -1,6 +1,10 @@
 """自带 Python 与代码的完整「超级清单.app」（内部测试包构建脚本）。
 
     python tools/mac_bundle.py build --out ~/Desktop/超级清单-测试包 [--identity "Apple Development: …"]
+    python tools/mac_bundle.py build --out … --release     # 正式安装包（tools/package.py 用）：才用正式版的 ID
+
+ID：只有正式安装包是 com.agent-matrix.monitor（通知、通知权限、通知上的图标、偏好设置都认它）；内部测试包是
+com.agent-matrix.monitor.test、名字带「测试版」，装在哪都不会和本人装好的超级清单抢。
 
 正式包默认做安装包保护（tools/protect.py：源码转字节码、提示词加密）；内部测试包用 --allow-unprotected 保持原样。
 做的事：编译菜单栏壳 → 放入可搬运的 Python（Resources/runtime）→ 把本仓库代码和依赖装进 Resources/site
@@ -61,7 +65,10 @@ def is_macho(path):
         return False
 
 
-def build(out, identity, protect=True):
+RELEASE_ID, TEST_ID = "com.agent-matrix.monitor", "com.agent-matrix.monitor.test"
+
+
+def build(out, identity, protect=True, release=False):
     out = Path(out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
     app = out / "超级清单.app"
@@ -95,7 +102,8 @@ def build(out, identity, protect=True):
         run(py, ROOT / "tools/protect.py", "build", site / "agent_matrix")
         run(py, ROOT / "tools/protect.py", "check", site / "agent_matrix")
     plist = {
-        "CFBundleIdentifier": "com.agent-matrix.monitor", "CFBundleName": "超级清单", "CFBundleDisplayName": "超级清单",
+        "CFBundleIdentifier": RELEASE_ID if release else TEST_ID,
+        "CFBundleName": "超级清单" if release else "超级清单 测试版", "CFBundleDisplayName": "超级清单" if release else "超级清单 测试版",
         "CFBundleIconFile": "AppIcon", "CFBundleExecutable": "AgentMatrixMonitor", "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version(), "CFBundleVersion": commit(), "LSMinimumSystemVersion": "14.0", "LSUIElement": True,
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
@@ -158,9 +166,12 @@ def main(argv=None):
     b.add_argument("--out", required=True)
     b.add_argument("--identity", default=os.environ.get("SUPERLIST_DEV_IDENTITY", ""))
     b.add_argument("--allow-unprotected", action="store_true", help="只用于内部测试包：包里保留 .py 源码和明文提示词，不能公开分发")
+    b.add_argument("--release", action="store_true", help="正式安装包：用正式版的 ID（只给 tools/package.py 用）")
     a = p.parse_args(argv)
     if a.cmd == "build":
-        build(a.out, a.identity, protect=not a.allow_unprotected)
+        if a.release and a.allow_unprotected:
+            raise SystemExit("正式安装包必须做安装包保护，不能加 --allow-unprotected")
+        build(a.out, a.identity, protect=not a.allow_unprotected, release=a.release)
 
 
 if __name__ == "__main__":

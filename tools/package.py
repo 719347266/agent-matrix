@@ -160,7 +160,7 @@ def mac(src, work, version, sha, notarize, log):
     py = sys.executable
     say("Mac：生成 .app（自带 Python，代码转字节码，提示词加密）…")
     env = {k: v for k, v in os.environ.items() if k != "SUPERLIST_DEV_IDENTITY"}   # 先不签开发证书，下一步统一签 Developer ID
-    run(py, src / "tools/mac_bundle.py", "build", "--out", out, cwd=src, env=env, log=log)
+    run(py, src / "tools/mac_bundle.py", "build", "--out", out, "--release", cwd=src, env=env, log=log)
     app = out / "超级清单.app"
     default = (app / "Contents/Resources/default-config.yaml").read_text(encoding="utf-8")
     if LOCAL_ACCOUNT.search(default):
@@ -170,6 +170,7 @@ def mac(src, work, version, sha, notarize, log):
     dmg = work / f"超级清单-{version}-Mac-arm64.dmg"
     run(py, src / "tools/mac_release.py", "dmg", app, dmg, cwd=src, log=log)
     verify_dmg(dmg, version, sha, log)
+    forget(app, log)   # the copy in the work folder is not an installed app: macOS must not keep it under the release ID
     if notarize:
         say("Mac：提交 Apple 公证（通常几分钟）…")
         run(py, src / "tools/mac_release.py", "notarize", dmg, cwd=src, log=log)
@@ -185,6 +186,8 @@ def verify_dmg(dmg, version, sha, log):
         app = mount / "超级清单.app"
         run("codesign", "--verify", "--deep", "--strict", app, log=log)
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if info.get("CFBundleIdentifier") != "com.agent-matrix.monitor":
+            raise Stop(f"dmg 里的 App ID 不是正式版的：{info.get('CFBundleIdentifier')}")
         if info.get("CFBundleShortVersionString") != version or not sha.startswith(info.get("SuperListBuildCommit", "-")):
             raise Stop(f"dmg 里的版本/提交不对：{info.get('CFBundleShortVersionString')} {info.get('SuperListBuildCommit')}")
         site = app / "Contents/Resources/site/agent_matrix"
@@ -194,7 +197,18 @@ def verify_dmg(dmg, version, sha, log):
         if leaks:
             raise Stop("dmg 里带着开发者账号的登录入口（只能留在开发版）：" + "；".join(leaks[:5]))
     finally:
+        forget(app, log)
         run("hdiutil", "detach", mount, log=log, check=False)
+
+
+LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+
+def forget(app, log=None):
+    """Take a built copy off macOS's list of apps (only the registration; the files stay). Copies left registered under
+    the release ID lend their icon to the owner's notifications and share its notification settings."""
+    if Path(LSREGISTER).exists():
+        run(LSREGISTER, "-u", app, log=log, check=False)
 
 
 def dev_problems(package):

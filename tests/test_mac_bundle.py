@@ -17,6 +17,27 @@ class ProtectionSwitch(unittest.TestCase):
             mac_bundle.main(["build", "--out", "/tmp/x", "--allow-unprotected"])
             self.assertFalse(build.call_args.kwargs["protect"])
 
+    def test_only_the_release_package_takes_the_release_id(self):
+        from unittest import mock
+        with mock.patch.object(mac_bundle, "build") as build:
+            mac_bundle.main(["build", "--out", "/tmp/x"])
+            self.assertFalse(build.call_args.kwargs["release"], "an internal test package is com.agent-matrix.monitor.test")
+            mac_bundle.main(["build", "--out", "/tmp/x", "--release"])
+            self.assertTrue(build.call_args.kwargs["release"])
+            with self.assertRaises(SystemExit):
+                mac_bundle.main(["build", "--out", "/tmp/x", "--release", "--allow-unprotected"])
+        self.assertEqual((mac_bundle.RELEASE_ID, mac_bundle.TEST_ID), ("com.agent-matrix.monitor", "com.agent-matrix.monitor.test"))
+        src = Path(mac_bundle.__file__).read_text(encoding="utf-8")
+        self.assertIn('"CFBundleIdentifier": RELEASE_ID if release else TEST_ID', src)
+
+    def test_a_dev_build_that_is_not_installed_is_the_test_app(self):
+        script = (Path(mac_bundle.__file__).resolve().parents[1] / "macapp/build.sh").read_text(encoding="utf-8")
+        self.assertIn('bundle_id="${SUPERLIST_BUNDLE_ID:-com.agent-matrix.monitor.test}"; display="超级清单 测试版"', script)
+        self.assertIn("<key>CFBundleIdentifier</key><string>$bundle_id</string>", script)
+        self.assertNotIn("pkill -x AgentMatrixMonitor", script, "installing never stops other builds running on this Mac")
+        install = script[script.index('pkill -f "^$old/Contents/MacOS/AgentMatrixMonitor"'):]
+        self.assertNotIn("com.agent-matrix.monitor.test", install, "the owner's installed app keeps the release ID")
+
 
 class ScanTests(unittest.TestCase):
     def make(self, files):
