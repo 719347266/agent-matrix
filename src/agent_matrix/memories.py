@@ -34,13 +34,14 @@ from .timeutil import TZ
 
 PEOPLE, WAYS, MATTERS = "关于人", "关于做法", "关于事情"
 
-SORTING = {"triage", "chat", "meeting", "donecheck", "organize"}
+SORTING = {"triage", "chat", "meeting", "mentions", "donecheck", "organize"}
 WHOLE = {"plan", "learn", "tidy"}
 ACTIONS = {   # what a sorting job does, said the way the 经验库 says when to open a memory (「做什么动作时打开」)
     "triage": "判断新事项要不要做、归谁负责、收进待办",
     "chat": "从聊天里提取待办、判断谁负责、哪些消息该收进待办",
     "meeting": "从会议逐字稿里提取待办、判断谁负责、收进待办",
     "donecheck": "判断事项是不是已经办完",
+    "mentions": "判断文档里点名本人的待办是不是已有事项",
     "organize": "把事项归到项目和版本",
 }
 SORT_WORDS = ("待办", "收进", "收录", "提取", "承接", "负责", "归谁", "分拣", "办完", "群聊", "聊天", "会议", "点名", "交办", "归到项目")

@@ -38,6 +38,29 @@ class SuggestionTests(unittest.TestCase):
             intake_suggestions.decide(self.root, other, "dismiss")
         self.assertEqual(len(itemstore.rows(self.root)), 1)
 
+    def test_already_in_an_item_is_said_in_its_conversation_and_makes_nothing_new(self):
+        from agent_matrix import thread
+        fields = {"标题": "参与新人面试", "下一步动作": "1. 参与新人面试：明天三点面试（HR 提）", "原话引用": "[纪要 2026-12-01 13:56 HR] - [ ] 参与新人面试",
+                  "来源链接": "https://x/docx/U"}
+        ident = intake_suggestions.offer(self.state, "docmention:u", fields, "文档「纪要」 · 可能接着 #1")
+        intake_suggestions.decide(self.root, intake_suggestions.offer(self.state, "x", {"标题": "招聘设计师"}, "手动"), "accept")
+        target = itemstore.rows(self.root)[0]
+        cancelled = intake_suggestions.offer(self.state, "y", {"标题": "取消的事"}, "手动")
+        intake_suggestions.decide(self.root, cancelled, "accept")
+        gone = itemstore.rows(self.root)[1]
+        itemstore.update(self.root, gone["record_id"], {"状态": ["取消"]})
+        with self.assertRaises(MatrixError):
+            intake_suggestions.decide(self.root, ident, "merge", gone["编号"])
+        with self.assertRaises(MatrixError):
+            intake_suggestions.decide(self.root, ident, "merge", 999)
+        intake_suggestions.decide(self.root, ident, "merge", target["编号"])
+        said = thread.history(self.root, [target["record_id"]])[target["record_id"]]["messages"][-1]
+        self.assertEqual((said["from"], said["kind"]), ("system", "say"))
+        self.assertIn("你把建议「参与新人面试」并进了这件事", said["text"])
+        self.assertIn("明天三点面试", said["text"])
+        self.assertEqual(len(itemstore.rows(self.root)), 2, "nothing new made")
+        self.assertFalse(intake_suggestions.pending(self.root))
+
     def test_grounded_uncertainty_never_goes_straight_to_items_or_into_unmentioned_groups(self):
         batch = self.root / "state/chat-batches/b"
         batch.mkdir(parents=True)

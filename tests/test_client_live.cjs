@@ -460,6 +460,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(intake.run("suggestionList()"),/核对报价[\s\S]*收进事项/);
   await intake.run('globalThis.b={disabled:false,parentElement:{querySelectorAll:()=>[b]}};Promise.all([decideSuggestion(b,D.suggestions[0].id,"accept"),decideSuggestion(b,D.suggestions[0].id,"accept")])');
   assert.equal(decisions,1);assert.equal(intake.run("suggestionList()"),"");
+  assert.equal(intake.run("suggestButton()"),"", "no suggestion: no button");
   { // 建议、可能漏掉的事：不用事项列表的 .row 三列网格（标题会被塞进勾选框那 20px 一列，竖着一字一行）；来源写清谁、哪篇文档、什么时候，原话一句
     intake.run(`D.suggestions=[{id:"b".repeat(64),title:"补充需求文档",source:"文档「智能纪要：产品周会 2026年12月2日」 · 可能就是 #56「修改需求文档」",
       quote:"[智能纪要：产品周会 2026年12月2日 2026-12-02 12:04 张晓] - [ ] 补充需求文档：在需求文档对应位置补充默认开启的说明"},
@@ -472,7 +473,14 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
     assert.match(list,/<div class="sg-quote" title="在需求文档对应位置补充默认开启的说明">“在需求文档对应位置补充默认开启的说明”<\/div>/, "the words once: the title is not said twice");
     assert.doesNotMatch(list,/>文档 @ 了你</, "no person named: no 「文档 @ 了你」");
     assert.match(list,/title="隔离聊天">隔离聊天<\/span><\/div><div class="sg-quote"[^>]*>“下周可能需要报价”/, "a suggestion from a chat (no brackets) still reads");
-    assert.match(list,/<div class="sg-acts"><button class="btn" onclick="decideSuggestion\(this,'b{64}','accept'\)">收进事项<\/button><button class="btn ghost"/);
+    assert.match(list,/<div class="sg-acts"><button class="btn pri" onclick="decideSuggestion\(this,'b{64}','accept'\)">收进事项<\/button><button class="btn" onclick="decideSuggestion\(this,'b{64}','merge',56\)">已经在 #56 里<\/button>/,
+      "the item it may already be in: one click puts it there");
+    assert.match(list,/onclick="S.sgPick='c{64}';render\(\)">已经在某件事里…<\/button><button class="btn ghost" onclick="decideSuggestion\(this,'c{64}','dismiss'\)">忽略/);
+    // its own button at the top, next to 「异常」; the list opens from it
+    assert.match(intake.run("suggestButton()"),/id="sugg-btn"[^>]*>[\s\S]*建议 3<\/button>/);
+    assert.match(intake.run("S.sugg=true; suggestPanel()"),/class="health-panel sugg-panel"[\s\S]*建议 3[\s\S]*已经在 #56 里/);
+    assert.match(intake.run("S.sgPick='c'.repeat(64); suggestionRows()"),/class="choice-field[^"]*" id="sg-n-c{64}"[\s\S]*>并进<\/button>/, "pick the item with the shared control");
+    intake.run("S.sugg=false; S.sgPick=null");
     intake.run(`D.suggestions=[{id:"e".repeat(64),title:"「AI项目例会」里分给你的 4 件事",source:"文档「智能纪要：AI项目例会」（和「智能纪要：AI项目例会（下）」是同一场会） · #56、#86 可能已经是其中的事",
       quote:["[智能纪要：AI项目例会 2026-12-02 11:29 张晓] - [ ] 补充需求文档：补充默认开启的说明","[智能纪要：AI项目例会 2026-12-02 11:29 李明远] - [ ] 研讨方案：确定落地形式",
              "[智能纪要：AI项目例会 2026-12-02 11:29 张晓] - [ ] 配置日报：梳理核心数据","[智能纪要：AI项目例会 2026-12-02 11:29 王一凡] - [ ] 发布海报：制作并发布"].join("\\n")}]`);

@@ -1834,7 +1834,7 @@ class Handler(BaseHTTPRequestHandler):
                 from .intake_suggestions import decide
                 from .models import MatrixError
                 try:
-                    decide(root, body.get("id"), body.get("action"))
+                    decide(root, body.get("id"), body.get("action"), body.get("n"))
                 except MatrixError as exc:
                     return self._send(400, {"ok": False, "reply": str(exc)})
                 return self._send(200, {"ok": True})

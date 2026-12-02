@@ -1,12 +1,20 @@
 """文档里 @ 我: what a document says to the owner by name — a to-do it assigns to them, a line that @s them — from whatever
 reads documents.
 
-A mention is {doc, url, line, title, text, by, at, meeting}: the document, the line that names the owner, the to-do's title
-and what it asks, who it came from, when the owner was told, and the meeting when the document is a meeting's minutes.
+A mention is {doc, url, line, title, text, by, at, meeting, todo, done, shared, lead, with}: the document, the line that
+names the owner, the to-do's title and what it asks, who it came from, when the owner was told, the meeting when the
+document is a meeting's minutes, and who else it names.
 
-Where it goes (route): the same as an item already open → its background, said in that item's conversation (no second
-item); otherwise offered in 「可能漏掉的事」 for the owner to take or leave. Never made into an item on its own: the
-words were written about the owner, not by the owner, and an AI wrote most minutes.
+Three steps:
+- collect: the readers' mentions wait in the state (docmentions:pending). Done to-dos and attendee lists are left out;
+  what was already put in front of the owner is not collected again.
+- prepare: the waiting ones, meeting by meeting (two minutes of one meeting are one meeting), with the owner's items, for
+  an AI to read (drive job 「mentions」, prompts/docmentions.md). Whether a to-do is already an item, is related to one,
+  or is new is the AI's reading of what they mean; no similarity score decides it.
+- publish: what the AI said, after the facts are checked (every to-do has one place; the items it names exist and are
+  not cancelled): a to-do an item already holds is said in that item's conversation, with what is new; the rest are
+  offered in 「可能漏掉的事」, one per line of work, never made into an item on their own (the words were written about the
+  owner, not by the owner, and an AI wrote most minutes).
 
 Readers (each returns mentions): Feishu — the documents the minutes and Docs assistants send the owner (智能纪要、云文档
 提醒), read for lines that cite the owner by id. Another source that can say 「a document mentions you」 adds a reader.
@@ -107,105 +115,138 @@ def feishu(config, client, state, now, hours=48):
 
 # ---- where each goes ------------------------------------------------------------------------------------------------
 
-MAYBE = 0.55   # below this a hint is more often wrong than right (12-01/12-02 minutes: 3 right kept, 4 wrong dropped)
-SAME_DAY_SAME = 0.65   # at or above (with the same-day 0.15): the same thing as that item, said in its conversation
 SAME_MEETING_MINUTES = 10   # the assistant sends a meeting's minutes together; two sent this close, saying the same to-do, are one meeting
+RECENT_DONE_DAYS = 14       # done items the AI is shown too: a to-do may be what was just finished
 
 
-def route(root, state, rows, mentions):
-    """Each mention to where it belongs. A to-do that is clearly an open item (same title) is said in that item's
-    conversation, no second item. The rest of one meeting are offered together, once, in 「可能漏掉的事」, each with the item
-    it may be; two minutes of the same meeting (sent together, saying the same to-dos) are one meeting. Left alone: done
-    to-dos, lines that only list the owner among others (attendees), and what was already put in front of the owner. A to-do several people share is offered too, saying who leads it.
-    Returns {"merged": [(n, title)], "offered": [title], "skipped": n}."""
-    from .merge import STRONG, find_same
-    from . import thread
-    said = {"merged": [], "offered": [], "skipped": 0}
-    told = state.get("docmentions:told") or []   # [[title, group, document]]: to-dos already offered or said in an item
-    named = {x["url"] for x in mentions if not x["todo"] and x["shared"]}   # minutes with a 会议主题/参会人 line
-    todos = []
+def collect(state, mentions):
+    """Keep the readers' mentions until an AI has read them. Returns how many wait now."""
+    waiting = state.get("docmentions:pending") or []
+    told = {(t[2] if len(t) > 2 else "", t[0]) for t in state.get("docmentions:told") or []}
+    have = {(m["url"], m["title"]) for m in waiting}
     for x in mentions:
-        if x["done"] or (not x["todo"] and x["shared"]):
-            said["skipped"] += 1
-        else:
-            todos.append(x)
-    group = _meetings(todos)
-    groups, now = {}, []
-    for x in todos:
-        key = group[x["url"]]
-        before = [t for t, _, url in told if (t == x["title"] and url == x["url"]) or similarity(x["title"], t) >= STRONG]
-        twin = [t for t, k, url in now if k == key and url != x["url"] and similarity(x["title"], t) >= 0.5]
-        if before or twin:   # said before, or the other minutes of this meeting already say it
-            said["skipped"] += 1
-            continue
-        words = f"{x['title']}：{x['text']}" if x["text"] != x["title"] else x["title"]
-        target, _, _ = find_same(rows, x["title"])
-        near, score = _nearest(rows, {**x, "words": words})
-        same_day = near is not None and str(near.get("创建时间") or "")[:10] == str(x.get("at") or "")[:10] != ""
-        if target is None and same_day and score >= SAME_DAY_SAME:
-            target = near   # made the day of the meeting and reads the same: the same thing, said there
-        if target is not None:
-            where = f"「{x['doc']}」" + (f"（{x['via']} {x['at']}）" if x.get("at") else "")
-            thread.add(root, target["record_id"], "system", "say",
-                       f"文档{where}里 @ 了你" + (f"（{x['by']} 提的）" if x["by"] else "") + f"：{words}\n{x['url']}",
-                       dedupe=f"docmention:{x['url']}:{x['title']}")
-            said["merged"].append((target.get("编号"), x["title"]))
-        else:
-            g = groups.setdefault(key, {"docs": [], "todos": []})
-            g["todos"].append({**x, "words": words, "maybe": near if score >= MAYBE else None})
-        now.append([x["title"], key, x["url"]])
-    for x in todos:   # every minutes of the meeting is named with it, the formal one (会议主题) first
-        g = groups.get(group[x["url"]])
-        if g is not None and x["url"] not in [u for _, u, _ in g["docs"]]:
-            g["docs"].append((x["doc"], x["url"], x["meeting"]))
-    for key, g in groups.items():
-        g["docs"].sort(key=lambda d: d[1] not in named)
-        said["offered"].append(_offer(state, key, g))
-    state.set("docmentions:told", (told + now)[-500:])
-    return said
+        if x["done"] or (not x["todo"] and x["shared"]) or (x["url"], x["title"]) in have | told:
+            continue   # done, an attendee list, or already waiting or said
+        waiting.append(x)
+        have.add((x["url"], x["title"]))
+    state.set("docmentions:pending", waiting[-300:])
+    return len(waiting)
 
 
 def _meetings(todos):
-    """document → the meeting it belongs to (the first document of it): minutes sent within minutes of each other that
-    say the same to-do are one meeting."""
+    """document → the meeting it belongs to (the first document of it): minutes the assistant sent within minutes of each
+    other that name the same people for the same to-dos are one meeting (the AI still reads them as it sees fit)."""
     def minute(at):
         try:
             return datetime.strptime(str(at)[:16], "%Y-%m-%d %H:%M")
         except ValueError:
             return None
     docs = list(dict.fromkeys(x["url"] for x in todos))
-    titles = {u: [x["title"] for x in todos if x["url"] == u] for u in docs}
     at = {x["url"]: minute(x.get("at")) for x in todos}
+    who = {u: {x.get("by") for x in todos if x["url"] == u} for u in docs}
     group = {}
     for k, url in enumerate(docs):
         group[url] = url
         for other in docs[:k]:
             close = at[url] and at[other] and abs((at[url] - at[other]).total_seconds()) <= SAME_MEETING_MINUTES * 60
-            if close and any(similarity(a, b) >= 0.5 for a in titles[url] for b in titles[other]):
+            if close and who[url] & who[other]:
                 group[url] = group[other]
                 break
     return group
 
 
-def similarity(a, b):
-    from .merge import similarity as sim
-    return sim(a, b)
+def _one(v):
+    return (v[0] if isinstance(v, list) and v else v) or ""
 
 
-def _nearest(rows, x):
-    """(the open item this to-do reads most like, how alike): items made the day of the minutes (from the meeting's
-    transcript, or a task someone gave in it) count for more."""
-    best, at = (0.0, None), str(x.get("at") or "")
+def items_for_ai(rows, now):
+    """The owner's items the AI compares with: open or waiting, and done in the last two weeks; never cancelled ones."""
+    since = (now - timedelta(days=RECENT_DONE_DAYS)).isoformat()[:10]
+    out = []
     for r in rows:
-        if any(w in str(r.get("状态") or "") for w in ("完成", "取消")):
+        status = str(_one(r.get("状态")))
+        if status == "取消" or (status == "完成" and str(r.get("完成时间") or "")[:10] < since):
             continue
-        score = max(similarity(x["title"], r.get("标题")),
-                    similarity(x.get("words") or x["title"], f"{r.get('标题') or ''}：{r.get('下一步动作') or ''}"))
-        made = str(r.get("创建时间") or "")[:10]
-        if at and made == at[:10]:
-            score += 0.15   # made the day of the minutes
-        best = max(best, (score, r), key=lambda p: p[0])
-    return best[1], best[0]
+        try:
+            n = int(str(r.get("编号")).strip())
+        except (TypeError, ValueError):
+            continue
+        out.append({"n": n, "title": str(_one(r.get("标题")))[:80], "status": status, "who": str(_one(r.get("执行方"))),
+                    "next": str(_one(r.get("下一步动作")))[:200], "background": str(_one(r.get("补充材料")))[:300],
+                    "source": str(_one(r.get("来源"))), "made": str(r.get("创建时间") or "")[:10]})
+    return out
+
+
+def prepare(state):
+    """The waiting to-dos, meeting by meeting, each with an id for the AI to answer with: [{meeting, docs, at, todos}]."""
+    waiting = state.get("docmentions:pending") or []
+    group = _meetings(waiting)
+    groups = {}
+    for i, x in enumerate(waiting, 1):
+        g = groups.setdefault(group[x["url"]], {"meeting": x["meeting"] or x["doc"], "docs": [], "at": x.get("at") or "", "todos": []})
+        if x["doc"] not in [d["title"] for d in g["docs"]]:
+            g["docs"].append({"title": x["doc"], "url": x["url"]})
+        g["todos"].append({"id": f"t{i}", "title": x["title"], "text": x["text"], "by": x["by"], "doc": x["doc"],
+                           "with": x.get("with") or [], "lead": x.get("lead", True), "line": x["line"]})
+    return list(groups.values()), {f"t{i}": x for i, x in enumerate(waiting, 1)}
+
+
+def check(verdict, todo_ids, items):
+    """The facts of the AI's answer: each to-do has exactly one place, and the items it names exist and are not cancelled.
+    Returns the problem, or "" when it holds."""
+    numbers = {i["n"] for i in items}
+    seen = []
+    if not isinstance(verdict, dict):
+        return "docmentions.json 要是一个对象：{\"contained\": [...], \"suggest\": [...]}。"
+    for c in verdict.get("contained") or []:
+        if not isinstance(c, dict) or c.get("n") not in numbers:
+            return f"contained 里的 #{c.get('n') if isinstance(c, dict) else c} 不在 items.json 里（或已取消），只能填里面有的编号。"
+        seen.append(c.get("todo"))
+    for g in verdict.get("suggest") or []:
+        if not isinstance(g, dict) or not str(g.get("title") or "").strip() or not g.get("todos"):
+            return "suggest 的每一条都要有 title 和 todos。"
+        if g.get("near") is not None and g.get("near") not in numbers:
+            return f"suggest 里的 near #{g.get('near')} 不在 items.json 里（或已取消）；没有就填 null。"
+        seen += list(g["todos"])
+    missing = [t for t in todo_ids if t not in seen]
+    extra = [t for t in seen if t not in todo_ids]
+    twice = sorted({t for t in seen if seen.count(t) > 1})
+    if missing or extra or twice:
+        return ("每条待办都要有且只有一个去处（contained 或 suggest）。" + (f"没有去处：{'、'.join(missing)}。" if missing else "")
+                + (f"不存在：{'、'.join(extra)}。" if extra else "") + (f"出现了不止一次：{'、'.join(twice)}。" if twice else ""))
+    return ""
+
+
+def publish(root, state, verdict, todos, rows):
+    """What the AI said, after check(): each contained to-do said in its item's conversation (with what is new); each
+    suggestion offered once. The to-dos stop waiting. Returns {"merged": [(n, title)], "offered": [title]}."""
+    from . import thread
+    by_n = {}
+    for r in rows:
+        try:
+            by_n[int(str(r.get("编号")).strip())] = r
+        except (TypeError, ValueError):
+            pass
+    said, told = {"merged": [], "offered": []}, state.get("docmentions:told") or []
+    for c in verdict.get("contained") or []:
+        x, target = todos[c["todo"]], by_n[c["n"]]
+        words = f"{x['title']}：{x['text']}" if x["text"] != x["title"] else x["title"]
+        where = f"「{x['doc']}」" + (f"（{x['via']} {x['at']}）" if x.get("at") else "")
+        new = str(c.get("new_info") or "").strip()
+        thread.add(root, target["record_id"], "system", "say",
+                   f"文档{where}里 @ 了你" + (f"（{x['by']} 提的）" if x["by"] else "") + f"：{words}"
+                   + (f"\n新的信息：{new}" if new else "") + f"\n{x['url']}", dedupe=f"docmention:{x['url']}:{x['title']}")
+        said["merged"].append((c["n"], x["title"]))
+        told.append([x["title"], f"#{c['n']}", x["url"]])
+    for g in verdict.get("suggest") or []:
+        picked = [todos[t] for t in g["todos"]]
+        near = by_n.get(g.get("near")) if g.get("near") is not None else None
+        said["offered"].append(_offer(state, g, picked, near))
+        told += [[x["title"], "offer", x["url"]] for x in picked]
+    done = {(x["url"], x["title"]) for x in todos.values()}
+    state.set("docmentions:pending", [m for m in state.get("docmentions:pending") or [] if (m["url"], m["title"]) not in done])
+    state.set("docmentions:told", told[-500:])
+    return said
 
 
 def _together(t):
@@ -217,31 +258,24 @@ def _together(t):
     return f"（你牵头，和{others}一起）" if t.get("lead", True) else f"（{t['with'][0]}牵头，你也在）"
 
 
-def _offer(state, key, g):
-    """One suggestion for one meeting's (or document's) to-dos for the owner."""
+def _offer(state, g, todos, near):
+    """One suggestion for one line of work: the AI's title, each to-do on its own line (who asked, who leads), the item it
+    may continue."""
     from . import intake_suggestions
-    todos, (doc, url, meeting) = g["todos"], g["docs"][0]
-    name = meeting or doc
-    lines = [f"{i}. {t['words']}" + (f"（{t['by']} 提）" if t["by"] else "") + _together(t) +
-             (f"　可能就是 #{t['maybe'].get('编号')}「{t['maybe'].get('标题')}」" if t["maybe"] is not None else "")
-             for i, t in enumerate(todos, 1)]
-    title = todos[0]["title"] if len(todos) == 1 else f"「{name[:24]}」里分给你的 {len(todos)} 件事"
-    maybe = list(dict.fromkeys(f"#{t['maybe'].get('编号')}" for t in todos if t["maybe"] is not None))
+    lines = [f"{i}. {t['title']}：{t['text']}" + (f"（{t['by']} 提）" if t["by"] else "") + _together(t) for i, t in enumerate(todos, 1)]
+    docs = list(dict.fromkeys(t["doc"] for t in todos))
+    title = str(g["title"]).strip()[:40]
     fields = {"标题": title, "类型": ["临时"], "状态": ["待确认"], "执行方": ["我"], "进度": "0/1 待确认",
-              "下一步动作": "\n".join(lines)[:1200], "来源": ["会议" if meeting else "聊天"], "来源链接": url,
+              "下一步动作": "\n".join(lines)[:1200], "来源": ["会议" if todos[0]["meeting"] else "聊天"], "来源链接": todos[0]["url"],
               "原话引用": "\n".join(f"[{t['doc']} {t.get('at') or ''} {t['by'] or '文档'}] {t['line']}" for t in todos)[:2000]}
-    source = (f"文档「{doc}」" + "".join(f"（和「{d[0]}」是同一场会）" for d in g["docs"][1:]) +
-              (f" · {'、'.join(maybe)} 可能已经是其中的事" if maybe else ""))
-    intake_suggestions.offer(state, f"docmention:{key}", fields, source)
-    return title + (f"（可能已有 {'、'.join(maybe)}）" if maybe else "")
+    hint = f" · 可能接着 #{near.get('编号')}「{_one(near.get('标题'))}」" if near is not None else ""
+    source = f"文档「{docs[0]}」" + "".join(f"（和「{d}」是同一场会）" for d in docs[1:]) + hint
+    key = "docmention:" + todos[0]["url"] + ":" + "|".join(sorted(t["title"] for t in todos))[:200]
+    intake_suggestions.offer(state, key, fields, source)
+    return title + (f"（可能接着 #{near.get('编号')}）" if near is not None else "")
 
 
 def poll(config, client, state, now):
-    """Read and route: the background job (listen)."""
-    from .workflow import Gateway
+    """Read: the background job (listen). The mentions wait for an AI to read them (drive job 「mentions」)."""
     mentions = feishu(config, client, state, now)
-    if not mentions:
-        return {"mentions": 0}
-    rows = Gateway(client, state).rows()
-    out = route(client.root, state, rows, mentions)
-    return {"mentions": len(mentions), "merged": len(out["merged"]), "offered": len(out["offered"])}
+    return {"mentions": len(mentions), "waiting": collect(state, mentions) if mentions else len(state.get("docmentions:pending") or [])}

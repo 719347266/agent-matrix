@@ -32,7 +32,8 @@ def pending(root):
         return result
 
 
-def decide(root, ident, action):
+def decide(root, ident, action, n=None):
+    """accept (made an item), dismiss, or merge (n: the item it is already in — said in that item's conversation)."""
     from .bitable import require_owned
     from .itemstore import enabled
     from .config import load
@@ -40,7 +41,7 @@ def decide(root, ident, action):
     from .state import State, exclusive_lock
     from .workflow import Gateway
     from .snapshot import save_snapshot
-    if not isinstance(ident, str) or not re.fullmatch("[a-f0-9]{64}", ident) or action not in ("accept", "dismiss"):
+    if not isinstance(ident, str) or not re.fullmatch("[a-f0-9]{64}", ident) or action not in ("accept", "dismiss", "merge"):
         raise MatrixError("请选择有效的建议")
     with exclusive_lock(root / "state", wait=2), closing(State(root / "state/state.db")) as state:
         row = state.db.execute("SELECT source_key,fields,status FROM intake_suggestions WHERE id=?", (ident,)).fetchone()
@@ -70,7 +71,26 @@ def decide(root, ident, action):
             if request:
                 from . import requesters
                 requesters.remember(root, receipt["record_id_list"][0], request)
+        elif action == "merge":
+            merge(root, json.loads(payload), n)
         elif state.operation(key):
             raise MatrixError("这条建议已有收进记录，请先核对事项")
         state.db.execute("UPDATE intake_suggestions SET status=? WHERE id=?", (action, ident))
         state.db.commit()
+
+
+def merge(root, fields, n):
+    """The owner says a suggestion is already in item #n: what it says goes into that item's conversation, nothing new is
+    made. #n must be an item that exists and is not cancelled."""
+    from . import itemstore, thread
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        raise MatrixError("请选一件事项")
+    row = next((r for r in itemstore.rows(root) if str(r.get("编号")) == str(n)), None)
+    status = (row or {}).get("状态")
+    if not row or (status[0] if isinstance(status, list) and status else status) == "取消":
+        raise MatrixError(f"找不到 #{n}，或它已经取消了")
+    said = "\n".join(x for x in (f"你把建议「{fields.get('标题')}」并进了这件事：", str(fields.get("下一步动作") or ""),
+                                  f"原话：{fields['原话引用']}" if fields.get("原话引用") else "", str(fields.get("来源链接") or "")) if x)
+    thread.add(root, row["record_id"], "system", "say", said[:3000])

@@ -244,6 +244,68 @@ def _submit_donecheck(root, job):
     return {"ok": True, "status": "done", "done": found}
 
 
+def _mentions_waiting(root):
+    """Cheap: are there to-dos from documents that @ the owner waiting for an AI to read?"""
+    try:
+        from .state import State
+        state = State(Path(root) / "state/state.db")
+        try:
+            return bool(state.get("docmentions:pending"))
+        finally:
+            state.close()
+    except Exception:
+        return False
+
+
+def _prepare_mentions(root, config, driver):
+    """The to-dos documents @ the owner about, meeting by meeting, with the owner's items: is each already in an item,
+    related to one, or new; which belong together? (docmentions, prompts/docmentions.md)"""
+    from . import docmentions
+    from .workenv import project, scratch
+    if _busy(root, "mentions") or not _mentions_waiting(root):
+        return None
+    from .workflow import Gateway
+    with project(root, config) as (client, state):
+        groups, todos = docmentions.prepare(state)
+        if not todos:
+            return None
+        rows = Gateway(client, state).rows()
+    items = docmentions.items_for_ai(rows, now())
+    stamp = now().strftime("%Y%m%d%H%M%S")
+    folder = scratch(root, "mentions", stamp)
+    (folder / "mentions.json").write_text(json.dumps(groups, ensure_ascii=False, indent=1), encoding="utf-8")
+    (folder / "items.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"id": f"mentions-{stamp}", "kind": "mentions", "title": f"看文档里 @ 你的 {len(todos)} 件事", "folder": str(folder),
+            "ref": {"todos": todos, "items": items}, "output": ["docmentions.json"], "lease_until": _lease(OTHER_LEASE_MINUTES),
+            "instructions": promptfile.read(root, "docmentions.md")}
+
+
+def _submit_mentions(root, config, job):
+    from . import activity, docmentions
+    from .workenv import project
+    from .workflow import Gateway
+    try:
+        verdict = json.loads((Path(job["folder"]) / "docmentions.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        verdict, problem = None, "没有找到有效的 docmentions.json（格式见说明里的例子）。"
+    else:
+        problem = docmentions.check(verdict, list(job["ref"]["todos"]), job["ref"]["items"])
+    if problem:
+        job["rounds"] += 1
+        if job["rounds"] > MAX_FIX_ROUNDS:
+            return fail(root, job, problem)
+        _save(root, job)
+        return {"ok": False, "status": "fix", "problem": problem}
+    with project(root, config) as (client, state):
+        rows = Gateway(client, state).rows()
+        said = docmentions.publish(root, state, verdict, job["ref"]["todos"], rows)
+    n = len(job["ref"]["todos"])
+    activity.log(root, "detect", f"看了文档里 @ 你的 {n} 件事：" + "，".join(x for x in (
+        f"{len(said['merged'])} 件已经在事项里" if said["merged"] else "", f"{len(said['offered'])} 条放进建议" if said["offered"] else "") if x))
+    _close(root, job, "done")
+    return {"ok": True, "status": "done", **said}
+
+
 def _prepare_people(root, config, driver):
     """A few people the owner deals with, with what was said with them: who are they, what do they care about (contacts)."""
     from . import contacts
@@ -1533,7 +1595,7 @@ def _stage(root, item, rows, row):
     return specs.work_text(root, p) + "\n\n" + habits_text(root, kind, item.workdir, item.rid)
 
 
-SORTING = ("triage", "plan", "check", "meeting", "chat", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
+SORTING = ("triage", "plan", "check", "meeting", "chat", "mentions", "learn", "donecheck", "people", "catalog")   # 整理: … done yet, people, the owner's kinds of deliverable
 
 
 def item_runner(root):
@@ -1595,6 +1657,8 @@ def has_sorting_for(root, config):
             return "meeting"
         if _chat_due(root, config):
             return "chat"
+        if not _busy(root, "mentions") and _mentions_waiting(root):
+            return "mentions"
         if conversation.setting(Path(root), "auto_assign", False) and not _busy(root, "triage"):
             from .itemwork import _pending_new
             from .snapshot import _snapshot
@@ -1683,8 +1747,8 @@ def next_job(root, config, driver, *, skip=(), kinds=None, builtin=False, only=N
         job = _prepare_organize(root, config, driver)
         if job:
             return _open(root, job, driver, builtin=builtin)
-    for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_plan, _prepare_check, _prepare_meeting, _prepare_chat, _prepare_learn,
-                                       _prepare_donecheck, None, None)):
+    for kind, prepare in zip(SORTING, (_prepare_triage, _prepare_plan, _prepare_check, _prepare_meeting, _prepare_chat, _prepare_mentions,
+                                       _prepare_learn, _prepare_donecheck, None, None)):
         if kind not in wanted or prepare is None:
             continue
         if kind in {"chat", "learn"}:
@@ -1846,7 +1910,8 @@ def work_for(root, config, driver):
 
 WORK_WORDS = {"plan": "小清写计划", "check": "小清核对交付", "setup": "接入设置", "profile": "「认识你」", "organize": "整理项目和版本", "tidy": "整理记忆",
               "item": "交给 AI 的事", "meeting": "整理会议", "chat": "整理聊天", "triage": "判断新进来的事",
-              "donecheck": "看你的事办完没有", "people": "认识身边的人", "catalog": "整理你平时写的几类东西"}
+              "donecheck": "看你的事办完没有", "people": "认识身边的人", "catalog": "整理你平时写的几类东西",
+              "mentions": "看文档里 @ 你的事"}
 
 
 def has_items_for(root, config, driver="Cindy"):
@@ -1929,6 +1994,9 @@ def fail(root, job, problem):
     if job["kind"] == "people":   # nothing waits on it: the same people are tried again later, quietly
         activity.log(root, "detect", "认识身边的人：这一轮没做成，过几个小时再试", detail=str(problem)[:300], status="deferred", ref=job["id"])
         return {"ok": False, "status": "failed", "problem": str(problem)[:300]}
+    if job["kind"] == "mentions":   # the to-dos keep waiting: read again next round, quietly
+        activity.log(root, "detect", "看文档里 @ 你的事：这一轮没做成，下一轮再看", detail=str(problem)[:300], status="deferred", ref=job["id"])
+        return {"ok": False, "status": "failed", "problem": str(problem)[:300]}
     if job["kind"] == "donecheck":   # nothing waits on it: the same items are looked at again next round, quietly
         activity.log(root, "detect", "看你的事办完没有：这一轮没做成，下一轮再看", detail=str(problem)[:300], status="deferred", ref=job["id"])
         return {"ok": False, "status": "failed", "problem": str(problem)[:300]}
@@ -1997,6 +2065,8 @@ def submit(root, config, job_id, driver=None):
         return _submit_check(root, config, job)
     if kind == "donecheck":
         return _submit_donecheck(root, job)
+    if kind == "mentions":
+        return _submit_mentions(root, config, job)
     if kind == "people":
         return _submit_people(root, job)
     if kind == "catalog":
