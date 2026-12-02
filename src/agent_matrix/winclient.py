@@ -240,6 +240,7 @@ def main(argv=None):
     p.add_argument("--check-runtime", action="store_true", help="检查安装文件后退出")
     p.add_argument("--startup-id", help=argparse.SUPPRESS)
     p.add_argument("--repair", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--open", help=argparse.SUPPRESS)   # hyperlist://open/item-12: a clicked system notification
     args = p.parse_args(argv)
     if not sys.flags.utf8_mode:  # every file here is UTF-8; say so once, for this program and all it starts
         env = dict(os.environ, PYTHONUTF8="1", XINXIANG_CLIENT="1")
@@ -258,6 +259,11 @@ def main(argv=None):
     os.environ["PYTHONUTF8"] = "1"
     os.environ["XINXIANG_CLIENT"] = "1"  # the page then says "reopen 超级清单", not "run the install script"
     root = data_root()
+    if args.open:   # a clicked notification: open that item (or the list) in 超级清单's window
+        from .wintoast import target_of
+        target = target_of(args.open)
+        open_window(url_of(root) + ("" if target == "list" else "#" + target))
+        return 0
     (root / "logs").mkdir(parents=True, exist_ok=True)
     if sys.stdout is None:  # pythonw: no console
         sys.stdout = sys.stderr = open(root / "logs/client.log", "a", buffering=1, encoding="utf-8")

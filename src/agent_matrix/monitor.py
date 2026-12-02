@@ -297,7 +297,8 @@ def problems(root, now, streams, heartbeat, beats, errors_today, cindy, links=No
 def _proactive(root, need):
     try:
         from . import proactive
-        return {"alerts": proactive.alerts(root), "recent": proactive.recent(root), "focus": proactive.focus(need),
+        from . import notices   # system notifications: made by the background (notices.collect), sent by the shell
+        return {"alerts": notices.alerts(root), "recent": proactive.recent(root), "focus": proactive.focus(need),
                 "ai": proactive.ai_line(root)}
     except Exception as exc:
         activity.log(root, "error", "主动层出错", detail=f"{type(exc).__name__}: {exc}", status="failed")

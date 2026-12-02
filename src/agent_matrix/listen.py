@@ -763,6 +763,12 @@ class Listener:
                 except Exception as exc:
                     activity.swallowed(root, "listen.permissions", exc)
             threading.Thread(target=look, daemon=True, name="permissions").start()
+        if self.every("notices", 20):   # 系统通知: what changed on the items, merged; the shells send it as system notifications
+            try:
+                from . import notices
+                notices.collect(self.root)
+            except Exception as exc:
+                activity.swallowed(self.root, "listen.notices", exc)
         if self.every("tidy_round", 300):   # the day's round of sorting (tidytime): the local index of the owner's other AIs,
             self.tidy_round(cfg, run)        # write-backs to Cindy; the AI employee is woken for it after hours too
         if self.every("run_state", 60):

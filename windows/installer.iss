@@ -52,9 +52,16 @@ Type: files; Name: "{userstartup}\心响.lnk"
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\超级清单"; Filename: "{app}\python\window\XinxiangWindow.exe"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"
+; AppUserModelID: system notifications (toast) are shown, listed and switched under this name (agent_matrix/wintoast.py)
+Name: "{autoprograms}\超级清单"; Filename: "{app}\python\window\XinxiangWindow.exe"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; AppUserModelID: "Xinxiang.HyperList"
 Name: "{autodesktop}\超级清单"; Filename: "{app}\python\window\XinxiangWindow.exe"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: desktopicon
 Name: "{userstartup}\超级清单"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I -X utf8 -m agent_matrix.winclient --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\xinxiang.ico"; Tasks: autostart
+
+[Registry]
+; hyperlist://open/item-12 — a clicked notification opens that item in 超级清单 (winclient --open)
+Root: HKCU; Subkey: "Software\Classes\hyperlist"; ValueType: string; ValueName: ""; ValueData: "URL:超级清单"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\hyperlist"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\hyperlist\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\python\pythonw.exe"" -I -X utf8 -m agent_matrix.winclient --open ""%1"""
 
 [Run]
 Filename: "{app}\python\window\XinxiangWindow.exe"; WorkingDir: "{app}"; Description: "现在打开超级清单"; Flags: nowait postinstall skipifsilent; Check: RuntimeReady

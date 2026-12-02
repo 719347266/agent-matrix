@@ -411,7 +411,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   const posts2=[];
   const guide=await harness(async(url,opts)=>{ if(url==="/api/state")return response({...clone(base),settings:{onboarded:false,guide_version:7,me:{name:"小王"},want_feishu:true,engine:"claude",engine_tests:{claude:{ok:true}},run:{chosen:false}}}); posts2.push([url,JSON.parse(opts.body)]); return response({ok:true}); });
   await guide.run("load()");
-  assert.deepEqual(JSON.parse(JSON.stringify(guide.run("OB.map(o=>o.key)"))),["me","tools","store","ai","perms","done"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(guide.run("OB.map(o=>o.key)"))),["me","tools","store","ai","notify","perms","done"]);
   guide.run('S.ob={step:0}'); assert.doesNotMatch(guide.run("obView()"),/ob-alias|常用别名/,"one input: the name");
   guide.run('S.ob={step:1}'); assert.match(guide.run("obView()"),/连一个工作来源/);
   guide.run('D.settings.want_feishu=false;D.settings.want_wechat=false'); assert.match(guide.run("obView()"),/disabled onclick="obGo\(1\)">先连一个来源/,"no source yet: cannot go on");
@@ -456,5 +456,84 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(intake.run("suggestionList()"),/核对报价[\s\S]*收进事项/);
   await intake.run('globalThis.b={disabled:false,parentElement:{querySelectorAll:()=>[b]}};Promise.all([decideSuggestion(b,D.suggestions[0].id,"accept"),decideSuggestion(b,D.suggestions[0].id,"accept")])');
   assert.equal(decisions,1);assert.equal(intake.run("suggestionList()"),"");
+  { // 系统权限的开关：开着的都能关、关了能再开；「已开启，检测」每次都有结果或说清为什么没有；新手引导的「打开系统通知」
+    const items=()=>[
+      {key:"fda",title:"完全磁盘访问",why:["读微信聊天和各 AI 的记忆、对话"],state:"on",problem:"",fix:"在「完全磁盘访问」里打开"},
+      {key:"notify",title:"通知",why:["新事项、事项变化、待验收、AI 提问等"],state:notifyOn?notifyState:"closed",enabled:notifyOn,problem:"",fix:"在「通知」里打开",quiet_hours:{on:true,from:"23:00",to:"08:00"}},
+      {key:"background",title:"后台运行",why:["开机后自己在后台运行"],state:bgOn?"on":"closed",owner_off:!bgOn,problem:"",fix:"在「登录项」里打开"}];
+    let notifyOn=true,bgOn=true,notifyState="on"; const calls=[];
+    const perm=await harness(async(url,opts)=>{
+      if(url==="/api/state")return response({...clone(base),settings:{onboarded:true,guide_version:99},permissions:{platform:"mac",items:items(),off:[]}});
+      const body=JSON.parse(opts.body); calls.push(body);
+      if(body.op==="notify") notifyOn=body.on;
+      if(body.op==="background") bgOn=body.on;
+      return response({ok:true,shell:body.op==="background",permissions:{platform:"mac",items:items(),off:[]}});
+    });
+    await perm.run("load()");
+    perm.run('globalThis.toasts=[]; toast=(t)=>toasts.push(t); globalThis.shellSaid=[]; window.webkit={messageHandlers:{permissionAction:{postMessage:m=>shellSaid.push(m)}}}');
+    let page=perm.run('S.setTab="perm"; sysPage()');
+    assert.match(page,/通知[\s\S]*已开启[\s\S]*permSwitch\('notify',false\)">关闭/, "on: it can be turned off");
+    assert.match(page,/permSwitch\('fda',false\)">关闭/);
+    assert.match(page,/夜里不弹[\s\S]*value="23:00"[\s\S]*value="08:00"/, "quiet hours under 通知");
+    // 通知: off in 超级清单, then on again
+    await perm.run("permSwitch('notify',false)");
+    assert.deepEqual(calls.at(-1),{op:"notify",on:false});
+    page=perm.run('sysPage()');
+    assert.match(page,/通知[\s\S]*已关闭[\s\S]*permSwitch\('notify',true\)">打开/, "closed: 已关闭 and 打开");
+    assert.equal(perm.run("permCard()"),"", "turned off by the owner: no card at the top");
+    await perm.run("permSwitch('notify',true)");
+    assert.deepEqual(calls.at(-1),{op:"notify",on:true});
+    assert.match(perm.run('sysPage()'),/permSwitch\('notify',false\)">关闭/, "on again");
+    // 后台运行: a sentence to confirm, then off; the Mac app switches its own login item; on again
+    perm.run('globalThis.asked=[]; openConfirm=(o)=>{ asked.push(o.body); return Promise.resolve(false); }');
+    await perm.run("permSwitch('background',false)");
+    assert.equal(calls.at(-1).op,"notify", "not confirmed: nothing happens");
+    assert.match(perm.run("asked[0]"),/不再收消息、不再让 AI 干活/);
+    perm.run('openConfirm=()=>Promise.resolve(true)');
+    await perm.run("permSwitch('background',false)");
+    assert.deepEqual(calls.at(-1),{op:"background",on:false});
+    assert.ok(perm.run("shellSaid").includes("bg:off"), "the Mac app is told");
+    assert.match(perm.run('sysPage()'),/后台运行[\s\S]*已关闭[\s\S]*permSwitch\('background',true\)">打开/);
+    await perm.run("permSwitch('background',true)");
+    assert.deepEqual(calls.at(-1),{op:"background",on:true});
+    assert.ok(perm.run("shellSaid").includes("bg:on"));
+    // 完全磁盘访问: software cannot take it back; 关闭 opens that page in System Settings
+    await perm.run("permSwitch('fda',false)");
+    assert.ok(perm.run("shellSaid").includes("open:fda"));
+    assert.match(perm.run("toasts.join('|')"),/只能在系统设置里关/);
+    // 「已开启，检测」: checking → the shell's answer → a result, every time
+    perm.run('S.shellPerm=null; S.permCheck={}');
+    await perm.run("permCheck('notify')");
+    assert.ok(perm.run("shellSaid").includes("check"));
+    assert.match(perm.run('sysPage()'),/正在检测/);
+    perm.run('window.shellPermissions({at:"now",probe:{},notify:"authorized",background:"on"})');
+    assert.match(perm.run("toasts.at(-1)"),/检测完：「通知」已开启/);
+    await perm.run("permCheck('notify')");
+    perm.run('window.shellPermissions({at:"now",probe:{},notify:"denied",background:"on"})');
+    assert.match(perm.run("S.permCheck.notify.error"),/检测完还是没开：通知被关掉了/);
+    perm.run('S.permCheck={}'); await perm.run("permCheck('background')"); perm.run('permSettle("background",true)');
+    // no answer at all: say so and what to do
+    notifyState="unknown"; perm.run('S.shellPerm=null; S.permCheck={}');
+    await perm.run("permCheck('notify')"); perm.run('permSettle("notify",true)');
+    assert.match(perm.run("S.permCheck.notify.error"),/没等到检测结果：超级清单 App 没有回音/);
+    // an old Mac app (no permission bridge): it cannot check notifications, and says to update
+    perm.run('S.permCheck={}; delete window.webkit; document.documentElement.classList={contains:c=>c==="macapp"}');
+    await perm.run("permCheck('notify')");
+    assert.match(perm.run("S.permCheck.notify.error"),/超级清单 App 太旧[\s\S]*装一次新版/);
+    // 新手引导: 「打开系统通知」 asks the system right away and ticks when it is on
+    notifyState="off"; perm.run('S.permCheck={}; window.webkit={messageHandlers:{permissionAction:{postMessage:m=>shellSaid.push(m)}}}; D.permissions.items[1].state="off"; D.permissions.items[1].problem="还没有允许超级清单发通知"');
+    perm.run('S.ob={step:OB.findIndex(x=>x.key==="notify")}');
+    let ob=perm.run("obView()");
+    assert.match(ob,/打开系统通知[\s\S]*permGo\('notify'\)">打开通知/);
+    assert.doesNotMatch(ob,/perm-bad|还没有允许|permSwitch/, "the guide only helps to turn it on: no diagnosis, no 关闭");
+    await perm.run("permGo('notify')");
+    assert.equal(perm.run("shellSaid.at(-1)"),"open:notify", "the Mac app asks the system (or opens System Settings)");
+    perm.run('window.shellPermissions({at:"now",probe:{},notify:"authorized",background:"on"})');
+    ob=perm.run("obView()");
+    assert.match(ob,/✓ 已开启/);
+    assert.match(perm.run('S.ob={step:OB.findIndex(x=>x.key==="perms")}; obView()'),/完全磁盘访问[\s\S]*后台运行/);
+    assert.doesNotMatch(perm.run("obView()"),/ob-perms[\s\S]*<div class="k">通知/, "通知 has its own step");
+    perm.run('S.ob=null');
+  }
   console.log("Live client checks passed: immediate feedback, double click, verified success, lost acknowledgement, reload, safe retry, stale response, why it failed, token refresh.");
 })().catch(e=>{console.error(e);process.exitCode=1});

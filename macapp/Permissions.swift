@@ -293,6 +293,26 @@ final class PermissionCheck: @unchecked Sendable {
         }
     }
 
+    /// 「打开通知」: the system's own question the first time (it can only be asked once), System Settings after that.
+    static func askForNotifications() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            if s.authorizationStatus == .notDetermined {
+                Notifier.shared.requestThenCheck { _ in PermissionCheck.shared.check(root: Runtime.root) }
+            } else {
+                DispatchQueue.main.async { open("notify") }
+            }
+        }
+    }
+
+    /// The owner turns running in the background off or on in 超级清单. The packaged app is the login item itself; a
+    /// development build's launch agent is switched by the background (permissions.set_background).
+    static func setBackground(_ on: Bool) {
+        if Runtime.bundledPython != nil {
+            if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
+        }
+        shared.check(root: Runtime.root)
+    }
+
     /// Why the background does not answer, in words, with the button that fixes it (the startup page).
     static func diagnosis(_ r: PermissionReport) -> (String, [[String: String]]) {
         let app = launcher() == nil ? "超级清单" : "超级清单后台"

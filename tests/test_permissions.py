@@ -47,10 +47,8 @@ class WhatIsNeeded(Base):
         self.assertEqual(self.keys(items), ["fda", "notify", "background"])
         fda = items[0]
         self.assertEqual(fda["uses"], ["wechat", "folders", "ai"])
-        self.assertIn("微信", fda["why"][0])
-        self.assertIn("「桌面」", fda["why"][1])
-        self.assertIn("AI", fda["why"][2])
-        self.assertTrue(all(len(w) <= 20 for w in fda["why"]), "short: one glance each")
+        self.assertEqual(fda["why"], ["读微信聊天和各 AI 的记忆、对话，在桌面里的项目中干活"], "one line")
+        self.assertIn("待验收", items[1]["why"][0], "通知 says what it will tell")
         self.assertEqual(fda["paths"], [str(folder)], "the shell probes the protected project folder")
 
     def test_a_project_folder_outside_protected_places_needs_nothing(self):
@@ -63,7 +61,7 @@ class WhatIsNeeded(Base):
         items = perms.needs(root, None, home=self.home, platform="darwin")
         self.assertEqual(items[0]["key"], "fda")
         self.assertEqual(items[0]["paths"][0], str(root / "config.yaml"))
-        self.assertIn("起不来", items[0]["why"][0])
+        self.assertEqual(items[0]["why"], ["超级清单的数据在文稿里，没有它后台起不来"])
         self.assertEqual(items[0]["uses"], ["data"])
 
     def test_protected_places(self):
@@ -368,8 +366,95 @@ class Api(Base):
         self.assertEqual(opened.call_args.args, ("notify",))
         with patch.object(perms, "open_settings", return_value=False):
             self.assertEqual(post({"op": "open", "key": "nope"})[0], 400)
+        from agent_matrix import notices
+        self.assertEqual(post({"op": "notify", "on": False})[0], 200)
+        self.assertFalse(notices.settings(self.root)["enabled"], "the owner's switch in 超级清单")
+        self.assertEqual(post({"op": "notify", "on": True})[0], 200)
+        self.assertTrue(notices.settings(self.root)["enabled"])
+        self.assertEqual(post({"op": "quiet", "on": True, "from": "22:30", "to": "07:00"})[0], 200)
+        self.assertEqual(notices.settings(self.root)["quiet"], {"on": True, "from": "22:30", "to": "07:00"})
+        status, said = post({"op": "quiet", "on": True, "from": "25:00"})
+        self.assertEqual((status, said["reply"]), (400, "时间写成 23:00 这样"))
+        with patch.object(perms, "set_background", return_value={"ok": True, "shell": True}) as switched, \
+                patch.object(perms, "refresh", return_value=looked):
+            status, said = post({"op": "background", "on": False})
+        self.assertEqual((status, said["shell"]), (200, True), "the page then asks the Mac app to switch its login item")
+        self.assertEqual(switched.call_args.args[1:], (False,))
         set_setting(self.root, perms.CACHE, looked)
         self.assertEqual(app.build_state(self.root)["permissions"]["off"], ["notify"], "the page gets the last look without waiting")
+
+
+class OwnerSwitches(Base):
+    """开着的每一项都能关、关了能再开：通知是超级清单自己的总开关，后台运行是开机自动运行，完全磁盘访问只能去系统设置关。"""
+
+    def mac_view(self, shell):
+        return perms.view(self.root, None, home=self.home, platform="darwin", self_check=False, shell=shell)
+
+    def item(self, v, key):
+        return next(x for x in v["items"] if x["key"] == key)
+
+    def shell(self, **kw):
+        return {"at": datetime.now(TZ).isoformat(timespec="seconds"), "probe": {}, "notify": "authorized", "background": "on", **kw}
+
+    def test_notifications_off_on_off_in_superlist(self):
+        from agent_matrix import notices
+        self.assertEqual(self.item(self.mac_view(self.shell()), "notify")["state"], "on")
+        notices.set_enabled(self.root, False)
+        x = self.item(self.mac_view(self.shell()), "notify")
+        self.assertEqual((x["state"], x["problem"], x["enabled"]), ("closed", "", False), "turned off by the owner: not a problem")
+        self.assertEqual(self.mac_view(self.shell())["off"], [], "and no card at the top")
+        notices.set_enabled(self.root, True)
+        self.assertEqual(self.item(self.mac_view(self.shell()), "notify")["state"], "on")
+        self.assertEqual(self.item(self.mac_view(self.shell(notify="denied")), "notify")["state"], "off", "switched off in System Settings: detected")
+        self.assertEqual(self.item(self.mac_view(self.shell()), "notify")["quiet_hours"], {"on": True, "from": "23:00", "to": "08:00"})
+
+    def test_a_cached_look_follows_a_switch_flipped_after_it(self):
+        from agent_matrix import notices
+        set_setting(self.root, perms.CACHE, self.mac_view(self.shell()))
+        with patch.object(perms, "shell_report", return_value={}):
+            notices.set_enabled(self.root, False)
+            self.assertEqual(self.item(perms.cached(self.root), "notify")["state"], "closed")
+            notices.set_enabled(self.root, True)
+            self.assertEqual(self.item(perms.cached(self.root), "notify")["state"], "on")
+
+    def test_background_off_and_on_again_on_a_mac(self):
+        calls = []
+
+        def run(args, **kw):
+            calls.append(args[:2])
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+        with patch.object(perms, "packaged", return_value=False):
+            self.assertEqual(perms.set_background(self.root, False, platform="darwin", uid=501, run=run), {"ok": True, "shell": False})
+            self.assertEqual(calls, [["launchctl", "disable"]])
+            x = self.item(self.mac_view(self.shell(background="off", background_detail="登录项里「超级清单后台」被关掉了")), "background")
+            self.assertEqual((x["state"], x["problem"]), ("closed", ""), "the owner turned it off: shown as 已关闭, not nagged")
+            calls.clear()
+            self.assertTrue(perms.set_background(self.root, True, platform="darwin", uid=501, run=run)["ok"])
+            self.assertEqual(calls, [["launchctl", "enable"], ["launchctl", "print"], ["launchctl", "kickstart"]])
+            self.assertEqual(self.item(self.mac_view(self.shell(background="off")), "background")["state"], "off",
+                             "on again: if it is still off, that is a problem again")
+        with patch.object(perms, "packaged", return_value=True):
+            self.assertEqual(perms.set_background(self.root, False, platform="darwin", run=run), {"ok": True, "shell": True},
+                             "the packaged app's login item is the app's own: the shell switches it")
+
+    def test_background_off_and_on_again_on_windows(self):
+        appdata = self.home / "AppData"
+        link = appdata / perms.STARTUP_LINK
+        link.parent.mkdir(parents=True)
+        link.write_text("lnk")
+        with patch.dict(os.environ, {"APPDATA": str(appdata)}):
+            self.assertTrue(perms.set_background(self.root, False, platform="win32")["ok"])
+            self.assertFalse(link.exists(), "start with Windows: the shortcut is gone")
+            with patch.object(perms, "restore_startup_windows", side_effect=lambda **k: link.write_text("lnk") or True) as put_back:
+                self.assertTrue(perms.set_background(self.root, True, platform="win32")["ok"])
+            put_back.assert_called_once()
+            self.assertTrue(link.exists())
+
+    def test_windows_notifications_switched_off_for_superlist_only(self):
+        from agent_matrix.wintoast import APP_ID
+        values = {"ToastEnabled": 1, "Enabled": 0}
+        seen = perms.windows_checks(self.root, registry=lambda path, name: values.get(name) if name != "Enabled" or APP_ID in path else None)
+        self.assertEqual(seen["notify"], "off")
 
 
 class Packaging(unittest.TestCase):

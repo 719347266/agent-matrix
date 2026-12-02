@@ -112,34 +112,43 @@ def _ai_sources(root):
         return []
 
 
+NOTIFY_WHY = "新事项、事项变化、待验收、AI 提问等，第一时间用系统通知告诉你"
+
+
+def _fda_line(uses, places, data_place):
+    """完全磁盘访问 in one line: what it reads, where AI works, and that the background needs it to start."""
+    reads = [w for k, w in (("wechat", "微信聊天"), ("ai", "各 AI 的记忆、对话")) if k in uses]
+    parts = (["读" + "和".join(reads)] if reads else []) + ([f"在{'、'.join(places)}里的项目中干活"] if "folders" in uses else [])
+    line = "，".join(parts)
+    if "data" in uses:
+        line = (line + "；没有它后台起不来") if line else f"超级清单的数据在{data_place}里，没有它后台起不来"
+    return line
+
+
 def needs(root, config=None, *, home=None, platform=None):
-    """[{key, title, why: [一句话…], paths}]: what the features the owner chose need, nothing else."""
+    """[{key, title, why: [一行], uses, paths}]: what the features the owner chose need, nothing else."""
     out = []
     if mac(platform):
-        why, uses, paths = [], [], []
+        uses, paths, places = [], [], []
         if protected(root, home):
-            why.append(f"数据放在「{_place(root, home)}」里，没它后台起不来")
             uses.append("data")
             paths.append(str(Path(root) / "config.yaml"))
         if config is not None and _wechat_on(config):
-            why.append("读微信聊天记录")
             uses.append("wechat")
         folders = [f for f in project_folders(root) if protected(f, home)]
         if folders:
-            names = "」「".join(dict.fromkeys(_place(f, home) for f in folders))
-            why.append(f"AI 在「{names}」里的项目文件夹干活")
             uses.append("folders")
+            places = list(dict.fromkeys(_place(f, home) for f in folders))
             paths += folders
         if _ai_sources(root):
-            why.append("读本机 AI 的记忆和对话")
             uses.append("ai")
-        if why:
-            out.append({"key": "fda", "title": TITLES["fda"], "why": why, "uses": uses, "paths": paths})
-        out.append({"key": "notify", "title": TITLES["notify"], "why": ["有事找你时弹提醒"], "paths": []})
-        out.append({"key": "background", "title": TITLES["background"], "why": ["关掉窗口也照常收消息、干活"], "paths": []})
+        if uses:
+            out.append({"key": "fda", "title": TITLES["fda"], "why": [_fda_line(uses, places, _place(root, home))], "uses": uses, "paths": paths})
+        out.append({"key": "notify", "title": TITLES["notify"], "why": [NOTIFY_WHY], "paths": []})
+        out.append({"key": "background", "title": TITLES["background"], "why": ["开机后自己在后台运行：照常收消息、让 AI 干活"], "paths": []})
     else:
-        out.append({"key": "notify", "title": TITLES["notify"], "why": ["有事找你时弹提醒"], "paths": []})
-        out.append({"key": "background", "title": "开机自启", "why": ["开机后自己在后台运行"], "paths": []})
+        out.append({"key": "notify", "title": TITLES["notify"], "why": [NOTIFY_WHY], "paths": []})
+        out.append({"key": "background", "title": "开机自启", "why": ["开机后自己在后台运行：照常收消息、让 AI 干活"], "paths": []})
         out.append({"key": "storage", "title": TITLES["storage"], "why": ["存数据、自己更新"], "paths": [str(root)]})
     return out
 
@@ -270,7 +279,9 @@ def windows_checks(root, *, install_dir=None, registry=None):
                 return None
     out = {}
     toast = registry(r"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled")
-    out["notify"] = "off" if toast == 0 else "on" if toast == 1 else "unknown"
+    from .wintoast import APP_ID
+    mine = registry("Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\" + APP_ID, "Enabled")
+    out["notify"] = "off" if toast == 0 or mine == 0 else "on" if toast == 1 else "unknown"
     # the installer's 「开机自动启动」 is a shortcut in the Startup folder; 任务管理器 / 设置 switch it off in StartupApproved
     startup_link = Path(os.environ.get("APPDATA") or "") / STARTUP_LINK
     approved = registry(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder", "超级清单.lnk")
@@ -378,8 +389,70 @@ def view(root, config=None, *, home=None, platform=None, self_check=True, shell=
                         "fix": {"notify": "在「设置 → 系统 → 通知」里打开通知，并允许超级清单",
                                 "background": "在「设置 → 应用 → 启动」里打开「超级清单」", "storage": FIX["storage"]}[x["key"]],
                         "settings": WIN_SETTINGS.get(x["key"], str(root))})
+    out = [_owner_switch(root, x) for x in out]
     return {"platform": "mac" if mac(platform) else "windows", "items": out, "off": [x["key"] for x in out if x["state"] == "off"],
             "checked_at": shell.get("at") or datetime.now(TZ).isoformat(timespec="seconds")}
+
+
+# ---- the owner's own switches: notifications and the background can be turned off here, and on again -----------------
+
+OWNER_OFF = "background_off"
+
+
+def _owner_switch(root, x):
+    """closed = the owner turned it off in 超级清单 (not a problem to nag about); notify also carries the quiet hours.
+    What was detected is kept (detected, detected_problem), so a switch flipped later is applied to the same look."""
+    from .thread import setting
+    x = {**x, "detected": x.get("detected", x["state"]), "detected_problem": x.get("detected_problem", x.get("problem", ""))}
+    x.update(state=x["detected"], problem=x["detected_problem"])
+    if x["key"] == "notify":
+        from . import notices
+        s = notices.settings(root)
+        x = {**x, "enabled": s["enabled"], "quiet_hours": s["quiet"]}
+        if not s["enabled"]:
+            x.update(state="closed", problem="")
+    elif x["key"] == "background" and setting(Path(root), OWNER_OFF, False):
+        x = {**x, "owner_off": True}
+        if x["state"] != "on":
+            x.update(state="closed", problem="")
+    return x
+
+
+def packaged():
+    """The app that carries its own Python (its background is the app's child; the app is the login item)."""
+    return "/Contents/Resources/runtime/" in str(Path(sys.executable).resolve())
+
+
+def set_background(root, on, *, platform=None, uid=None, run=subprocess.run, home=None):
+    """Turn running in the background (at login / with Windows) off or on again. Returns {ok, shell}: shell = the Mac app
+    has to do it itself (the packaged app's login item belongs to it)."""
+    from .thread import set_setting
+    set_setting(Path(root), OWNER_OFF, not on)
+    if mac(platform):
+        if packaged():
+            return {"ok": True, "shell": True}
+        uid = os.getuid() if uid is None else uid
+        target = f"gui/{uid}/{LABEL}"
+        try:
+            if not on:
+                run(["launchctl", "disable", target], capture_output=True, timeout=10)
+                return {"ok": True, "shell": False}
+            run(["launchctl", "enable", target], capture_output=True, timeout=10)
+            if run(["launchctl", "print", target], capture_output=True, timeout=10).returncode != 0:
+                plist = _home(home) / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+                run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, timeout=20)
+            run(["launchctl", "kickstart", target], capture_output=True, timeout=10)   # no -k: a running one goes on
+        except (OSError, subprocess.SubprocessError):
+            return {"ok": False, "shell": False}
+        return {"ok": True, "shell": False}
+    link = Path(os.environ.get("APPDATA") or "") / STARTUP_LINK
+    if not on:
+        try:
+            link.unlink(missing_ok=True)
+        except OSError:
+            return {"ok": False, "shell": False}
+        return {"ok": True, "shell": False}
+    return {"ok": link.exists() or restore_startup_windows(run=run), "shell": False}
 
 
 CACHE = "permissions:last"
@@ -405,7 +478,8 @@ def cached(root, config=None):
     shell = shell_report()
     if shell and str(shell.get("at") or "") > str(last.get("checked_at") or ""):
         return view(root, config, self_check=False, shell=shell)
-    return last
+    items = [_owner_switch(root, x) for x in last["items"]]   # switches flipped since the last look count at once
+    return {**last, "items": items, "off": [x["key"] for x in items if x["state"] == "off"]}
 
 
 def open_settings(key, *, app_path="", platform=None, run=subprocess.run):

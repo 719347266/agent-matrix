@@ -339,7 +339,7 @@ function reset(item) {
   evaluate('D.settings.want_feishu=true');   // the owner started on Feishu and stopped: not a step, and no name is asked for yet
   assert.deepEqual(plain("setupProblems().map(x=>x.key)"),[]); assert.match(evaluate("checkList()"),/开始接入但没完成：飞书/);
   evaluate('D.settings.want_feishu=false');
-  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","store","ai","perms","done"], "login comes first on its own page; then a name, one work source, where the data is kept, the AI that drives 小清, the system permissions those need, and the finish page");
+  assert.deepEqual(plain("OB.map(o=>o.key)"),["me","tools","store","ai","notify","perms","done"], "login comes first on its own page; then a name, one work source, where the data is kept, the AI that drives 小清, system notifications, the other system permissions those need, and the finish page");
   { // 系统权限：按选了的功能列；每项只留一行状态、一行影响，诊断和步骤收进「怎么开」；外壳的探针结果直接并进来
     const items=[
       {key:"fda",title:"完全磁盘访问",why:["数据放在「桌面」里，没它后台起不来","读微信聊天记录","AI 在「文稿」里的项目文件夹干活"],uses:["data","wechat","folders"],state:"on",problem:"",affects:"后台读不到这些文件夹",fix:"在「完全磁盘访问」里把「超级清单后台」关掉再打开",paths:["/Users/x/Desktop/清单/config.yaml"]},
@@ -348,7 +348,8 @@ function reset(item) {
     evaluate(`D.permissions=${JSON.stringify({platform:"mac",items,off:[]})}; S.shellPerm=null; S.permHide=false; S.permCheck={}`);
     assert.equal(evaluate("permCard()"),"","all on: no card");
     let ob=evaluate('OB.find(o=>o.key==="perms").body()');
-    for (const label of ["完全磁盘访问","读微信聊天记录","通知","后台运行","都已开启"]) assert.ok(ob.includes(label), label);
+    for (const label of ["完全磁盘访问","读微信聊天记录","后台运行","都已开启"]) assert.ok(ob.includes(label), label);
+    assert.match(evaluate('OB.find(o=>o.key==="notify").body()'),/有事找你时弹提醒[\s\S]*✓ 已开启/, "通知 has its own step, ticked when on");
     evaluate('window.shellPermissions({probe:{"/Users/x/Desktop/清单/config.yaml":"hang"},notify:"denied",background:"off",background_detail:"登录项里「超级清单后台」被关掉了"})');
     assert.deepEqual(plain('permItems().map(x=>[x.key,x.state])'),[["fda","off"],["notify","off"],["background","off"]]);
     let card=evaluate("permCard()");

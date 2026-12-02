@@ -1966,3 +1966,5 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .perm-b{display:flex;gap:6px;flex-shrink:0}.perm-bad{color:var(--red)!important}
 @media (max-width:720px){.perm-card{margin:8px 12px 0}.perm-i{flex-direction:column}}
 .ob-perms .set-row{padding:10px 12px}
+.perm-quiet{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}.perm-quiet input[type=time]{font:inherit;padding:2px 6px;border:1px solid var(--line2);border-radius:6px;background:var(--panel);color:inherit}
+.ob-notify .set-row{padding:14px 12px}.ob-notify .ok-big{color:var(--green,#2f9e44);font-weight:600}

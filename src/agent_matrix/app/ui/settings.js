@@ -241,9 +241,10 @@ async function fdaCheck(){
 /* ---------- 系统权限：按用到的功能列（不用的不列）。后台每几分钟自己查一遍；Mac 外壳不受后台卡住影响，也查一遍
    （在后台同样的进程里跑探针，带超时），直接交给页面（window.shellPermissions）。掉了的在顶部卡片、设置和新手引导里都看得到，
    按钮直接去对应的设置页，回来自动再查 ---------- */
-const PERM_STATE={on:["eng-state ok","已开启"],off:["eng-state bad","没开"],unknown:["eng-state","待检测"]};
+const PERM_STATE={on:["eng-state ok","已开启"],off:["eng-state bad","没开"],closed:["eng-state","已关闭"],unknown:["eng-state","待检测"]};
 const macShell=()=>window.webkit?.messageHandlers?.permissionAction;
-window.shellPermissions=state=>{ S.shellPerm=state; for(const k of Object.keys(S.permCheck||{})) permSettle(k); render(); };
+const isMacApp=()=>!!document.documentElement?.classList?.contains("macapp");
+window.shellPermissions=state=>{ S.shellPerm=state; S.shellPermAt=Date.now(); for(const k of Object.keys(S.permCheck||{})) permSettle(k); render(); };
 function permFolders(probe){   // which folders the shell's probe could not read: hung (tonight's case) or refused
   const bad=Object.entries(probe||{}).filter(([,v])=>v==="hang"||v==="denied");
   const name=p=>{ const parts=String(p).split("/").filter(Boolean); const last=parts.pop()||p; return /\.[a-z]+$/i.test(last)?(parts.pop()||last):last; };
@@ -257,12 +258,15 @@ function permItems(){
       const bad=permFolders(sh.probe);
       return bad?{...x,state:"off",problem:`后台读不到「${bad.names}」：${bad.hang?"读的时候被系统挂起，等不到结果":"被系统拒绝读取"}，多半是完全磁盘访问失效`}:{...x,state:"on",problem:""};
     }
-    if(x.key==="notify"&&sh.notify){
+    if(x.key==="notify"&&sh.notify){   // the system's switch; the owner's own (in 超级清单) wins when it is off
       const on=["authorized","provisional"].includes(sh.notify);
+      if(x.enabled===false) return {...x,state:"closed",problem:"",system:on?"on":"off"};
       return {...x,state:on?"on":"off",problem:on?"":sh.notify==="notDetermined"?"还没有允许超级清单发通知":"超级清单的通知被关掉了"};
     }
-    if(x.key==="background"&&["on","off"].includes(sh.background))
+    if(x.key==="background"&&["on","off"].includes(sh.background)){
+      if(sh.background==="off"&&x.owner_off) return {...x,state:"closed",problem:""};
       return {...x,state:sh.background,problem:sh.background==="off"?(sh.background_detail||"「超级清单后台」不在后台运行（登录项里被关掉，或后台任务没装上）"):""};
+    }
     return x;
   });
 }
@@ -292,15 +296,27 @@ function permStatus(x){
 }
 const permHow=(x,why=true)=>[why?x.problem:"",x.fix].filter(Boolean).map(t=>esc(String(t).replace(/[。；]+$/,""))).join("。")+"。";
 const permHowBox=(x,why,open)=>`<details class="wx-how" ${open?"open":""}><summary>怎么开</summary><p class="d">${permHow(x,why)}</p></details>`;
-function permRow(x,ob=false){   // ob: 新手引导里只说为什么要，不摆诊断
+const BG_OFF_TEXT="关掉后，重启电脑后后台不会自己运行：不再收消息、不再让 AI 干活。之后可以在这里再打开。";
+function permButtons(x,ob){   // on: 关闭 (完全磁盘访问 only in System Settings); closed: 打开; not on yet: 打开设置 + 已开启，检测
   const [cls,label]=PERM_STATE[x.state]||PERM_STATE.unknown, c=(S.permCheck||{})[x.key]||{}, opened=(S.permOpened||{})[x.key], go=x.open||x.key;
-  const desc=x.state==="off"&&!ob?`<span class="perm-bad">${esc(permStatus(x))}</span><br>影响：${esc(permImpact(x))}`:esc((x.why||[]).join("、"));
-  const btns=x.state==="on"?`<span class="${cls}">${label}</span>`
-    :`<span class="${cls}">${label}</span><button class="btn ${opened?"":"pri"}" onclick="permGo('${go}')">打开设置</button><button class="btn ${opened?"pri":""}" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button>`;
-  const below=c.busy?"":c.error?`<div class="d perm-bad">${esc(c.error)}</div>${permHowBox(x,!ob,true)}`:x.state!=="on"?permHowBox(x,!ob,opened):"";
-  return setRow(esc(x.title),desc,btns,below);
+  const chip=`<span class="${cls}">${label}</span>`;
+  if(x.state==="on") return chip+(ob||x.key==="storage"?"":`<button class="btn" onclick="permSwitch('${x.key}',false)">关闭</button>`);
+  if(x.state==="closed") return chip+`<button class="btn pri" onclick="permSwitch('${x.key}',true)">打开</button>`;
+  return chip+`<button class="btn ${opened?"":"pri"}" onclick="permGo('${go}')">${x.key==="notify"&&ob?"打开通知":"打开设置"}</button><button class="btn ${opened?"pri":""}" ${c.busy?"disabled":""} onclick="permCheck('${x.key}')">${c.busy?"检测中…":"已开启，检测"}</button>`;
 }
-function permRows(ob=false){ const L=permItems(); return L.length?L.map(x=>permRow(x,ob)).join(""):`<div class="empty">你选的功能不需要额外的系统权限</div>`; }
+function permQuietRow(x){   // 夜里安静: notifications wait and come in the morning
+  const q=x.quiet_hours||{on:true,from:"23:00",to:"08:00"};
+  return `<div class="perm-quiet d"><label><input type="checkbox" ${q.on?"checked":""} onchange="permQuiet(this.checked)"> 夜里不弹</label>
+    <input type="time" aria-label="开始" value="${esc(q.from)}" onchange="permQuiet(true,this.value,null)"> 到 <input type="time" aria-label="结束" value="${esc(q.to)}" onchange="permQuiet(true,null,this.value)">，攒到时间过了再一起发</div>`;
+}
+function permRow(x,ob=false){   // ob: 新手引导里只说为什么要、引导打开，不摆诊断，也不放关闭
+  const c=(S.permCheck||{})[x.key]||{}, opened=(S.permOpened||{})[x.key];
+  const desc=x.state==="off"&&!ob?`<span class="perm-bad">${esc(permStatus(x))}</span><br>影响：${esc(permImpact(x))}`:esc((x.why||[]).join("；"));
+  const below=(c.busy?`<div class="d">正在检测…</div>`:c.error?`<div class="d perm-bad">${esc(c.error)}</div>${permHowBox(x,!ob,true)}`
+    :!["on","closed"].includes(x.state)?permHowBox(x,!ob,opened):"")+(x.key==="notify"&&!ob&&x.state==="on"?permQuietRow(x):"");
+  return setRow(esc(x.title),desc,permButtons(x,ob),below);
+}
+function permRows(ob=false,keep=()=>true){ const L=permItems().filter(keep); return L.length?L.map(x=>permRow(x,ob)).join(""):`<div class="empty">你选的功能不需要额外的系统权限</div>`; }
 function permPage(){ return setSec("perm","","",permRows()); }
 /* 顶部卡片：没开的每项两行，后台因为读不到文件夹起不来时和完全磁盘访问合成一项。没修好之前一直在（这次打开可以先收起） */
 function permCardItems(){
@@ -318,30 +334,71 @@ function permCard(){
 async function permGo(key){
   if(!LIVE) return toast("演示模式下无法打开系统设置");
   const shell=macShell();
-  if(shell) shell.postMessage("open:"+key);   // the shell opens it even when the background is stuck
+  if(shell) shell.postMessage("open:"+key);   // the shell opens it even when the background is stuck (通知: the system asks first)
   else { try{ await api("/api/permissions",{op:"open",key}); }catch(e){ return toast(e.message||"打开失败"); } }
   S.permOpened={...(S.permOpened||{}),[key]:true}; render();
 }
-// back from System Settings: look again by itself
-window.addEventListener("focus",()=>{ for(const k of Object.keys(S.permOpened||{})) if(S.permOpened[k]&&!((S.permCheck||{})[k]||{}).busy) permCheck(k); });
-function permSettle(key,final=false){   // a new look came in: done, or say what is still off
+/* 自己的开关：通知（超级清单的总开关）、后台运行可以在这里关、再开；完全磁盘访问只能在系统设置里关 */
+async function permSwitch(key,on){
+  if(!LIVE) return toast("演示模式下不能切换");
+  const x=permItems().find(i=>i.key===key)||{title:key};
+  if(key==="fda"){ toast("完全磁盘访问只能在系统设置里关，已经帮你打开那一页"); return permGo("fda"); }
+  if(key==="background"&&!on&&!(await openConfirm({title:"关闭后台运行？",body:BG_OFF_TEXT,confirmText:"关闭",danger:true}))) return;
+  try{
+    const r=await api("/api/permissions",{op:key,on},30000);
+    if(r.permissions) D.permissions=r.permissions;
+    if(key==="background"&&r.shell&&macShell()) macShell().postMessage(on?"bg:on":"bg:off");   // the packaged app's login item is its own
+  }catch(e){ return toast(e.message||"没切换成功，稍后再试一次"); }
+  toast(on?`已打开「${x.title}」`:`已关闭「${x.title}」`);
+  render();
+  const now=permItems().find(i=>i.key===key);
+  if(key==="notify"&&on&&now&&now.state!=="on") permGo("notify");   // the owner's switch is on; the system's may still be off
+  else if(key!=="notify") setTimeout(()=>permCheck(key,true),1200);   // see that it took
+}
+async function permQuiet(on,from,to){
+  if(!LIVE) return toast("演示模式下不能修改");
+  try{ const r=await api("/api/permissions",{op:"quiet",on,...(from?{from}:{}),...(to?{to}:{})}); if(r.permissions) D.permissions=r.permissions; }
+  catch(e){ return toast(e.message||"没保存成功"); }
+  toast(on?"已保存安静时段":"夜里也会弹通知"); render();
+}
+// back in 超级清单 (from System Settings, say): look again by itself; what was just opened gets a result line
+let permFocusAt=0;
+window.addEventListener("focus",()=>{
+  if(!LIVE||!D||Date.now()-permFocusAt<5000) return;
+  permFocusAt=Date.now();
+  const opened=Object.keys(S.permOpened||{}).filter(k=>S.permOpened[k]&&!((S.permCheck||{})[k]||{}).busy);
+  if(opened.length) return opened.forEach(k=>permCheck(k));
+  api("/api/permissions",{},30000).then(r=>{ if(r.permissions){ D.permissions=r.permissions; render(); } }).catch(()=>{});
+});
+function permBlocked(key){   // what cannot be checked from here, said plainly with the next step
+  if((D.permissions||{}).platform!=="mac"||macShell()||!["notify","background"].includes(key)) return "";
+  if(isMacApp()) return "这个版本的超级清单 App 太旧，查不了通知和后台：退出超级清单，装一次新版再点检测";
+  return key==="notify"?"浏览器里查不到 Mac 的通知设置：请在超级清单 App 里点「已开启，检测」":"";
+}
+function permSettle(key,final=false){   // the look this click asked for came in: say the result, or why there is none
   const c=(S.permCheck||{})[key]; if(!c||!c.busy||!c.waiting) return;
+  if(macShell()&&!final&&(S.shellPermAt||0)<c.asked) return;   // an older look: wait for this one
   const x=permItems().find(i=>i.key===key);
-  if(!x||x.state==="unknown"){ if(final) S.permCheck[key]={error:"没等到检测结果，稍后再点一次「已开启，检测」"}; return; }
+  if(!x||x.state==="unknown"){
+    if(final) S.permCheck[key]={error:permBlocked(key)||(macShell()?"没等到检测结果：超级清单 App 没有回音。退出超级清单再打开，然后再点一次":"没查出来：稍后再点一次「已开启，检测」")};
+    return;
+  }
   delete S.permCheck[key];
-  if(x.state==="on"){ S.permOpened={...(S.permOpened||{}),[key]:false}; toast(`「${x.title}」已开启`); }
+  if(x.state==="on"){ S.permOpened={...(S.permOpened||{}),[key]:false}; if(!c.quiet) toast(`检测完：「${x.title}」已开启`); }
+  else if(x.state==="closed"){ if(!c.quiet) toast(`「${x.title}」现在是关着的，要用就点「打开」`); }
   else S.permCheck[key]={error:`检测完还是没开：${permStatus(x)}`};
 }
-async function permCheck(key){
+async function permCheck(key,quiet=false){
   if(!LIVE) return toast("演示模式下暂不支持检测");
   if(((S.permCheck||{})[key]||{}).busy) return;
+  const shell=macShell(), asked=Date.now();
   S.permCheck={...(S.permCheck||{}),[key]:{busy:true}}; render();
-  const shell=macShell();
-  if(shell) shell.postMessage("check");   // the shell probes as the background would (new permissions count at once)
+  if(shell) shell.postMessage("check");   // the shell looks as the background would (new permissions count at once)
   try{ const r=await api("/api/permissions",{},30000); D.permissions=r.permissions||D.permissions; }
-  catch(e){ if(!shell){ S.permCheck[key]={error:"检测未完成：连不上本机后台"}; return render(); } }
-  S.permCheck[key]={busy:true,waiting:true};
-  if(!shell) permSettle(key,true); else setTimeout(()=>{ permSettle(key,true); render(); },15000);   // the shell answers within its probe's timeout
+  catch(e){ if(!shell){ S.permCheck[key]={error:"检测没完成：连不上超级清单的后台。等它起来（或重新打开超级清单）再点一次"}; return render(); } }
+  S.permCheck[key]={busy:true,waiting:true,asked,quiet};
+  if(!shell) permSettle(key,true);
+  else setTimeout(()=>{ permSettle(key,true); render(); },20000);   // the shell answers within its probe's timeout
   render();
 }
 
@@ -1811,7 +1868,7 @@ async function retryBackup(){ try{ await api("/api/backup/retry",{}); toast("已
 
 export {
   ENGINE_NAME, LOCAL_ENGINES, LOCAL_MAIN, SUB_OK, WORK, aiDialog, apiReady, bugClose, bugView,
-  closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs, permCard, permItems, permRows,
+  closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs, permCard, permItems, permRow, permRows,
   mailRows, mainAiCards, providerDialog, roleProvider, runlogPage, sameTaskModel, setRow, setSec,
   aiAccessPill, setupProblems, sourceDialog, srcStatus, subDialog, switchCtl, sysPage, taskModelPicker,
   telegramRows, trialNotice, workRows, wxBlocked, wxOn, wxStale,
@@ -1832,7 +1889,7 @@ export const settingsActions = {
   setWorkRoot,
   contextAction,
   addCodexApi, addSkipChat, bugClose, bugHandIn, bugOp, bugOpen, bugSave, checkCindy, checkModels,
-  checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo, permCheck, permGo,
+  checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo, permCheck, permGo, permQuiet, permSwitch,
   feedbackMailto, fetchProviderModels, fixTab, jiraOff, jiraOn, jiraOther, jiraProjects, jiraSync,
   jiraTitle, loadUsage, mailAdd, mailApi, mailOauth, mailOauthStop, mailPick, mailProbe,
   mailRemove, mailTest, mcpAct, mcpCancelOff, mcpLoad, notionOn, openFix, openSub, pickApiModel, pickStore, providerAction, providerEdit,

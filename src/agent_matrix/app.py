@@ -2817,6 +2817,21 @@ class Handler(BaseHTTPRequestHandler):
                 from .config import load
                 permissions = _permissions_module()
                 cfg = load(root / "config.yaml")
+                if body.get("op") in ("notify", "quiet", "background"):   # the owner's own switches (turn off, and on again)
+                    from . import notices
+                    try:
+                        if body["op"] == "notify":
+                            notices.set_enabled(root, bool(body.get("on")))
+                        elif body["op"] == "quiet":
+                            notices.set_quiet(root, bool(body.get("on", True)), body.get("from"), body.get("to"))
+                        else:
+                            done = permissions.set_background(root, bool(body.get("on")))
+                            if not done["ok"]:
+                                return self._send(500, {"ok": False, "reply": "没切换成功，稍后再试一次。"})
+                            return self._send(200, {"ok": True, "shell": done["shell"], "permissions": permissions.refresh(root, cfg)})
+                    except ValueError as exc:
+                        return self._send(400, {"ok": False, "reply": str(exc)})
+                    return self._send(200, {"ok": True, "permissions": permissions.cached(root, cfg)})
                 if body.get("op") == "open":
                     key = str(body.get("key") or "")
                     shown = str(root) if key == "storage" else os.environ.get("XIAOBO_APP") or ""   # the folder / the app to switch on

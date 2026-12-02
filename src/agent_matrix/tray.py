@@ -114,26 +114,31 @@ class Tray:
         if s.get("auto_restart_listener") and time.time() - self.last_restart > 300:
             self.last_restart = time.time()
             self.restart_listener()
-        self.notify_new(s.get("notify", []), s.get("latest_event_id", 0))
+        self.notify_new((s.get("alerts") or {}).get("items") or [])
         self.icon.update_menu()
 
-    def notify_new(self, events, latest):
-        if self.last_seen == 0 or latest < self.last_seen:
-            self.last_seen = latest
+    def notify_new(self, items):
+        """System notifications (Windows toast) for what the background queued (notices.py): each new one once.
+        Merging, quiet hours and the on/off switch are the background's; here they are only sent."""
+        newest = max((x["id"] for x in items), default=0)
+        if self.last_seen == 0 or newest < self.last_seen:   # first run, or a fresh data folder: nothing old pops up
+            self.last_seen = newest
         else:
-            for e in sorted((e for e in events if e["id"] > self.last_seen), key=lambda e: e["id"])[:4]:
-                title = {"send": "超级清单" if e["ok"] else "超级清单 · 消息没送到", "prework": "AI 有进展"}.get(
-                    e["kind"], "超级清单出了点问题")
-                if e["kind"] in {"send", "prework"} or not e["ok"]:
-                    try:
-                        self.icon.notify(e["title"][:100], title)
-                    except Exception:
-                        pass
-            self.last_seen = max(self.last_seen, latest)
+            fresh = sorted((x for x in items if x["id"] > self.last_seen), key=lambda x: x["id"])
+            if len(fresh) > 4:
+                fresh = [{"title": f"超级清单 · {len(fresh)} 条新动态", "body": "、".join(x["title"] for x in fresh[:3]) + " 等", "target": "list"}]
+            for x in fresh:
+                self.toast(x)
+            self.last_seen = max(self.last_seen, newest)
         try:
             self.seen_path.write_text(json.dumps({"last_seen": self.last_seen}))
         except OSError:
             pass
+
+    def toast(self, x):
+        from . import permissions, wintoast
+        wintoast.show(str(x.get("title") or "超级清单")[:60], str(x.get("body") or "")[:120], x.get("target") or "list",
+                      installed=permissions.install_dir_windows() is not None, fallback=lambda t, b: self.icon.notify(b, t))
 
     def loop(self):
         while True:

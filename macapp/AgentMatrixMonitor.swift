@@ -60,12 +60,13 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         return URL(string: "http://127.0.0.1:47865/")!
     }
 
-    func show(_ root: String, item: Int? = nil) {
+    func show(_ root: String, item: Int? = nil, target named: String? = nil) {
         startupRoot = root
         clientURL = address(root)
         let fresh = window == nil || window?.isVisible == false
-        // item 0 opens the inbox (several new things at once); a positive number opens that item
-        let target: String? = item.flatMap { $0 == 0 ? "inbox" : ($0 > 0 ? "item-\($0)" : nil) }
+        // item 0 opens the inbox, a positive number that item; a notification names its target (item-12 | inbox | list)
+        let allowed = named.flatMap { $0.range(of: #"^(item-\d+|inbox|list)$"#, options: .regularExpression) != nil ? $0 : nil }
+        let target: String? = allowed ?? item.flatMap { $0 == 0 ? "inbox" : ($0 > 0 ? "item-\($0)" : nil) }
         if let target, !fresh, let web {
             // already showing 小清: just jump there, no reload
             web.evaluateJavaScript("location.hash='\(target)'", completionHandler: nil)
@@ -214,9 +215,11 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
         }
         let origin = message.frameInfo.securityOrigin
         guard message.webView === web, origin.protocol == "http", origin.host == clientURL?.host, origin.port == clientURL?.port else { return }
-        if message.name == "permissionAction" {   // the page's 「打开设置」「已开启，检测」
-            if op.hasPrefix("open:") { PermissionCheck.open(String(op.dropFirst(5))) }
+        if message.name == "permissionAction" {   // the page's 「打开设置」「已开启，检测」, and the owner's own switches
+            if op == "open:notify" { PermissionCheck.askForNotifications() }
+            else if op.hasPrefix("open:") { PermissionCheck.open(String(op.dropFirst(5))) }
             else if op == "check" { PermissionCheck.shared.check(root: Runtime.root) }
+            else if op == "bg:on" || op == "bg:off" { PermissionCheck.setBackground(op == "bg:on") }
             return
         }
         guard message.name == "startupResult", splash != nil else { return }
@@ -266,6 +269,14 @@ final class CenterWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKSc
     }
 
     func windowWillClose(_ notification: Notification) { NSApp.setActivationPolicy(.accessory) }
+
+    /// Back in 超级清单 (from System Settings, say): look again by itself, the page follows.
+    private var lastFocusCheck = Date.distantPast
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard launched, Date().timeIntervalSince(lastFocusCheck) > 5 else { return }
+        lastFocusCheck = Date()
+        PermissionCheck.shared.check(root: Runtime.root)
+    }
 }
 
 /// Where the program and its data live. A development build points at the source folder (`<root>/.venv`); the packaged
@@ -331,367 +342,47 @@ final class BundledBackground: @unchecked Sendable {
     func stop() { stopped = true; process?.terminate() }
 }
 
-/// Alerts: a macOS notification when the system allows this app to send one; otherwise (an app without a
-/// developer signature is often never registered) 小清 shows its own banner, which always works.
+/// Notifications are the system's only (UNUserNotificationCenter). What to say, merged and held over the night, comes from
+/// the background (notices.py); when the owner has not allowed them, nothing pops up here: 超级清单 asks them to turn
+/// notifications on (新手引导, 设置 → 系统权限, the card at the top).
 final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = Notifier()
     let root = Runtime.root
-    private var allowed = false
 
     func setup() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in
-            center.getNotificationSettings { s in
-                self.allowed = s.authorizationStatus == .authorized || s.authorizationStatus == .provisional
-            }
+        center.getNotificationSettings { s in   // ask once; after that the owner decides in System Settings
+            if s.authorizationStatus == .notDetermined { center.requestAuthorization(options: [.alert, .sound]) { _, _ in } }
         }
     }
 
-    @MainActor func post(_ title: String, _ body: String, item: Int?) {
-        if allowed {
-            let content = UNMutableNotificationContent()
-            content.title = title; content.body = body; content.sound = .default
-            content.userInfo = ["n": item ?? -1]
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
-        } else {
-            Banner.shared.show(title: title, text: body, item: item, root: root)
+    /// The system's question (first time), then the answer: authorized | provisional | denied | notDetermined.
+    func requestThenCheck(_ done: @escaping (String) -> Void) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+            done(PermissionCheck.notificationState())
         }
+    }
+
+    /// target: item-12 | inbox | list (what opens when it is clicked).
+    func post(_ title: String, _ body: String, target: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title; content.body = body; content.sound = .default
+        content.userInfo = ["target": target]
+        content.threadIdentifier = target.hasPrefix("item-") ? target : "superlist"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
-        let root = self.root, n = response.notification.request.content.userInfo["n"] as? Int ?? -1
-        Task { @MainActor in CenterWindow.shared.show(root, item: n >= 0 ? n : nil) }
+        let root = self.root, target = response.notification.request.content.userInfo["target"] as? String ?? "list"
+        Task { @MainActor in CenterWindow.shared.show(root, target: target) }
         done()
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         done([.banner, .sound])
-    }
-}
-
-/// Native macOS translucent vibrancy view backed by NSVisualEffectView.
-struct VisualEffectBlur: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .popover
-    var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
-    var emphasized: Bool = true
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = material
-        view.blendingMode = blendingMode
-        view.state = .active
-        view.isEmphasized = emphasized
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {
-        view.material = material
-        view.blendingMode = blendingMode
-        view.state = .active
-        view.isEmphasized = emphasized
-    }
-}
-
-@MainActor
-final class BannerItemState: ObservableObject {
-    @Published var hovering = false
-    @Published var dragOffsetX: CGFloat = 0
-}
-
-/// 小清's own notification: a small card at the top right, with a sound; click opens the item.
-/// Apple-native Sonoma / Sequoia style desktop notification banner.
-/// Uses real NSVisualEffectView vibrancy, continuous 16pt corners, top-left overhanging hover close button,
-/// hover-to-pause auto-dismiss, right-swipe dismissal, and per-display stack management.
-@MainActor
-final class Banner {
-    static let shared = Banner()
-
-    private struct Entry {
-        let id: UUID
-        let panel: NSPanel
-        let screen: NSScreen
-        let state: BannerItemState
-        let height: CGFloat
-        var dismissTask: Task<Void, Never>?
-        var dismissing = false
-    }
-
-    private var entries: [Entry] = []
-    private let cardWidth: CGFloat = 344
-    private let insetTop: CGFloat = 14
-    private let insetLeading: CGFloat = 16
-    private let insetTrailing: CGFloat = 18
-    private let insetBottom: CGFloat = 20
-    private let screenMarginRight: CGFloat = 14
-    private let screenMarginTop: CGFloat = 12
-    private let stackGap: CGFloat = 10
-    private let maxVisible = 3
-
-    func show(title: String, text: String, item: Int?, root: String) {
-        // Show on the display the owner is looking at (where the pointer is).
-        let mouse = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else { return }
-
-        // Keep at most 3 visible banners on this display by dismissing the oldest.
-        let onScreen = entries.filter { !$0.dismissing && $0.screen == screen }
-        if onScreen.count >= maxVisible, let oldest = onScreen.first {
-            dismiss(id: oldest.id)
-        }
-
-        let id = UUID()
-        let state = BannerItemState()
-        let close: () -> Void = { [weak self] in self?.dismiss(id: id) }
-        let hoverChanged: (Bool) -> Void = { [weak self] hovering in self?.handleHover(id: id, hovering: hovering) }
-
-        let view = BannerView(
-            title: title,
-            text: text,
-            cardWidth: cardWidth,
-            insetTop: insetTop,
-            insetLeading: insetLeading,
-            insetTrailing: insetTrailing,
-            insetBottom: insetBottom,
-            state: state,
-            open: { CenterWindow.shared.show(root, item: item); close() },
-            close: close,
-            onHoverChanged: hoverChanged
-        )
-        let hosting = NSHostingView(rootView: view)
-        let measured = hosting.fittingSize
-        let cardHeight = max(68, min(98, measured.height - insetTop - insetBottom))
-        let panelSize = NSSize(
-            width: cardWidth + insetLeading + insetTrailing,
-            height: cardHeight + insetTop + insetBottom
-        )
-
-        let panel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: panelSize),
-            styleMask: [.nonactivatingPanel, .borderless],
-            backing: .buffered,
-            defer: false
-        )
-        panel.level = .statusBar
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = false
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false   // SwiftUI renders crisp native shadow on the card inside the padded panel
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        hosting.frame = NSRect(origin: .zero, size: panelSize)
-        panel.contentView = hosting
-
-        var entry = Entry(id: id, panel: panel, screen: screen, state: state, height: cardHeight)
-        entry.dismissTask = scheduleDismiss(id: id, after: 8.5)
-        entries.append(entry)
-
-        let target = targetOrigin(for: id, on: screen)
-        panel.setFrameOrigin(NSPoint(x: target.x + 36, y: target.y))
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.28
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            panel.animator().setFrameOrigin(target)
-            panel.animator().alphaValue = 1
-        }
-        reposition(on: screen, excluding: id, animated: true)
-
-        (NSSound(named: "Tink") ?? NSSound(named: "Pop"))?.play()
-    }
-
-    private func scheduleDismiss(id: UUID, after seconds: Double) -> Task<Void, Never> {
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard let self, let entry = self.entries.first(where: { $0.id == id }), !entry.dismissing else { return }
-            if !entry.state.hovering {
-                self.dismiss(id: id)
-            }
-        }
-    }
-
-    private func handleHover(id: UUID, hovering: Bool) {
-        guard let idx = entries.firstIndex(where: { $0.id == id }), !entries[idx].dismissing else { return }
-        entries[idx].dismissTask?.cancel()
-        entries[idx].dismissTask = hovering ? nil : scheduleDismiss(id: id, after: 2.4)
-    }
-
-    private func dismiss(id: UUID) {
-        guard let idx = entries.firstIndex(where: { $0.id == id }), !entries[idx].dismissing else { return }
-        entries[idx].dismissing = true
-        entries[idx].dismissTask?.cancel()
-        let panel = entries[idx].panel
-        let endOrigin = NSPoint(x: panel.frame.origin.x + 32, y: panel.frame.origin.y)
-
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.20
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            panel.animator().setFrameOrigin(endOrigin)
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            Task { @MainActor in
-                panel.orderOut(nil)
-                let targetScreen = self?.entries.first(where: { $0.id == id })?.screen
-                self?.entries.removeAll { $0.id == id }
-                if let targetScreen {
-                    self?.reposition(on: targetScreen, excluding: nil, animated: true)
-                }
-            }
-        })
-    }
-
-    private func targetOrigin(for id: UUID, on screen: NSScreen) -> NSPoint {
-        let area = screen.visibleFrame
-        let active = entries.filter { !$0.dismissing && $0.screen == screen }
-        var topCursor = area.maxY - screenMarginTop
-        for entry in active {
-            let panelY = topCursor - entry.height - insetBottom
-            if entry.id == id {
-                let panelX = area.maxX - screenMarginRight - cardWidth - insetLeading
-                return NSPoint(x: panelX, y: panelY)
-            }
-            topCursor -= entry.height + stackGap
-        }
-        return NSPoint(
-            x: area.maxX - screenMarginRight - cardWidth - insetLeading,
-            y: area.maxY - screenMarginTop - 76 - insetBottom
-        )
-    }
-
-    private func reposition(on screen: NSScreen, excluding: UUID?, animated: Bool) {
-        let active = entries.filter { !$0.dismissing && $0.screen == screen }
-        for entry in active where entry.id != excluding {
-            let dest = targetOrigin(for: entry.id, on: screen)
-            if animated {
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.22
-                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-                    entry.panel.animator().setFrameOrigin(dest)
-                }
-            } else {
-                entry.panel.setFrameOrigin(dest)
-            }
-        }
-    }
-}
-
-struct BannerView: View {
-    let title: String
-    let text: String
-    let cardWidth: CGFloat
-    let insetTop: CGFloat
-    let insetLeading: CGFloat
-    let insetTrailing: CGFloat
-    let insetBottom: CGFloat
-    @ObservedObject var state: BannerItemState
-    let open: () -> Void
-    let close: () -> Void
-    let onHoverChanged: (Bool) -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let borderColor = colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.10)
-        let highlightTop = colorScheme == .dark ? Color.white.opacity(0.20) : Color.white.opacity(0.55)
-
-        HStack(alignment: .center, spacing: 11) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
-                .shadow(color: .black.opacity(0.14), radius: 2, x: 0, y: 1)
-
-            VStack(alignment: .leading, spacing: 2.5) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text("现在")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                if !text.isEmpty {
-                    Text(text)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.primary.opacity(0.84))
-                        .lineLimit(2)
-                        .lineSpacing(1.5)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 12)
-        .frame(width: cardWidth, alignment: .leading)
-        .background(
-            VisualEffectBlur(material: .popover, blendingMode: .behindWindow, emphasized: true)
-                .clipShape(shape)
-        )
-        .overlay(
-            shape.strokeBorder(
-                LinearGradient(colors: [highlightTop, Color.clear], startPoint: .top, endPoint: .bottom),
-                lineWidth: 0.75
-            )
-        )
-        .overlay(shape.strokeBorder(borderColor, lineWidth: 0.5))
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.18), radius: 14, x: 0, y: 6)
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.20 : 0.07), radius: 2, x: 0, y: 1)
-        .overlay(alignment: .topLeading) {
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
-                    .background(
-                        VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow, emphasized: true)
-                            .clipShape(Circle())
-                    )
-                    .overlay(Circle().strokeBorder(borderColor, lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.18), radius: 4, x: 0, y: 1.5)
-            }
-            .buttonStyle(.plain)
-            .offset(x: -7, y: -7)
-            .opacity(state.hovering ? 1 : 0)
-            .scaleEffect(state.hovering ? 1 : 0.82)
-            .allowsHitTesting(state.hovering)
-            .animation(.easeOut(duration: 0.14), value: state.hovering)
-            .help("关闭通知")
-        }
-        .offset(x: state.dragOffsetX)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: open)
-        .gesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    if value.translation.width > 0 {
-                        state.dragOffsetX = value.translation.width
-                    }
-                }
-                .onEnded { value in
-                    if value.translation.width > 64 || value.predictedEndTranslation.width > 120 {
-                        close()
-                    } else {
-                        withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
-                            state.dragOffsetX = 0
-                        }
-                    }
-                }
-        )
-        .padding(.top, insetTop)
-        .padding(.leading, insetLeading)
-        .padding(.trailing, insetTrailing)
-        .padding(.bottom, insetBottom)
-        .onHover { inside in
-            state.hovering = inside
-            onHoverChanged(inside)
-        }
     }
 }
 
@@ -850,26 +541,21 @@ final class Monitor: ObservableObject {
         notifyAlerts(a)
     }
 
-    /// Interrupt only for what the 主动层 marked important, never twice, and not while the owner is in a meeting.
+    /// System notifications for what the background queued (notices.py: merged, held over quiet hours, on/off): each new
+    /// one once. The first run only learns where the list stands, so nothing old pops up.
     private func notifyAlerts(_ a: [String: Any]) {
-        let items = (a["items"] as? [[String: Any]] ?? []).sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
-        let newest = items.last?["id"] as? Int ?? 0
-        var seen = UserDefaults.standard.integer(forKey: "lastAlertId")
-        if seen == 0 { UserDefaults.standard.set(max(newest, 1), forKey: "lastAlertId"); return }  // first run: no flood of old news
-        if a["quiet"] as? Bool ?? false { return }  // in a meeting: they wait, nothing is lost
-        let fresh = items.filter { ($0["id"] as? Int ?? 0) > seen }
-        if fresh.count == 1, let x = fresh.first {
-            Notifier.shared.post(x["title"] as? String ?? "超级清单", x["body"] as? String ?? "", item: x["n"] as? Int)
-        } else if fresh.count > 1 {
-            let names = ["done": "%d 项交付待验收", "blocked": "%d 项任务待答复", "new": "%d 项新事项提醒", "updated": "%d 项事项背景更新",
-                         "pending": "%d 项等待条件已达成", "recall": "%d 个历史话题再次出现", "system": "%d 条待处理系统提醒"]
-            var counts: [String: Int] = [:]
-            for x in fresh { counts[x["kind"] as? String ?? "", default: 0] += 1 }
-            let parts = ["blocked", "done", "new", "updated", "pending", "recall", "system"].compactMap { k in
-                counts[k].map { String(format: names[k] ?? "%d 条", $0) } }
-            Notifier.shared.post("超级清单 · \(fresh.count) 条新动态", parts.joined(separator: "；"), item: 0)
+        let items = (a["items"] as? [[String: Any]] ?? []).sorted { (number($0["id"])) < (number($1["id"])) }
+        let newest = items.last.map { number($0["id"]) } ?? 0
+        let seen = UserDefaults.standard.integer(forKey: "lastNoticeId")
+        if seen == 0 || newest < seen { UserDefaults.standard.set(max(newest, 1), forKey: "lastNoticeId"); return }
+        let fresh = items.filter { number($0["id"]) > seen }
+        if fresh.count > 4 {
+            let names = fresh.prefix(3).map { $0["title"] as? String ?? "" }.joined(separator: "、")
+            Notifier.shared.post("超级清单 · \(fresh.count) 条新动态", names + " 等", target: "list")
+        } else {
+            for x in fresh { Notifier.shared.post(x["title"] as? String ?? "超级清单", x["body"] as? String ?? "", target: x["target"] as? String ?? "list") }
         }
-        if let last = fresh.last?["id"] as? Int { seen = last; UserDefaults.standard.set(seen, forKey: "lastAlertId") }
+        if newest > seen { UserDefaults.standard.set(newest, forKey: "lastNoticeId") }
     }
 
     func run(_ label: String, _ args: [String]) {
@@ -1108,6 +794,16 @@ enum Background {
 enum Entry {
     static func main() {
         let args = CommandLine.arguments
+        if args.count >= 5, args[1] == "--notify" {   // one system notification as 超级清单 (checking that they arrive)
+            let sent = DispatchSemaphore(value: 0)
+            let content = UNMutableNotificationContent()
+            content.title = args[2]; content.body = args[3]; content.sound = .default; content.userInfo = ["target": args[4]]
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { error in
+                if let error { fputs("没发出去：\(error.localizedDescription)\n", stderr) }
+                sent.signal()
+            }
+            exit(sent.wait(timeout: .now() + 10) == .success ? 0 : 1)
+        }
         if args.count > 1, args[1] == "--probe" {   // a read of the background's folders, in the background's context
             exit(Probe.run(Array(args.dropFirst(2))))
         }

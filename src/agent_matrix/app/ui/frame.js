@@ -391,6 +391,7 @@ function openFromHash(){
   if(h==="#calendar"&&D){ history.replaceState(null,"",location.pathname+location.search); go("calendar"); return true; }
   if(h==="#xiaobo"&&D){ history.replaceState(null,"",location.pathname+location.search); go("xiaobo"); return true; }
   const sys=h.match(/^#sys-([a-z]+)$/); if(sys&&D){ history.replaceState(null,"",location.pathname+location.search); S.setTab=sys[1]; if(sys[1]==="check") S.checkOpen=true; go("sys"); return true; }   // a settings page by name
+  if(h==="#list"&&D){ history.replaceState(null,"",location.pathname+location.search); S.view="all"; S.item=null; S.q=""; render(); return true; }   // several items at once (a notification)
   if(h==="#inbox"&&D){ history.replaceState(null,"",location.pathname+location.search); S.view="inbox"; S.inboxTab=""; S.q=""; render(); return true; }
   const m=h.match(/^#item-(\d+)$/);
   if(!m||!D||!byN(+m[1])) return false;

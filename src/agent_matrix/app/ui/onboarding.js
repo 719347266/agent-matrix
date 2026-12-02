@@ -18,7 +18,7 @@ import {
   SCAN, foundDefaults, scanReady,
 } from "./memory.js";
 import {
-  LOCAL_MAIN, SUB_OK, WORK, apiReady, engName, fdaBtn, fdaNote, mailRows, mainAiCards, permItems, permRows,
+  LOCAL_MAIN, SUB_OK, WORK, apiReady, engName, fdaBtn, fdaNote, mailRows, mainAiCards, permItems, permRow, permRows,
   roleProvider, srcStatus, telegramRows, workRows, wxOn,
 } from "./settings.js";
 
@@ -60,7 +60,7 @@ async function retryListener(){
 async function obDone(){
   if(LIVE&&!D.gate?.allowed)return;
   const current=S.ob;if(!current||S.obSaving)return;
-  if(!["done","ai","perms"].includes(OB[current.step].key)&&!current.again&&!(D.settings||{}).onboarded) return;
+  if(!["done","ai","notify","perms"].includes(OB[current.step].key)&&!current.again&&!(D.settings||{}).onboarded) return;
   if(OB[current.step].key==="ai"&&!obReady(setupSteps()))return toast("请先连接所选 AI");
   S.obSaving=true;
   try{
@@ -227,9 +227,15 @@ const OB=[
       +`<p class="ob-tip ${done?"ok":""}">${done?"配置完成，可以开始使用。"+(list.some(x=>OB_BACKGROUND.includes(x.k)&&x.state!=="ok")?"小清将在后台继续完善你的画像，完成后可在「记忆」中查看。":"")
         :obWaiting(list).length?"等待完成："+obWaiting(list).map(x=>`${esc(x.name)}（${esc(x.text)}）`).join("；")
         :local?"已选定引擎。":"请选择已登录的账号，或添加供应商。"}</p>`; }},
+  {key:"notify",title:"打开系统通知",sub:"新事项、事项变化、待验收、AI 提问时，用系统通知第一时间告诉你。",body:()=>{
+    const x=permItems().find(i=>i.key==="notify");
+    if(!x) return `<p class="ob-tip">${LIVE?"正在读取通知设置…":"演示模式下不会弹通知。"}</p>`;
+    const on=x.state==="on";
+    return `<div class="list ob-notify">${permRow(x,true)}</div><p class="ob-tip ${on?"ok":""}">${on?"✓ 已开启。夜里 23:00–8:00 不弹，攒到早上再发；可以在设置里改。"
+      :"点「打开通知」，在系统弹出的提示里点「允许」；没弹的话会打开系统设置，打开「允许通知」后回来就行。"}</p>`; }},
   {key:"perms",title:"打开系统权限",sub:"按你选的功能列出。开完点「已开启，检测」，也可以以后在设置里开。",body:()=>{
-    const L=permItems(), off=L.filter(x=>x.state!=="on");
-    return `<div class="list ob-perms">${permRows(true)}</div><p class="ob-tip ${L.length&&!off.length?"ok":""}">${!L.length?"不需要额外的系统权限。":off.length?"没开的也可以先继续，之后会在顶部提醒你。":"都已开启。"}</p>`; }},
+    const L=permItems().filter(x=>x.key!=="notify"), off=L.filter(x=>x.state!=="on");
+    return `<div class="list ob-perms">${permRows(true,x=>x.key!=="notify")}</div><p class="ob-tip ${L.length&&!off.length?"ok":""}">${!L.length?"不需要额外的系统权限。":off.length?"没开的也可以先继续，之后会在顶部提醒你。":"都已开启。"}</p>`; }},
   {key:"done",title:"准备好了",sub:"从现在起，小清开始替你看消息、整理事项。",body:()=>`<div class="ob-done"><p>我已经在帮你看消息了。</p><p class="hint">有需要你拍板的事，我会在事项里等你。</p></div>${readBlock()}`},
 ];
 async function obRole(text){
@@ -257,6 +263,7 @@ function obStepMood(key, ready){
   if(key==="ai") return obReady(setupSteps())?"aidone":"thinking";
   if(key==="done") return "excited";
   if(key==="perms") return permItems().some(x=>x.state==="off")?"thinking":"aidone";
+  if(key==="notify") return (permItems().find(x=>x.key==="notify")||{}).state==="on"?"aidone":"thinking";
   return "idle";
 }
 function obView(){
