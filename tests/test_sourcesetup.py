@@ -73,8 +73,8 @@ class FakeLark:
         tail = args[1:]
         self.calls.append(tail)
         if tail[:2] == ["auth", "status"]:
-            if not self.configured:
-                return Done(json.dumps({"ok": False, "error": {"type": "config", "subtype": "not_configured"}}))
+            if not self.configured:   # like the real one: the complaint comes on stderr, with a non-zero exit
+                return Done("", 1, json.dumps({"ok": False, "error": {"type": "config", "subtype": "not_configured"}}))
             user = {"status": "ready", "verified": True} if self.signed_in else {"status": "needs_login", "verified": False}
             return Done(json.dumps({"ok": True, "data": {"identities": {"user": user, "bot": {"status": "ready", "verified": True}}}}))
         if tail[:3] == ["auth", "login", "--no-wait"]:

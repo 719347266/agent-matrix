@@ -220,8 +220,13 @@ def _background_url(job, args, text, minutes=WAIT_MINUTES, done=None):
 
 # ---- 飞书 ---------------------------------------------------------------------------------------------------------------
 
+def _answer(done):
+    """lark-cli answers in JSON on stdout, or on stderr when it says something is wrong (not configured, …)."""
+    return _json(done.stdout) or _json(done.stderr)
+
+
 def _lark_status(cli):
-    return _json(_run([cli, "auth", "status", "--json", "--verify"], timeout=60).stdout)
+    return _answer(_run([cli, "auth", "status", "--json", "--verify"], timeout=60))
 
 
 def _lark_state(data):
@@ -249,7 +254,7 @@ def feishu(job):
     if state != "ready":
         job.user_step("要在浏览器里授权飞书")
         job.step("正在准备飞书授权")
-        start = _json(_run([cli, "auth", "login", "--no-wait", "--json", "--recommend"], timeout=90).stdout)
+        start = _answer(_run([cli, "auth", "login", "--no-wait", "--json", "--recommend"], timeout=90))
         url = _find(start, "verification_uri_complete", "verification_url", "verification_uri", "url")
         code = _find(start, "device_code", "deviceCode")
         if not url or not code:
@@ -264,7 +269,7 @@ def feishu(job):
     got = _run([cli, "calendar", "+agenda", "--start", now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(),
                 "--end", (now + timedelta(days=1)).isoformat(), "--as", "user", "--format", "json"], timeout=90)
     if got.returncode != 0:
-        why = (_find(_json(got.stdout or got.stderr), "message", "msg") or (got.stderr or got.stdout or "").strip()[-120:])
+        why = (_find(_answer(got), "message", "msg") or (got.stderr or got.stdout or "").strip()[-120:])
         raise MatrixError(f"登录了，但读不到飞书：{why}")
     config = job.config()
     if config.item_store in ("notion", "device") and not config.feishu_as_source:   # items elsewhere: Feishu read as a source

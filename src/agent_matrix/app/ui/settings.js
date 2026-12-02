@@ -1939,7 +1939,7 @@ async function retryBackup(){ try{ await api("/api/backup/retry",{}); toast("已
 
 export {
   ENGINE_NAME, LOCAL_ENGINES, LOCAL_MAIN, SUB_OK, WORK, aiDialog, apiReady, bugClose, bugView,
-  closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs, permCard, permItems, permRow, permRows, setupCard, srcProgress, srcSetup,
+  closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs, permCard, permItems, permRow, permRows, setupCard, srcAuto, srcProgress, srcSetup, srcStart,
   mailRows, mainAiCards, providerDialog, roleProvider, runlogPage, sameTaskModel, setRow, setSec,
   aiAccessPill, setupProblems, sourceDialog, srcStatus, subDialog, switchCtl, sysPage, taskModelPicker,
   telegramRows, trialNotice, workRows, wxBlocked, wxOn, wxStale,
