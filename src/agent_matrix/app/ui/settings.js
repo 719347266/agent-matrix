@@ -296,7 +296,7 @@ function permStatus(x){
 }
 const permHow=(x,why=true)=>[why?x.problem:"",x.fix].filter(Boolean).map(t=>esc(String(t).replace(/[。；]+$/,""))).join("。")+"。";
 const permHowBox=(x,why,open)=>`<details class="wx-how" ${open?"open":""}><summary>怎么开</summary><p class="d">${permHow(x,why)}</p></details>`;
-const BG_OFF_TEXT="关掉后，重启电脑后后台不会自己运行：不再收消息、不再让 AI 干活。之后可以在这里再打开。";
+const BG_OFF_TEXT="关掉后，重启电脑后不会自己在后台运行：不再收消息、不再让 AI 干活。";   // 只关开机和登录时的自动运行；这次正在跑的后台和 AI 作业不打断
 function permButtons(x,ob){   // on: 关闭 (完全磁盘访问 only in System Settings); closed: 打开; not on yet: 打开设置 + 已开启，检测
   const [cls,label]=PERM_STATE[x.state]||PERM_STATE.unknown, c=(S.permCheck||{})[x.key]||{}, opened=(S.permOpened||{})[x.key], go=x.open||x.key;
   const chip=`<span class="${cls}">${label}</span>`;

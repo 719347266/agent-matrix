@@ -488,7 +488,7 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
     perm.run('globalThis.asked=[]; openConfirm=(o)=>{ asked.push(o.body); return Promise.resolve(false); }');
     await perm.run("permSwitch('background',false)");
     assert.equal(calls.at(-1).op,"notify", "not confirmed: nothing happens");
-    assert.match(perm.run("asked[0]"),/不再收消息、不再让 AI 干活/);
+    assert.equal(perm.run("asked[0]"),"关掉后，重启电脑后不会自己在后台运行：不再收消息、不再让 AI 干活。", "the agreed sentence");
     perm.run('openConfirm=()=>Promise.resolve(true)');
     await perm.run("permSwitch('background',false)");
     assert.deepEqual(calls.at(-1),{op:"background",on:false});
