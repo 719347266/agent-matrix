@@ -148,5 +148,16 @@ class Mending(unittest.TestCase):
         self.assertTrue(t["do"])
 
 
+class TriageSelf(unittest.TestCase):
+    def test_an_item_being_judged_is_not_among_the_others(self):
+        from agent_matrix import drive
+        rows = [{"record_id": "rec182", "编号": 182, "标题": "尝试AI批量生成运营内容", "状态": ["待确认"]},
+                {"record_id": "rec178", "编号": 178, "标题": "线下实习生招聘", "状态": ["待确认"]}]
+        with tempfile.TemporaryDirectory() as tmp:
+            others, numbers = drive._triage_others(Path(tmp), rows, exclude={"rec182"})
+        self.assertEqual([o["n"] for o in others], [178], "never a duplicate of itself")
+        self.assertNotIn("182", numbers)
+
+
 if __name__ == "__main__":
     unittest.main()

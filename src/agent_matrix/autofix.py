@@ -29,10 +29,10 @@ STATE = "autofix"   # state.db: {"tried": {key: at}, "ai": [{key, day, cid, at}]
 # what happened, what to do, and the button that does it ("tab:<设置页>" opens that page; "recover" restarts the background).
 CAUSES = [
     {"key": "feishu-auth", "level": "owner",
-     "match": r"飞书机器人授权不可用|user_needs_refresh|need_user_authorization|飞书.{0,6}授权.{0,6}(?:失效|过期|不可用)|飞书登录过期",
+     "match": r"飞书机器人授权不可用|user_needs_refresh|need_user_authorization|飞书.{0,6}授权.{0,6}(?:失效|过期|不可用)|飞书登录过期|（9999166[89]）|（99991677）",
      "what": "飞书授权失效了", "do": "重新授权一次飞书，会议、聊天和任务才读得到", "button": ("tab:tool", "去重新授权")},
     {"key": "feishu-scope", "level": "owner",
-     "match": r"no_permission|missing_scope|permission denied|没有权限|无权限|权限不足|少了权限|forbidden",
+     "match": r"no_permission|missing_scope|permission denied|没有权限|无权限|权限不足|少了权限|\bforbidden\b",
      "what": "飞书少了权限", "do": "给超级清单补上缺的飞书权限（在浏览器里点同意）", "button": ("tab:tool", "去补权限")},
     {"key": "ai-login", "level": "owner",
      "match": r"没登录|未登录|重新登录|login required|not logged in|unauthori[sz]ed|invalid.?api.?key|key 失效|token.{0,20}(?:过期|expired|invalid)",
@@ -44,6 +44,8 @@ CAUSES = [
     {"key": "cli", "level": "builtin", "fix": "reinstall-lark",
      "match": r"command not found|找不到.{0,6}lark-cli|lark-cli.{0,12}(?:不存在|没装|未安装|not found)|No such file or directory[^\n]{0,80}lark-cli",
      "what": "飞书命令行工具坏了", "how": "用工具箱重新装了一遍"},
+    {"key": "busy", "level": "self", "match": r"已有实例正在执行|MatrixBusy",
+     "what": "上一轮还没做完", "how": "这一轮跳过，下一轮接着做"},
     {"key": "transient", "level": "self", "match": r"（(?:timeout|transport|network|storage|429|500|502|503|504)）|网络不稳|bad gateway|service unavailable|timed? ?out",
      "what": "飞书或网络临时不稳", "how": "下一轮自动重试"},
 ]

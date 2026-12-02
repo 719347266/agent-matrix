@@ -149,7 +149,7 @@ def _prepare_triage(root, config, driver):
     by_id = {r["record_id"]: r for r in rows}
     for i in items:
         i["after"] = after_context(client, by_id[i["record_id"]], now())
-    others, numbers = _triage_others(root, rows)
+    others, numbers = _triage_others(root, rows, exclude={i["record_id"] for i in items})
     for i in items:   # which version the new item is in (预计会遇到的事 go there); "" when it is in none
         i["version"] = next((o["version"] for o in others if o["n"] == i["n"]), "")
     stamp = now().strftime("%Y%m%d%H%M%S")
@@ -382,9 +382,10 @@ def _submit_people(root, job):
 TRIAGE_OTHERS = 200
 
 
-def _triage_others(root, rows):
+def _triage_others(root, rows, exclude=()):
     """The owner's items that are not finished (newest last), for the AI to see what a new item comes after or
-    leads to: [{n, title, status, version}], and {"n": record_id} to check the numbers it gives back."""
+    leads to: [{n, title, status, version}], and {"n": record_id} to check the numbers it gives back. The items being
+    judged (exclude) are not among them: an item is never a duplicate of itself (#182 was closed as 「与 #182 重复」)."""
     from . import versions
     one = lambda v: (v[0] if isinstance(v, list) and v else v) or ""
     try:
@@ -398,7 +399,7 @@ def _triage_others(root, rows):
             n = int(str(r.get("编号")).strip())
         except (TypeError, ValueError):
             continue
-        if one(r.get("状态")) in ("完成", "取消") or r.get("排除本人提醒"):
+        if one(r.get("状态")) in ("完成", "取消") or r.get("排除本人提醒") or r.get("record_id") in exclude:
             continue
         out.append({"n": n, "title": str(one(r.get("标题")))[:60], "status": one(r.get("状态")), "version": of.get(r["record_id"], "")})
         numbers[str(n)] = r["record_id"]
