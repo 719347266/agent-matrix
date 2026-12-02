@@ -8,7 +8,8 @@
     怎么合并       同一件事一小会儿里的几次变化合成一条（只说最后的样子）；同一批新事项合成「新增 5 件事项」；
                   同一句话半小时内不说第二遍；一次攒下太多（比如一夜）合成一条
     什么时候不叫   本人关了通知（设置里的总开关）；夜里安静时段（默认 23:00–8:00，可改）和会议中：只攒着，过了再发
-    写成什么样     标题是事项名，正文一句话说发生了什么；点了打开那件事，几件一起的打开清单
+    写成什么样     标题是「#编号 事项名」，正文一句话说发生了什么（新事项再说来源：「新事项 · 来自飞书任务」）；
+                  几件新事项一起时标题「新增 N 件事项」、正文列前几件的名字；点了打开那件事，几件一起的打开清单
 
     collect(root)        比上次多了什么，排进待发；到点的合并成通知
     alerts(root)         给外壳和托盘：{enabled, quiet, why, items: [{id, title, body, n, target}]}，id 只增不减
@@ -108,7 +109,7 @@ def snapshot(root):
     except Exception:
         xiaobo = None
     out = {}
-    for r in itemstore.rows(root, ["编号", "标题", "状态", "执行方", "卡点", "验收结果", "退回意见"]):
+    for r in itemstore.rows(root, ["编号", "标题", "状态", "执行方", "卡点", "验收结果", "退回意见", "来源"]):
         status = _one(r.get("状态")) or "未开始"
         try:
             n = int(str(r.get("编号") or "").strip())
@@ -121,13 +122,19 @@ def snapshot(root):
                 plan, question = "waiting", str(((p.get("plan") or {}).get("question")) or "")
         out[r["record_id"]] = {"n": n, "title": str(r.get("标题") or "").strip(), "status": status, "who": _one(r.get("执行方")) or "",
                                "blocker": str(r.get("卡点") or "").strip(), "again": _one(r.get("验收结果")) == "退回" or bool(r.get("退回意见")),
-                               "plan": plan, "question": question}
+                               "plan": plan, "question": question, "source": _one(r.get("来源")) or ""}
     return out
 
 
 def _cut(text, size):
     text = re.sub(r"\s+", " ", str(text or "")).strip()
     return text if len(text) <= size else text[:size - 1] + "…"
+
+
+def _arrived(b):
+    """新事项, and where it came from."""
+    src = str(b.get("source") or "").strip()
+    return "新事项 · " + ("你手动加的" if src == "手动" else f"来自{src}") if src else "新事项"
 
 
 def _status_event(b):
@@ -157,7 +164,7 @@ def events(old, new):
         base = {"rid": rid, "n": b["n"], "title": b["title"]}
         if a is None:
             if b["status"] not in OPEN:
-                out.append({**base, "kind": "new", "text": "新事项加入"})
+                out.append({**base, "kind": "new", "text": _arrived(b)})
             continue
         if a["status"] != b["status"] or (b["status"] == "卡住" and b["blocker"] and a["blocker"] != b["blocker"]) \
                 or (b["status"] == "待验收" and b["again"] and not a["again"]):
@@ -210,8 +217,9 @@ STATE_KINDS = ("delivered", "ask", "stuck", "decide", "done", "cancel", "status"
 def _say(evs):
     """One sentence for one item's events: it is new, its plan, and how it stands now (only the last state)."""
     parts = []
-    if any(e["kind"] == "new" for e in evs):
-        parts.append("新事项加入")
+    arrived = next((e for e in evs if e["kind"] == "new"), None)
+    if arrived:
+        parts.append(arrived["text"])
     last_state = next((e for e in reversed(evs) if e["kind"] in STATE_KINDS), None)
     plan = next((e for e in reversed(evs) if e["kind"] == "plan"), None)
     other = [e for e in evs if e["kind"] not in STATE_KINDS + ("new", "plan")]
@@ -220,9 +228,6 @@ def _say(evs):
     if plan:
         parts.append(plan["text"])
     parts += [e["text"] for e in other]
-    if len(parts) > 1 and parts[0] == "新事项加入":
-        parts = parts[1:] if len(parts) > 1 else parts
-        parts[0] = "新事项：" + parts[0]
     return _cut("；".join(dict.fromkeys(parts)), BODY_MAX)
 
 
@@ -265,11 +270,14 @@ def flush(root, now=None):
         if key in recent:
             continue
         first = evs[-1]
-        notes.append({"title": _cut(first["title"] or "超级清单", TITLE_MAX), "body": body, "n": first.get("n"),
+        name = first["title"] or "超级清单"
+        if first.get("n") and not str(first["rid"]).startswith("inbox:"):
+            name = f"#{first['n']} {name}"
+        notes.append({"title": _cut(name, TITLE_MAX), "body": body, "n": first.get("n"),
                       "target": f"item-{first['n']}" if first.get("n") else ("inbox" if first.get("n") == 0 else "list"),
                       "kind": first["kind"], "keys": [key]})
     if len(notes) > AT_ONCE:   # a night's worth at once: one notification for all of it
-        names = [x["title"] for x in notes if not x["title"].startswith("新增 ")]
+        names = [re.sub(r"^#\d+ ", "", x["title"]) for x in notes if not x["title"].startswith("新增 ")]
         count = sum(int(re.match(r"新增 (\d+)", x["title"]).group(1)) if x["title"].startswith("新增 ") else 1 for x in notes)
         notes = [{"title": f"有 {count} 件事项有新动静", "body": _cut("、".join(names[:3]) + (" 等" if count > 3 else ""), BODY_MAX),
                   "n": None, "target": "list", "kind": "summary", "keys": [k for x in notes for k in x["keys"]]}]

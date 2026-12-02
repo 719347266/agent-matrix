@@ -78,6 +78,16 @@ class TrayNotifications(unittest.TestCase):
         t.notify_new([{"id": i, "title": f"事{i}", "body": "", "target": f"item-{i}"} for i in range(2, 8)])
         self.assertEqual(t.sent, [("超级清单 · 6 条新动态", "事2、事3、事4 等", "list")])
 
+    def test_a_tray_on_a_temporary_data_folder_never_notifies(self):
+        from agent_matrix import tray
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        t = tray.Tray.__new__(tray.Tray)
+        t.root = Path(tmp.name)
+        with patch("agent_matrix.wintoast.show") as shown:
+            t.toast({"title": "测试", "body": "不该弹", "target": "list"})
+        shown.assert_not_called()
+
     def test_the_tray_reads_the_notification_queue_not_the_activity_log(self):
         from agent_matrix import tray
         src = Path(tray.__file__).read_text(encoding="utf-8")

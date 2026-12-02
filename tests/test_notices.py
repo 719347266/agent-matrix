@@ -49,8 +49,21 @@ class WhatIsSaid(Base):
     def test_a_new_item_title_is_the_item_and_a_click_opens_it(self):
         rid = self.item("整理季度报表")
         self.assertEqual(self.look(), [], "just seen: it may still change, so it waits a moment")
-        self.assertEqual(self.said(self.settle()), [("整理季度报表", "新事项加入", f"item-{self.n(rid)}")])
+        self.assertEqual(self.said(self.settle()), [(f"#{self.n(rid)} 整理季度报表", "新事项", f"item-{self.n(rid)}")])
         self.assertEqual(self.settle(), [], "said once")
+
+    def test_the_body_says_where_a_new_item_came_from(self):
+        rid = self.item("会员弹窗优化开发及测试验收", 来源="飞书任务")
+        mine = self.item("给妈妈打电话", 来源="手动")
+        self.look()
+        self.look(minutes=0.5)
+        rid2 = self.item("复盘会议纪要", 来源="会议")
+        self.look(minutes=2)
+        made = self.settle()
+        self.assertEqual(self.said(made), [("新增 3 件事项", "会员弹窗优化开发及测试验收、给妈妈打电话、复盘会议纪要", "list")])
+        self.item("一件单独来的", 来源="飞书任务")
+        self.look()
+        self.assertEqual(self.said(self.settle())[0][:2], (f"#{self.n(rid2) + 1} 一件单独来的", "新事项 · 来自飞书任务"))
 
     def test_a_batch_of_new_items_is_one_notification_that_opens_the_list(self):
         for t in ("写周报", "约客户", "改合同", "订机票", "交发票"):
@@ -75,7 +88,7 @@ class WhatIsSaid(Base):
         self.look()
         itemstore.update(self.root, rid, {"状态": "待验收"})
         self.look(minutes=0.5)
-        self.assertEqual(self.said(self.settle()), [("接口联调", "AI 交付了，等你验收", f"item-{self.n(rid)}")])
+        self.assertEqual(self.said(self.settle()), [(f"#{self.n(rid)} 接口联调", "AI 交付了，等你验收", f"item-{self.n(rid)}")])
 
     def test_each_kind_in_one_short_sentence(self):
         a = self.item("写需求文档", 执行方="AI")
@@ -89,13 +102,13 @@ class WhatIsSaid(Base):
         itemstore.update(self.root, b, {"状态": "卡住", "卡点": "发票丢了"})
         itemstore.update(self.root, c, {"状态": "待确认"})
         self.look()
-        got = {x["title"]: x["body"] for x in self.settle()}
+        got = {x["title"].split(" ", 1)[1]: x["body"] for x in self.settle()}
         itemstore.update(self.root, e, {"状态": "完成"})
         plan = xiaobo._plan_file(self.root, d)
         plan.parent.mkdir(parents=True, exist_ok=True)
         plan.write_text(json.dumps({"state": "waiting", "version": "v1", "plan": {"question": ""}}))
         self.look()
-        got.update({x["title"]: x["body"] for x in self.settle()})
+        got.update({x["title"].split(" ", 1)[1]: x["body"] for x in self.settle()})
         self.assertEqual(got, {"写需求文档": "AI 在问你：缺接口文档，请补一份", "报销": "卡住了，要你处理：发票丢了",
                                "合同盖章": "等你定谁来做、什么时候做完", "首页改版": "计划已出，等你确认", "回访客户": "已完成"})
         self.assertTrue(all(len(b) <= notices.BODY_MAX for b in got.values()))
@@ -145,7 +158,7 @@ class WhenNotToSay(Base):
         self.now = datetime(2026, 12, 3, 8, 1, tzinfo=TZ)
         made = self.look()
         self.assertEqual(self.said(made), [("新增 5 件事项", "夜里一、夜里二、夜里三 等", "list"),
-                                          ("夜里六", "新事项：AI 交付了，等你验收", f"item-{self.n(rid)}")],
+                                          (f"#{self.n(rid)} 夜里六", "新事项；AI 交付了，等你验收", f"item-{self.n(rid)}")],
                          "the night's new items in one, the one that already moved on its own")
 
     def test_more_than_a_few_at_once_become_one(self):
@@ -178,7 +191,7 @@ class WhenNotToSay(Base):
         self.assertEqual(self.settle(), [], "turned on again: only what happens from now on")
         self.item("开了以后来的")
         self.look()
-        self.assertEqual([x["title"] for x in self.settle()], ["开了以后来的"])
+        self.assertEqual([x["title"].split(" ", 1)[1] for x in self.settle()], ["开了以后来的"])
 
 
 class ForTheShells(Base):
@@ -200,7 +213,7 @@ class ForTheShells(Base):
         self.item("给菜单栏看的")
         self.look()
         self.settle()
-        self.assertEqual(monitor._proactive(self.root, [])["alerts"]["items"][-1]["title"], "给菜单栏看的")
+        self.assertTrue(monitor._proactive(self.root, [])["alerts"]["items"][-1]["title"].endswith(" 给菜单栏看的"))
 
 
 class OnlyTheSystemsNotifications(unittest.TestCase):
@@ -212,6 +225,14 @@ class OnlyTheSystemsNotifications(unittest.TestCase):
         self.assertIn("UNUserNotificationCenter.current().add", swift)
         self.assertIn('content.userInfo = ["target": target]', swift, "a click opens the item or the list")
         self.assertIn('show(root, target: target)', swift)
+
+    def test_asked_each_time_and_only_the_installed_app_sends(self):
+        swift = (Path(__file__).resolve().parents[1] / "macapp" / "AgentMatrixMonitor.swift").read_text(encoding="utf-8")
+        post = swift[swift.index("func post(_ title: String, _ body: String, target: String)"):][:900]
+        self.assertIn("guard Notifier.mayNotify else { return }", post, "test builds and temporary data folders never notify")
+        self.assertIn("getNotificationSettings", post, "the permission is asked each time, not remembered from start-up")
+        self.assertNotIn("Banner", post)
+        self.assertNotIn("var allowed", swift, "no permission remembered from start-up")
 
 
 if __name__ == "__main__":

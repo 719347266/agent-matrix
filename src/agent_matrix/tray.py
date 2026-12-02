@@ -136,6 +136,9 @@ class Tray:
             pass
 
     def toast(self, x):
+        import tempfile
+        if str(self.root.resolve()).startswith(str(Path(tempfile.gettempdir()).resolve())):
+            return   # a test copy on a temporary data folder never shows anything on the owner's screen
         from . import permissions, wintoast
         wintoast.show(str(x.get("title") or "超级清单")[:60], str(x.get("body") or "")[:120], x.get("target") or "list",
                       installed=permissions.install_dir_windows() is not None, fallback=lambda t, b: self.icon.notify(b, t))

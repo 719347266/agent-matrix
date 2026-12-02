@@ -364,13 +364,28 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
         }
     }
 
-    /// target: item-12 | inbox | list (what opens when it is clicked).
+    /// Only the owner's installed 超级清单 speaks up: a test build (temp folder, build folder) or one pointed at a temporary
+    /// data folder never sends a notification, so nothing else ever pops up on the owner's screen.
+    static var mayNotify: Bool {
+        let app = Bundle.main.bundlePath
+        guard ["/Applications/", NSHomeDirectory() + "/Applications/"].contains(where: { app.hasPrefix($0) }) else { return false }
+        let root = Runtime.root
+        return !["/private/var/folders/", "/var/folders/", "/tmp/", "/private/tmp/"].contains(where: { root.hasPrefix($0) })
+    }
+
+    /// target: item-12 | inbox | list (what opens when it is clicked). Asks the system each time whether notifications
+    /// are allowed right now: not allowed, nothing pops up (超级清单 asks the owner to turn them on instead).
     func post(_ title: String, _ body: String, target: String) {
-        let content = UNMutableNotificationContent()
-        content.title = title; content.body = body; content.sound = .default
-        content.userInfo = ["target": target]
-        content.threadIdentifier = target.hasPrefix("item-") ? target : "superlist"
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        guard Notifier.mayNotify else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { s in
+            guard s.authorizationStatus == .authorized || s.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title; content.body = body; content.sound = .default
+            content.userInfo = ["target": target]
+            content.threadIdentifier = target.hasPrefix("item-") ? target : "superlist"
+            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
@@ -795,6 +810,7 @@ enum Entry {
     static func main() {
         let args = CommandLine.arguments
         if args.count >= 5, args[1] == "--notify" {   // one system notification as 超级清单 (checking that they arrive)
+            guard Notifier.mayNotify else { fputs("只有装好的超级清单能发通知（测试包、临时目录不发）\n", stderr); exit(2) }
             let sent = DispatchSemaphore(value: 0)
             let content = UNMutableNotificationContent()
             content.title = args[2]; content.body = args[3]; content.sound = .default; content.userInfo = ["target": args[4]]
