@@ -25,7 +25,7 @@ function openItem(n,toChat){ if(!byN(n)) return; if(S.item!==n){ S.tab=null; S.c
   render();
   const pane=wide()?$("#detail"):document.querySelector(".main");
   if(pane) pane.scrollTop=0;
-  if(toChat){ S.chatToEnd=n; xbToEnd(); }   // the messages may still be loading: loadChat finishes the scroll
+  S.chatToEnd=n; xbToEnd();   // the head (source, delivery) stays pinned, so open on the newest message; still loading: loadChat finishes the scroll
 }
 function closeItem(){ S.item=null; S.inline=null; xbLeaveItem(); render(); }
 function pastOf(i){
