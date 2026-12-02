@@ -1518,6 +1518,8 @@ async function setSetting(key, on){
   if(key==="intake_mode"){ if(on!=="manual") D.settings.prework_enabled=true; if(on==="all") D.settings.auto_assign=true; }
   render();
   if(LIVE){ try{ await api("/api/settings",{[key]:on}); toast("已保存"); }catch(e){ toast("保存失败，无法连接本地服务"); } load(); }
+  const source=key.startsWith("want_")?key.slice(5):{wechat_enabled:"wechat",wecom_enabled:"wecom",dingtalk_enabled:"dingtalk"}[key];
+  if(on===true&&source&&LIVE) globalThis.srcStart?.(source);   // 打开一个来源：超级清单马上去接（检测、安装、授权、试读）
 }
 async function setSandbox(on){   // turning it off says plainly what that lets the AI do, and asks first
   if(!on&&!(await openConfirm({title:"关闭沙盒模式",body:"关闭后，Claude 执行事项时不再询问，可读写这台电脑上的任何文件、连接本机端口，并使用你命令行里的凭证（git、AWS、kubectl、ArgoCD 等）操作对应环境。仅 MCP 与飞书的发送类操作仍被拦截。建议同时开启「开发模式」，让高风险命令先等你批准。",confirmText:"关闭沙盒",danger:true}))) return render();

@@ -1968,3 +1968,14 @@ button.cal-entry:hover{background:var(--sheet)}.cal-entry strong{font-size:14.5p
 .ob-perms .set-row{padding:10px 12px}
 .perm-quiet{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}.perm-quiet input[type=time]{font:inherit;padding:2px 6px;border:1px solid var(--line2);border-radius:6px;background:var(--panel);color:inherit}
 .ob-notify .set-row{padding:14px 12px}.ob-notify .ok-big{color:var(--green,#2f9e44);font-weight:600}
+/* 来源接入进度（sourcesetup） */
+.ss-list{display:flex;flex-direction:column;gap:2px;margin:10px 0 4px;border:1px solid var(--line2);border-radius:12px;padding:8px 10px;background:var(--panel)}
+.ss-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:2px 2px 6px;font-size:13px}.ss-head span{color:var(--ink2,#888)}
+.ss-row{display:flex;align-items:flex-start;gap:10px;padding:8px 2px;border-top:1px solid var(--line2)}.ss-row:first-of-type{border-top:0}
+.ss-main{flex:1;min-width:0}.ss-top{display:flex;align-items:center;gap:8px}.ss-top b{font-size:14px}
+.ss-step{font-size:12.5px;color:var(--ink2,#888);margin-top:2px;line-height:1.5;word-break:break-word}.ss-row.failed .ss-step,.ss-row.needs .ss-step{color:var(--red)}
+.ss-act{flex:none;display:flex;gap:6px;align-items:center}
+.ss-bar{height:4px;border-radius:3px;background:var(--line2);overflow:hidden;margin-top:6px}.ss-bar i{display:block;height:100%;background:var(--blue,#2b6fe8);border-radius:3px;transition:width .4s}
+.ss-bar.busy i{animation:ss-slide 1.4s ease-in-out infinite}@keyframes ss-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+.eng-state.busy{color:var(--blue,#2b6fe8)}.eng-state.warn{color:var(--amber,#c77700)}
+.ss-card .ss-list{background:transparent;border:0;padding:0;margin:6px 0 0}

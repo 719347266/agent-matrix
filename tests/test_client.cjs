@@ -1099,12 +1099,17 @@ function reset(item) {
     S.subs=[{name:"claude",label:"Claude Code",installed:true,state:"订阅",detail:"已登录",who:"me@x.com",models:[{value:"",label:"账号默认（Opus 5.5）"},{value:"sonnet",label:"Sonnet 5.5"}],models_at:"11-27 19:00"}];
     D.settings.engine="claude"; D.settings.engine_sort="claude"; obView()`);
   assert.match(sub, /正在使用[\s\S]*账号默认（Opus 5.5）[\s\S]*Sonnet 5.5/);
-  assert.match(sub, /接入 微信|接入微信/); assert.match(sub, /setupAsk\('wechat'\)">接入/); assert.match(sub, />下一步</, "a tool not yet connected does not hold the owner back");
+  assert.match(sub, /接入进度[\s\S]*微信[\s\S]*等待开始[\s\S]*srcStart\('wechat'\)">开始/, "a chosen tool is connected by 小清 itself, not by an AI in a terminal");
+  assert.doesNotMatch(sub, /setupAsk\(/); assert.match(sub, />下一步</, "a tool not yet connected does not hold the owner back");
   assert.match(evaluate(`D.settings.engine_sort="cindy"; mainAiCards()`), /统一使用 Claude/, "split: one click puts it back on one AI");
   // getting to know the owner goes on in the background: it does not hold up 开始使用; WeChat switched on but unreadable is not 「接好了」
   sub = evaluate(`D.memory.profile={scanning:{step:"读 Claude 的对话"}}; S.ob.started=true; D.system.wechat={enabled:true,installed:true,status:{ok:false,fda:"/Users/me/Applications/小清.app"}}; obView()`);
   assert.match(sub, />下一步</); assert.match(sub, /后台继续完善你的画像/);
-  assert.match(sub, /缺少系统权限/); assert.doesNotMatch(sub, /接入微信<\/b><span>已接入/);
+  evaluate(`D.settings.sourcesetup={order:["wechat"],jobs:{wechat:{state:"needs",step:"超级清单后台读不到微信的聊天文件：要在系统设置里打开「完全磁盘访问」",action:"perm:fda"}}}`);
+  sub = evaluate("obView()");
+  assert.match(sub, /要你处理[\s\S]*完全磁盘访问[\s\S]*permGo\('fda'\)">去打开/, "WeChat on but unreadable is not 「接好了」: it says what is missing and where");
+  assert.doesNotMatch(sub, /微信<\/b><span class="eng-state ok">已接入/);
+  evaluate('delete D.settings.sourcesetup');
   evaluate('D.memory.profile={text:"x"}; D.system.wechat={}');
   evaluate('D.settings.engine_sort="claude"; delete D.settings.want_wechat; S.subs=null');
   evaluate('D.settings.onboarded=false; D.settings.drivers=[{name:"Codex",online:true}]; D.settings.engine="driver:Codex"; D.system.listener="运行中"; D.memory.profile={text:"x"}; D.settings.setup={driver:{},asks:{},doing:{},gave_up:{}}');

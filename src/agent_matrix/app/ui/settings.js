@@ -404,6 +404,76 @@ async function permCheck(key,quiet=false){
 
 
 
+/* ---------- 来源接入：开着的来源由超级清单自己检测、安装、授权、试读（sourcesetup.py），这里显示每一步 ---------- */
+const SS_STATE={checking:["eng-state busy","检测中"],installing:["eng-state busy","安装中"],waiting:["eng-state warn","等你操作"],
+  needs:["eng-state bad","要你处理"],ok:["eng-state ok","已接入"],failed:["eng-state bad","失败"]};
+const SS_ICON={context:"google_workspace",ai:"terminal"};
+const SS_NAMES={feishu:"飞书",wechat:"微信",wecom:"企业微信",dingtalk:"钉钉",slack:"Slack",telegram:"电报",jira:"Jira",mail:"邮箱",context:"Google / Microsoft 等资料",ai:"本机各 AI 的资料"};
+const SS_ORDER=["feishu","wechat","wecom","dingtalk","slack","telegram","jira","mail","context","ai"];
+function srcSetup(){   // what the background reported, plus a source chosen a moment ago (it shows at once)
+  const st=D.settings||{}, v=st.sourcesetup||{}, order=[...(v.order||[])];
+  for(const k of SS_ORDER) if(st["want_"+k]&&!order.includes(k)) order.push(k);
+  order.sort((a,b)=>SS_ORDER.indexOf(a)-SS_ORDER.indexOf(b));
+  return {order,jobs:v.jobs||{},names:v.names||{},busy:!!v.busy};
+}
+const ssActive=j=>["checking","installing","waiting"].includes((j||{}).state);
+function ssButton(key,j){   // what the owner can do about this one right now
+  if(j.state==="failed") return `<button class="btn" onclick="srcStart('${key}')">重试</button>`;
+  if(j.state==="needs"){
+    const a=String(j.action||"retry");
+    if(a==="perm:fda") return `<button class="btn pri" onclick="permGo('fda')">去打开</button>`;
+    if(a.startsWith("open:")) return `<button class="btn pri" onclick="srcFill('${esc(a.slice(5))}')">去填写</button>`;
+    return `<button class="btn pri" onclick="srcStart('${key}')">去接入</button>`;
+  }
+  return j.state?"":`<button class="btn pri" onclick="srcStart('${key}')">开始</button>`;
+}
+function srcJobRow(key){
+  const v=srcSetup(), j=(v.jobs||{})[key]||{}, name=(v.names||{})[key]||SS_NAMES[key]||key, [cls,label]=SS_STATE[j.state]||["eng-state","等待开始"];
+  const pct=j.state==="installing"&&j.progress!=null?Math.max(1,Math.min(100,j.progress)):null;
+  const bar=ssActive(j)?`<div class="ss-bar${pct==null?" busy":""}"><i style="width:${pct==null?35:pct}%"></i></div>`:"";
+  const text=j.state==="failed"?`${j.error||"接入失败"}`:(j.step||"等待开始");
+  const link=j.state==="waiting"&&j.url?` <a href="${esc(j.url)}" target="_blank" rel="noopener">没弹出来？点这里打开</a>`:"";
+  return `<div class="ss-row ${esc(j.state||"idle")}" data-src="${esc(key)}">${brandIcon(SS_ICON[key]||key,20)}<div class="ss-main"><div class="ss-top"><b>${esc(name)}</b><span class="${cls}">${label}${pct!=null?` ${pct}%`:""}</span></div><div class="ss-step">${esc(text)}${link}</div>${bar}</div><div class="ss-act">${ssButton(key,j)}</div></div>`;
+}
+function srcProgress(keys){   // 新手引导和「数据接入」页：开着的来源，每个一行
+  keys=(keys||srcSetup().order||[]).filter(Boolean); if(!keys.length) return "";
+  const jobs=srcSetup().jobs||{}, done=keys.filter(k=>(jobs[k]||{}).state==="ok").length, busy=keys.some(k=>ssActive(jobs[k]));
+  if(busy) srcPoll();
+  return `<div class="ss-list" role="status"><div class="ss-head"><b>接入进度</b><span>${done===keys.length?"全部已接入":`已接入 ${done} / ${keys.length}`}${busy?" · 正在进行":""}</span></div>${keys.map(srcJobRow).join("")}</div>`;
+}
+/* 顶部卡片：开着却没接好的来源（后台查出来的也在这），说清缺什么、点哪里补 */
+function setupCard(){
+  const v=srcSetup(), bad=(v.order||[]).filter(k=>["needs","failed"].includes(((v.jobs||{})[k]||{}).state));
+  if(!bad.length||S.ssHide||S.ob) return "";
+  return `<div class="perm-card ss-card" role="alert"><div class="perm-h"><b>需要你处理：${bad.length} 个来源没接好</b><button class="lnk" onclick="S.ssHide=true;render()">先收起</button></div><div class="ss-list">${bad.map(srcJobRow).join("")}</div></div>`;
+}
+function ssApply(r){ if(r&&r.order) D.settings={...(D.settings||{}),sourcesetup:{order:r.order,jobs:r.jobs||{},names:r.names||{},busy:!!r.busy}}; }
+async function srcStart(key){
+  if(!LIVE) return toast("演示模式下不能接入");
+  const v=srcSetup(); v.jobs={...(v.jobs||{}),[key]:{...((v.jobs||{})[key]||{}),state:"checking",step:"正在检测",error:""}};
+  if(!(v.order||[]).includes(key)) v.order=[...(v.order||[]),key];
+  D.settings={...(D.settings||{}),sourcesetup:v}; render();
+  try{ ssApply(await api("/api/sources/setup",{op:"start",key},20000)); }catch(e){ return toast(e.message||"没开始，稍后再试"); }
+  render(); srcPoll();
+}
+async function srcAuto(){
+  if(!LIVE) return;
+  try{ ssApply(await api("/api/sources/setup",{op:"auto"},20000)); render(); srcPoll(); }catch(e){}
+}
+function srcFill(id){   // a token / account only the owner has: the place where it is filled in
+  if(S.ob){ if(typeof obSource==="function"&&["wecom","dingtalk","mail","telegram"].includes(id)) return obSource(id); }
+  S.ob=null; S.setTab="tool"; S.srcOpen={...(S.srcOpen||{}),[id]:true}; go("sys");
+}
+function srcPoll(){   // while something is being connected: look every second and a half
+  if(S.ssPolling||!LIVE) return; S.ssPolling=true;
+  const tick=async()=>{
+    let again=false;
+    try{ const r=await api("/api/sources/setup",{},15000); ssApply(r); again=r.busy||Object.values(r.jobs||{}).some(ssActive); render(); }catch(e){ again=true; }
+    if(again) setTimeout(tick,1500); else S.ssPolling=false;
+  };
+  setTimeout(tick,1500);
+}
+
 /* ---------- 问题反馈：随手记一条，攒起来一起交 ---------- */
 const FEEDBACK_TO="ppt1748@gmail.com";
 function feedbackMailto(){
@@ -510,7 +580,7 @@ const SET_PAGES={
   ai:(st,s,w)=>["AI 引擎","",aiPage(st,s)],
   run:(st,s,w)=>["运行时间","设置小清同步消息与执行任务的生效时段。",runChooser(st,false)],
   work:(st,s,w)=>["AI 执行","配置外部事项自动接入规则与 AI 执行策略（开工、撰写前、完成后），可选择预设方案或逐项自定义。",workPage()],
-  tool:(st,s,w)=>["数据接入","选择需要同步的工作来源并点击「接入」，AI 将协助完成配置；也可暂不接入，直接手动创建事项。",toolPage(st,s)+`<p class="hint" style="margin:10px 2px 0">自动接入规则可在<a href="#" onclick="openWorkSettings();return false">「AI 执行」</a>中按来源分别配置。</p>`
+  tool:(st,s,w)=>["数据接入","打开一个来源，超级清单会自己检测、安装、授权并试读一次，进度显示在这里；也可暂不接入，直接手动创建事项。",srcProgress()+toolPage(st,s)+`<p class="hint" style="margin:10px 2px 0">自动接入规则可在<a href="#" onclick="openWorkSettings();return false">「AI 执行」</a>中按来源分别配置。</p>`
     +setSec("chatlog","","",setRow("聊天判断","查看每条已同步消息的判定结果与过滤原因。",`<button class="btn" onclick="S.setTab='chatlog';S.chatlog=null;render()">查看</button>`))],
   access:(st,s,w)=>["AI 访问","让 ChatGPT、Claude、豆包等外部 AI 只读查你的事项、联系人和会议。",accessPage()],
   data:(st,s,w)=>["数据与通知","",dataSection(s)+boostSection(st)+setSec("notify","通知","",setRow("超级清单内","待验收、待答复、待分配等重要事项提醒。",`<span class="eng-state ok">始终开启</span>`)+notifyRow(s))],
@@ -1869,7 +1939,7 @@ async function retryBackup(){ try{ await api("/api/backup/retry",{}); toast("已
 
 export {
   ENGINE_NAME, LOCAL_ENGINES, LOCAL_MAIN, SUB_OK, WORK, aiDialog, apiReady, bugClose, bugView,
-  closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs, permCard, permItems, permRow, permRows,
+  closeAiDialog, cloudSeen, engName, fdaBtn, fdaNote, feedbackMailto, handedSay, loadSubs, permCard, permItems, permRow, permRows, setupCard, srcProgress, srcSetup,
   mailRows, mainAiCards, providerDialog, roleProvider, runlogPage, sameTaskModel, setRow, setSec,
   aiAccessPill, setupProblems, sourceDialog, srcStatus, subDialog, switchCtl, sysPage, taskModelPicker,
   telegramRows, trialNotice, workRows, wxBlocked, wxOn, wxStale,
@@ -1890,7 +1960,7 @@ export const settingsActions = {
   setWorkRoot,
   contextAction,
   addCodexApi, addSkipChat, bugClose, bugHandIn, bugOp, bugOpen, bugSave, checkCindy, checkModels,
-  checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo, permCheck, permGo, permQuiet, permSwitch,
+  checkUpdate, choice, chooseTaskModel, closeAiDialog, copyCindySetup, copyText, fdaCheck, fdaGo, permCheck, permGo, permQuiet, permSwitch, srcAuto, srcFill, srcStart,
   feedbackMailto, fetchProviderModels, fixTab, jiraOff, jiraOn, jiraOther, jiraProjects, jiraSync,
   jiraTitle, loadUsage, mailAdd, mailApi, mailOauth, mailOauthStop, mailPick, mailProbe,
   mailRemove, mailTest, mcpAct, mcpCancelOff, mcpLoad, notionOn, openFix, openSub, pickApiModel, pickStore, providerAction, providerEdit,

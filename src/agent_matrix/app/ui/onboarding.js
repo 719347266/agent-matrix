@@ -19,7 +19,7 @@ import {
 } from "./memory.js";
 import {
   LOCAL_MAIN, SUB_OK, WORK, apiReady, engName, fdaBtn, fdaNote, mailRows, mainAiCards, permItems, permRow, permRows,
-  roleProvider, srcStatus, telegramRows, workRows, wxOn,
+  roleProvider, srcAuto, srcProgress, srcStatus, telegramRows, workRows, wxOn,
 } from "./settings.js";
 
 /* ---------- 新手引导：第一次打开时走一遍，之后在 设置 → 通用 里能再打开 ---------- */
@@ -41,6 +41,7 @@ async function obSaveMe(){
 async function obGo(d){
   if(OB[S.ob.step].key==="me"&&await obSaveMe()===false)return;
   if(d>0&&OB[S.ob.step].key==="tools"&&!obHasSource()) return toast("先连一个工作来源");
+  if(d>0&&OB[S.ob.step].key==="tools") srcAuto();   // everything chosen is connected now: detect, install, sign in, read once
   if(d>0&&OB[S.ob.step].key==="ai"&&!obReady(setupSteps())) return toast("请先连接所选 AI");
   S.ob.step=Math.max(0,Math.min(OB.length-1,S.ob.step+d));
   if(OB[S.ob.step].key==="ai") await obStart();
@@ -209,7 +210,7 @@ const OB=[
       const [tone,state]=srcStatus(id,st,s);
       return `<button class="ob-tool-card ${st["want_"+id]||tone==="ok"?"on":""}" onclick="obSource('${id}')"><span class="ob-tool-ic">${brandIcon(id,28)}</span><span class="ob-tool-meta"><span class="ob-tool-name">${SRC_LABELS[id]}${betaTag(id)}</span><span class="ob-tool-sub">${tone?esc(state):OB_TOOL_SUB[id]}</span></span><span aria-hidden="true">›</span></button>`;
     });
-    return `<div class="ob-tool-grid">${obTool("want_feishu",st.want_feishu,s.record?.feishu_ready,"飞书")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${direct.join("")}</div>${readBlock()}`;
+    return `<div class="ob-tool-grid">${obTool("want_feishu",st.want_feishu,s.record?.feishu_ready,"飞书")}${obTool("want_wechat",st.want_wechat,wxOn(s),"微信")}${obTool("want_slack",st.want_slack,!!s.slack,"Slack")}${direct.join("")}</div>${srcProgress()}${readBlock()}`;
   }},
   {key:"store",title:"数据存放",sub:"数据始终先保存在本机，这里选择是否另做一份备份。",body:st=>{
     const r=(D.system||{}).record||{}, mode=r.mode||"feishu", ok=r.feishu_ready!==false;
@@ -219,9 +220,7 @@ const OB=[
   {key:"ai",title:"选择驱动小清的 AI",sub:"默认用你已登录的 AI 订阅套餐，自动检测本机已登录的账号。",body:st=>{
     const main=st.engine||"", sub=(S.subs||[]).find(x=>x.name===main), local=LOCAL_MAIN(main)&&SUB_OK(sub)||apiReady(st);
     const list=setupSteps(), done=obReady(list), tools=list.filter(x=>["feishu","slack","wechat",...DIRECT_SOURCES].includes(x.k));
-    const toolBtn=x=>DIRECT_SOURCES.includes(x.k)?`<button class="btn" onclick="obSource('${x.k}')">接入</button>`
-      :`<button class="btn ${x.state==="later"?"pri":""}" onclick="setupAsk('${x.k}')">${x.state==="bad"?"重试":"接入"}</button>`;
-    const toolRows=local&&tools.length?`<div class="ob-tools-list"><div class="k">接入已选工具</div>${tools.map(x=>`<div class="ob-tool ${x.state}">${brandIcon(x.k,20)}<b>${esc(x.name)}</b><span>${esc(x.text)}</span>${x.state==="ok"?'<span class="eng-state ok">✓</span>':x.fda?fdaBtn()+fdaNote():toolBtn(x)}</div>`).join("")}</div>`:"";
+    const toolRows=srcProgress();   // the chosen sources: 小清 connects them itself, step by step (no AI needed)
     const viaPrompt=!local&&obDriver(st);
     return mainAiCards(true)+toolRows+(!local&&(S.ob.copied||viaPrompt)?progressBoard(list):"")
       +`<p class="ob-tip ${done?"ok":""}">${done?"配置完成，可以开始使用。"+(list.some(x=>OB_BACKGROUND.includes(x.k)&&x.state!=="ok")?"小清将在后台继续完善你的画像，完成后可在「记忆」中查看。":"")

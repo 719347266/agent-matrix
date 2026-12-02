@@ -763,6 +763,12 @@ class Listener:
                 except Exception as exc:
                     activity.swallowed(root, "listen.permissions", exc)
             threading.Thread(target=look, daemon=True, name="permissions").start()
+        if self.every("sourcesetup", 600):   # 来源接入: sources that are on but not connected are connected (no browser here)
+            try:
+                from . import sourcesetup
+                sourcesetup.auto(self.root, interactive=False)
+            except Exception as exc:
+                activity.swallowed(self.root, "listen.sourcesetup", exc)
         if self.every("notices", 20):   # 系统通知: what changed on the items, merged; the shells send it as system notifications
             try:
                 from . import notices
@@ -922,6 +928,8 @@ class Listener:
         from . import spaces
         spaces.restartable = True   # signing in with another account restarts this program into that account's space
         config = load(self.path)
+        from . import toolbox
+        toolbox.activate()   # the command-line tools 超级清单 installed itself (and their node) are found by everything it runs
         from .itemstore import reads_feishu
         self._consumers_started=False;self._consumers=[]
         stop = threading.Event()

@@ -25,7 +25,7 @@ import {
   brandIcon, guideFor, loginGatePage, newsClose, newsView, obView,
 } from "./onboarding.js";
 import {
-  aiAccessPill, bugClose, bugView, closeAiDialog, feedbackMailto, permCard, providerDialog, sourceDialog, subDialog,
+  aiAccessPill, bugClose, bugView, closeAiDialog, feedbackMailto, permCard, providerDialog, setupCard, sourceDialog, subDialog,
   sysPage,
 } from "./settings.js";
 
@@ -313,7 +313,8 @@ function draw(){
   for(const b of document.querySelectorAll("[data-n]")) b.disabled=!!pendingFor(Number(b.dataset.n));
   if(!D){ $("#demo").className="demo"; $("#demo").innerHTML=failing?region("demo",demoBar):"读取中…"; return; }
   $("#demo").className=(D.demo||failing||region("demo",brokenText))?"demo":""; $("#demo").innerHTML=region("demo",demoBar);
-  if($("#perm")) putHTML("#perm",region("perm",permCard));   // a system permission that is off: what it stops, where to switch it on
+  if($("#perm")) putHTML("#perm",region("perm",permCard));
+  if($("#srcsetup")) putHTML("#srcsetup",region("srcsetup",setupCard));   // a system permission that is off: what it stops, where to switch it on
   if(!S.view) S.view="all";
   if(S.ob===undefined&&D.settings&&(!LIVE||D.gate?.allowed===true)){ const g=guideFor(D.settings,(D.memory||{}).profile); S.ob=LIVE&&g.ob?{step:0,again:!!D.settings.onboarded}:null; S.news=LIVE&&g.news; }   // decided once the settings are read
   if(S.item&&!byN(S.item)) S.item=null;

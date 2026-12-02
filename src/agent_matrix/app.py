@@ -602,6 +602,7 @@ def _ready_state(root, gate, recent_commands):
     settings["engine_sort"] = thread.setting(root, "engine_sort", settings["engine"] if settings["engine"] != "cindy" else "codex")
     from . import context_sources
     settings["context_sources"] = part("资料来源", lambda: context_sources.view(root, cfg, gate.get("user")), {}) if cfg else {}
+    settings["sourcesetup"] = part("来源接入", lambda: _sourcesetup().view(root), {})   # each source that is on: how far connecting it got
     settings["pickup_buddy"] = (root / "state/cindy-pickup.json").is_file()
     settings["cindy_project"] = thread.setting(root, "cindy_project", "")
     from . import approvals
@@ -751,6 +752,11 @@ def _carried(root, rid):
 def _specs_module():
     from . import specs
     return specs
+
+
+def _sourcesetup():
+    from . import sourcesetup
+    return sourcesetup
 
 
 def _permissions_module():
@@ -1896,7 +1902,20 @@ class Handler(BaseHTTPRequestHandler):
                     from . import versions
                     versions.ask_organize(root)
                 return self._send(200, {"ok": True, **setup_view(root)["driver"]})
-            if path == "/api/setup":  # 接入飞书 / Slack / 微信, or 剩下没配好的: the AI that drives 小清 does it
+            if path == "/api/sources/setup":   # 来源接入: 小清 itself detects, installs, signs in and tries reading
+                setup = _sourcesetup()
+                op, key = str(body.get("op") or ""), str(body.get("key") or "")
+                if op == "start":
+                    if key not in setup.CONNECT:
+                        return self._send(400, {"ok": False, "reply": "不认识要接的是什么。"})
+                    if key not in ("context", "ai"):   # asking to connect it is choosing it
+                        from . import thread
+                        thread.set_setting(root, "want_" + key, True)
+                    setup.start(root, key, interactive=True)
+                elif op == "auto":
+                    setup.auto(root, interactive=True)
+                return self._send(200, {"ok": True, **setup.view(root)})
+            if path == "/api/setup":  # 接入飞书 / Slack / 微信, or 剩下没配好的: 小清 connects it itself (no AI needed)
                 from . import setupasks, thread
                 what = str(body.get("what") or "")
                 if what not in setupasks.WHAT:
@@ -1907,20 +1926,12 @@ class Handler(BaseHTTPRequestHandler):
                 if what != "fix":
                     thread.set_setting(root, "want_" + what, True)
                 thread.set_setting(root, "setup:gave_up:" + what, None)
-                main = thread.setting(root, "engine", "codex")
-                if main in ("claude", "codex", "gemini", "api") and body.get("here", True):   # a subscription or API Key drives 小清: it connects it in a terminal
-                    from .config import load as load_config
-                    from .models import MatrixError
-                    from .local_sessions import setup_in_terminal
-                    try:
-                        setup_in_terminal(root, load_config(root / "config.yaml"), main, what)
-                    except MatrixError as exc:
-                        return self._send(400, {"ok": False, "reply": str(exc)})
-                    from .engines import api_target
-                    return self._send(200, {"ok": True, "terminal": True, "name": {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini"}.get(main)
-                                            or f"{api_target(load_config(root / 'config.yaml'))[0]} API"})
-                setupasks.ask(root, what)
-                return self._send(200, {"ok": True, **setup_view(root)["driver"]})
+                setup = _sourcesetup()
+                if what in setup.CONNECT:
+                    setup.start(root, what, interactive=True)
+                else:
+                    setup.auto(root, interactive=True)
+                return self._send(200, {"ok": True, "runner": True, **setup.view(root)})
             if path == "/api/item/ai":  # hand this one item to another AI (or back to the one chosen in settings)
                 from . import aidrivers, drive
                 from .config import load
