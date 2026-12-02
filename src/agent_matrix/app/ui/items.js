@@ -876,7 +876,7 @@ function openListAll(){ clearListSelection(); S.listContext=null; S.listDate="al
 function openListHome(){ clearListSelection(); S.listContext=null; S.listSplit="all"; S.listDate="all"; go("all"); }
 function pickListSplit(key){
   if(!LIST_SPLITS.some(([k])=>k===key)) return;
-  S.listSplit=key; S.listMenu=false; S.inline=null; S.picking=false; S.pick=new Set(); render();
+  S.listSplit=key; S.sugg=false; S.sgPick=null; S.listMenu=false; S.inline=null; S.picking=false; S.pick=new Set(); render();
   document.querySelector(`[data-list-split="${key}"]`)?.focus?.();
 }
 // Arrow keys move between visible tabs; native Enter/Space remain available (WCAG 2.1.1).
@@ -960,11 +960,11 @@ function listDisplay(){
 }
 function listBar(items){
   const key=listSplit();
-  return `<div class="list-tabs"><div class="list-splits" role="group" aria-label="事项分栏">${LIST_SPLITS.map(([k,l])=>{
+  return `<div class="list-tabs"><div class="list-filter-group"><div class="list-splits" role="group" aria-label="事项分栏">${LIST_SPLITS.map(([k,l])=>{
     const xs=items.filter(i=>listMatches(i,k));
     if(listPrefs().hideEmpty&&!xs.length&&k!==key&&k!=="need"&&k!=="new"&&k!=="all") return "";
     return `<button type="button" class="list-split ${key===k?"on":""} ${k==="done"?"ended":""}" aria-pressed="${key===k}" data-list-split="${k}" ${k==="new"?'title="最近三天收进的未结束事项"':""} onkeydown="listSplitKey(event,this)" onclick="pickListSplit('${k}')">${l}<span class="n">${xs.length}</span></button>`;
-  }).join("")}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>${missedProjectWork()}`;
+  }).join("")}${suggestButton()}</div>${suggestPanel()}</div><div class="list-toolbar">${waitingButton()}${listDisplay()}</div></div>${missedProjectWork()}`;
 }
 function listGroups(items,group=listGroup()){
   const buckets=new Map(), order=[];
@@ -1185,8 +1185,7 @@ async function decideMissed(button,id,action){
   catch(err){toast(err.message||"处理失败，请重试");}
   finally{button.disabled=false;}
 }
-/* 「建议」: what may be the owner's but is not sure, from meetings, chats and documents that @ them. Its own button at the top,
-   next to 「异常」 (none: no button); the list takes each one in, puts it into an item it is already in, or lets it go. */
+/* 「建议」: what may be the owner's but is not sure, from meetings, chats and documents that @ them. Its button follows the item filters when suggestions are pending; the list takes each one in, puts it into an item it is already in, or lets it go. */
 const hintOf=x=>{ const m=String(x.source||"").match(/可能(?:接着|就是) #(\d+)/); return m?+m[1]:null; };
 function suggestionRows(){
   return (D.suggestions||[]).map(x=>{ const n=hintOf(x), picking=S.sgPick===x.id;
@@ -1207,18 +1206,19 @@ const SG_SEEN="xx-sg-seen";
 const sgSeen=()=>{ try{ return new Set(JSON.parse(localStorage.getItem(SG_SEEN)||"[]")); }catch(e){ return new Set(); } };
 function suggestButton(){
   const list=D?.suggestions||[]; if(!list.length) return "";
-  const fresh=list.filter(x=>!sgSeen().has(x.id)).length;
-  return `<button class="health sugg${fresh?" fresh":""}" id="sugg-btn" onclick="toggleSuggestions()" aria-expanded="${!!S.sugg}" title="${fresh?`有 ${fresh} 条新建议`:"建议"}"><i></i>建议 ${list.length}</button>`;
+  const seen=sgSeen(), fresh=list.filter(x=>!seen.has(x.id)).length;
+  return `<button type="button" class="list-split suggestion-split" id="sugg-btn" onclick="toggleSuggestions()" aria-controls="suggestion-panel" aria-expanded="${!!S.sugg}" title="${fresh?`有 ${fresh} 条新建议`:"建议"}">建议<span class="n">${list.length}</span></button>`;
 }
 function toggleSuggestions(){
-  S.sugg=!S.sugg; S.health=false; S.sgPick=null;
+  S.sugg=!S.sugg; S.health=false; S.sgPick=null; S.listMenu=false; S.waitPanel=false;
   if(S.sugg){ try{ localStorage.setItem(SG_SEEN,JSON.stringify([...new Set([...sgSeen(),...(D.suggestions||[]).map(x=>x.id)])].slice(-300))); }catch(e){} }
   render();
+  document.querySelector("#sugg-btn")?.focus?.({preventScroll:true});
 }
 function suggestPanel(){
   if(!S.sugg||!D?.suggestions?.length) return "";
-  return `<div class="health-panel sugg-panel" role="region" aria-label="建议"><div class="sg-head"><b>建议 ${D.suggestions.length}</b><span>可能是你的事，还拿不准，由你定：收进事项、并进已有的事，或者忽略。</span></div>${suggestionRows()}
-    <div class="hl-foot"><span></span><button class="btn ghost" onclick="S.sugg=false;render()">收起</button></div></div>`;
+  return `<div class="health-panel sugg-panel" id="suggestion-panel" role="region" aria-label="建议"><div class="sg-head"><b>建议 ${D.suggestions.length}</b><span>可能是你的事，还拿不准，由你定：收进事项、并进已有的事，或者忽略。</span></div>${suggestionRows()}
+    <div class="hl-foot"><span></span><button class="btn ghost" onclick="toggleSuggestions()">收起</button></div></div>`;
 }
 async function decideSuggestion(button,id,action,n){
   const controls=button.parentElement.querySelectorAll("button,select");
@@ -1667,12 +1667,12 @@ const noteLine=(tag,cls,title,sub,acts,quote="")=>`<div class="row flat mem"><sp
 export {
   PARTICIPANT_ROLES, SRC_LABELS, TERM, XB_KICK, aboutWait, aboutWaitLink, allPage, apply, avatar,
   baseButtons, betaTag, blockedAI, btn, closeWaiting, contextTitle, detailButtons, doingList,
-  eventTitle, handedOver, healthDot, healthPanel, heardBack, suggestButton, suggestPanel, homeLabel, homeOf, inboxPage, isDev, isNotice,
+  eventTitle, handedOver, healthDot, healthPanel, heardBack, homeLabel, homeOf, inboxPage, isDev, isNotice,
   isWorking, itemModeSeg, itemOf, itemSaidSync, jobOf, listNav, listPerspective, markItemRead,
   modeName, moveView, needCount, needsYou, noteLine, offHoursBar, oneLine, openMsg, originOf,
   projectMemoryItems, outageCard, participantEditor, participantsOf, pill, planWaits, projDot, projOf, projectTopMenu,
   removeProject, richText, runChooser, runLine, runSummary, say, searchPage, setSetting, statusOf,
-  stepButtons, subStateText, unreadCount, whoText, workPage, wsNow, xbKick, xbKicked,
+  stepButtons, subStateText, toggleSuggestions, unreadCount, whoText, workPage, wsNow, xbKick, xbKicked,
 };
 
 // Entry points used by inline controls and the native window.

@@ -14,7 +14,7 @@ import {
   closeItem, itemInfoModal, itemView, linkify, openItem, sessionControl, xbAv,
 } from "./detail.js";
 import {
-  allPage, blockedAI, closeWaiting, contextTitle, doingList, healthDot, healthPanel, inboxPage, suggestButton, suggestPanel,
+  allPage, blockedAI, closeWaiting, contextTitle, doingList, healthDot, healthPanel, inboxPage, toggleSuggestions,
   isWorking, listNav, listPerspective, moveView, needCount, needsYou, offHoursBar, outageCard,
   projectTopMenu, runLine, searchPage, unreadCount,
 } from "./items.js";
@@ -301,6 +301,7 @@ function draw(){
   const pk=$("#provider-key"), pkDraft=pk?.dataset?.profile?{value:pk.value,profile:pk.dataset.profile,focused:document.activeElement===pk}:null;
   const focused=document.activeElement, focusKey=focused?.dataset?.draft;
   const listFocus=focused?.closest?.(".list-tabs")?focused.getAttribute?.("data-list-split")||focused.id:null;
+  const filterScrollLeft=document.querySelector(".list-splits")?.scrollLeft||0;
   const waitingScrollTop=document.querySelector(".waiting-scroll")?.scrollTop||0;
   const contactScroll=document.querySelector(".contact-nav")?.scrollTop||0;
   const contactSelection=focused?.id==="contact-search"?[focused.selectionStart,focused.selectionEnd]:null;
@@ -338,15 +339,16 @@ function draw(){
   if(projectFocus&&projectChanged)document.querySelector("#"+projectFocus)?.focus?.({preventScroll:true});
   if(!["all","xiaobo","calendar","inbox","mem","sys"].includes(S.view)) S.view="all";   // 今天、新进来 and the rest became filters of 事项
   const page=S.q&&S.view!=="all"?searchPage:{calendar:calendarPage,inbox:inboxPage,all:allPage,xiaobo:xiaoboPage,mem:memPage,sys:sysPage}[S.view];
-  putHTML("#health",region("health",()=>healthDot()+suggestButton()+aiAccessPill()));   // 顶部状态区：要本人处理的事，和「AI 访问已开启」的小标记
+  putHTML("#health",region("health",()=>healthDot()+aiAccessPill()));   // 顶部状态区：要本人处理的事，和「AI 访问已开启」的小标记
   putHTML("#duty",region("duty",offHoursBar));
   const scroller=document.querySelector(".main"), where=[S.view,S.setTab,S.item,S.q].join("|"), keepTop=scroller?scroller.scrollTop:0;
   const chatBox=document.querySelector(".xc-scroll"), chatTop=chatBox?.scrollTop||0, chatAtEnd=!!chatBox&&chatBox.scrollHeight-chatBox.scrollTop-chatBox.clientHeight<4;   // 小清页的对话区：整块重画后放回原处
-  const notes=[["health-panel",healthPanel],["sugg-panel",suggestPanel],["outage",outageCard],["quota",quotaCard],["approvals",approvalView]].map(([k,f])=>region(k,f)).join("");
+  const notes=[["health-panel",healthPanel],["outage",outageCard],["quota",quotaCard],["approvals",approvalView]].map(([k,f])=>region(k,f)).join("");
   let changed=putHTML("#main",notes+(solo?region("item",()=>`<div class="solo">${itemView(item)}</div>`,pageErrorCard):region("page:"+(S.q&&S.view!=="all"?"search":S.view),page,pageErrorCard)));
   if(navigationKey) [...document.querySelectorAll("[data-nav-key]")].find(e=>e.dataset.navKey===navigationKey)?.focus?.({preventScroll:true});
   const waitingScroll=document.querySelector(".waiting-scroll");if(waitingScroll)waitingScroll.scrollTop=waitingScrollTop;
-  const hp=document.querySelector(".health-panel"), hb=S.sugg?($("#sugg-btn")||$("#health")):$("#health");
+  const filterRow=document.querySelector(".list-splits"); if(filterRow&&filterScrollLeft) filterRow.scrollLeft=filterScrollLeft;
+  const hp=document.querySelector(".health-panel:not(.sugg-panel)"), hb=$("#health");
   if(hp&&hb&&scroller&&hb.getBoundingClientRect&&scroller.getBoundingClientRect){
     const hr=hb.getBoundingClientRect(), mr=scroller.getBoundingClientRect();
     const top=Math.max(54,Math.round(hr.bottom-mr.top+scroller.scrollTop+8));
@@ -384,6 +386,9 @@ function draw(){
   }
 }
 if(typeof document!=="undefined"&&document.addEventListener){   // 「⋯」 closes on a click elsewhere or Esc
+  document.addEventListener("click",e=>{
+    if(S.sugg&&e.target?.closest&&!e.target.closest(".sugg-panel,#sugg-btn")){ S.sugg=false; S.sgPick=null; render(); }
+  });
   document.addEventListener("click",e=>{ if(S.dmenu!=null&&!(e.target&&e.target.closest&&e.target.closest(".d-more-wrap"))){ S.dmenu=null; render(); } });
   document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&S.dmenu!=null){ S.dmenu=null; render(); } });
 }
@@ -412,6 +417,7 @@ document.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&S.waitPanel){closeWaiting();return;}
   if(e.key==="Escape"&&S.folderPanel){S.folderPanel=null;render();$("#project-menu-button")?.focus?.();return;}
   if(e.key==="Escape"&&S.projectMenu){S.projectMenu=false;S.newProj=false;S.renaming=false;render();$("#project-menu-button")?.focus?.();return;}
+  if(e.key==="Escape"&&S.sugg){ toggleSuggestions(); return; }
   if(e.key==="Escape"&&S.listMenu){ S.listMenu=false; render(); document.querySelector("#list-display")?.focus?.(); return; }
   if(e.key==="Escape"&&S.dlg){ dialogCancel(); return; }
   if(S.providerEdit||S.aiDetail||S.sourceDialog){

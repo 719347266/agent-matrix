@@ -476,8 +476,9 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
     assert.match(list,/<div class="sg-acts"><button class="btn pri" onclick="decideSuggestion\(this,'b{64}','accept'\)">收进事项<\/button><button class="btn" onclick="decideSuggestion\(this,'b{64}','merge',56\)">已经在 #56 里<\/button>/,
       "the item it may already be in: one click puts it there");
     assert.match(list,/onclick="S.sgPick='c{64}';render\(\)">已经在某件事里…<\/button><button class="btn ghost" onclick="decideSuggestion\(this,'c{64}','dismiss'\)">忽略/);
-    // its own button at the top, next to 「异常」; the list opens from it
-    assert.match(intake.run("suggestButton()"),/id="sugg-btn"[^>]*>[\s\S]*建议 3<\/button>/);
+    // Pending suggestions are the last entry in the item filter row.
+    const bar=intake.run("listPrefs().hideEmpty=false; listBar([])");
+    assert.match(bar,/data-list-split="done"[^>]*>已结束<span class="n">\d+<\/span><\/button><button type="button" class="list-split suggestion-split" id="sugg-btn"[^>]*>建议<span class="n">3<\/span><\/button><\/div>/);
     assert.match(intake.run("S.sugg=true; suggestPanel()"),/class="health-panel sugg-panel"[\s\S]*建议 3[\s\S]*已经在 #56 里/);
     assert.match(intake.run("S.sgPick='c'.repeat(64); suggestionRows()"),/class="choice-field[^"]*" id="sg-n-c{64}"[\s\S]*>并进<\/button>/, "pick the item with the shared control");
     intake.run("S.sugg=false; S.sgPick=null");

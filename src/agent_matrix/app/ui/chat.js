@@ -190,7 +190,6 @@ document.addEventListener("mousedown",e=>{   // a click elsewhere closes the con
   let dirty=false;
   if(S.xbModel&&!t.closest(".xc-model")){ S.xbModel=false; dirty=true; }
   if(S.health&&!t.closest(".health-panel")&&!t.closest("#health")){ S.health=false; dirty=true; }
-  if(S.sugg&&!t.closest(".sugg-panel")&&!t.closest("#sugg-btn")){ S.sugg=false; S.sgPick=null; dirty=true; }
   if(dirty) render();
 });
 async function xbNew(){
