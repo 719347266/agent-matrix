@@ -520,9 +520,9 @@ function metaChips(i){
     closedText(i)?`<span class="dm flat">${closedText(i)}</span>`:""].filter(Boolean);
   return `<div class="d-chips dmeta">${parts.join('<span class="dm-sep" aria-hidden="true">·</span>')}${item("add","＋","add")}</div>${chipMenu(i)}`;
 }
-function deliveredChip(i){   // the newest deliverable stays in the pinned head; awaiting review, the card below already has it
+function deliveredChip(i){   // the newest deliverable stays in the pinned head
   const last=(D.deliverables[i.n]||[]).at(-1), url=last?.url||i.url;
-  if(!url||i.status==="待验收") return "";
+  if(!url||["待验收","完成"].includes(i.status)) return "";   // those two: deliveryReview pins it over the chat box
   return `<a class="dm" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(last?.summary||url)}">${last?`交付 v${last.v}`:"交付"} ↗</a>`;
 }
 function toggleChip(n,kind){ S.chip=S.chip&&S.chip.n===n&&S.chip.kind===kind?null:{n,kind}; render(); }
