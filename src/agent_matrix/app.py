@@ -1318,7 +1318,8 @@ def system_info(root, config=None):
         found = {"codex": bool(codex_binary(config)), "claude": bool(claude_binary(config)), "gemini": bool(gemini_binary(config))}
         mode = {"local": "feishu", "feishu": "feishu"}.get(config.item_store, config.item_store)
         record = {"review_every": config.chat_review_every_minutes, "settle_minutes": getattr(config, "chat_settle_minutes", 3),
-                  "poll_every": config.chat_poll_minutes, "review_times": config.chat_review_times, "mode": mode, "feishu_ready": bool(config.base_token and config.tables.get("事项表") not in (None, "local")),
+                  "poll_every": config.chat_poll_minutes, "review_times": config.chat_review_times, "mode": mode, "feishu_table": (table := bool(config.base_token and config.tables.get("事项表") not in (None, "local"))),
+                  "feishu_ready": table or bool(getattr(config, "feishu_as_source", False)),   # items in the Feishu table, or Feishu only read as a source
                   "notion": bool(config.notion_database_id), "notion_url": notion_url,
                   "poll_intervals": poll_intervals if isinstance(poll_intervals, dict) else {},
                   "skip_chats": config.chat_skip_chats, "skip_words": config.chat_skip_words, "recent_chats": _recent_chats(root)}
