@@ -76,12 +76,18 @@ class ReleaseId(unittest.TestCase):
         self.assertIn("App ID", str(stopped.exception))
 
     def test_the_mounted_copy_is_taken_off_the_list_of_apps(self):
+        from unittest import mock
+
         calls = []
-        DmgCheck().mounted({}, calls=calls)
-        forgot = [c for c in calls if str(c[0]).endswith("lsregister")]
-        self.assertEqual(len(forgot), 1)
-        self.assertEqual(forgot[0][1], "-u")
-        self.assertTrue(str(forgot[0][2]).endswith("超级清单.app"))
+        with tempfile.TemporaryDirectory() as tmp:
+            lsregister = Path(tmp) / "lsregister"
+            lsregister.touch()
+            with mock.patch.object(pkg, "LSREGISTER", str(lsregister)):
+                DmgCheck().mounted({}, calls=calls)
+        detach = next(c for c in calls if c[:2] == ("hdiutil", "detach"))
+        unregister = (str(lsregister), "-u", detach[2] / "超级清单.app")
+        self.assertEqual([c for c in calls if c[0] == str(lsregister)], [unregister])
+        self.assertLess(calls.index(unregister), calls.index(detach))
 
     def test_the_release_build_asks_for_the_release_id_and_forgets_its_work_copy(self):
         src = (Path(__file__).resolve().parents[1] / "tools/package.py").read_text(encoding="utf-8")
