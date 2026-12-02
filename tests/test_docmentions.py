@@ -98,11 +98,22 @@ class DocMentions(unittest.TestCase):
         base = {"doc": "智能纪要：AI项目例会 2026年12月2日", "url": "https://x/docx/J", "at": "2026-12-02 11:29", "via": "智能纪要助手",
                 "meeting": "AI项目例会", "todo": True, "done": False, "shared": False, "lead": True, "by": "田沐", "line": "…"}
         other = {**base, "doc": "智能纪要：项目版本迭代与运营工作讨论 2026年12月2日", "url": "https://x/docx/I", "meeting": "项目版本迭代与运营工作讨论"}
-        mentions = [{**base, "title": "验收2.2版本", "text": "完成验收"}, {**base, "title": "优化AI生成UI", "text": "符合 VI"},
-                    {**other, "title": "验收2.2版本相关内容", "text": "上午完成验收"}, {**other, "title": "整理复盘文档", "text": "会后整理"}]
+        attendees = {**base, "todo": False, "shared": True, "title": "参会人", "text": "参会人"}
+        mentions = [{**other, "title": "整理复盘文档", "text": "会后整理"}, {**other, "title": "验收2.2版本相关内容", "text": "上午完成验收"},
+                    attendees, {**base, "title": "验收2.2版本", "text": "完成验收"}, {**base, "title": "优化AI生成UI", "text": "符合 VI"}]
         said = docmentions.route(self.root, self.state, [], mentions)
-        self.assertEqual(said["offered"], ["「AI项目例会」里分给你的 3 件事"], "the second minutes' new to-do joins the first")
+        self.assertEqual(said["offered"], ["「AI项目例会」里分给你的 3 件事"],
+                         "one meeting, named as in its formal minutes; a to-do before the shared one joins it too")
         self.assertIn("和「智能纪要：项目版本迭代与运营工作讨论 2026年12月2日」是同一场会", intake_suggestions.pending(self.root)[0]["source"])
+
+    def test_alike_to_dos_of_different_meetings_are_both_given(self):
+        one = {"doc": "智能纪要：测试质量体系相关工作讨论 2026年12月1日", "url": "https://x/docx/T", "at": "2026-12-01 10:01",
+               "via": "智能纪要助手", "meeting": "测试质量体系相关工作讨论", "todo": True, "done": False, "shared": False, "lead": True,
+               "by": "杨奕菲", "line": "…", "title": "输出小组件需求", "text": "今日输出"}
+        two = {**one, "doc": "智能纪要：2.4需求对其 2026年12月1日", "url": "https://x/docx/S", "at": "2026-12-01 11:52",
+               "meeting": "2.4需求对其", "title": "筛选优先落地小组件", "text": "从 14 个里筛出两个"}
+        said = docmentions.route(self.root, self.state, [], [one, two])
+        self.assertEqual(len(said["offered"]), 2, "only 小组件 in common, an hour apart: two meetings, two things")
 
     def test_feishu_reads_the_documents_the_minutes_assistant_points_to_once(self):
         client = Client(self.root)
