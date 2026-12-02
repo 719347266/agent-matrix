@@ -881,7 +881,7 @@ class Listener:
             log("another 小清 background program is already running for", self.root, "· this copy stops")
             return
         config = load(self.path)
-        from .itemstore import feishu_free
+        from .itemstore import reads_feishu
         self._consumers_started=False;self._consumers=[]
         from .app import start_background
         served = start_background(self.root, config)
@@ -901,7 +901,7 @@ class Listener:
         log("listener started", self.root, "· 小清", f"http://127.0.0.1:{config.app_port}/" if served else "(port busy, served elsewhere)")
         while True:
             if account_allowed(self.root) and not self._consumers_started:
-                for key, identity in [] if feishu_free(load(self.path)) else EVENTS:
+                for key, identity in EVENTS if reads_feishu(load(self.path)) else []:   # Feishu read as a source counts too
                     consumer=Consumer(key, identity, self.inbox, self.status, config.lark_binary);consumer.start();self._consumers.append(consumer)
                 self._consumers_started=True
             if not account_allowed(self.root) and self._consumers_started:
