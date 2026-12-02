@@ -105,7 +105,11 @@ const response=data=>({ok:true,status:200,json:async()=>clone(data)});
   assert.match(live.run('sideHTML()'),/打开/);
   live.run('D.running=[]; D.local_sessions=[{key:"cindy:one",job:"local:cindy:one",driver:"Cindy",local:true,title:"本机会话",can_open:true,status:"open"}]');
   assert.match(live.run('sideHTML()'),/关联到事项…/);
-  assert.match(live.run('sideHTML()'),/回复中/);                       // status open = replying right now
+  assert.match(live.run('sideHTML()'),/本机其他 AI 在回复/);              // status open = replying right now: listed,
+  assert.doesNotMatch(live.run('sideHTML()'),/AI 回复中 ·/);             // but only 小清's own work is counted
+  live.run('XB_CHAT.thinking=true');
+  assert.match(live.run('sideHTML()'),/AI 回复中 · 1/);                  // 小清's chat reply counts
+  live.run('XB_CHAT.thinking=false');
   live.run('D.local_sessions[0].working=false');                     // finished: leaves the list
   assert.doesNotMatch(live.run('sideHTML()'),/本机会话/);
   live.run('D.local_sessions[0].working=true');
